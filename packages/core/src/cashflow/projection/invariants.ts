@@ -1,0 +1,206 @@
+// Rules every projection must obey, whatever the inputs (FAT-43).
+// The engine's tests run every projection through checkInvariants(); a
+// non-empty result is a bug. Each violation says which rule, year and item,
+// with the figures, so it can be traced in the drill-down.
+
+import { formatMoney, MONEY_TOLERANCE, moneyEqual } from '../money.js';
+import type { AssetYear, LiabilityYear, Projection, ProjectionYear } from './types.js';
+
+export type InvariantName =
+  | 'years-continuous'
+  | 'finite-numbers'
+  | 'non-negative'
+  | 'net-equals-gross-minus-tax'
+  | 'asset-reconciles'
+  | 'asset-continuity'
+  | 'liability-reconciles'
+  | 'liability-continuity'
+  | 'transfers-balance'
+  | 'household-totals'
+  | 'cash-conserved'
+  | 'deterministic';
+
+export interface Violation {
+  invariant: InvariantName;
+  year: number | null;
+  /** Person, asset or liability id, if the rule is about one item. */
+  subject?: string;
+  message: string;
+}
+
+const m = formatMoney;
+const sumOf = <T>(items: T[], f: (t: T) => number) => items.reduce((s, t) => s + f(t), 0);
+
+function assetClosing(a: AssetYear): number {
+  return a.opening + a.growth - a.charges + a.contributions - a.withdrawals + a.transfersIn - a.transfersOut;
+}
+
+function liabilityClosing(l: LiabilityYear): number {
+  return l.opening + l.interest + l.newBorrowing - l.repayments;
+}
+
+function checkNumbers(y: ProjectionYear, out: Violation[]) {
+  const visit = (value: unknown, path: string) => {
+    if (typeof value === 'number' && !Number.isFinite(value)) {
+      out.push({ invariant: 'finite-numbers', year: y.year, message: `${path} is ${value}` });
+    } else if (Array.isArray(value)) {
+      value.forEach((v, i) => visit(v, `${path}[${i}]`));
+    } else if (value && typeof value === 'object') {
+      for (const [k, v] of Object.entries(value)) visit(v, path ? `${path}.${k}` : k);
+    }
+  };
+  visit(y, '');
+}
+
+function nonNegative(out: Violation[], year: number, subject: string, fields: Record<string, number>) {
+  for (const [field, value] of Object.entries(fields)) {
+    if (value < -MONEY_TOLERANCE) {
+      out.push({ invariant: 'non-negative', year, subject, message: `${subject} ${field} is negative (${m(value)})` });
+    }
+  }
+}
+
+function checkYear(y: ProjectionYear, out: Violation[]) {
+  checkNumbers(y, out);
+
+  for (const p of y.people) {
+    nonNegative(out, y.year, p.personId, { grossIncome: p.grossIncome, tax: p.tax });
+    if (!moneyEqual(p.netIncome, p.grossIncome - p.tax)) {
+      out.push({
+        invariant: 'net-equals-gross-minus-tax', year: y.year, subject: p.personId,
+        message: `net ${m(p.netIncome)} ≠ gross ${m(p.grossIncome)} − tax ${m(p.tax)} = ${m(p.grossIncome - p.tax)}`,
+      });
+    }
+  }
+
+  for (const a of y.assets) {
+    nonNegative(out, y.year, a.assetId, {
+      opening: a.opening, closing: a.closing, charges: a.charges, contributions: a.contributions,
+      withdrawals: a.withdrawals, transfersIn: a.transfersIn, transfersOut: a.transfersOut,
+    });
+    const expected = assetClosing(a);
+    if (!moneyEqual(a.closing, expected)) {
+      out.push({
+        invariant: 'asset-reconciles', year: y.year, subject: a.assetId,
+        message: `closing ${m(a.closing)} ≠ opening ${m(a.opening)} + growth ${m(a.growth)} − charges ${m(a.charges)} + contributions ${m(a.contributions)} − withdrawals ${m(a.withdrawals)} + transfers in ${m(a.transfersIn)} − transfers out ${m(a.transfersOut)} = ${m(expected)}`,
+      });
+    }
+  }
+
+  for (const l of y.liabilities) {
+    nonNegative(out, y.year, l.liabilityId, {
+      opening: l.opening, closing: l.closing, interest: l.interest, repayments: l.repayments, newBorrowing: l.newBorrowing,
+    });
+    const expected = liabilityClosing(l);
+    if (!moneyEqual(l.closing, expected)) {
+      out.push({
+        invariant: 'liability-reconciles', year: y.year, subject: l.liabilityId,
+        message: `closing ${m(l.closing)} ≠ opening ${m(l.opening)} + interest ${m(l.interest)} + new borrowing ${m(l.newBorrowing)} − repayments ${m(l.repayments)} = ${m(expected)}`,
+      });
+    }
+  }
+
+  const tIn = sumOf(y.assets, (a) => a.transfersIn);
+  const tOut = sumOf(y.assets, (a) => a.transfersOut);
+  if (!moneyEqual(tIn, tOut)) {
+    out.push({ invariant: 'transfers-balance', year: y.year, message: `transfers in ${m(tIn)} ≠ transfers out ${m(tOut)}` });
+  }
+
+  const h = y.household;
+  nonNegative(out, y.year, 'household', {
+    externalIncome: h.externalIncome, tax: h.tax, outgoings: h.outgoings, assetContributions: h.assetContributions,
+    assetWithdrawals: h.assetWithdrawals, newBorrowing: h.newBorrowing, unfundedShortfall: h.unfundedShortfall,
+  });
+  const totals: [string, number, number][] = [
+    ['tax', h.tax, sumOf(y.people, (p) => p.tax)],
+    ['assetContributions', h.assetContributions, sumOf(y.assets, (a) => a.contributions)],
+    ['assetWithdrawals', h.assetWithdrawals, sumOf(y.assets, (a) => a.withdrawals)],
+    ['newBorrowing', h.newBorrowing, sumOf(y.liabilities, (l) => l.newBorrowing)],
+  ];
+  for (const [name, household, items] of totals) {
+    if (!moneyEqual(household, items)) {
+      out.push({ invariant: 'household-totals', year: y.year, message: `household ${name} ${m(household)} ≠ sum of items ${m(items)}` });
+    }
+  }
+
+  // Every pound in equals every pound out.
+  const sources = h.externalIncome + h.assetWithdrawals + h.newBorrowing + h.unfundedShortfall;
+  const uses = h.tax + h.outgoings + h.assetContributions;
+  if (!moneyEqual(sources, uses)) {
+    out.push({
+      invariant: 'cash-conserved', year: y.year,
+      message: `money in ${m(sources)} (income ${m(h.externalIncome)} + withdrawals ${m(h.assetWithdrawals)} + borrowing ${m(h.newBorrowing)} + unfunded ${m(h.unfundedShortfall)}) ≠ money out ${m(uses)} (tax ${m(h.tax)} + outgoings ${m(h.outgoings)} + contributions ${m(h.assetContributions)}); difference ${m(sources - uses)}`,
+    });
+  }
+}
+
+/** Items carried between years: opening must equal last year's closing; items only vanish at zero and only appear at zero. */
+function checkContinuity<T>(
+  prev: ProjectionYear, curr: ProjectionYear, out: Violation[],
+  invariant: 'asset-continuity' | 'liability-continuity',
+  list: (y: ProjectionYear) => T[], id: (t: T) => string, opening: (t: T) => number, closing: (t: T) => number,
+) {
+  const before = new Map(list(prev).map((t) => [id(t), t]));
+  const now = new Map(list(curr).map((t) => [id(t), t]));
+  for (const [key, t] of now) {
+    const p = before.get(key);
+    const expected = p ? closing(p) : 0;
+    if (!moneyEqual(opening(t), expected)) {
+      out.push({
+        invariant, year: curr.year, subject: key,
+        message: p
+          ? `opening ${m(opening(t))} ≠ last year's closing ${m(expected)}`
+          : `new item opens at ${m(opening(t))}; new items must open at £0 and be funded by contributions, borrowing or transfers`,
+      });
+    }
+  }
+  for (const [key, p] of before) {
+    if (!now.has(key) && !moneyEqual(closing(p), 0)) {
+      out.push({ invariant, year: curr.year, subject: key, message: `disappeared with a closing balance of ${m(closing(p))} last year` });
+    }
+  }
+}
+
+/** All invariant violations in a projection (empty = all good). */
+export function checkInvariants(projection: Projection): Violation[] {
+  const out: Violation[] = [];
+  const { years } = projection;
+  if (years.length === 0) {
+    out.push({ invariant: 'years-continuous', year: null, message: 'projection has no years' });
+    return out;
+  }
+  years.forEach((y, i) => {
+    if (i > 0 && y.year !== years[i - 1].year + 1) {
+      out.push({ invariant: 'years-continuous', year: y.year, message: `expected ${years[i - 1].year + 1} after ${years[i - 1].year}, got ${y.year}` });
+    }
+    checkYear(y, out);
+    if (i > 0) {
+      const prev = years[i - 1];
+      checkContinuity(prev, y, out, 'asset-continuity', (x) => x.assets, (a) => a.assetId, (a) => a.opening, (a) => a.closing);
+      checkContinuity(prev, y, out, 'liability-continuity', (x) => x.liabilities, (l) => l.liabilityId, (l) => l.opening, (l) => l.closing);
+    }
+  });
+  return out;
+}
+
+/**
+ * Runs `run` twice on copies of `input`: the output must be identical and the
+ * input must not be modified.
+ */
+export function checkDeterministic<I, O>(run: (input: I) => O, input: I): Violation[] {
+  const before = JSON.stringify(input);
+  const first = JSON.stringify(run(structuredClone(input)));
+  const inputCopy = structuredClone(input);
+  const second = JSON.stringify(run(inputCopy));
+  const out: Violation[] = [];
+  if (first !== second) out.push({ invariant: 'deterministic', year: null, message: 'two runs on the same input gave different results' });
+  if (JSON.stringify(inputCopy) !== before) out.push({ invariant: 'deterministic', year: null, message: 'the engine modified its input' });
+  return out;
+}
+
+/** Readable multi-line summary for test failures. */
+export function formatViolations(violations: Violation[]): string {
+  return violations
+    .map((v) => `✗ [${v.invariant}]${v.year !== null ? ` ${v.year}` : ''}${v.subject ? ` ${v.subject}` : ''}: ${v.message}`)
+    .join('\n');
+}

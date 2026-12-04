@@ -1,0 +1,95 @@
+// The engine's output contract, version 1 (FAT-43, decision A).
+// `project(caseFacts, scenario, config)` (Phase 2) returns a Projection. The
+// year drill-down, charts, invariant checks and later the AI all read this.
+// Phase 2+ will extend it (more detail per person/asset), but these totals
+// and identities stay.
+//
+// All amounts are £ for the tax year, at full precision (rounded for display).
+
+export interface PersonYear {
+  personId: string;
+  /** Age on 6 April of the tax year; null if no date of birth. */
+  age: number | null;
+  alive: boolean;
+  /** All taxable and non-taxable income attributed to the person, incl. taxable asset withdrawals. */
+  grossIncome: number;
+  /** Income tax + NI + student loan repayments. */
+  tax: number;
+  netIncome: number;
+}
+
+/** One asset (cash, ISA, GIA, pension, property, ...) for one year. */
+export interface AssetYear {
+  assetId: string;
+  /** Liquid assets can fund a shortfall (cash, ISA, GIA, accessible pension). */
+  liquid: boolean;
+  opening: number;
+  /** Investment growth, interest or revaluation; negative in a fall. */
+  growth: number;
+  /** Product and platform charges (≥ 0). */
+  charges: number;
+  /** Money paid in from household cash (contributions, saved surplus). */
+  contributions: number;
+  /** Money paid out to household cash (withdrawals, sale proceeds). */
+  withdrawals: number;
+  /** Moved in from another asset (e.g. pension → annuity, cash → ISA). */
+  transfersIn: number;
+  transfersOut: number;
+  closing: number;
+}
+
+export interface LiabilityYear {
+  liabilityId: string;
+  /** Amount owed at the start of the year. */
+  opening: number;
+  interest: number;
+  /** Paid from household cash (part of outgoings). */
+  repayments: number;
+  /** New money borrowed into household cash. */
+  newBorrowing: number;
+  closing: number;
+}
+
+/** Household cash for the year: where money came from and where it went. */
+export interface HouseholdYear {
+  /** Income not drawn from a modelled asset: earnings, State/DB pensions, annuities, rent, gifts received. */
+  externalIncome: number;
+  /** Σ person tax. */
+  tax: number;
+  /** Spending incl. loan repayments and premiums (not contributions to assets). */
+  outgoings: number;
+  /** Σ asset contributions. */
+  assetContributions: number;
+  /** Σ asset withdrawals. */
+  assetWithdrawals: number;
+  /** Σ liability new borrowing. */
+  newBorrowing: number;
+  /** Shortfall that no asset could fund (≥ 0); shown in red. */
+  unfundedShortfall: number;
+}
+
+/** One line of the audit trail: explains a figure for the drill-down and the AI. */
+export interface AuditLine {
+  id: string;
+  category: 'income' | 'tax' | 'outgoing' | 'asset' | 'liability' | 'event' | 'note';
+  label: string;
+  amount: number;
+  personId?: string;
+  assetId?: string;
+  liabilityId?: string;
+  explanation?: string;
+}
+
+export interface ProjectionYear {
+  /** Tax year start year (2026 = 2026/27). */
+  year: number;
+  people: PersonYear[];
+  assets: AssetYear[];
+  liabilities: LiabilityYear[];
+  household: HouseholdYear;
+  lines: AuditLine[];
+}
+
+export interface Projection {
+  years: ProjectionYear[];
+}

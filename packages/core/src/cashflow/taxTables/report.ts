@@ -1,4 +1,4 @@
-import { TAX_KEYS, TAX_TABLE, type TaxKeyDef, type Unit, type Value } from './data.js';
+import { TAX_KEYS, TAX_TABLE, type TaxKeyDef, type TaxUnit, type TaxValue } from './data.js';
 import { DEFAULT_PROJECTION_ASSUMPTIONS, resolveTaxYears, TRIPLE_LOCK_MINIMUM, type ProjectionAssumptions } from './resolve.js';
 import { SOURCES, type SourceId } from './sources.js';
 import { taxYearLabel } from '../taxYear.js';
@@ -6,7 +6,7 @@ import { taxYearLabel } from '../taxYear.js';
 const gbp = (n: number, pence: boolean) =>
   `£${n.toLocaleString('en-GB', { minimumFractionDigits: pence ? 2 : 0, maximumFractionDigits: pence ? 2 : 0 })}`;
 
-export function formatTaxValue(value: Value, unit: Unit): string {
+export function formatTaxValue(value: TaxValue, unit: TaxUnit): string {
   if (value === null) return '–';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   switch (unit) {

@@ -1,0 +1,62 @@
+# Cash flow modeller: how calculations are tested
+
+Every calculation phase closes only when all four layers pass, and the adviser has signed off that phase's golden fixtures.
+
+| Layer | Where | What it proves |
+|---|---|---|
+| Unit tests | `tests/cashflow*.test.ts` | Each rule at every edge (£1 below, at and above each threshold) |
+| Golden fixtures | `tests/cashflow/golden/*.json` | Whole worked examples match an independent hand or HMRC calculation to the penny |
+| Invariants | `checkInvariants()` in `@calc/core/cashflow` | Every projection reconciles and conserves money, whatever the inputs |
+| Property tests | `fast-check` in `tests/cashflowInvariants.test.ts` and later engine tests | The invariants hold across thousands of random households |
+
+## Money
+The engine calculates at full precision and rounds only for display. Two amounts are equal if they round to the same penny (`moneyEqual`, `roundPence` in `money.ts`).
+
+## Golden fixtures
+One JSON file per worked example, named `<id>.json`:
+
+```json
+{
+  "id": "income-tax-001",
+  "title": "£60,000 employment income, 2026/27, rUK, income tax only",
+  "phase": "0",
+  "calculator": "incomeTax.computeTax",
+  "taxYear": 2026,
+  "input": { "nonDividendIncome": 60000 },
+  "expected": { "personalAllowance": 12570, "totalTax": 11432 },
+  "workings": ["step-by-step hand calculation"],
+  "source": "where the method and figures come from",
+  "signedOff": null
+}
+```
+
+- `calculator` names an adapter in `tests/cashflow/golden/calculators.ts` (input object in, named £ lines out).
+- `expected` lists the lines to check. Each one is compared to the penny.
+- `workings` and `source` must let someone reproduce the figures without the code.
+- `signedOff` stays `null` until the adviser approves: `{ "by": "adviser", "date": "YYYY-MM-DD" }`. Unsigned fixtures still run; `pnpm test` lists them.
+
+If a fixture fails, the test prints a per-line diff:
+
+```
+income-tax-001: £60,000 employment income, 2026/27, rUK, income tax only
+ line                expected         actual           diff
+ higherRateTax      £3,892.00      £3,891.20         -£0.80   ✗
+ (8 other lines match)
+```
+
+## Invariants
+`checkInvariants(projection)` returns every violation, with the year, the item and the figures. An empty list means all is well.
+
+- **years-continuous**: one entry per tax year, with no gaps.
+- **finite-numbers**: no NaN or infinity anywhere.
+- **non-negative**: balances, flows, income and tax are never below zero (growth may be negative).
+- **net-equals-gross-minus-tax**: checked for each person, each year.
+- **asset-reconciles**: closing = opening + growth − charges + contributions − withdrawals + transfers in − transfers out.
+- **asset-continuity**: opening = last year's closing. An asset only disappears at £0, and only appears at £0.
+- **liability-reconciles** and **liability-continuity**: the same rules for loans; closing = opening + interest + new borrowing − repayments.
+- **transfers-balance**: money moved between assets nets to zero.
+- **household-totals**: household tax, contributions, withdrawals and borrowing equal the sum of the items.
+- **cash-conserved**: external income + asset withdrawals + new borrowing + unfunded shortfall = tax + outgoings + asset contributions.
+- **deterministic** (`checkDeterministic(run, input)`): two runs give identical output, and the input is unchanged.
+
+The output contract these rules check is `Projection` in `packages/core/src/cashflow/projection/types.ts`.

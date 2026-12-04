@@ -18,20 +18,20 @@ import type { SourceId } from './sources.js';
 
 export const FIRST_TAX_YEAR = 2026;
 
-export type Unit = 'gbp' | 'gbpWeekly' | 'rate' | 'age' | 'flag';
-export type Value = number | boolean | null;
+export type TaxUnit = 'gbp' | 'gbpWeekly' | 'rate' | 'age' | 'flag';
+export type TaxValue = number | boolean | null;
 export type PublishedStatus = 'legislated' | 'announced';
 export type IndexBy = 'cpi' | 'rpi' | 'earnings' | 'tripleLock';
-export type Rounding = 'none' | 'up1' | 'up10' | 'up100' | 'up1000' | 'nearest5' | 'nearest0.05';
+export type TaxRounding = 'none' | 'up1' | 'up10' | 'up100' | 'up1000' | 'nearest5' | 'nearest0.05';
 
-export type Projection =
+export type TaxProjection =
   | { kind: 'flat' }
-  | { kind: 'index'; by: IndexBy; round: Rounding }
+  | { kind: 'index'; by: IndexBy; round: TaxRounding }
   | { kind: 'sum'; of: readonly string[] };
 
-export interface Segment {
+export interface TaxSegment {
   from: number;
-  value: Value;
+  value: TaxValue;
   status: PublishedStatus;
   source: SourceId;
   note?: string;
@@ -40,19 +40,19 @@ export interface Segment {
 export interface TaxKeyDef {
   group: string;
   label: string;
-  unit: Unit;
+  unit: TaxUnit;
   knownTo: number;
-  projection: Projection;
-  segments: readonly Segment[];
+  projection: TaxProjection;
+  segments: readonly TaxSegment[];
 }
 
-const flat: Projection = { kind: 'flat' };
-const index = (by: IndexBy, round: Rounding): Projection => ({ kind: 'index', by, round });
-const sum = (...of: string[]): Projection => ({ kind: 'sum', of });
+const flat: TaxProjection = { kind: 'flat' };
+const index = (by: IndexBy, round: TaxRounding): TaxProjection => ({ kind: 'index', by, round });
+const sum = (...of: string[]): TaxProjection => ({ kind: 'sum', of });
 
 const L = 'legislated' as const;
 const A = 'announced' as const;
-const seg = (from: number, value: Value, status: PublishedStatus, source: SourceId, note?: string): Segment =>
+const seg = (from: number, value: TaxValue, status: PublishedStatus, source: SourceId, note?: string): TaxSegment =>
   note ? { from, value, status, source, note } : { from, value, status, source };
 
 export const TAX_TABLE = {

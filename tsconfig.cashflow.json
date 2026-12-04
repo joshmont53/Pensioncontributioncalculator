@@ -16,6 +16,7 @@
     "src/vite-env.d.ts",
     "src/app/cashflow/data/**/*.ts",
     "packages/core/src/**/*.ts",
-    "tests/cashflow*.ts"
+    "tests/cashflow*.ts",
+    "tests/cashflow/**/*.ts"
   ]
 }

@@ -1,4 +1,4 @@
-import { FIRST_TAX_YEAR, TAX_KEYS, TAX_TABLE, type Rounding, type TaxKey, type TaxKeyDef, type Value } from './data.js';
+import { FIRST_TAX_YEAR, TAX_KEYS, TAX_TABLE, type TaxRounding, type TaxKey, type TaxKeyDef, type TaxValue } from './data.js';
 import type { SourceId } from './sources.js';
 
 /**
@@ -24,14 +24,14 @@ export type Provenance =
 
 export interface ResolvedTaxYear {
   year: number;
-  values: { [K in TaxKey]: Value };
+  values: { [K in TaxKey]: TaxValue };
   provenance: { [K in TaxKey]: Provenance };
 }
 
 const def = (key: TaxKey): TaxKeyDef => TAX_TABLE[key] as TaxKeyDef;
 const rateFor = (a: number | ((y: number) => number), year: number) => (typeof a === 'function' ? a(year) : a);
 
-function round(value: number, rule: Rounding): number {
+function round(value: number, rule: TaxRounding): number {
   // Small epsilon so e.g. 12570 * 1.02 = 12821.400000000001 doesn't round up a step.
   const eps = 1e-9;
   switch (rule) {
@@ -45,7 +45,7 @@ function round(value: number, rule: Rounding): number {
   }
 }
 
-function published(key: TaxKey, year: number): { value: Value; provenance: Provenance } {
+function published(key: TaxKey, year: number): { value: TaxValue; provenance: Provenance } {
   const segment = [...def(key).segments].reverse().find((s) => s.from <= year);
   if (!segment) throw new Error(`No published value for ${key} in ${year}`);
   const provenance: Provenance = segment.note

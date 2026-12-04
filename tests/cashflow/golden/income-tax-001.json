@@ -1,0 +1,31 @@
+{
+  "id": "income-tax-001",
+  "title": "£60,000 employment income, 2026/27, rUK, income tax only",
+  "phase": "0",
+  "calculator": "incomeTax.computeTax",
+  "taxYear": 2026,
+  "input": {
+    "nonDividendIncome": 60000,
+    "dividendIncome": 0
+  },
+  "expected": {
+    "personalAllowance": 12570,
+    "basicRateAmount": 37700,
+    "basicRateTax": 7540,
+    "higherRateAmount": 9730,
+    "higherRateTax": 3892,
+    "additionalRateAmount": 0,
+    "additionalRateTax": 0,
+    "dividendTax": 0,
+    "totalTax": 11432
+  },
+  "workings": [
+    "Adjusted net income £60,000 is below £100,000, so the full personal allowance of £12,570 applies.",
+    "Taxable income = £60,000 − £12,570 = £47,430.",
+    "Basic rate band: first £37,700 × 20% = £7,540.",
+    "Higher rate: £47,430 − £37,700 = £9,730 × 40% = £3,892.",
+    "Total income tax = £7,540 + £3,892 = £11,432."
+  ],
+  "source": "Hand calculation from the 2026/27 rates in docs/cashflow/tax-tables.md (Budget 2026 OOTLAR Annex A).",
+  "signedOff": { "by": "adviser", "date": "2026-12-04" }
+}
