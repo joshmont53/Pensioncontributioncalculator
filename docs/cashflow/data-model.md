@@ -1,0 +1,463 @@
+# Cash Flow Modeller: Target Data Model
+
+**Ticket:** FAT-139 (Phase 0, story FAT-17) · **Epic:** FAT-16 · **Status:** approved (decisions D1–D6 accepted) · **Date:** 4 Dec 2026
+
+This is the full target design for the cash flow modeller's database. It is built **in stages**: Phase 0 creates only the core tables (section 4.1). Each later phase adds its own tables in a new migration when the engine needs them. The "Phase" column in section 6 shows when each table appears.
+
+The starting point was `cashflow_db_schema.xlsx` (attached to FAT-16), corrected by the analysis in the epic (items #25–#30) and the decisions recorded in the FAT-16 comments. Section 7 maps every Excel table to its replacement.
+
+---
+
+## 1. Principles
+
+1. **The database stores inputs only.** Projections, tax figures, drawdowns and IHT results are always recalculated by the engine (`packages/core/src/cashflow`), so stored results can never go stale. The Excel's `Generated*` tables are dropped.
+2. **Facts belong to a Case, decisions belong to a Scenario.** Everything describing the client's position (income, spending, assets, liabilities, policies) hangs off `case_id`. Scenarios hold only decisions (funding strategy, events such as "take max TFC at 60") and assumption overrides. Changing a scenario can never change the facts.
+3. **Cases are the version history.** A new review is a cloned case ("Model 2027" from "Model 2026"). Facts inside a case are edited in place.
+4. **People are referenced by `person_id`, never by name.** Shared ownership is always an explicit share table, never a "Joint" string.
+5. **Security lives in the database.** Every user-data table has `owner_id` and row-level security. The browser talks to Postgres directly, so app code is never the only safeguard.
+6. **Strict relational design.** Proper columns, foreign keys and check constraints. Asset subtypes use one-to-one detail tables (agreed option (a)). JSONB is used in only one place, scenario event parameters, explained in section 4.6.
+
+## 2. Conventions
+
+| Topic | Convention |
+|---|---|
+| Keys | `id uuid primary key default gen_random_uuid()` |
+| Ownership | `owner_id uuid not null default auth.uid() references auth.users`, on **every** user-data table (including children) so every RLS policy is the same simple check |
+| RLS | Enabled on every table. Policy for select/insert/update/delete: `owner_id = auth.uid()`. Reference tables (e.g. `asset_types`) are read-only to any signed-in user |
+| Cross-owner integrity | Parents have `unique (id, owner_id)`. Children reference `(parent_id, owner_id)` with a **composite foreign key**, so a row can never point at another user's parent |
+| Timestamps | `created_at timestamptz not null default now()`, `updated_at` maintained by a shared trigger |
+| Deletion | `clients`, `people`, `cases`, `scenarios` are archived (`archived_at timestamptz`). Rows *inside* a case or scenario are hard-deleted (`on delete cascade` from the case or scenario), because a cloned case is the history |
+| Money | `numeric(14,2)` (to £1 trillion, in pence) |
+| Rates | Decimal fractions, `numeric(9,6)`, so 2.5% is **0.025** (the Excel mixes 2.5 and 0.025) |
+| Shares | `numeric(7,6)` between 0 and 1 (0.5 = 50%) |
+| Tax years | `smallint` holding the **start year**: `2026` means 2026/27. Columns end in `_tax_year`. Shown as "2026/27" in the UI (see decision D1) |
+| Ages | `smallint`. Ages are in completed years on 6 April of the tax year |
+| Enum-like values | `text` plus a `check (col in (...))` constraint (easier to extend than Postgres enums). Codes are lower snake_case, e.g. `buy_to_let` |
+| Frequencies | `check (frequency in ('weekly','monthly','quarterly','semi_annual','annual','one_off'))` |
+| Escalation | `escalation_type check in ('none','cpi','rpi','salary','fixed')` + `escalation_rate numeric(9,6)` (only for `fixed`); "from assumption" is the default |
+| Naming | snake_case, plural table names, `<thing>_id` for foreign keys |
+| Precision | The engine calculates at full precision; rounding happens only for display. Golden tests compare to the penny |
+
+**Consistency rules a single foreign key can't express** (enforced by triggers, and covered by tests):
+- A person used inside a case (owner, contributor, beneficiary) must belong to that case's client.
+- Ownership and spending shares for one row must total exactly 1.0 (a deferred constraint trigger, so a full set can be written in one transaction).
+- Only one base scenario per case (a partial unique index).
+
+## 3. Entity relationship overview
+
+### 3.1 Core, people and configuration
+
+```mermaid
+erDiagram
+    CLIENTS ||--o{ PEOPLE : "has"
+    CLIENTS ||--o{ RELATIONSHIPS : "has"
+    PEOPLE ||--o{ RELATIONSHIPS : "person / related person"
+    CLIENTS ||--o{ CASES : "has"
+    CASES ||--o{ CASE_PERSON_PROFILES : "per modelled person"
+    PEOPLE ||--o{ CASE_PERSON_PROFILES : "profiled in"
+    CASES ||--o{ SCENARIOS : "has"
+    CASES ||--o{ CASES : "cloned from"
+    SCENARIOS ||--o| FUNDING_STRATEGIES : "has"
+    SCENARIOS ||--o{ SCENARIO_EVENTS : "decisions"
+    SCENARIOS ||--o{ FUNDING_PRIORITY_OVERRIDES : "custom order"
+    CASES ||--o{ ASSUMPTION_OVERRIDES : "case scope"
+    SCENARIOS ||--o{ ASSUMPTION_OVERRIDES : "scenario scope"
+```
+
+### 3.2 Case facts
+
+```mermaid
+erDiagram
+    CASES ||--o{ INCOMES : ""
+    INCOMES ||--o| EMPLOYMENT_DETAILS : "1:1"
+    INCOMES ||--o| RENTAL_DETAILS : "1:1"
+    CASES ||--o{ OUTGOINGS : ""
+    OUTGOINGS ||--o{ OUTGOING_SHARES : "split"
+    OUTGOINGS ||--o| GIFT_DETAILS : "1:1"
+    CASES ||--o{ CONTRIBUTIONS : ""
+    CASES ||--o{ ASSETS : ""
+    ASSETS ||--o{ ASSET_OWNERSHIP : "shares"
+    ASSETS ||--o| PROPERTY_DETAILS : "1:1"
+    ASSETS ||--o| CASH_DETAILS : "1:1"
+    ASSETS ||--o| INVESTMENT_DETAILS : "1:1"
+    ASSETS ||--o| DC_PENSION_DETAILS : "1:1"
+    ASSETS ||--o| BUSINESS_DETAILS : "1:1"
+    ASSETS ||--o| TANGIBLE_DETAILS : "1:1"
+    ASSETS ||--o{ BOND_PREMIUMS : "bonds"
+    ASSETS ||--o{ SUBSCRIPTION_LOTS : "VCT/EIS/SEIS"
+    ASSETS ||--o| ASSET_IHT_DETAILS : "1:1"
+    CONTRIBUTIONS }o--|| ASSETS : "into"
+    CONTRIBUTIONS }o--o| INCOMES : "from employment"
+    RENTAL_DETAILS }o--|| ASSETS : "property"
+    CASES ||--o{ DB_PENSIONS : ""
+    CASES ||--o{ ANNUITIES : ""
+    CASES ||--o{ STATE_PENSIONS : ""
+    CASES ||--o{ LIABILITIES : ""
+    LIABILITIES ||--o{ LIABILITY_OWNERSHIP : "shares"
+    LIABILITIES }o--o| ASSETS : "secured on / offset"
+    CASES ||--o{ STUDENT_LOANS : ""
+    CASES ||--o{ PENSION_INPUT_HISTORY : "carry-forward"
+```
+
+### 3.3 Protection, estate and IHT
+
+```mermaid
+erDiagram
+    CASES ||--o{ PROTECTION_POLICIES : ""
+    PROTECTION_POLICIES ||--o{ POLICY_LIVES : "lives assured / owners"
+    CASES ||--o{ BENEFICIARY_NOMINATIONS : ""
+    BENEFICIARY_NOMINATIONS }o--o| ASSETS : "for asset"
+    BENEFICIARY_NOMINATIONS }o--o| PROTECTION_POLICIES : "for policy"
+    CASES ||--o{ ESTATE_DISTRIBUTIONS : "will / default"
+    CASES ||--o{ LIFETIME_GIFTS : ""
+```
+
+Every case-fact table also has `owner_id` and a composite foreign key to `cases (id, owner_id)`. These are left out of the diagrams to keep them readable.
+
+---
+
+## 4. Tables
+
+Common columns (`id`, `owner_id`, `created_at`, `updated_at`) are not repeated below.
+
+### 4.1 Core: **Phase 0** (FAT-40)
+
+**`clients`**: the household.
+| Column | Type | Notes |
+|---|---|---|
+| name | text not null | e.g. "Mr & Mrs Smith" |
+| adviser_reference | text | |
+| notes | text | |
+| archived_at | timestamptz | |
+
+**`people`**: identity facts that don't change between reviews.
+| Column | Type | Notes |
+|---|---|---|
+| client_id | uuid not null | composite FK → clients |
+| first_name / last_name | text | first_name not null |
+| date_of_birth | date | needed for anyone modelled (enforced in the app, because contacts may not have one) |
+| sex | text check in ('female','male') | for ONS life expectancy and State Pension age tables; nullable for contacts |
+| tax_residency | text not null default 'ruk' check in ('ruk','scotland','wales') | current residency; Wales currently uses rUK rates but is kept separate in case that changes |
+| is_client | boolean not null default false | modelled for tax and income |
+| date_of_death | date | for a person who has already died, e.g. a late spouse whose unused NRB/RNRB can transfer |
+| notes | text | |
+| archived_at | timestamptz | |
+
+Dropped from the Excel: `display_name` and `is_minor` (calculated from other fields), `is_primary_client` (not needed: no calculation depends on a "lead" client), `relationship_to_lead` (duplicated `relationships`), and the free-text gender list (replaced by `sex`).
+
+**`relationships`**: directional: *person* **is the** *type* **of** *related_person*.
+| Column | Type | Notes |
+|---|---|---|
+| client_id | uuid not null | |
+| person_id / related_person_id | uuid not null | FKs → people; `check (person_id <> related_person_id)` |
+| relationship_type | text check | spouse, civil_partner, cohabiting_partner, child, stepchild, grandchild, parent, sibling, other_relative, financial_dependant, executor, trustee, attorney, other |
+| start_date / end_date | date | e.g. marriage date (end_date for divorce or death) |
+| notes | text | |
+
+The symmetric types (spouse, civil partner, cohabiting) are stored once, enforced by a unique index on `(least(person_id, related_person_id), greatest(...), relationship_type)`. "Married / civil partners" drives the spouse exemption and the transferable NRB. "Child, stepchild, grandchild" drives "direct descendant" for the RNRB.
+
+**`cases`**: one fact-find, e.g. "Model 2026".
+| Column | Type | Notes |
+|---|---|---|
+| client_id | uuid not null | |
+| name | text not null | |
+| valuation_date | date not null | the date the values are as at |
+| start_tax_year | smallint not null | first projected year, usually the tax year containing valuation_date |
+| status | text check in ('draft','active','archived') | |
+| cloned_from_case_id | uuid | self-FK |
+| notes | text | |
+| archived_at | timestamptz | |
+
+**`scenarios`**
+| Column | Type | Notes |
+|---|---|---|
+| case_id | uuid not null | |
+| name | text not null | "Base case", "Retire at 60" |
+| is_base | boolean not null default false | partial unique index `(case_id) where is_base` |
+| description | text | |
+| sort_order | smallint | |
+| cloned_from_scenario_id | uuid | self-FK |
+| archived_at | timestamptz | |
+
+### 4.2 Per-person case facts: **Phase 1** (life expectancy), extended in Phases 3b, 3e, 3h, 4 and 8
+
+**`case_person_profiles`**: facts about a person that change between reviews. One row per modelled person per case.
+| Column | Type | Phase | Notes |
+|---|---|---|---|
+| case_id, person_id | uuid not null | 1 | unique together |
+| age_at_death | smallint | 1 | null means use the ONS default for DOB and sex. Scenarios can override (the `death` event) |
+| lsa_used | numeric(14,2) default 0 | 3b | tax-free cash already taken before the valuation date |
+| lsdba_used | numeric(14,2) default 0 | 3b | |
+| pension_protection | text check in ('none','fp2012','fp2014','fp2016','ip2014','ip2016','enhanced','primary') | 3b | |
+| protected_amount | numeric(14,2) | 3b | protected LTA or lump sum, depending on the type |
+| mpaa_triggered_on | date | 3b | if already triggered before the model |
+| section24_finance_costs_bf | numeric(14,2) default 0 | 3e | unused finance costs brought forward |
+| capital_losses_bf | numeric(14,2) default 0 | 3h | |
+| nrb_used_by_late_spouse_pct / rnrb_used_by_late_spouse_pct | numeric(7,6) | 8 | only if the person's spouse has already died |
+
+### 4.3 Configuration: **Phase 1b** (FAT-19)
+
+**`assumption_overrides`**: one table for adviser defaults, case overrides and scenario overrides, for both economic assumptions and tax figures.
+| Column | Type | Notes |
+|---|---|---|
+| scope | text check in ('global','case','scenario') | |
+| case_id | uuid | required when scope = case |
+| scenario_id | uuid | required when scope = scenario |
+| key | text not null | from the config key registry in `packages/core` (e.g. `cpi`, `salary_growth`, `income_tax.personal_allowance`) |
+| from_tax_year | smallint | null = applies to all years |
+| to_tax_year | smallint | null = open-ended. A single-year override has `from = to`; "fill forward" has `from = X, to = null` |
+| value | numeric(18,6) not null | |
+| note | text | e.g. "Autumn Budget 2027 announcement" |
+
+A check constraint ties `scope` to which FK is set. Overlapping ranges for the same scope and key are rejected (exclusion constraint on an `int4range`). Keys are validated against the code registry (with Zod) rather than a database table, because the registry is versioned with the engine. Precedence is resolved in the engine (scenario per-year → scenario → case per-year → case → global → shipped tables).
+
+The shipped tax tables live in code (`taxYears.ts`), not the database. They are versioned, tested and sourced alongside the engine that uses them, and this table only holds *overrides*.
+
+**`assumption_presets`** + **`assumption_preset_values`** (Phase 10): named sets (Cautious / Central / Optimistic) applied by copying values into overrides.
+
+### 4.4 Case facts
+
+#### Reference table (global, seeded, read-only)
+
+**`asset_types`**: `code` (pk, e.g. `stocks_shares_isa`), `category`, `label`, `default_growth_key`, `auto_fund_default boolean`, `default_funding_priority smallint`, `sort_order`. This replaces the Excel's free-text asset types and `AssetFundingRules` defaults. Changes ship as migrations.
+
+#### Income: **Phase 2**, extended in 3d and 3e
+
+**`incomes`**
+| Column | Type | Notes |
+|---|---|---|
+| case_id | uuid not null | |
+| income_type | text check | employment, self_employment, partnership, company_dividend, rental, other_taxable, other_tax_free, gift_received, inheritance_received |
+| person_id | uuid | required unless `income_type = 'rental'` (rental is split by the property's ownership) |
+| description | text | |
+| amount | numeric(14,2) not null | per frequency |
+| frequency | text | |
+| start_tax_year / end_tax_year | smallint | null start = from the case start year; null end = open-ended (or until retirement or death, via scenario events) |
+| escalation_type / escalation_rate | | employment defaults to `salary` |
+| certainty | text check in ('confirmed','expected','possible') | for display and later what-ifs |
+
+Investment yield, savings interest, pension income and engine drawdowns are **not** stored as incomes. They are generated from assets, pensions and scenario decisions.
+
+**`employment_details`** (1:1 with `incomes` where type = employment): `employment_basis` ('paye'), `bonus_amount`, `bonus_frequency`, `is_director boolean`.
+
+**`rental_details`** (1:1 where type = rental, Phase 3e): `property_asset_id` (not null, FK → assets), `void_months numeric(4,2)`, `annual_expenses numeric(14,2)`, `use_property_allowance boolean`, `rent_a_room boolean`.
+
+#### Spending: **Phase 4**
+
+**`outgoings`**
+| Column | Type | Notes |
+|---|---|---|
+| case_id | uuid not null | |
+| category | text check | spending, care_education, professional_fees, gift, other (debt repayments, premiums and contributions are generated from their own tables) |
+| spending_category | text | household_bills, food, transport, holidays, … (for breakdowns) |
+| description | text | |
+| amount / frequency / start_tax_year / end_tax_year / escalation_* | | as for incomes; escalation defaults to `cpi` |
+| is_essential | boolean not null default true | |
+
+**`outgoing_shares`**: `outgoing_id`, `person_id`, `share`. **No rows = split equally (50/50) between the modelled clients.** Rows let an item be one person's or split another way. This drives each person's surplus.
+
+**`gift_details`** (1:1 where category = gift): `recipient_person_id`, `recipient_name`, `is_charity boolean`, `gift_aid boolean`, `gift_type` check ('pet','normal_expenditure','annual_exemption','small_gift','wedding','charity','trust_clt'). Regular gifts from income feed Phase 3f (Gift Aid) and Phase 8 (IHT).
+
+#### Contributions: **Phase 3f** (pension) and **Phase 4** (ISA and others)
+
+**`contributions`**
+| Column | Type | Notes |
+|---|---|---|
+| case_id | uuid not null | |
+| asset_id | uuid not null | target: a DC pension, ISA, LISA, GIA or cash asset |
+| person_id | uuid not null | contributor |
+| employment_income_id | uuid | for workplace pensions (percent-of-salary basis) |
+| method | text check | salary_sacrifice, net_pay, relief_at_source, personal_no_relief (ISA/GIA/cash), employer_only |
+| employee_basis / employee_value | text check ('percent','amount') / numeric | |
+| employer_basis / employer_value | | pension only |
+| frequency / start_tax_year / end_tax_year / escalation_* | | |
+
+Check constraints: pension methods only when the asset is a pension (enforced by trigger); `percent` requires `employment_income_id`.
+
+**`pension_input_history`** (Phase 4): `person_id`, `tax_year`, `pension_input_amount`, `was_scheme_member boolean`. These are the three earlier years used for carry-forward.
+
+#### Assets: core and DC pensions in **Phase 3b**, remaining categories in **Phase 5**
+
+**`assets`**
+| Column | Type | Notes |
+|---|---|---|
+| case_id | uuid not null | |
+| category | text check | property, cash, investment, pension, business, tangible, other |
+| asset_type | text not null | FK → asset_types.code (category must match) |
+| name / provider | text | |
+| current_value | numeric(14,2) not null | as at the case valuation date |
+| growth_rate | numeric(9,6) | null = use the assumption for `asset_types.default_growth_key` |
+| is_system_reserve | boolean not null default false | Cash Reserve. **One per modelled person per case**: auto-created, 100% owned by that person, can't be deleted (uniqueness enforced by a trigger, since the owner is in `asset_ownership`) |
+| notes | text | |
+
+**`asset_ownership`**: `asset_id`, `person_id`, `share`, with `primary key (asset_id, person_id)`. Shares must total 1.0. Joint = two rows at 0.5. `joint_tenancy boolean` on `property_details` and `cash_details` decides survivorship vs a share passing under the will.
+
+One-to-one detail tables (PK = FK = `asset_id`, plus `owner_id`):
+
+| Table | Phase | Key columns |
+|---|---|---|
+| `property_details` | 5 (disposals 3h) | property_use check (main_residence, second_home, buy_to_let, holiday_let, commercial, land, overseas), purchase_price, purchase_date, purchase_costs, sale_costs_rate default 0.015, joint_tenancy boolean, prr_full boolean, prr_occupied_from/to (partial PRR) |
+| `cash_details` | 3c/5 | account_type, interest_rate, is_cash_isa boolean, access check (instant, notice, fixed_term), is_emergency_fund, minimum_balance, joint_tenancy |
+| `investment_details` | 3d/5 | wrapper check (isa, lisa, jisa, gia, onshore_bond, offshore_bond, vct, eis, seis, bpr_portfolio, aim_portfolio, other), platform, yield_rate, income_treatment check (reinvest, distribute), base_cost (GIA cost pool at valuation) |
+| `dc_pension_details` | 3b | pension_type check (sipp, personal, workplace, gpp, ssas, other), uncrystallised_value, crystallised_value (`check (uncrystallised + crystallised = assets.current_value)` via trigger), tfc_rate default 0.25 (for protected TFC), protected_pension_age |
+| `business_details` | 5 | business_type, valuation_basis |
+| `tangible_details` | 5 | tangible_type (depreciation = negative growth_rate) |
+
+**`bond_premiums`** (Phase 3i): `asset_id`, `premium_date`, `amount`, `segments smallint`, `withdrawals_to_date numeric`, `previous_gains numeric`. There is one row per premium (top-up), because the 5% allowance and the years for top-slicing run per premium.
+
+**`subscription_lots`** (Phase 3j): `asset_id`, `lot_type` check (vct, eis, seis), `subscription_date`, `amount`, `relief_rate`, `claim_tax_year`, `carry_back boolean`.
+
+**`asset_iht_details`** (Phase 8, 1:1): `relief_type` check (none, bpr, apr), `relief_rate`, `qualifying_from_date`, `aim_listed boolean`, `in_trust boolean`, `excluded_property boolean`. Pensions need no flag: the engine applies the in-estate rules by date (from April 2027).
+
+#### Guaranteed pensions: **Phase 3a** (separate tables, not assets; see decision D2)
+
+**`state_pensions`**: `person_id` (unique per case), `qualifying_years`, `qualifying_years_as_at date`, `forecast_annual numeric` (optional, from the client's DWP forecast, which takes priority over the calculated amount), `deferral_years`, `continue_accruing boolean` (adds years while working).
+
+**`db_pensions`**: `person_id`, `scheme_name`, `annual_pension`, `pension_as_at date`, `normal_retirement_age`, `revaluation_type` (cpi, rpi, fixed, none) + rate + cap, `escalation_type` + rate, `early_retirement_factor`, `late_retirement_factor`, `commutation_factor`, `spouse_pension_rate`, `cetv` (shown on the balance sheet only), `in_payment boolean`.
+
+**`annuities`**: `person_id`, `provider`, `annual_amount`, `start_date`, `escalation_type` + rate, `guarantee_years`, `joint_life_person_id`, `joint_life_rate`. These are annuities *already in payment*. Future purchases are scenario events.
+
+#### Liabilities: **Phase 4** (student loans in **3g**)
+
+**`liabilities`**
+| Column | Type | Notes |
+|---|---|---|
+| case_id | uuid not null | |
+| category | text check | mortgage, personal_loan, credit_card, asset_finance, family_loan, other |
+| name / lender | text | |
+| balance | numeric(14,2) not null | at the case valuation date |
+| interest_rate | numeric(9,6) | |
+| rate_type | text check (fixed, variable, tracker, discounted) | |
+| fixed_until | date | |
+| reversion_rate | numeric(9,6) | |
+| repayment_type | text check (repayment, interest_only, part_and_part, minimum_payment, balloon) | |
+| monthly_payment | numeric(14,2) | optional; calculated if null |
+| term_end_date | date | |
+| balloon_amount | numeric(14,2) | PCP or part-and-part |
+| min_payment_rate / min_payment_floor | | credit cards |
+| secured_on_asset_id | uuid | FK → assets (mortgage → property; links to Section 24) |
+| offset_asset_id | uuid | FK → assets (offset mortgages) |
+
+A single table with a few category-specific nullable columns (with check constraints per category) rather than detail tables. The liability types share about 90% of their fields (see decision D5).
+
+**`liability_ownership`**: same shape as `asset_ownership`.
+
+**`student_loans`** (Phase 3g): `person_id`, `plan` check (plan_1, plan_2, plan_4, plan_5, postgraduate), `balance`, `balance_as_at date`, `first_repayment_tax_year`. Thresholds, rates and write-off terms come from config. This is separate from `liabilities` because the repayment rules are completely different.
+
+#### Protection: **Phase 4** (payouts used in Phase 8)
+
+**`protection_policies`**: `policy_type` check (term_life, whole_of_life, critical_illness, income_protection, family_income_benefit, death_in_service, relevant_life, other), `basis` check (single_life, joint_first_death, joint_second_death), `cover_amount`, `benefit_amount` + `benefit_frequency` (income products), `cover_escalation` (level, decreasing, increasing), `premium_amount` + `premium_frequency`, `premium_payer` check (personal, employer, company), `start_date`, `end_date`, `in_trust boolean`, `employment_income_id` + `salary_multiple` (death-in-service cover follows salary), `ends_with_employment boolean`.
+
+**`policy_lives`**: `policy_id`, `person_id`, `role` check (life_assured, policy_owner). This replaces the Excel's fixed "second owner" / "second life assured" columns.
+
+#### Estate and IHT: **Phase 8**
+
+**`beneficiary_nominations`**: who receives a specific asset or policy on a death.
+| Column | Notes |
+|---|---|
+| asset_id / policy_id | exactly one set (check constraint) |
+| on_death_of_person_id | null = on the owner's death |
+| beneficiary_kind | check (person, charity, trust, estate, other) |
+| beneficiary_person_id / beneficiary_name | person if kind = person |
+| share | shares for one asset and death scenario must total 1.0 |
+| is_binding | binding nomination vs expression of wish (pensions) |
+
+**`estate_distributions`**: the residuary estate under the will, per deceased person: `deceased_person_id`, `beneficiary_kind`, `beneficiary_person_id` / `beneficiary_name`, `share`, `passes_to_direct_descendant` (calculated from relationships, overridable). **No rows = default: everything to the surviving spouse or civil partner, otherwise equally to children.**
+
+**`lifetime_gifts`**: gifts *already made* before the valuation date (future gifts come from `outgoings` and scenario events): `donor_person_id`, `gift_date`, `amount`, `gift_type` (pet, clt, exempt types), `recipient_person_id` / `recipient_name`.
+
+### 4.5 Scenario decisions: **Phases 6 to 8**
+
+**`funding_strategies`** (Phase 6, 1:1 with scenario): `strategy` check (tax_efficient, isa_first, pension_first, preserve_pension, natural_yield, equalised, custom), `auto_fund_shortfalls boolean default true`, `auto_save_surplus boolean default true`, `surplus_destination` check (own_cash_reserve) default `own_cash_reserve`. More destinations (e.g. ISA first) are a future backlog item, and the check list is simply extended.
+
+**`funding_priority_overrides`** (Phase 6): `scenario_id`, `asset_id`, `priority smallint`, `minimum_balance`, `excluded boolean`. Used for the custom order and per-asset floors.
+
+### 4.6 Scenario events (Phase 7; `death` in Phase 8)
+
+**`scenario_events`**
+| Column | Type | Notes |
+|---|---|---|
+| scenario_id | uuid not null | |
+| event_type | text check | retire, crystallise_take_max_tfc, regular_drawdown, ufpls_regular, buy_annuity, sell_property, downsize_property, one_off_outgoing, one_off_gift, change_spending, end_income, death |
+| person_id | uuid | the person it applies to |
+| asset_id / income_id / outgoing_id | uuid | the record it acts on, where relevant (FKs with cascade) |
+| trigger_kind | text check (age, tax_year) | |
+| trigger_value | smallint not null | age or tax year |
+| params | jsonb not null default '{}' | type-specific parameters (amounts, rates, escalation, joint-life %, new property value…) |
+| sort_order | smallint | order of events in the same year |
+
+**Why JSONB here (the one exception to option (a)):** there will be a dozen-plus event types, each with 2–6 different parameters, and more arriving in Part 2 when the AI creates scenarios. One-to-one detail tables per event type would mean 12+ tiny tables and a migration for every new event. Instead, each `event_type` has a **strict Zod schema in `packages/core`** that is checked on save and when the engine reads it. Anything another table needs to join to (person, asset, income, outgoing, trigger) is a real column with a real foreign key. Only the parameters are JSONB. If you'd prefer typed tables, see decision D3.
+
+---
+
+## 5. Case cloning
+
+`clone_case(source_case_id, new_name)` is a `security invoker` SQL function (so RLS still applies) that runs in one transaction. It:
+1. inserts the new case;
+2. copies each case-scoped table, building an **old-id → new-id map** in a temporary table so foreign keys *between* case rows (e.g. `contributions.asset_id`, `rental_details.property_asset_id`, `scenario_events.asset_id`) point to the new copies;
+3. copies the scenarios and their decisions and overrides.
+
+**Guard test:** a test reads the database catalogue for every table with a `case_id` (or that hangs off a case-scoped table) and fails if `clone_case` doesn't copy it. Adding a table in a later phase without updating cloning breaks the build.
+
+## 6. Which phase creates which table
+
+| Phase | Ticket | Tables |
+|---|---|---|
+| 0 | FAT-40 | clients, people, relationships, cases, scenarios + shared triggers (updated_at, owner checks) |
+| 1 | FAT-18 | case_person_profiles (age_at_death), clone_case() |
+| 1b | FAT-19 | assumption_overrides |
+| 2 | FAT-20 | incomes, employment_details |
+| 3a | FAT-21 | state_pensions, db_pensions, annuities |
+| 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details; profile columns (LSA, protection, MPAA) |
+| 3c | FAT-23 | cash_details |
+| 3d | FAT-24 | investment_details |
+| 3e | FAT-25 | rental_details, property_details; profile column (Section 24 b/f) |
+| 3f | FAT-26 | contributions |
+| 3g | FAT-27 | student_loans |
+| 3h | FAT-28 | property_details disposal/PRR columns; profile column (losses b/f) |
+| 3i | FAT-29 | bond_premiums |
+| 3j | FAT-30 | subscription_lots |
+| 4 | FAT-31 | outgoings, outgoing_shares, gift_details, liabilities, liability_ownership, protection_policies, policy_lives, pension_input_history |
+| 5 | FAT-32 | business_details, tangible_details; Cash Reserve per person |
+| 6 | FAT-33 | funding_strategies, funding_priority_overrides |
+| 7 | FAT-34 | scenario_events |
+| 8 | FAT-35 | asset_iht_details, beneficiary_nominations, estate_distributions, lifetime_gifts; profile columns (late spouse NRB/RNRB) |
+| 10 | FAT-37 | assumption_presets, assumption_preset_values |
+
+## 7. Mapping from the Excel schema
+
+| Excel table | Outcome |
+|---|---|
+| Persons | → `people` (identity) + `case_person_profiles` (facts that change). Linked by `person_id` |
+| PersonRelationships | → `relationships` (symmetric types stored once) |
+| ClientUnit | → `clients`. Base year, risk profile and target income move to `cases` and scenarios / assumptions |
+| ClientUnitMembers | Dropped: `people.client_id` |
+| Scenarios | → `cases` (facts) **and** `scenarios` (decisions). This is the Case level the Excel was missing |
+| Inflows | → `incomes` + detail tables. Engine and pension-generated rows are no longer stored. `tc` codes become engine logic, not stored data |
+| InflowCategories / OutflowCategories | → check constraints and code lookups |
+| Outflows | → `outgoings` + `outgoing_shares` + `gift_details`. Debt, premium and contribution rows are generated, not stored |
+| Assets (+ Property/Cash/Investment extras) | → `assets` + one-to-one detail tables + `asset_ownership` |
+| SubscriptionLots | → `subscription_lots` |
+| Liabilities | → `liabilities` + `liability_ownership`; student loans → `student_loans` |
+| PensionAssets | Split: DC → `assets` + `dc_pension_details`; DB → `db_pensions`; State → `state_pensions`; annuity in payment → `annuities`; drawdown plans → scenario events |
+| DBPensionSurvivorBenefits | → `db_pensions.spouse_pension_rate` (+ the survivor from relationships) |
+| ProtectionPolicies | → `protection_policies` + `policy_lives`; beneficiaries → `beneficiary_nominations` |
+| AssetIHTDetails | → `asset_iht_details` (pension and spouse flags now come from rules and relationships) |
+| AssetBeneficiaries | → `beneficiary_nominations` |
+| IHTAssumptions / TaxConfig / TaxBandOverrides / EconomicAssumptions | → shipped tax tables in code + `assumption_overrides` |
+| AssetFundingRules | → `asset_types` defaults + `funding_priority_overrides` |
+| RetirementStrategies | → strategy definitions in code (`funding_strategies.strategy`) |
+| FundingConfig | → `funding_strategies` (per scenario) |
+| GeneratedFundingTransactions / GeneratedSavingTransactions | **Dropped.** Always recalculated |
+| Lookup Tables | → check constraints, `asset_types`, and code enums |
+
+## 8. Decisions for review
+
+| # | Proposal | Alternative |
+|---|---|---|
+| **D1** | Tax years stored as the `smallint` start year (2026 = 2026/27). Easier ranges and comparisons; shown as "2026/27" | Text `'2026/27'`, as written in the original FAT-139 description |
+| **D2** | State Pension, DB pensions and annuities in payment are **their own tables, not assets** (they're income rights, not capital). DB CETV is shown on the balance sheet only | Model all of them as `assets` with detail tables, as the Excel does |
+| **D3** | `scenario_events.params` as Zod-validated JSONB (the only JSONB in the design) | A detail table per event type |
+| **D4** | Identity on `people` (client level); facts that change (LSA used, NI years, age at death…) on `case_person_profiles`, so cloned cases keep their own history | Everything on `people` |
+| **D5** | Liabilities as a single table with a few category-specific columns | Detail tables per liability category |
+| **D6** | `owner_id` repeated on every table, with composite FKs, so RLS is one simple rule everywhere | `owner_id` only on top-level tables, with RLS policies joining up to the parent (slower and easier to get wrong) |

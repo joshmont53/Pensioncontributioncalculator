@@ -10,7 +10,8 @@
     "dev:server": "pnpm --dir server dev",
     "test": "vitest run",
     "dev:ios": "pnpm --dir mobile ios",
-    "typecheck:mobile": "pnpm --dir mobile typecheck"
+    "typecheck:mobile": "pnpm --dir mobile typecheck",
+    "check:supabase": "node scripts/check-supabase.mjs"
   },
   "dependencies": {
     "@calc/core": "workspace:*",
@@ -45,6 +46,7 @@
     "@radix-ui/react-toggle": "1.1.2",
     "@radix-ui/react-toggle-group": "1.1.2",
     "@radix-ui/react-tooltip": "1.1.8",
+    "@supabase/supabase-js": "^2.120.0",
     "canvas-confetti": "1.9.4",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
