@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import type { Scenario } from '@calc/core/cashflow';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -6,7 +7,7 @@ import { Label } from '../../components/ui/label';
 import { Switch } from '../../components/ui/switch';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
-import { sortScenarios } from '../scenarios';
+import { scenarioPath, sortScenarios } from '../scenarios';
 import { ConfirmDialog } from './form';
 import { ScenarioFormDialog, type ScenarioFormMode } from './ScenarioFormDialog';
 import { Section } from './Section';
@@ -73,7 +74,13 @@ export function ScenariosSection({ caseId, scenarios, reload }: Props) {
             <li key={s.id} aria-label={s.name} className={`flex flex-wrap items-center justify-between gap-3 px-6 py-3 text-sm ${s.archivedAt ? 'opacity-60' : ''}`}>
               <div className="space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium text-[#1a1a18]">{s.name}</span>
+                  {s.archivedAt ? (
+                    <span className="font-medium text-[#1a1a18]">{s.name}</span>
+                  ) : (
+                    <Link to={scenarioPath(caseId, s.id)} className="font-medium text-[#1a1a18] underline-offset-4 hover:underline">
+                      {s.name}
+                    </Link>
+                  )}
                   {s.isBase && <Badge>Base</Badge>}
                   {s.archivedAt && <Badge variant="outline">Archived</Badge>}
                 </div>

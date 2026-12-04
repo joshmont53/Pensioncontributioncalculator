@@ -7,6 +7,7 @@
 
 import { vi } from 'vitest';
 import {
+  AgeAtDeathSetSchema, type AgeAtDeathSet, type CasePersonProfile,
   CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioUpdateSchema,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
@@ -59,12 +60,18 @@ export function makeScenario(caseId: string, over: Partial<Scenario> = {}): Scen
   };
 }
 
+export function makeProfile(c: Pick<Case, 'id' | 'clientId'>, personId: string, over: Partial<CasePersonProfile> = {}): CasePersonProfile {
+  const t = tick();
+  return { id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, ageAtDeath: null, createdAt: t, updatedAt: t, ...over };
+}
+
 export interface FakeData {
   clients?: Client[];
   people?: Person[];
   relationships?: Relationship[];
   cases?: Case[];
   scenarios?: Scenario[];
+  profiles?: CasePersonProfile[];
 }
 
 function check<T>(schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } }, v: unknown): T {
@@ -80,6 +87,7 @@ export function fakeRepository(initial: FakeData = {}) {
     relationships: [...(initial.relationships ?? [])],
     cases: [...(initial.cases ?? [])],
     scenarios: [...(initial.scenarios ?? [])],
+    profiles: [...(initial.profiles ?? [])],
   };
 
   const findClient = (id: string) => {
@@ -185,6 +193,9 @@ export function fakeRepository(initial: FakeData = {}) {
         for (const s of db.scenarios.filter((x) => x.caseId === src.id && (!x.archivedAt || x.isBase))) {
           db.scenarios.push(makeScenario(c.id, { ...s, id: newId(), caseId: c.id, clonedFromScenarioId: s.id, archivedAt: null }));
         }
+        for (const p of db.profiles.filter((x) => x.caseId === src.id)) {
+          db.profiles.push(makeProfile(c, p.personId, { ageAtDeath: p.ageAtDeath }));
+        }
         return { ...c };
       }),
     },
@@ -226,6 +237,18 @@ export function fakeRepository(initial: FakeData = {}) {
         if (!target) throw new RepositoryError('not_found', 'Record not found.');
         for (const x of db.scenarios) if (x.caseId === target.caseId && x.isBase && x.id !== id) patch(db.scenarios, x.id, { isBase: false });
         return patch(db.scenarios, id, { isBase: true });
+      }),
+    },
+    profiles: {
+      listByCase: vi.fn(async (caseId: string) => db.profiles.filter((p) => p.caseId === caseId).map((p) => ({ ...p }))),
+      /** Upsert on (case, person), like the real one. */
+      setAgeAtDeath: vi.fn(async (input: AgeAtDeathSet) => {
+        const v = check(AgeAtDeathSetSchema, input);
+        const existing = db.profiles.find((p) => p.caseId === v.caseId && p.personId === v.personId);
+        if (existing) return patch(db.profiles, existing.id, { ageAtDeath: v.ageAtDeath });
+        const p = makeProfile({ id: v.caseId, clientId: v.clientId }, v.personId, { ageAtDeath: v.ageAtDeath });
+        db.profiles.push(p);
+        return { ...p };
       }),
     },
   };

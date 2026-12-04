@@ -25,3 +25,5 @@ export function sortScenarios(scenarios: Scenario[]): Scenario[] {
     (a, b) => Number(b.isBase) - Number(a.isBase) || a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt),
   );
 }
+
+export const scenarioPath = (caseId: string, scenarioId: string) => `/cash-flow/cases/${caseId}/scenarios/${scenarioId}`;

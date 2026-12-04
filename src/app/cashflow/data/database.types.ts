@@ -14,6 +14,62 @@ export type Database = {
   }
   public: {
     Tables: {
+      case_person_profiles: {
+        Row: {
+          age_at_death: number | null
+          case_id: string
+          client_id: string
+          created_at: string
+          id: string
+          owner_id: string
+          person_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          age_at_death?: number | null
+          case_id: string
+          client_id: string
+          created_at?: string
+          id?: string
+          owner_id?: string
+          person_id: string
+          updated_at?: string
+        }
+        Update: {
+          age_at_death?: number | null
+          case_id?: string
+          client_id?: string
+          created_at?: string
+          id?: string
+          owner_id?: string
+          person_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "case_person_profiles_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "case_person_profiles_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "case_person_profiles_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
       cases: {
         Row: {
           archived_at: string | null

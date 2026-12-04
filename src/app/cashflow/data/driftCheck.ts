@@ -4,7 +4,7 @@
 // the schema, `pnpm typecheck:cashflow` fails on the line for that table.
 
 import type {
-  Case, CaseCreate, Client, ClientCreate, Person, PersonCreate,
+  AgeAtDeathSet, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, Person, PersonCreate,
   Relationship, RelationshipCreate, Scenario, ScenarioCreate,
 } from '@calc/core/cashflow';
 import type { Database } from './database.types';
@@ -33,10 +33,12 @@ export const driftCheck: {
   // baseScenarioName goes to create_case, not to a cases column.
   cases: [MatchesRow<Case, RowOf<'cases'>>, FitsInsert<Omit<CaseCreate, 'baseScenarioName'>, InsertOf<'cases'>>];
   scenarios: [MatchesRow<Scenario, RowOf<'scenarios'>>, FitsInsert<ScenarioCreate, InsertOf<'scenarios'>>];
+  case_person_profiles: [MatchesRow<CasePersonProfile, RowOf<'case_person_profiles'>>, FitsInsert<AgeAtDeathSet, InsertOf<'case_person_profiles'>>];
 } = {
   clients: [true, true],
   people: [true, true],
   relationships: [true, true],
   cases: [true, true],
   scenarios: [true, true],
+  case_person_profiles: [true, true],
 };

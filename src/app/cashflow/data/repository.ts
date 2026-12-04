@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
 import {
+  AgeAtDeathSetSchema, CasePersonProfileSchema, type AgeAtDeathSet, type CasePersonProfile,
   CaseCloneSchema, CaseCreateSchema, CaseSchema, CaseUpdateSchema,
   ClientCreateSchema, ClientSchema, ClientUpdateSchema,
   PersonCreateSchema, PersonSchema, PersonUpdateSchema,
@@ -228,6 +229,27 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       /** Makes this scenario the case's base; the previous base becomes an ordinary scenario. */
       setBase: (id: string): Promise<Scenario> =>
         run(async () => one(ScenarioSchema, await db.rpc('set_base_scenario', { p_scenario_id: id }))),
+    },
+
+    /** Per-case facts about people (FAT-48: age at death). A row exists only once something is overridden. */
+    profiles: {
+      listByCase: (caseId: string): Promise<CasePersonProfile[]> =>
+        run(async () =>
+          rows(CasePersonProfileSchema, await db.from('case_person_profiles').select('*').eq('case_id', caseId).order('created_at')),
+        ),
+      /** Sets the age at death, or clears it (null) to go back to the ONS default. */
+      setAgeAtDeath: (input: AgeAtDeathSet): Promise<CasePersonProfile> =>
+        run(async () => {
+          const v = validate(AgeAtDeathSetSchema, input);
+          return one(
+            CasePersonProfileSchema,
+            await db
+              .from('case_person_profiles')
+              .upsert(snakeize(v) as never, { onConflict: 'case_id,person_id' })
+              .select()
+              .single(),
+          );
+        }),
     },
   };
 }

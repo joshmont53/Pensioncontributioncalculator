@@ -25,7 +25,7 @@ interface CasePageData {
 
 const EMPTY: CasePageData = { caseRecord: null, client: null, scenarios: [], source: null };
 
-/** /cash-flow/cases/:caseId: one case with its scenarios. The cash flow itself arrives in FAT-48. */
+/** /cash-flow/cases/:caseId: one case with its scenarios. Each scenario opens its timeline (ScenarioPage). */
 export default function CasePage() {
   const { caseId = '' } = useParams();
   const repo = useRepository();
@@ -141,7 +141,7 @@ export default function CasePage() {
 
       <ScenariosSection caseId={c.id} scenarios={data.scenarios} reload={state.reload} />
 
-      <div className={`${card} p-6 text-sm text-[#8a8a84]`}>The cash flow timeline will appear here.</div>
+      <p className="text-sm text-[#8a8a84] mb-6">Open a scenario to see its timeline and life expectancy.</p>
 
       <CaseFormDialog
         open={dialog !== null}
