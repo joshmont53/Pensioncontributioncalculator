@@ -1,0 +1,42 @@
+// Compile-time check that the Zod schemas in @calc/core/cashflow still match
+// the database (src/app/cashflow/data/database.types.ts, from `pnpm db:types`).
+// Nothing here runs: if a column is added, renamed or removed without updating
+// the schema, `pnpm typecheck:cashflow` fails on the line for that table.
+
+import type {
+  Case, CaseCreate, Client, ClientCreate, Person, PersonCreate,
+  Relationship, RelationshipCreate, Scenario, ScenarioCreate,
+} from '@calc/core/cashflow';
+import type { Database } from './database.types';
+import type { Camelize } from './caseConvert';
+
+type Tables = Database['public']['Tables'];
+type RowOf<T extends keyof Tables> = Camelize<Tables[T]['Row']>;
+type InsertOf<T extends keyof Tables> = Camelize<Tables[T]['Insert']>;
+
+/** true only if the domain type has exactly the table's columns, with compatible values. */
+type MatchesRow<Domain, Row> = [Exclude<keyof Domain, keyof Row>, Exclude<keyof Row, keyof Domain>] extends [never, never]
+  ? Domain extends Row
+    ? true
+    : { error: 'a column has a different type'; domain: Domain; row: Row }
+  : { error: 'columns differ'; onlyInSchema: Exclude<keyof Domain, keyof Row>; onlyInDatabase: Exclude<keyof Row, keyof Domain> };
+
+/** true only if every create field is a real column. */
+type FitsInsert<Input, Insert> = [Exclude<keyof Input, keyof Insert>] extends [never]
+  ? true
+  : { error: 'create field is not a column'; field: Exclude<keyof Input, keyof Insert> };
+
+export const driftCheck: {
+  clients: [MatchesRow<Client, RowOf<'clients'>>, FitsInsert<ClientCreate, InsertOf<'clients'>>];
+  people: [MatchesRow<Person, RowOf<'people'>>, FitsInsert<PersonCreate, InsertOf<'people'>>];
+  relationships: [MatchesRow<Relationship, RowOf<'relationships'>>, FitsInsert<RelationshipCreate, InsertOf<'relationships'>>];
+  // baseScenarioName goes to create_case, not to a cases column.
+  cases: [MatchesRow<Case, RowOf<'cases'>>, FitsInsert<Omit<CaseCreate, 'baseScenarioName'>, InsertOf<'cases'>>];
+  scenarios: [MatchesRow<Scenario, RowOf<'scenarios'>>, FitsInsert<ScenarioCreate, InsertOf<'scenarios'>>];
+} = {
+  clients: [true, true],
+  people: [true, true],
+  relationships: [true, true],
+  cases: [true, true],
+  scenarios: [true, true],
+};

@@ -179,6 +179,10 @@ The symmetric types (spouse, civil partner, cohabiting) are stored once, enforce
 | cloned_from_scenario_id | uuid | self-FK |
 | archived_at | timestamptz | |
 
+**`create_case(client_id, name, valuation_date, start_tax_year, notes?, base_scenario_name = 'Base')`** (FAT-41): a `security invoker` function that inserts the case and its Base scenario in one transaction, so a case never exists without a Base scenario. RLS applies as for direct inserts; `anon` cannot execute it. The app calls it through the repository (`cases.create`), which defaults `start_tax_year` to the tax year containing `valuation_date`.
+
+**App access** (FAT-41): the UI never queries tables directly. `src/app/cashflow/data/repository.ts` validates input with the shared Zod schemas in `@calc/core/cashflow`, converts camelCase ↔ snake_case, and turns database errors into plain-English `RepositoryError`s. `driftCheck.ts` makes `pnpm typecheck:cashflow` fail if a schema and its table stop matching.
+
 ### 4.2 Per-person case facts: **Phase 1** (life expectancy), extended in Phases 3b, 3e, 3h, 4 and 8
 
 **`case_person_profiles`**: facts about a person that change between reviews. One row per modelled person per case.

@@ -1,0 +1,73 @@
+import { ZodError } from 'zod';
+
+export type RepositoryErrorCode =
+  | 'validation' // input failed the Zod rules (nothing was sent to the database)
+  | 'not_found'
+  | 'conflict' // a uniqueness rule, e.g. a second base scenario
+  | 'invalid_reference' // a linked record is missing or belongs to someone else
+  | 'constraint' // a database check rule
+  | 'permission'
+  | 'unknown';
+
+export interface FieldIssue {
+  path: string;
+  message: string;
+}
+
+/** The only error type the repository throws. `message` is safe to show in the UI. */
+export class RepositoryError extends Error {
+  constructor(
+    readonly code: RepositoryErrorCode,
+    message: string,
+    readonly issues: FieldIssue[] = [],
+    readonly cause?: unknown,
+  ) {
+    super(message);
+    this.name = 'RepositoryError';
+  }
+}
+
+// Friendly messages for the named constraints in supabase/migrations.
+const CONSTRAINT_MESSAGES: Record<string, string> = {
+  scenarios_one_base_per_case: 'This case already has a base scenario.',
+  relationships_symmetric_once: 'This relationship has already been recorded.',
+  relationships_person_id_related_person_id_relationship_type_key: 'This relationship has already been recorded.',
+  relationships_not_self: 'A person cannot have a relationship with themselves.',
+  relationships_dates: 'End date cannot be before start date.',
+  people_client_needs_dob_and_sex: 'A client needs a date of birth and sex.',
+  people_death_after_birth: 'Date of death cannot be before date of birth.',
+};
+
+const CODE_DEFAULTS: Record<string, [RepositoryErrorCode, string]> = {
+  '23505': ['conflict', 'That record already exists.'],
+  '23503': ['invalid_reference', 'A linked record could not be found. It may have been deleted.'],
+  '23514': ['constraint', 'Some of the values are not allowed.'],
+  '23502': ['constraint', 'A required value is missing.'],
+  '42501': ['permission', "You don't have permission to do that."],
+  PGRST116: ['not_found', 'Record not found.'],
+};
+
+interface PostgrestLikeError {
+  code?: string;
+  message?: string;
+}
+
+export function fromZodError(error: ZodError): RepositoryError {
+  const issues = error.issues.map((i) => ({ path: i.path.join('.'), message: i.message }));
+  return new RepositoryError('validation', issues[0]?.message ?? 'Invalid data.', issues, error);
+}
+
+export function fromDatabaseError(error: PostgrestLikeError): RepositoryError {
+  const [code, fallback] = CODE_DEFAULTS[error.code ?? ''] ?? ['unknown', 'Something went wrong saving your changes.'];
+  const constraint = /constraint "([^"]+)"/.exec(error.message ?? '')?.[1];
+  const message = (constraint && CONSTRAINT_MESSAGES[constraint]) || fallback;
+  return new RepositoryError(code, message, [], error);
+}
+
+/** Wraps anything thrown into a RepositoryError. */
+export function toRepositoryError(error: unknown): RepositoryError {
+  if (error instanceof RepositoryError) return error;
+  if (error instanceof ZodError) return fromZodError(error);
+  if (error && typeof error === 'object' && 'code' in error) return fromDatabaseError(error as PostgrestLikeError);
+  return new RepositoryError('unknown', 'Something went wrong saving your changes.', [], error);
+}

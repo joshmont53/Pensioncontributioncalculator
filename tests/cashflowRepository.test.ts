@@ -1,0 +1,275 @@
+import { describe, expect, it } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { createCashFlowRepository } from '../src/app/cashflow/data/repository';
+import { RepositoryError } from '../src/app/cashflow/data/errors';
+import { camelize, snakeize } from '../src/app/cashflow/data/caseConvert';
+import type { Database } from '../src/app/cashflow/data/database.types';
+
+// FAT-41: the repository against a fake Supabase client. The fake records
+// every builder call (from/select/eq/insert/...) and answers queued results,
+// so these tests check exactly what would be sent, without a network.
+
+type Response = { data: unknown; error: unknown };
+type Call = { target: string; chain: [string, unknown[]][] };
+
+function fakeDb(...responses: Response[]) {
+  const calls: Call[] = [];
+  const builder = (call: Call): unknown => {
+    const proxy: unknown = new Proxy(
+      {},
+      {
+        get(_t, prop) {
+          if (prop === 'then') {
+            const r = responses.shift() ?? { data: null, error: null };
+            return (resolve: (v: Response) => unknown, reject: (e: unknown) => unknown) => Promise.resolve(r).then(resolve, reject);
+          }
+          return (...args: unknown[]) => {
+            call.chain.push([String(prop), args]);
+            return proxy;
+          };
+        },
+      },
+    );
+    return proxy;
+  };
+  const db = {
+    from: (table: string) => {
+      const call: Call = { target: `from:${table}`, chain: [] };
+      calls.push(call);
+      return builder(call);
+    },
+    rpc: (fn: string, args: unknown) => {
+      const call: Call = { target: `rpc:${fn}`, chain: [['args', [args]]] };
+      calls.push(call);
+      return builder(call);
+    },
+  };
+  const repo = createCashFlowRepository(db as unknown as SupabaseClient<Database>);
+  return { repo, calls };
+}
+
+const OWNER = '00000000-0000-4000-a000-00000000000a';
+const CLIENT = '10000000-0000-4000-a000-000000000001';
+const P1 = '20000000-0000-4000-a000-000000000001';
+const P2 = '20000000-0000-4000-a000-000000000002';
+const CASE = '30000000-0000-4000-a000-000000000001';
+const TS = '2026-12-04T16:00:00+00:00';
+
+const clientRow = { id: CLIENT, owner_id: OWNER, name: 'Smith', adviser_reference: null, notes: null, archived_at: null, created_at: TS, updated_at: TS };
+const personRow = {
+  id: P1, owner_id: OWNER, client_id: CLIENT, first_name: 'Ann', last_name: 'Smith', date_of_birth: '1965-05-01',
+  sex: 'female', tax_residency: 'ruk', is_client: true, date_of_death: null, notes: null, archived_at: null, created_at: TS, updated_at: TS,
+};
+const caseRow = {
+  id: CASE, owner_id: OWNER, client_id: CLIENT, name: 'Model 2026', valuation_date: '2026-12-01', start_tax_year: 2026,
+  status: 'draft', cloned_from_case_id: null, notes: null, archived_at: null, created_at: TS, updated_at: TS,
+};
+const ok = (data: unknown): Response => ({ data, error: null });
+const pgError = (code: string, message: string): Response => ({ data: null, error: { code, message } });
+
+async function rejection(p: Promise<unknown>): Promise<RepositoryError> {
+  try {
+    await p;
+  } catch (e) {
+    expect(e).toBeInstanceOf(RepositoryError);
+    return e as RepositoryError;
+  }
+  throw new Error('expected the call to fail');
+}
+
+describe('field name conversion', () => {
+  it('round-trips snake_case and camelCase and drops undefined', () => {
+    expect(camelize({ first_name: 'a', date_of_birth: null, id: 1 })).toEqual({ firstName: 'a', dateOfBirth: null, id: 1 });
+    expect(snakeize({ firstName: 'a', dateOfBirth: null, lastName: undefined })).toEqual({ first_name: 'a', date_of_birth: null });
+  });
+});
+
+describe('clients', () => {
+  it('lists active clients by name and returns camelCase records', async () => {
+    const { repo, calls } = fakeDb(ok([clientRow]));
+    const list = await repo.clients.list();
+    expect(list).toEqual([{ id: CLIENT, ownerId: OWNER, name: 'Smith', adviserReference: null, notes: null, archivedAt: null, createdAt: TS, updatedAt: TS }]);
+    expect(calls).toEqual([{ target: 'from:clients', chain: [['select', ['*']], ['is', ['archived_at', null]], ['order', ['name']]] }]);
+  });
+
+  it('can include archived clients', async () => {
+    const { repo, calls } = fakeDb(ok([]));
+    await repo.clients.list({ includeArchived: true });
+    expect(calls[0].chain.map(([m]) => m)).toEqual(['select', 'order']);
+  });
+
+  it('validates and converts before inserting (owner is set by the database)', async () => {
+    const { repo, calls } = fakeDb(ok(clientRow));
+    await repo.clients.create({ name: ' Smith ', adviserReference: 'REF-1' });
+    expect(calls[0].chain[0]).toEqual(['insert', [{ name: 'Smith', adviser_reference: 'REF-1', notes: null }]]);
+  });
+
+  it('rejects invalid data without calling the database', async () => {
+    const { repo, calls } = fakeDb();
+    const e = await rejection(repo.clients.create({ name: '' }));
+    expect(e.code).toBe('validation');
+    expect(e.message).toBe('Name is required');
+    expect(e.issues).toEqual([{ path: 'name', message: 'Name is required' }]);
+    expect(calls).toEqual([]);
+  });
+
+  it('rejects an empty update', async () => {
+    const { repo, calls } = fakeDb();
+    expect((await rejection(repo.clients.update(CLIENT, {}))).message).toBe('Nothing to update.');
+    expect(calls).toEqual([]);
+  });
+
+  it('archives and restores by setting archived_at', async () => {
+    const { repo, calls } = fakeDb(ok({ ...clientRow, archived_at: TS }), ok(clientRow));
+    expect((await repo.clients.archive(CLIENT)).archivedAt).toBe(TS);
+    await repo.clients.restore(CLIENT);
+    const archivedAt = (calls[0].chain[0][1][0] as { archived_at: string }).archived_at;
+    expect(new Date(archivedAt).toString()).not.toBe('Invalid Date');
+    expect(calls[0].chain[1]).toEqual(['eq', ['id', CLIENT]]);
+    expect(calls[1].chain[0]).toEqual(['update', [{ archived_at: null }]]);
+  });
+
+  it('get returns null when not found', async () => {
+    const { repo } = fakeDb(ok(null));
+    expect(await repo.clients.get(CLIENT)).toBeNull();
+  });
+});
+
+describe('people', () => {
+  it('lists clients first for a household', async () => {
+    const { repo, calls } = fakeDb(ok([personRow]));
+    const [ann] = await repo.people.listByClient(CLIENT);
+    expect(ann.firstName).toBe('Ann');
+    expect(ann.sex).toBe('female');
+    expect(calls[0].chain).toEqual([
+      ['select', ['*']],
+      ['eq', ['client_id', CLIENT]],
+      ['is', ['archived_at', null]],
+      ['order', ['is_client', { ascending: false }]],
+      ['order', ['created_at']],
+    ]);
+  });
+
+  it('inserts with defaults and snake_case columns', async () => {
+    const { repo, calls } = fakeDb(ok(personRow));
+    await repo.people.create({ clientId: CLIENT, firstName: 'Ann', isClient: true, dateOfBirth: '1965-05-01', sex: 'female' });
+    expect(calls[0].chain[0]).toEqual([
+      'insert',
+      [{ client_id: CLIENT, first_name: 'Ann', last_name: null, date_of_birth: '1965-05-01', sex: 'female', tax_residency: 'ruk', is_client: true, notes: null }],
+    ]);
+  });
+
+  it('a client without DOB/sex never reaches the database', async () => {
+    const { repo, calls } = fakeDb();
+    const e = await rejection(repo.people.create({ clientId: CLIENT, firstName: 'Ann', isClient: true }));
+    expect(e.issues.map((i) => i.path)).toEqual(['dateOfBirth', 'sex']);
+    expect(calls).toEqual([]);
+  });
+
+  it('updates only the fields given', async () => {
+    const { repo, calls } = fakeDb(ok(personRow));
+    await repo.people.update(P1, { lastName: 'Jones' });
+    expect(calls[0].chain[0]).toEqual(['update', [{ last_name: 'Jones' }]]);
+  });
+
+  it('rejects a database row that breaks the schema (e.g. an unknown sex)', async () => {
+    const { repo } = fakeDb(ok([{ ...personRow, sex: 'x' }]));
+    expect((await rejection(repo.people.listByClient(CLIENT))).code).toBe('validation');
+  });
+});
+
+describe('relationships', () => {
+  const relRow = {
+    id: '50000000-0000-4000-a000-000000000001', owner_id: OWNER, client_id: CLIENT, person_id: P1, related_person_id: P2,
+    relationship_type: 'spouse', start_date: null, end_date: null, notes: null, created_at: TS, updated_at: TS,
+  };
+
+  it('creates a relationship', async () => {
+    const { repo } = fakeDb(ok(relRow));
+    const r = await repo.relationships.create({ clientId: CLIENT, personId: P1, relatedPersonId: P2, relationshipType: 'spouse' });
+    expect(r.relatedPersonId).toBe(P2);
+  });
+
+  it('explains a duplicate spouse in plain English', async () => {
+    const { repo } = fakeDb(pgError('23505', 'duplicate key value violates unique constraint "relationships_symmetric_once"'));
+    const e = await rejection(repo.relationships.create({ clientId: CLIENT, personId: P2, relatedPersonId: P1, relationshipType: 'spouse' }));
+    expect(e.code).toBe('conflict');
+    expect(e.message).toBe('This relationship has already been recorded.');
+  });
+
+  it('deletes, and reports not found when nothing was deleted', async () => {
+    const { repo, calls } = fakeDb(ok([{ id: relRow.id }]), ok([]));
+    await repo.relationships.delete(relRow.id);
+    expect(calls[0].chain).toEqual([['delete', []], ['eq', ['id', relRow.id]], ['select', ['id']]]);
+    expect((await rejection(repo.relationships.delete(relRow.id))).code).toBe('not_found');
+  });
+});
+
+describe('cases', () => {
+  it('creates the case and its Base scenario through create_case', async () => {
+    const { repo, calls } = fakeDb(ok(caseRow));
+    const c = await repo.cases.create({ clientId: CLIENT, name: 'Model 2026', valuationDate: '2026-12-01' });
+    expect(c.startTaxYear).toBe(2026);
+    expect(calls).toEqual([
+      {
+        target: 'rpc:create_case',
+        chain: [['args', [{ p_client_id: CLIENT, p_name: 'Model 2026', p_valuation_date: '2026-12-01', p_start_tax_year: 2026, p_base_scenario_name: 'Base' }]]],
+      },
+    ]);
+  });
+
+  it('passes notes and a custom base scenario name', async () => {
+    const { repo, calls } = fakeDb(ok(caseRow));
+    await repo.cases.create({ clientId: CLIENT, name: 'M', valuationDate: '2027-01-10', notes: 'n', baseScenarioName: 'Current plan' });
+    expect(calls[0].chain[0][1][0]).toMatchObject({ p_start_tax_year: 2026, p_notes: 'n', p_base_scenario_name: 'Current plan' });
+  });
+
+  it("explains a client that doesn't exist or isn't yours", async () => {
+    const { repo } = fakeDb(pgError('23503', 'insert or update on table "cases" violates foreign key constraint "cases_client_id_owner_id_fkey"'));
+    const e = await rejection(repo.cases.create({ clientId: CLIENT, name: 'M', valuationDate: '2026-12-01' }));
+    expect(e.code).toBe('invalid_reference');
+  });
+
+  it('lists newest valuation first', async () => {
+    const { repo, calls } = fakeDb(ok([caseRow]));
+    await repo.cases.listByClient(CLIENT);
+    expect(calls[0].chain.at(-1)).toEqual(['order', ['valuation_date', { ascending: false }]]);
+  });
+});
+
+describe('scenarios', () => {
+  it('explains a second base scenario', async () => {
+    const { repo } = fakeDb(pgError('23505', 'duplicate key value violates unique constraint "scenarios_one_base_per_case"'));
+    const e = await rejection(repo.scenarios.create({ caseId: CASE, name: 'Another', isBase: true }));
+    expect(e.message).toBe('This case already has a base scenario.');
+  });
+
+  it('lists the base scenario first, then by sort order', async () => {
+    const { repo, calls } = fakeDb(ok([]));
+    await repo.scenarios.listByCase(CASE);
+    expect(calls[0].chain.slice(-3)).toEqual([
+      ['order', ['is_base', { ascending: false }]],
+      ['order', ['sort_order']],
+      ['order', ['created_at']],
+    ]);
+  });
+});
+
+describe('database errors', () => {
+  it.each([
+    ['PGRST116', 'JSON object requested, multiple (or no) rows returned', 'not_found', 'Record not found.'],
+    ['42501', 'new row violates row-level security policy', 'permission', "You don't have permission to do that."],
+    ['23514', 'new row violates check constraint "people_client_needs_dob_and_sex"', 'constraint', 'A client needs a date of birth and sex.'],
+    ['XX000', 'boom', 'unknown', 'Something went wrong saving your changes.'],
+  ])('%s → %s', async (code, message, expectedCode, expectedMessage) => {
+    const { repo } = fakeDb(pgError(code, message));
+    const e = await rejection(repo.people.update(P1, { firstName: 'Ann' }));
+    expect([e.code, e.message]).toEqual([expectedCode, expectedMessage]);
+  });
+
+  it('turns a network failure into a RepositoryError', async () => {
+    const db = { from: () => { throw new TypeError('Failed to fetch'); } };
+    const repo = createCashFlowRepository(db as unknown as SupabaseClient<Database>);
+    expect((await rejection(repo.clients.list())).code).toBe('unknown');
+  });
+});

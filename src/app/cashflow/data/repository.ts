@@ -1,0 +1,211 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { z } from 'zod';
+import {
+  CaseCreateSchema, CaseSchema, CaseUpdateSchema,
+  ClientCreateSchema, ClientSchema, ClientUpdateSchema,
+  PersonCreateSchema, PersonSchema, PersonUpdateSchema,
+  RelationshipCreateSchema, RelationshipSchema, RelationshipUpdateSchema,
+  ScenarioCreateSchema, ScenarioSchema, ScenarioUpdateSchema,
+  type Case, type CaseCreate, type CaseUpdate,
+  type Client, type ClientCreate, type ClientUpdate,
+  type Person, type PersonCreate, type PersonUpdate,
+  type Relationship, type RelationshipCreate, type RelationshipUpdate,
+  type Scenario, type ScenarioCreate, type ScenarioUpdate,
+} from '@calc/core/cashflow';
+import type { Database } from './database.types';
+import { camelize, snakeize } from './caseConvert';
+import { fromDatabaseError, RepositoryError, toRepositoryError } from './errors';
+import { getSupabase } from './supabaseClient';
+
+type Db = SupabaseClient<Database>;
+type Table = keyof Database['public']['Tables'];
+type Result = { data: unknown; error: { code?: string; message?: string } | null };
+
+export interface ListOptions {
+  /** Include archived records (hidden by default). */
+  includeArchived?: boolean;
+}
+
+/** Validate input before anything is sent. */
+function validate<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
+  const result = schema.safeParse(input);
+  if (!result.success) throw toRepositoryError(result.error);
+  return result.data;
+}
+
+function ensureChanges(patch: object) {
+  if (Object.values(patch).every((v) => v === undefined)) {
+    throw new RepositoryError('validation', 'Nothing to update.');
+  }
+}
+
+/** Check a Supabase result and convert rows to camelCase domain objects. */
+function rows<T>(schema: z.ZodType<T>, { data, error }: Result): T[] {
+  if (error) throw fromDatabaseError(error);
+  return ((data as object[] | null) ?? []).map((r) => schema.parse(camelize(r)));
+}
+
+function one<T>(schema: z.ZodType<T>, { data, error }: Result): T {
+  if (error) throw fromDatabaseError(error);
+  if (!data) throw new RepositoryError('not_found', 'Record not found.');
+  return schema.parse(camelize(data as object));
+}
+
+function maybeOne<T>(schema: z.ZodType<T>, { data, error }: Result): T | null {
+  if (error) throw fromDatabaseError(error);
+  return data ? schema.parse(camelize(data as object)) : null;
+}
+
+/** Wrap so callers only ever see RepositoryError. */
+async function run<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    throw toRepositoryError(e);
+  }
+}
+
+// Shared create / get / update / archive for the simple tables.
+function crud<T>(db: Db, table: Table, schema: z.ZodType<T>) {
+  // Casts: the generic table name loses supabase-js's per-table typing; the
+  // schemas and the drift check (driftCheck.ts) keep the shapes honest.
+  const from = () => db.from(table) as unknown as ReturnType<Db['from']>;
+  return {
+    async insert(values: Record<string, unknown>): Promise<T> {
+      return one(schema, await from().insert(values as never).select().single());
+    },
+    async get(id: string): Promise<T | null> {
+      return maybeOne(schema, await from().select('*').eq('id', id).maybeSingle());
+    },
+    async update(id: string, values: Record<string, unknown>): Promise<T> {
+      return one(schema, await from().update(values as never).eq('id', id).select().single());
+    },
+  };
+}
+
+export function createCashFlowRepository(db: Db = getSupabase()) {
+  const clientsT = crud(db, 'clients', ClientSchema);
+  const peopleT = crud(db, 'people', PersonSchema);
+  const relationshipsT = crud(db, 'relationships', RelationshipSchema);
+  const casesT = crud(db, 'cases', CaseSchema);
+  const scenariosT = crud(db, 'scenarios', ScenarioSchema);
+  const now = () => new Date().toISOString();
+
+  return {
+    clients: {
+      list: ({ includeArchived = false }: ListOptions = {}): Promise<Client[]> =>
+        run(async () => {
+          let q = db.from('clients').select('*');
+          if (!includeArchived) q = q.is('archived_at', null);
+          return rows(ClientSchema, await q.order('name'));
+        }),
+      get: (id: string) => run(() => clientsT.get(id)),
+      create: (input: ClientCreate) => run(() => clientsT.insert(snakeize(validate(ClientCreateSchema, input)))),
+      update: (id: string, patch: ClientUpdate) =>
+        run(() => {
+          const v = validate(ClientUpdateSchema, patch);
+          ensureChanges(v);
+          return clientsT.update(id, snakeize(v));
+        }),
+      archive: (id: string) => run(() => clientsT.update(id, { archived_at: now() })),
+      restore: (id: string) => run(() => clientsT.update(id, { archived_at: null })),
+    },
+
+    people: {
+      listByClient: (clientId: string, { includeArchived = false }: ListOptions = {}): Promise<Person[]> =>
+        run(async () => {
+          let q = db.from('people').select('*').eq('client_id', clientId);
+          if (!includeArchived) q = q.is('archived_at', null);
+          return rows(PersonSchema, await q.order('is_client', { ascending: false }).order('created_at'));
+        }),
+      get: (id: string) => run(() => peopleT.get(id)),
+      create: (input: PersonCreate) => run(() => peopleT.insert(snakeize(validate(PersonCreateSchema, input)))),
+      update: (id: string, patch: PersonUpdate) =>
+        run(() => {
+          const v = validate(PersonUpdateSchema, patch);
+          ensureChanges(v);
+          return peopleT.update(id, snakeize(v));
+        }),
+      archive: (id: string) => run(() => peopleT.update(id, { archived_at: now() })),
+      restore: (id: string) => run(() => peopleT.update(id, { archived_at: null })),
+    },
+
+    relationships: {
+      listByClient: (clientId: string): Promise<Relationship[]> =>
+        run(async () =>
+          rows(RelationshipSchema, await db.from('relationships').select('*').eq('client_id', clientId).order('created_at')),
+        ),
+      create: (input: RelationshipCreate) =>
+        run(() => relationshipsT.insert(snakeize(validate(RelationshipCreateSchema, input)))),
+      update: (id: string, patch: RelationshipUpdate) =>
+        run(() => {
+          const v = validate(RelationshipUpdateSchema, patch);
+          ensureChanges(v);
+          return relationshipsT.update(id, snakeize(v));
+        }),
+      /** Relationships are deleted outright (no archive). */
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('relationships').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    cases: {
+      listByClient: (clientId: string, { includeArchived = false }: ListOptions = {}): Promise<Case[]> =>
+        run(async () => {
+          let q = db.from('cases').select('*').eq('client_id', clientId);
+          if (!includeArchived) q = q.is('archived_at', null);
+          return rows(CaseSchema, await q.order('valuation_date', { ascending: false }));
+        }),
+      get: (id: string) => run(() => casesT.get(id)),
+      /** Creates the case and its Base scenario in one transaction. */
+      create: (input: CaseCreate): Promise<Case> =>
+        run(async () => {
+          const v = validate(CaseCreateSchema, input);
+          return one(
+            CaseSchema,
+            await db.rpc('create_case', {
+              p_client_id: v.clientId,
+              p_name: v.name,
+              p_valuation_date: v.valuationDate,
+              p_start_tax_year: v.startTaxYear,
+              p_base_scenario_name: v.baseScenarioName,
+              ...(v.notes ? { p_notes: v.notes } : {}),
+            }),
+          );
+        }),
+      update: (id: string, patch: CaseUpdate) =>
+        run(() => {
+          const v = validate(CaseUpdateSchema, patch);
+          ensureChanges(v);
+          return casesT.update(id, snakeize(v));
+        }),
+      archive: (id: string) => run(() => casesT.update(id, { archived_at: now() })),
+      restore: (id: string) => run(() => casesT.update(id, { archived_at: null })),
+    },
+
+    scenarios: {
+      listByCase: (caseId: string, { includeArchived = false }: ListOptions = {}): Promise<Scenario[]> =>
+        run(async () => {
+          let q = db.from('scenarios').select('*').eq('case_id', caseId);
+          if (!includeArchived) q = q.is('archived_at', null);
+          return rows(ScenarioSchema, await q.order('is_base', { ascending: false }).order('sort_order').order('created_at'));
+        }),
+      get: (id: string) => run(() => scenariosT.get(id)),
+      create: (input: ScenarioCreate) =>
+        run(() => scenariosT.insert(snakeize(validate(ScenarioCreateSchema, input)))),
+      update: (id: string, patch: ScenarioUpdate) =>
+        run(() => {
+          const v = validate(ScenarioUpdateSchema, patch);
+          ensureChanges(v);
+          return scenariosT.update(id, snakeize(v));
+        }),
+      archive: (id: string) => run(() => scenariosT.update(id, { archived_at: now() })),
+      restore: (id: string) => run(() => scenariosT.update(id, { archived_at: null })),
+    },
+  };
+}
+
+export type CashFlowRepository = ReturnType<typeof createCashFlowRepository>;
