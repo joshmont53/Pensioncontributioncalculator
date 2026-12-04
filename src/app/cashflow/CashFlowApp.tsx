@@ -2,8 +2,10 @@ import { Navigate, Route, Routes } from 'react-router';
 import { AuthProvider } from './auth/AuthProvider';
 import { RequireAuth } from './auth/RequireAuth';
 import { CASH_FLOW_HOME } from './auth/safeNext';
+import { RepositoryProvider } from './data/RepositoryProvider';
 import CashFlowLoginPage from './pages/CashFlowLoginPage';
-import CashFlowHomePage from './pages/CashFlowHomePage';
+import ClientListPage from './pages/ClientListPage';
+import ClientPage from './pages/ClientPage';
 
 /** Routes under /cash-flow/*. Everything except login needs a signed-in user. */
 export function CashFlowRoutes() {
@@ -11,7 +13,8 @@ export function CashFlowRoutes() {
     <Routes>
       <Route path="login" element={<CashFlowLoginPage />} />
       <Route element={<RequireAuth />}>
-        <Route index element={<CashFlowHomePage />} />
+        <Route index element={<ClientListPage />} />
+        <Route path="clients/:clientId" element={<ClientPage />} />
       </Route>
       <Route path="*" element={<Navigate to={CASH_FLOW_HOME} replace />} />
     </Routes>
@@ -22,7 +25,9 @@ export function CashFlowRoutes() {
 export default function CashFlowApp() {
   return (
     <AuthProvider>
-      <CashFlowRoutes />
+      <RepositoryProvider>
+        <CashFlowRoutes />
+      </RepositoryProvider>
     </AuthProvider>
   );
 }

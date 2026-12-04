@@ -6,6 +6,8 @@ import type { Session } from '@supabase/supabase-js';
 import { AuthProvider, type AuthClient } from '../src/app/cashflow/auth/AuthProvider';
 import { CashFlowRoutes } from '../src/app/cashflow/CashFlowApp';
 import { safeNext } from '../src/app/cashflow/auth/safeNext';
+import { RepositoryProvider } from '../src/app/cashflow/data/RepositoryProvider';
+import { fakeRepository } from './cashflow/fakeRepository';
 
 // FAT-39: the cash flow area is only reachable when signed in. Supabase is
 // replaced with a fake auth client, so these tests never touch the network.
@@ -44,10 +46,12 @@ function renderAt(path: string | { pathname: string; search?: string; state?: un
   return render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider auth={client}>
-        <Routes>
-          <Route path="/cash-flow/*" element={<CashFlowRoutes />} />
-        </Routes>
-        <CurrentPath />
+        <RepositoryProvider repository={fakeRepository().repository}>
+          <Routes>
+            <Route path="/cash-flow/*" element={<CashFlowRoutes />} />
+          </Routes>
+          <CurrentPath />
+        </RepositoryProvider>
       </AuthProvider>
     </MemoryRouter>,
   );
