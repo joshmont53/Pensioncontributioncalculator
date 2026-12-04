@@ -6,6 +6,7 @@
 export const ECONOMIC_KEYS = [
   'economic.cpi', 'economic.rpi', 'economic.earnings', 'economic.salaryGrowth', 'economic.investmentReturn',
   'economic.pensionReturn', 'economic.cashReturn', 'economic.propertyGrowth', 'economic.rentalGrowth', 'economic.businessGrowth',
+  'economic.tripleLockMinimum',
 ] as const;
 export type EconomicKey = (typeof ECONOMIC_KEYS)[number];
 
@@ -83,6 +84,12 @@ export const ECONOMIC_ASSUMPTIONS: Record<EconomicKey, EconomicAssumption> = {
     description: 'Default growth for business interests.',
     defaults: [{ from: 2026, value: 0.02 }],
     basis: 'Adviser assumption',
+  },
+  'economic.tripleLockMinimum': {
+    label: 'Triple lock minimum increase',
+    description: 'The State Pension rises each year by the highest of CPI, average earnings growth and this.',
+    defaults: [{ from: 2026, value: 0.025 }],
+    basis: 'Triple lock policy',
   },
 };
 export const ECONOMIC_MIN_RATE = -0.2;

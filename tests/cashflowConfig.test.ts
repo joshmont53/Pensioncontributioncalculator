@@ -25,6 +25,7 @@ describe('registry', () => {
     expect([...ECONOMIC_KEYS].sort()).toEqual([
       'economic.businessGrowth', 'economic.cashReturn', 'economic.cpi', 'economic.earnings', 'economic.investmentReturn',
       'economic.pensionReturn', 'economic.propertyGrowth', 'economic.rentalGrowth', 'economic.rpi', 'economic.salaryGrowth',
+      'economic.tripleLockMinimum',
     ]);
     expect(CONFIG_KEYS).toHaveLength(TAX_KEYS.length + ECONOMIC_KEYS.length);
   });
@@ -55,6 +56,7 @@ describe('economic defaults', () => {
     expect(at('economic.propertyGrowth', 2026)).toBe(0.03);
     expect(at('economic.rentalGrowth', 2026)).toBe(0.03);
     expect(at('economic.businessGrowth', 2026)).toBe(0.02);
+    expect(at('economic.tripleLockMinimum', 2026)).toBe(0.025);
   });
   it('RPI "same as CPI" follows a changed CPI', () => {
     expect(economicDefault('economic.rpi', 2031, (k, y) => (k === 'economic.cpi' && y === 2031 ? 0.045 : undefined))).toBe(0.045);

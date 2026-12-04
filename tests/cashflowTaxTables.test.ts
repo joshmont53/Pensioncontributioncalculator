@@ -41,8 +41,8 @@ describe('completeness', () => {
       for (const key of TAX_KEYS) {
         const p = y.provenance[key];
         if (y.year <= def(key).knownTo) {
-          expect(p.status).not.toBe('projected');
-          if (p.status !== 'projected') expect(SOURCES[p.source]).toBeDefined();
+          expect(['legislated', 'announced']).toContain(p.status); // never projected, nor pinned without overrides
+          if (p.status === 'legislated' || p.status === 'announced') expect(SOURCES[p.source]).toBeDefined();
         } else {
           expect(p).toMatchObject({ status: 'projected', rule: expect.any(String) });
         }

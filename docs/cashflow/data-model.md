@@ -255,6 +255,12 @@ The shipped tax tables live in code (`packages/core/src/cashflow/taxTables`), no
 - `clone_case` copies case overrides and the overrides of the scenarios it copies (archived scenarios' are left behind); `duplicate_scenario` copies a scenario's overrides. Both are one-off snapshots: later edits don't flow between copies.
 - Repository: `overrides.listGlobal`, `listForCase` (global + case + scenario rows, for the FAT-50 resolver), `create`, `update` (a new value is checked against the stored key's range), `delete`.
 
+**Resolver (FAT-50,** `packages/core/src/cashflow/config/resolve.ts`**):** `resolveConfig({ fromYear, toYear, overrides, caseId, scenarioId, levels? })` returns every setting for each tax year (from 2026/27) with its source.
+- Priority: scenario override > case override > adviser default > shipped tax tables / economic defaults. At most one override per level covers a year (the no-overlap rule), so "per-year" and "all-years" overrides at one level never compete.
+- Overrides join the year-by-year chain: projected tax figures carry on from an overridden value; published figures return when the override ends; sums (e.g. NI UEL = PA + basic rate limit) follow their parts unless overridden themselves; CPI, RPI, earnings and the triple lock minimum (now a setting, `economic.tripleLockMinimum`, 2.5%) drive uprating, and RPI's "same as CPI" follows an overridden CPI.
+- Rows for other cases or scenarios are skipped; rows that apply but can't be used (unknown setting, value out of range) are returned in `ignored`. Yes/no settings stored as 1/0 come back as booleans.
+- `inheritedLevels(level)` gives what a level falls back to, so "reset" (deleting an override) and the panel's "inherited" value use the same code. `describeSource()` gives labels such as "Case override, 2027/28 only (note)", "Scenario override from 2031/32", "Adviser default, all years", "Legislated: <source>", "Projected: CPI", "Default: Bank of England inflation target".
+
 **`assumption_presets`** + **`assumption_preset_values`** (Phase 10): named sets (Cautious / Central / Optimistic) applied by copying values into overrides.
 
 ### 4.4 Case facts

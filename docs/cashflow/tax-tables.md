@@ -7,7 +7,7 @@ Values by tax year. **Bold** = legislated; *italic †* = announced (policy publ
 or a proposed rate); plain ‡ = projected by the rule shown. Rates as percentages; money in £ a year unless marked /wk.
 
 Projected years use the default economic assumptions (docs/cashflow/config-keys.md; overridable from Phase 1b): CPI 2%,
-RPI 3% from 2026/27; same as CPI inflation from 2030/31, earnings 3.5%; triple lock = highest of CPI, earnings and 2.5%.
+RPI 3% from 2026/27; same as CPI inflation from 2030/31, earnings 3.5%; triple lock = highest of CPI, earnings and the triple lock minimum (2.5%).
 
 ## Income tax
 

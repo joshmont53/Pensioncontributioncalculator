@@ -11,21 +11,25 @@ export interface ProjectionAssumptions {
   cpi: number | ((year: number) => number);
   rpi: number | ((year: number) => number);
   earnings: number | ((year: number) => number);
+  /** Triple lock floor; defaults to the economic.tripleLockMinimum setting. */
+  tripleLockMinimum?: number | ((year: number) => number);
 }
+
+/** A value to use instead of the published or projected one (adviser overrides, FAT-50). */
+export type PinnedValue = (key: TaxKey, year: number) => TaxValue | undefined;
 
 /** The shipped economic defaults (config/economic.ts); overrides are applied by the resolver (FAT-50). */
 export const DEFAULT_PROJECTION_ASSUMPTIONS: ProjectionAssumptions = {
   cpi: economicDefaultRate('economic.cpi'),
   rpi: economicDefaultRate('economic.rpi'),
   earnings: economicDefaultRate('economic.earnings'),
+  tripleLockMinimum: economicDefaultRate('economic.tripleLockMinimum'),
 };
-
-/** Triple lock floor. */
-export const TRIPLE_LOCK_MINIMUM = 0.025;
 
 export type Provenance =
   | { status: 'legislated' | 'announced'; source: SourceId; note?: string }
-  | { status: 'projected'; rule: string };
+  | { status: 'projected'; rule: string }
+  | { status: 'pinned' };
 
 export interface ResolvedTaxYear {
   year: number;
@@ -64,7 +68,12 @@ function published(key: TaxKey, year: number): { value: TaxValue; provenance: Pr
  * Years up to each key's `knownTo` use the published figures; later years
  * follow the key's projection rule.
  */
-export function resolveTaxYears(toYear: number, assumptions: ProjectionAssumptions = DEFAULT_PROJECTION_ASSUMPTIONS): ResolvedTaxYear[] {
+export function resolveTaxYears(
+  toYear: number,
+  assumptions: ProjectionAssumptions = DEFAULT_PROJECTION_ASSUMPTIONS,
+  pinned?: PinnedValue,
+): ResolvedTaxYear[] {
+  const floor = assumptions.tripleLockMinimum ?? DEFAULT_PROJECTION_ASSUMPTIONS.tripleLockMinimum!;
   if (!Number.isInteger(toYear) || toYear < FIRST_TAX_YEAR) {
     throw new Error(`Tax tables start in ${FIRST_TAX_YEAR}; got ${toYear}`);
   }
@@ -77,6 +86,13 @@ export function resolveTaxYears(toYear: number, assumptions: ProjectionAssumptio
 
     for (const key of TAX_KEYS) {
       const d = def(key);
+      const pin = pinned?.(key, year);
+      if (pin !== undefined) {
+        // later projected years carry on from this value
+        values[key] = pin;
+        provenance[key] = { status: 'pinned' };
+        continue;
+      }
       if (year <= d.knownTo) {
         const p = published(key, year);
         values[key] = p.value;
@@ -93,7 +109,7 @@ export function resolveTaxYears(toYear: number, assumptions: ProjectionAssumptio
       } else {
         const rate =
           projection.by === 'tripleLock'
-            ? Math.max(rateFor(assumptions.cpi, year), rateFor(assumptions.earnings, year), TRIPLE_LOCK_MINIMUM)
+            ? Math.max(rateFor(assumptions.cpi, year), rateFor(assumptions.earnings, year), rateFor(floor, year))
             : rateFor(assumptions[projection.by], year);
         values[key] = round(last * (1 + rate), projection.round);
         provenance[key] = { status: 'projected', rule: projection.by === 'tripleLock' ? 'triple lock' : `${projection.by.toUpperCase()}` };
@@ -112,6 +128,6 @@ export function resolveTaxYears(toYear: number, assumptions: ProjectionAssumptio
 }
 
 /** The tax table values for one tax year (2026 = 2026/27). */
-export function resolveTaxYear(year: number, assumptions?: ProjectionAssumptions): ResolvedTaxYear {
-  return resolveTaxYears(year, assumptions).at(-1)!;
+export function resolveTaxYear(year: number, assumptions?: ProjectionAssumptions, pinned?: PinnedValue): ResolvedTaxYear {
+  return resolveTaxYears(year, assumptions, pinned).at(-1)!;
 }

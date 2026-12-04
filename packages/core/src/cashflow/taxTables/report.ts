@@ -1,5 +1,5 @@
 import { TAX_KEYS, TAX_TABLE, type TaxKeyDef, type TaxUnit, type TaxValue } from './data.js';
-import { DEFAULT_PROJECTION_ASSUMPTIONS, resolveTaxYears, TRIPLE_LOCK_MINIMUM, type ProjectionAssumptions } from './resolve.js';
+import { DEFAULT_PROJECTION_ASSUMPTIONS, resolveTaxYears, type ProjectionAssumptions } from './resolve.js';
 import { SOURCES, type SourceId } from './sources.js';
 import { taxYearLabel } from '../taxYear.js';
 import type { EconomicKey } from '../config/economic.js';
@@ -47,7 +47,7 @@ export function renderTaxTableReport(toYear: number, assumptions: ProjectionAssu
     'or a proposed rate); plain ‡ = projected by the rule shown. Rates as percentages; money in £ a year unless marked /wk.',
     '',
     `Projected years use the default economic assumptions (docs/cashflow/config-keys.md; overridable from Phase 1b): CPI ${describe(assumptions.cpi, 'economic.cpi', isDefault)},`,
-    `RPI ${describe(assumptions.rpi, 'economic.rpi', isDefault)}, earnings ${describe(assumptions.earnings, 'economic.earnings', isDefault)}; triple lock = highest of CPI, earnings and ${TRIPLE_LOCK_MINIMUM * 100}%.`,
+    `RPI ${describe(assumptions.rpi, 'economic.rpi', isDefault)}, earnings ${describe(assumptions.earnings, 'economic.earnings', isDefault)}; triple lock = highest of CPI, earnings and the triple lock minimum (${describe(assumptions.tripleLockMinimum ?? DEFAULT_PROJECTION_ASSUMPTIONS.tripleLockMinimum!, 'economic.tripleLockMinimum', true)}).`,
     '',
   ];
 
