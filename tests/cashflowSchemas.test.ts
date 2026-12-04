@@ -189,8 +189,12 @@ describe('scenarios', () => {
       name: 'Retire at 60',
       description: null,
       sortOrder: 0,
-      isBase: false,
     });
+  });
+
+  it('never sets the base flag through create or update (set_base_scenario does)', () => {
+    expect(ScenarioCreateSchema.parse({ caseId: A, name: 'X', isBase: true })).not.toHaveProperty('isBase');
+    expect(ScenarioUpdateSchema.parse({ isBase: true })).toEqual({});
   });
 
   it('validates name and sort order', () => {

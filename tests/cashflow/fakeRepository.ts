@@ -8,9 +8,10 @@
 import { vi } from 'vitest';
 import {
   CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
-  RelationshipCreateSchema, RelationshipUpdateSchema,
+  RelationshipCreateSchema, RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioUpdateSchema,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
   type Relationship, type RelationshipCreate, type RelationshipUpdate, type Scenario,
+  type ScenarioCreate, type ScenarioDuplicate, type ScenarioUpdate,
 } from '@calc/core/cashflow';
 import { RepositoryError, toRepositoryError } from '../../src/app/cashflow/data/errors';
 import type { CashFlowRepository } from '../../src/app/cashflow/data/repository';
@@ -188,12 +189,44 @@ export function fakeRepository(initial: FakeData = {}) {
       }),
     },
     scenarios: {
-      listByCase: vi.fn(async (caseId: string) =>
+      listByCase: vi.fn(async (caseId: string, { includeArchived = false } = {}) =>
         db.scenarios
-          .filter((x) => x.caseId === caseId && !x.archivedAt)
-          .sort((a, b) => Number(b.isBase) - Number(a.isBase) || a.sortOrder - b.sortOrder)
+          .filter((x) => x.caseId === caseId && (includeArchived || !x.archivedAt))
+          .sort((a, b) => Number(b.isBase) - Number(a.isBase) || a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))
           .map((x) => ({ ...x })),
       ),
+      create: vi.fn(async (input: ScenarioCreate) => {
+        const v = check(ScenarioCreateSchema, input);
+        const sc = makeScenario(v.caseId, { ...v, isBase: false });
+        db.scenarios.push(sc);
+        return { ...sc };
+      }),
+      update: vi.fn(async (id: string, values: ScenarioUpdate) => patch(db.scenarios, id, check(ScenarioUpdateSchema, values) as Partial<Scenario>)),
+      /** Like the database rule: the base can't be archived. */
+      archive: vi.fn(async (id: string) => {
+        if (db.scenarios.find((x) => x.id === id)?.isBase) {
+          throw new RepositoryError('constraint', 'A case must always have one base scenario. Make another scenario the base first.');
+        }
+        return patch(db.scenarios, id, { archivedAt: tick() });
+      }),
+      restore: vi.fn(async (id: string) => patch(db.scenarios, id, { archivedAt: null })),
+      duplicate: vi.fn(async (id: string, input: ScenarioDuplicate) => {
+        const v = check(ScenarioDuplicateSchema, input);
+        const src = db.scenarios.find((x) => x.id === id);
+        if (!src) throw new RepositoryError('not_found', 'Record not found.');
+        const max = Math.max(0, ...db.scenarios.filter((x) => x.caseId === src.caseId).map((x) => x.sortOrder));
+        const sc = makeScenario(src.caseId, {
+          name: v.name, isBase: false, description: src.description, sortOrder: max + 1, clonedFromScenarioId: src.id,
+        });
+        db.scenarios.push(sc);
+        return { ...sc };
+      }),
+      setBase: vi.fn(async (id: string) => {
+        const target = db.scenarios.find((x) => x.id === id);
+        if (!target) throw new RepositoryError('not_found', 'Record not found.');
+        for (const x of db.scenarios) if (x.caseId === target.caseId && x.isBase && x.id !== id) patch(db.scenarios, x.id, { isBase: false });
+        return patch(db.scenarios, id, { isBase: true });
+      }),
     },
   };
 

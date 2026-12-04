@@ -5,33 +5,47 @@ begin;
 
 -- ---------------------------------------------------------------------------
 -- Guard: every table with a case_id or scenario_id column must be copied by
--- clone_case. Runs as the database owner so the catalogue shows every table.
+-- clone_case, and every table with a scenario_id also by duplicate_scenario
+-- (FAT-47). Runs as the database owner so the catalogue shows every table.
 -- ---------------------------------------------------------------------------
 create temporary view clone_guard_missing as
-  select distinct c.table_name
-  from information_schema.columns c
-  join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
-  where c.table_schema = 'public'
-    and t.table_type = 'BASE TABLE'
-    and c.column_name in ('case_id', 'scenario_id')
-    and pg_get_functiondef('public.clone_case(uuid,text,date,smallint)'::regprocedure)
-        !~* ('insert\s+into\s+public\.' || c.table_name || '\M');
+  with scoped as (
+    select distinct c.table_name, c.column_name
+    from information_schema.columns c
+    join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
+    where c.table_schema = 'public'
+      and t.table_type = 'BASE TABLE'
+      and c.column_name in ('case_id', 'scenario_id')
+  ),
+  needs as (
+    select table_name, 'public.clone_case(uuid,text,date,smallint)' as fn from scoped
+    union
+    select table_name, 'public.duplicate_scenario(uuid,text)' from scoped where column_name = 'scenario_id'
+  )
+  select n.table_name, n.fn
+  from needs n
+  where pg_get_functiondef(n.fn::regprocedure) !~* ('insert\s+into\s+public\.' || n.table_name || '\M');
 
 do $$
 declare
   missing text;
 begin
-  select string_agg(table_name, ', ') into missing from clone_guard_missing;
+  select string_agg(table_name || ' (' || fn || ')', ', ') into missing from clone_guard_missing;
   if missing is not null then
-    raise exception 'FAIL: clone_case does not copy these case-scoped tables: %', missing;
+    raise exception 'FAIL: case/scenario-scoped tables not copied: %', missing;
   end if;
 
-  -- the guard notices a new case-scoped table (dropped again by the rollback)
+  -- the guard notices new tables that the functions ignore (dropped again by the rollback)
   create table public.zz_clone_guard_probe (id uuid primary key, case_id uuid);
+  create table public.zz_dup_guard_probe (id uuid primary key, scenario_id uuid);
   if not exists (select 1 from clone_guard_missing where table_name = 'zz_clone_guard_probe') then
     raise exception 'FAIL: guard did not notice a case-scoped table that clone_case ignores';
   end if;
+  if (select count(*) from clone_guard_missing where table_name = 'zz_dup_guard_probe') <> 2 then
+    raise exception 'FAIL: guard did not notice a scenario-scoped table that clone_case and duplicate_scenario ignore';
+  end if;
   drop table public.zz_clone_guard_probe;
+  drop table public.zz_dup_guard_probe;
 end;
 $$;
 
@@ -116,7 +130,10 @@ begin
     raise exception 'FAIL: clone of a clone has no single base';
   end if;
 
-  -- an archived base scenario is still copied, so the clone has a base
+  -- an archived base scenario is still copied, so the clone has a base.
+  -- (Since FAT-47 scenarios_one_current_base stops this state being saved; the
+  -- rule is deferred here, in a rolled-back test, to check clone_case's own defence.)
+  set constraints public.scenarios_one_current_base deferred;
   update public.scenarios set archived_at = now() where case_id = src_id and is_base;
   c := public.clone_case(src_id, 'From archived base', '2027-01-01', 2026::smallint);
   if (select count(*) from public.scenarios where case_id = c.id and is_base and archived_at is null) <> 1 then

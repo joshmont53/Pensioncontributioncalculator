@@ -189,6 +189,13 @@ The forms check the same rules first, with names in the message (`relationshipIs
 | cloned_from_scenario_id | uuid | self-FK |
 | archived_at | timestamptz | |
 
+**Scenario rules (FAT-47,** migration `20261204224310_scenario_rules.sql`, tests `supabase/tests/scenario_rules.sql`**):**
+- **`scenarios_one_current_base`**: every case always has exactly one current (not archived) base scenario, so the base can't be archived, deleted or un-based. A constraint trigger on `scenarios` (deferrable, initially immediate) plus one on `cases` inserts (initially deferred, so `create_case` and `clone_case` can insert the case before its base).
+- **`scenarios_unique_name_per_case`**: unique index on `(case_id, lower(btrim(name)))` for current scenarios.
+- **`set_base_scenario(scenario_id)`** moves the base flag atomically (it defers the base check for its two-step switch). An archived scenario can't become the base. The base flag is not in the create or update schemas.
+- **`duplicate_scenario(source_id, name)`** copies a scenario (never as the base, at the end, recording `cloned_from_scenario_id`) and, from Phase 6, its decisions. The guard test checks every table with a `scenario_id` is copied by both `duplicate_scenario` and `clone_case`.
+- Reordering scenarios is deferred to Phase 7 (FAT-34), with the comparison view. Until then new scenarios go at the end (`sort_order` = last + 1) and the base is listed first.
+
 **`create_case(client_id, name, valuation_date, start_tax_year, notes?, base_scenario_name = 'Base')`** (FAT-41): a `security invoker` function that inserts the case and its Base scenario in one transaction, so a case never exists without a Base scenario. RLS applies as for direct inserts; `anon` cannot execute it. The app calls it through the repository (`cases.create`), which defaults `start_tax_year` to the tax year containing `valuation_date`.
 
 **App access** (FAT-41): the UI never queries tables directly. `src/app/cashflow/data/repository.ts` validates input with the shared Zod schemas in `@calc/core/cashflow`, converts camelCase ↔ snake_case, and turns database errors into plain-English `RepositoryError`s. `driftCheck.ts` makes `pnpm typecheck:cashflow` fail if a schema and its table stop matching.

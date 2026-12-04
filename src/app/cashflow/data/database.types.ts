@@ -355,6 +355,50 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      duplicate_scenario: {
+        Args: { p_name: string; p_source_scenario_id: string }
+        Returns: {
+          archived_at: string | null
+          case_id: string
+          cloned_from_scenario_id: string | null
+          created_at: string
+          description: string | null
+          id: string
+          is_base: boolean
+          name: string
+          owner_id: string
+          sort_order: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "scenarios"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      set_base_scenario: {
+        Args: { p_scenario_id: string }
+        Returns: {
+          archived_at: string | null
+          case_id: string
+          cloned_from_scenario_id: string | null
+          created_at: string
+          description: string | null
+          id: string
+          is_base: boolean
+          name: string
+          owner_id: string
+          sort_order: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "scenarios"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
     }
     Enums: {
       [_ in never]: never

@@ -8,7 +8,7 @@ import { clientPath } from '../clients';
 import { CaseFormDialog, type CaseFormMode } from '../components/CaseFormDialog';
 import { CashFlowLayout, LoadStatus } from '../components/CashFlowLayout';
 import { ConfirmDialog } from '../components/form';
-import { Section } from '../components/Section';
+import { ScenariosSection } from '../components/ScenariosSection';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { formatDate } from '../format';
@@ -40,7 +40,7 @@ export default function CasePage() {
     if (!caseRecord) return EMPTY;
     const [client, scenarios, source] = await Promise.all([
       repo.clients.get(caseRecord.clientId),
-      repo.scenarios.listByCase(caseId),
+      repo.scenarios.listByCase(caseId, { includeArchived: true }),
       caseRecord.clonedFromCaseId ? repo.cases.get(caseRecord.clonedFromCaseId) : Promise.resolve(null),
     ]);
     return { caseRecord, client, scenarios, source };
@@ -139,17 +139,7 @@ export default function CasePage() {
         )}
       </div>
 
-      <Section title="Scenarios" isEmpty={data.scenarios.length === 0} empty="No scenarios.">
-        <ul className="divide-y divide-black/5">
-          {data.scenarios.map((s) => (
-            <li key={s.id} aria-label={s.name} className="flex flex-wrap items-center gap-2 px-6 py-3 text-sm">
-              <span className="font-medium text-[#1a1a18]">{s.name}</span>
-              {s.isBase && <Badge variant="secondary">Base</Badge>}
-              {s.description && <span className="text-[#8a8a84]">{s.description}</span>}
-            </li>
-          ))}
-        </ul>
-      </Section>
+      <ScenariosSection caseId={c.id} scenarios={data.scenarios} reload={state.reload} />
 
       <div className={`${card} p-6 text-sm text-[#8a8a84]`}>The cash flow timeline will appear here.</div>
 

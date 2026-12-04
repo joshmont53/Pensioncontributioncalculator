@@ -264,10 +264,40 @@ describe('cases', () => {
 });
 
 describe('scenarios', () => {
-  it('explains a second base scenario', async () => {
-    const { repo } = fakeDb(pgError('23505', 'duplicate key value violates unique constraint "scenarios_one_base_per_case"'));
-    const e = await rejection(repo.scenarios.create({ caseId: CASE, name: 'Another', isBase: true }));
-    expect(e.message).toBe('This case already has a base scenario.');
+  const scenarioRow = {
+    id: P2, owner_id: OWNER, case_id: CASE, name: 'Retire at 60 (copy)', is_base: false, description: null,
+    sort_order: 2, cloned_from_scenario_id: P1, archived_at: null, created_at: TS, updated_at: TS,
+  };
+
+  it('duplicates through duplicate_scenario', async () => {
+    const { repo, calls } = fakeDb(ok(scenarioRow));
+    const s = await repo.scenarios.duplicate(P1, { name: ' Retire at 60 (copy) ' });
+    expect(s.clonedFromScenarioId).toBe(P1);
+    expect(calls).toEqual([{ target: 'rpc:duplicate_scenario', chain: [['args', [{ p_source_scenario_id: P1, p_name: 'Retire at 60 (copy)' }]]] }]);
+  });
+
+  it('validates the duplicate name before sending', async () => {
+    const { repo, calls } = fakeDb();
+    expect((await rejection(repo.scenarios.duplicate(P1, { name: ' ' }))).message).toBe('Scenario name is required');
+    expect(calls).toEqual([]);
+  });
+
+  it('moves the base through set_base_scenario', async () => {
+    const { repo, calls } = fakeDb(ok({ ...scenarioRow, is_base: true }));
+    expect((await repo.scenarios.setBase(P2)).isBase).toBe(true);
+    expect(calls).toEqual([{ target: 'rpc:set_base_scenario', chain: [['args', [{ p_scenario_id: P2 }]]] }]);
+  });
+
+  it.each([
+    ['23505', 'duplicate key value violates unique constraint "scenarios_unique_name_per_case"', 'This case already has a scenario with that name.'],
+    ['23514', 'new row violates constraint "scenarios_one_current_base": a case must have exactly one current base scenario',
+      'A case must always have one base scenario. Make another scenario the base first.'],
+    ['23514', 'new row violates constraint "scenarios_base_not_archived": restore the scenario before making it the base',
+      'Restore the scenario before making it the base.'],
+    ['23505', 'duplicate key value violates unique constraint "scenarios_one_base_per_case"', 'This case already has a base scenario.'],
+  ])('explains %s %s', async (code, message, expected) => {
+    const { repo } = fakeDb(pgError(code, message));
+    expect((await rejection(repo.scenarios.archive(P1))).message).toBe(expected);
   });
 
   it('lists the base scenario first, then by sort order', async () => {

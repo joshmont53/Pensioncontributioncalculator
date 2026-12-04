@@ -19,21 +19,26 @@ export type Scenario = z.infer<typeof ScenarioSchema>;
 
 const sortOrder = z.number().int().min(0).max(32767);
 
+// The base flag is not set through create or update: the Base scenario comes
+// with the case (create_case) and moves with set_base_scenario, so a case
+// always has exactly one current base (FAT-47).
 const scenarioFields = {
   name: requiredText('Scenario name'),
   description: optionalText,
   sortOrder,
-  isBase: z.boolean(),
 };
 
-/** Extra scenarios; the Base scenario comes with the case. */
+/** Extra scenarios. The screen passes the next sort order so new ones go at the end (reordering: Phase 7, FAT-34). */
 export const ScenarioCreateSchema = z.object({
   caseId: id,
   ...scenarioFields,
   sortOrder: sortOrder.default(0),
-  isBase: z.boolean().default(false),
 });
 export type ScenarioCreate = z.input<typeof ScenarioCreateSchema>;
+
+/** Copy of a scenario within its case (duplicate_scenario). */
+export const ScenarioDuplicateSchema = z.object({ name: requiredText('Scenario name') });
+export type ScenarioDuplicate = z.input<typeof ScenarioDuplicateSchema>;
 
 export const ScenarioUpdateSchema = z.object(scenarioFields).partial();
 export type ScenarioUpdate = z.input<typeof ScenarioUpdateSchema>;

@@ -41,6 +41,10 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   relationships_one_current_partner:
     'Each person can have only one current partner. Add an end date to the existing partnership first.',
   relationships_one_parent_child_per_pair: 'These two people already have a parent/child relationship.',
+  // FAT-47 scenario rules (20261204224310_scenario_rules.sql)
+  scenarios_unique_name_per_case: 'This case already has a scenario with that name.',
+  scenarios_one_current_base: 'A case must always have one base scenario. Make another scenario the base first.',
+  scenarios_base_not_archived: 'Restore the scenario before making it the base.',
 };
 
 const CODE_DEFAULTS: Record<string, [RepositoryErrorCode, string]> = {

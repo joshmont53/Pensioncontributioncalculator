@@ -5,12 +5,12 @@ import {
   ClientCreateSchema, ClientSchema, ClientUpdateSchema,
   PersonCreateSchema, PersonSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipSchema, RelationshipUpdateSchema,
-  ScenarioCreateSchema, ScenarioSchema, ScenarioUpdateSchema,
+  ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioSchema, ScenarioUpdateSchema,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate,
   type Client, type ClientCreate, type ClientUpdate,
   type Person, type PersonCreate, type PersonUpdate,
   type Relationship, type RelationshipCreate, type RelationshipUpdate,
-  type Scenario, type ScenarioCreate, type ScenarioUpdate,
+  type Scenario, type ScenarioCreate, type ScenarioDuplicate, type ScenarioUpdate,
 } from '@calc/core/cashflow';
 import type { Database } from './database.types';
 import { camelize, snakeize } from './caseConvert';
@@ -216,8 +216,18 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
           ensureChanges(v);
           return scenariosT.update(id, snakeize(v));
         }),
+      /** The base scenario can't be archived (make another the base first). */
       archive: (id: string) => run(() => scenariosT.update(id, { archived_at: now() })),
       restore: (id: string) => run(() => scenariosT.update(id, { archived_at: null })),
+      /** Copies a scenario and its decisions into the same case, at the end (never as the base). */
+      duplicate: (id: string, input: ScenarioDuplicate): Promise<Scenario> =>
+        run(async () => {
+          const v = validate(ScenarioDuplicateSchema, input);
+          return one(ScenarioSchema, await db.rpc('duplicate_scenario', { p_source_scenario_id: id, p_name: v.name }));
+        }),
+      /** Makes this scenario the case's base; the previous base becomes an ordinary scenario. */
+      setBase: (id: string): Promise<Scenario> =>
+        run(async () => one(ScenarioSchema, await db.rpc('set_base_scenario', { p_scenario_id: id }))),
     },
   };
 }
