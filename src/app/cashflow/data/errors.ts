@@ -36,6 +36,11 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   relationships_dates: 'End date cannot be before start date.',
   people_client_needs_dob_and_sex: 'A client needs a date of birth and sex.',
   people_death_after_birth: 'Date of death cannot be before date of birth.',
+  // FAT-45 household rules (triggers in 20261204220517_household_rules.sql)
+  people_max_two_clients: 'A household can have at most two clients. Untick "Client" on someone else first.',
+  relationships_one_current_partner:
+    'Each person can have only one current partner. Add an end date to the existing partnership first.',
+  relationships_one_parent_child_per_pair: 'These two people already have a parent/child relationship.',
 };
 
 const CODE_DEFAULTS: Record<string, [RepositoryErrorCode, string]> = {

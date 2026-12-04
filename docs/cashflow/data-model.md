@@ -143,6 +143,10 @@ Common columns (`id`, `owner_id`, `created_at`, `updated_at`) are not repeated b
 | notes | text | |
 | archived_at | timestamptz | |
 
+**At most two current clients per household** (trigger `people_max_two_clients`, FAT-45): the engine models a single person or a couple. Archived people don't count; restoring one is checked.
+
+Roles other than "client" are **not stored**. The person card works them out (`householdRoles()` in `@calc/core/cashflow`): partner, child (child or stepchild of a client), grandchild, dependant (a `financial_dependant` relationship), deceased (`date_of_death`), otherwise contact. Beneficiaries come from `beneficiary_nominations` in Phase 8.
+
 Dropped from the Excel: `display_name` and `is_minor` (calculated from other fields), `is_primary_client` (not needed: no calculation depends on a "lead" client), `relationship_to_lead` (duplicated `relationships`), and the free-text gender list (replaced by `sex`).
 
 **`relationships`**: directional: *person* **is the** *type* **of** *related_person*.
@@ -155,6 +159,12 @@ Dropped from the Excel: `display_name` and `is_minor` (calculated from other fie
 | notes | text | |
 
 The symmetric types (spouse, civil partner, cohabiting) are stored once, enforced by a unique index on `(least(person_id, related_person_id), greatest(...), relationship_type)`. "Married / civil partners" drives the spouse exemption and the transferable NRB. "Child, stepchild, grandchild" drives "direct descendant" for the RNRB.
+
+Household rules enforced by trigger `relationships_rules` (FAT-45, migration `20261204220517_household_rules.sql`, tests `supabase/tests/household_rules.sql`):
+- **`relationships_one_current_partner`**: a person has at most one current spouse, civil partner or cohabiting partner (one with no `end_date`). Ended partnerships are unlimited.
+- **`relationships_one_parent_child_per_pair`**: only one parent/child row per pair of people. "Ann is the parent of Ben" is the same fact as "Ben is the child of Ann", and contradicts "Ben is the parent of Ann".
+
+The forms check the same rules first, with names in the message (`relationshipIssues()` and `clientLimitIssue()` in `packages/core/src/cashflow/household.ts`). `currentPartner()` finds a person's current partner on a date; Phase 8 uses it for default beneficiaries (only spouse and civil partner count as spouses for tax).
 
 **`cases`**: one fact-find, e.g. "Model 2026".
 | Column | Type | Notes |

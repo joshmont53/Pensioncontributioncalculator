@@ -260,6 +260,13 @@ describe('database errors', () => {
     ['PGRST116', 'JSON object requested, multiple (or no) rows returned', 'not_found', 'Record not found.'],
     ['42501', 'new row violates row-level security policy', 'permission', "You don't have permission to do that."],
     ['23514', 'new row violates check constraint "people_client_needs_dob_and_sex"', 'constraint', 'A client needs a date of birth and sex.'],
+    // FAT-45 trigger messages (the exact text the triggers raise)
+    ['23514', 'new row violates constraint "people_max_two_clients": a household can have at most two clients', 'constraint',
+      'A household can have at most two clients. Untick "Client" on someone else first.'],
+    ['23514', 'new row violates constraint "relationships_one_current_partner": a person can have only one current partner', 'constraint',
+      'Each person can have only one current partner. Add an end date to the existing partnership first.'],
+    ['23514', 'new row violates constraint "relationships_one_parent_child_per_pair": these two people already have a parent/child relationship', 'constraint',
+      'These two people already have a parent/child relationship.'],
     ['XX000', 'boom', 'unknown', 'Something went wrong saving your changes.'],
   ])('%s → %s', async (code, message, expectedCode, expectedMessage) => {
     const { repo } = fakeDb(pgError(code, message));

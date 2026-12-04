@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import type { Session } from '@supabase/supabase-js';
-import { AuthProvider, type AuthClient } from '../src/app/cashflow/auth/AuthProvider';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { AuthProvider } from '../src/app/cashflow/auth/AuthProvider';
 import { CashFlowRoutes } from '../src/app/cashflow/CashFlowApp';
 import { RepositoryError } from '../src/app/cashflow/data/errors';
 import { RepositoryProvider } from '../src/app/cashflow/data/RepositoryProvider';
@@ -11,42 +10,12 @@ import { matchesSearch } from '../src/app/cashflow/clients';
 import {
   fakeRepository, makeCase, makeClient, makePerson, makeRelationship, type FakeData,
 } from './cashflow/fakeRepository';
+import { currentPath as path, renderCashFlow, signedIn } from './cashflow/renderCashFlow';
 
 // FAT-44: client list and client page. Supabase is replaced by an in-memory
 // repository and a signed-in fake auth client.
 
-function signedIn(): AuthClient {
-  const session = { user: { id: 'u1', email: 'adviser@example.com' } } as unknown as Session;
-  return {
-    getSession: async () => ({ data: { session }, error: null }),
-    onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
-    signInWithOtp: async () => ({ data: {}, error: null }),
-    signOut: async () => ({ error: null }),
-  } as unknown as AuthClient;
-}
-
-function CurrentPath() {
-  return <div data-testid="path">{useLocation().pathname}</div>;
-}
-
-function renderAt(path: string, data: FakeData = {}) {
-  const fake = fakeRepository(data);
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <AuthProvider auth={signedIn()}>
-        <RepositoryProvider repository={fake.repository}>
-          <Routes>
-            <Route path="/cash-flow/*" element={<CashFlowRoutes />} />
-          </Routes>
-          <CurrentPath />
-        </RepositoryProvider>
-      </AuthProvider>
-    </MemoryRouter>,
-  );
-  return fake;
-}
-
-const path = () => screen.getByTestId('path').textContent;
+const renderAt = (p: string, data: FakeData = {}) => renderCashFlow(p, data);
 const rowNames = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent);
 
 afterEach(cleanup);
@@ -181,9 +150,8 @@ describe('client page', () => {
     expect(await screen.findByRole('heading', { name: 'Mr & Mrs Smith' })).toBeTruthy();
     expect(screen.getByText('Ref: SMI-001')).toBeTruthy();
     expect(screen.getByText('Met at review')).toBeTruthy();
-    expect(screen.getByText('Ann Smith')).toBeTruthy();
-    expect(screen.getByText('Born 6 Apr 1965')).toBeTruthy();
-    expect(screen.getAllByText('Client')).toHaveLength(2);
+    expect(screen.getByRole('listitem', { name: 'Ann Smith' })).toBeTruthy();
+    expect(screen.getByRole('listitem', { name: 'Bob Smith' })).toBeTruthy();
     expect(screen.getByText('Ann Smith is the civil partner of Bob Smith')).toBeTruthy();
     expect(screen.getByText('Model 2026')).toBeTruthy();
     expect(screen.getByText('Valued 1 Dec 2026 · from 2026/27')).toBeTruthy();
@@ -191,8 +159,8 @@ describe('client page', () => {
 
   it('shows empty sections for a new client', async () => {
     renderAt(at, { clients: [{ ...smith }] });
-    expect(await screen.findByText('No people added yet.')).toBeTruthy();
-    expect(screen.getByText('No relationships recorded yet.')).toBeTruthy();
+    expect(await screen.findByText(/No people added yet/)).toBeTruthy();
+    expect(screen.getByText('Add at least two people to record how they are related.')).toBeTruthy();
     expect(screen.getByText('No cases yet.')).toBeTruthy();
   });
 
@@ -206,7 +174,7 @@ describe('client page', () => {
 
   it('renames the client', async () => {
     const fake = renderAt(at, data());
-    fireEvent.click(await screen.findByText('Edit'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
     const name = screen.getByLabelText('Name') as HTMLInputElement;
     expect(name.value).toBe('Mr & Mrs Smith');
     fireEvent.change(name, { target: { value: 'Smith household' } });
@@ -217,11 +185,11 @@ describe('client page', () => {
 
   it('archives only after confirmation, then returns to the list without it', async () => {
     const fake = renderAt(at, data());
-    fireEvent.click(await screen.findByText('Archive'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Archive' }));
     fireEvent.click(screen.getByText('Cancel'));
     expect(fake.repo.clients.archive).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByText('Archive'));
+    fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
     fireEvent.click(screen.getByText('Archive client'));
     expect(await screen.findByText('No clients yet')).toBeTruthy();
     expect(path()).toBe('/cash-flow');
@@ -231,9 +199,9 @@ describe('client page', () => {
   it('shows a banner on an archived client and restores it', async () => {
     const fake = renderAt(at, { ...data(), clients: [{ ...smith, archivedAt: '2026-11-01T10:00:00Z' }] });
     expect(await screen.findByText(/This client was archived on 1 Nov 2026/)).toBeTruthy();
-    fireEvent.click(screen.getByText('Restore'));
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
     await waitFor(() => expect(screen.queryByText(/This client was archived/)).toBeNull());
-    expect(screen.getByText('Archive')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeTruthy();
     expect(fake.db.clients[0].archivedAt).toBeNull();
   });
 

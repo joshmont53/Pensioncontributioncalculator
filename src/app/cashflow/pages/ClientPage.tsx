@@ -1,17 +1,16 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ClientSchema, taxYearLabel, type Case, type Client, type Person, type Relationship } from '@calc/core/cashflow';
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '../../components/ui/alert-dialog';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { CashFlowLayout, LoadStatus } from '../components/CashFlowLayout';
 import { ClientFormDialog } from '../components/ClientFormDialog';
+import { ConfirmDialog } from '../components/form';
+import { PeopleSection } from '../components/PeopleSection';
+import { RelationshipsSection } from '../components/RelationshipsSection';
+import { Section } from '../components/Section';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
-import { fullName } from '../clients';
 import { formatDate, humanise } from '../format';
 import { useLoad } from '../hooks/useLoad';
 import { card } from '../styles';
@@ -40,7 +39,7 @@ export default function ClientPage() {
     const client = await repo.clients.get(clientId);
     if (!client) return EMPTY;
     const [people, relationships, cases] = await Promise.all([
-      repo.people.listByClient(clientId),
+      repo.people.listByClient(clientId, { includeArchived: true }),
       repo.relationships.listByClient(clientId),
       repo.cases.listByClient(clientId),
     ]);
@@ -83,7 +82,6 @@ export default function ClientPage() {
   }
 
   const { people, relationships, cases } = state.data;
-  const names = new Map(people.map((p) => [p.id, fullName(p)]));
 
   return (
     <CashFlowLayout crumbs={crumbs}>
@@ -122,30 +120,11 @@ export default function ClientPage() {
         )}
       </div>
 
-      <Section title="People" empty="No people added yet." count={people.length}>
-        <ul className="divide-y divide-black/5">
-          {people.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-6 py-3 text-sm">
-              <span className="font-medium text-[#1a1a18]">{fullName(p)}</span>
-              {p.isClient && <Badge variant="secondary">Client</Badge>}
-              <span className="text-[#8a8a84]">Born {formatDate(p.dateOfBirth)}</span>
-            </li>
-          ))}
-        </ul>
-      </Section>
+      <PeopleSection clientId={client.id} people={people} relationships={relationships} reload={state.reload} />
 
-      <Section title="Relationships" empty="No relationships recorded yet." count={relationships.length}>
-        <ul className="divide-y divide-black/5">
-          {relationships.map((r) => (
-            <li key={r.id} className="px-6 py-3 text-sm text-[#1a1a18]">
-              {names.get(r.personId) ?? 'Unknown'} is the {humanise(r.relationshipType)} of{' '}
-              {names.get(r.relatedPersonId) ?? 'Unknown'}
-            </li>
-          ))}
-        </ul>
-      </Section>
+      <RelationshipsSection clientId={client.id} people={people} relationships={relationships} reload={state.reload} />
 
-      <Section title="Cases" empty="No cases yet." count={cases.length}>
+      <Section title="Cases" empty="No cases yet." isEmpty={cases.length === 0}>
         <ul className="divide-y divide-black/5">
           {cases.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-6 py-3 text-sm">
@@ -169,34 +148,14 @@ export default function ClientPage() {
         }}
       />
 
-      <AlertDialog open={confirmArchive} onOpenChange={setConfirmArchive}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Archive {client.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The client is hidden from the client list. Nothing is deleted, and you can restore it at any time with
-              “Show archived”.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => act(() => repo.clients.archive(client.id), () => navigate('/cash-flow'))}>
-              Archive client
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmArchive}
+        onOpenChange={setConfirmArchive}
+        title={`Archive ${client.name}?`}
+        description="The client is hidden from the client list. Nothing is deleted, and you can restore it at any time with “Show archived”."
+        confirmLabel="Archive client"
+        onConfirm={() => act(() => repo.clients.archive(client.id), () => navigate('/cash-flow'))}
+      />
     </CashFlowLayout>
-  );
-}
-
-function Section({ title, empty, count, children }: { title: string; empty: string; count: number; children: ReactNode }) {
-  return (
-    <section aria-labelledby={`section-${title}`} className={`${card} mb-6 overflow-hidden`}>
-      <h2 id={`section-${title}`} className="px-6 pt-5 pb-3 text-base font-semibold text-[#1a1a18]">
-        {title}
-      </h2>
-      {count === 0 ? <p className="px-6 pb-5 text-sm text-[#8a8a84]">{empty}</p> : <div className="pb-2">{children}</div>}
-    </section>
   );
 }

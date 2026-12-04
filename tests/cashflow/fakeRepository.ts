@@ -1,12 +1,16 @@
 // In-memory stand-in for createCashFlowRepository(), for screen tests.
 // Validates with the same Zod schemas and throws RepositoryError like the real
 // one. Every method is a vi.fn, so a test can make one fail with
-// mockRejectedValueOnce.
+// mockRejectedValueOnce. Household rules (two clients, one current partner,
+// parent/child) are NOT enforced here: the forms check them first, and the
+// database triggers are tested in supabase/tests/household_rules.sql.
 
 import { vi } from 'vitest';
 import {
-  ClientCreateSchema, ClientUpdateSchema,
-  type Case, type Client, type ClientCreate, type ClientUpdate, type Person, type Relationship,
+  ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
+  RelationshipCreateSchema, RelationshipUpdateSchema,
+  type Case, type Client, type ClientCreate, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
+  type Relationship, type RelationshipCreate, type RelationshipUpdate,
 } from '@calc/core/cashflow';
 import { RepositoryError, toRepositoryError } from '../../src/app/cashflow/data/errors';
 import type { CashFlowRepository } from '../../src/app/cashflow/data/repository';
@@ -78,6 +82,13 @@ export function fakeRepository(initial: FakeData = {}) {
     return { ...c };
   };
 
+  const patch = <T extends { id: string; updatedAt: string }>(rows: T[], id: string, values: Partial<T>): T => {
+    const row = rows.find((x) => x.id === id);
+    if (!row) throw new RepositoryError('not_found', 'Record not found.');
+    Object.assign(row, values, { updatedAt: tick() });
+    return { ...row };
+  };
+
   const repo = {
     clients: {
       list: vi.fn(async ({ includeArchived = false } = {}) =>
@@ -101,10 +112,35 @@ export function fakeRepository(initial: FakeData = {}) {
       restore: vi.fn(async (id: string) => patchClient(id, { archivedAt: null })),
     },
     people: {
-      listByClient: vi.fn(async (clientId: string) => db.people.filter((p) => p.clientId === clientId && !p.archivedAt)),
+      listByClient: vi.fn(async (clientId: string, { includeArchived = false } = {}) =>
+        db.people.filter((p) => p.clientId === clientId && (includeArchived || !p.archivedAt)).map((p) => ({ ...p })),
+      ),
+      create: vi.fn(async (input: PersonCreate) => {
+        const v = check(PersonCreateSchema, input);
+        const p = makePerson(v.clientId, v as Partial<Person>);
+        db.people.push(p);
+        return { ...p };
+      }),
+      update: vi.fn(async (id: string, values: PersonUpdate) => patch(db.people, id, check(PersonUpdateSchema, values) as Partial<Person>)),
+      archive: vi.fn(async (id: string) => patch(db.people, id, { archivedAt: tick() })),
+      restore: vi.fn(async (id: string) => patch(db.people, id, { archivedAt: null })),
     },
     relationships: {
-      listByClient: vi.fn(async (clientId: string) => db.relationships.filter((r) => r.clientId === clientId)),
+      listByClient: vi.fn(async (clientId: string) => db.relationships.filter((r) => r.clientId === clientId).map((r) => ({ ...r }))),
+      create: vi.fn(async (input: RelationshipCreate) => {
+        const v = check(RelationshipCreateSchema, input);
+        const r = makeRelationship(v.clientId, v.personId, v.relatedPersonId, v as Partial<Relationship>);
+        db.relationships.push(r);
+        return { ...r };
+      }),
+      update: vi.fn(async (id: string, values: RelationshipUpdate) =>
+        patch(db.relationships, id, check(RelationshipUpdateSchema, values) as Partial<Relationship>),
+      ),
+      delete: vi.fn(async (id: string) => {
+        const i = db.relationships.findIndex((r) => r.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.relationships.splice(i, 1);
+      }),
     },
     cases: {
       listByClient: vi.fn(async (clientId: string) => db.cases.filter((c) => c.clientId === clientId && !c.archivedAt)),

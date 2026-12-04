@@ -17,6 +17,7 @@ export * from './schemas/people.js';
 export * from './schemas/relationships.js';
 export * from './schemas/cases.js';
 export * from './schemas/scenarios.js';
+export * from './household.js';
 export * from './taxTables/index.js';
 export * from './money.js';
 export * from './projection/types.js';
