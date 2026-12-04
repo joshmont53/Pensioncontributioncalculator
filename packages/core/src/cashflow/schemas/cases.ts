@@ -35,6 +35,26 @@ export const CaseCreateSchema = z
   .transform((v) => ({ ...v, startTaxYear: v.startTaxYear ?? taxYearOf(v.valuationDate) }));
 export type CaseCreate = z.input<typeof CaseCreateSchema>;
 
+/**
+ * Cloning a case (clone_case): the new case's name, valuation date and first
+ * tax year (defaults to the tax year containing the valuation date). The copy
+ * always starts as a draft.
+ */
+export const CaseCloneSchema = z
+  .object({
+    name: requiredText('Case name'),
+    valuationDate: isoDate,
+    startTaxYear: taxYear.optional(),
+  })
+  .transform((v) => ({ ...v, startTaxYear: v.startTaxYear ?? taxYearOf(v.valuationDate) }));
+export type CaseClone = z.input<typeof CaseCloneSchema>;
+
+/**
+ * Statuses an adviser can choose. "archived" is still allowed by the database
+ * but not offered: archiving uses archived_at, so it means one thing.
+ */
+export const EDITABLE_CASE_STATUSES = ['draft', 'active'] as const satisfies readonly (typeof CASE_STATUSES)[number][];
+
 export const CaseUpdateSchema = z
   .object({
     name: requiredText('Case name'),

@@ -1,4 +1,4 @@
-import type { HouseholdRole, RelationshipType, Sex, TaxResidency } from '@calc/core/cashflow';
+import type { CaseStatus, HouseholdRole, RelationshipType, Sex, TaxResidency } from '@calc/core/cashflow';
 
 // Display text for stored codes (cash flow screens).
 
@@ -49,3 +49,5 @@ export const ROLE_LABELS: Record<HouseholdRole, string> = {
   contact: 'Contact',
   deceased: 'Deceased',
 };
+
+export const CASE_STATUS_LABELS: Record<CaseStatus, string> = { draft: 'Draft', active: 'Active', archived: 'Archived' };

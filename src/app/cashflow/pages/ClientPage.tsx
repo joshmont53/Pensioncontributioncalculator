@@ -1,17 +1,16 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ClientSchema, taxYearLabel, type Case, type Client, type Person, type Relationship } from '@calc/core/cashflow';
-import { Badge } from '../../components/ui/badge';
+import { ClientSchema, type Case, type Client, type Person, type Relationship } from '@calc/core/cashflow';
 import { Button } from '../../components/ui/button';
 import { CashFlowLayout, LoadStatus } from '../components/CashFlowLayout';
 import { ClientFormDialog } from '../components/ClientFormDialog';
 import { ConfirmDialog } from '../components/form';
 import { PeopleSection } from '../components/PeopleSection';
 import { RelationshipsSection } from '../components/RelationshipsSection';
-import { Section } from '../components/Section';
+import { CasesSection } from '../components/CasesSection';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
-import { formatDate, humanise } from '../format';
+import { formatDate } from '../format';
 import { useLoad } from '../hooks/useLoad';
 import { card } from '../styles';
 
@@ -41,7 +40,7 @@ export default function ClientPage() {
     const [people, relationships, cases] = await Promise.all([
       repo.people.listByClient(clientId, { includeArchived: true }),
       repo.relationships.listByClient(clientId),
-      repo.cases.listByClient(clientId),
+      repo.cases.listByClient(clientId, { includeArchived: true }),
     ]);
     return { client, people, relationships, cases };
   }, [repo, clientId]);
@@ -124,19 +123,7 @@ export default function ClientPage() {
 
       <RelationshipsSection clientId={client.id} people={people} relationships={relationships} reload={state.reload} />
 
-      <Section title="Cases" empty="No cases yet." isEmpty={cases.length === 0}>
-        <ul className="divide-y divide-black/5">
-          {cases.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-6 py-3 text-sm">
-              <span className="font-medium text-[#1a1a18]">{c.name}</span>
-              <span className="text-[#8a8a84]">
-                Valued {formatDate(c.valuationDate)} · from {taxYearLabel(c.startTaxYear)}
-              </span>
-              <Badge variant="outline">{humanise(c.status)}</Badge>
-            </li>
-          ))}
-        </ul>
-      </Section>
+      <CasesSection clientId={client.id} cases={cases} reload={state.reload} />
 
       <ClientFormDialog
         open={editing}

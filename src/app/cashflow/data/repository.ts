@@ -1,12 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
 import {
-  CaseCreateSchema, CaseSchema, CaseUpdateSchema,
+  CaseCloneSchema, CaseCreateSchema, CaseSchema, CaseUpdateSchema,
   ClientCreateSchema, ClientSchema, ClientUpdateSchema,
   PersonCreateSchema, PersonSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipSchema, RelationshipUpdateSchema,
   ScenarioCreateSchema, ScenarioSchema, ScenarioUpdateSchema,
-  type Case, type CaseCreate, type CaseUpdate,
+  type Case, type CaseClone, type CaseCreate, type CaseUpdate,
   type Client, type ClientCreate, type ClientUpdate,
   type Person, type PersonCreate, type PersonUpdate,
   type Relationship, type RelationshipCreate, type RelationshipUpdate,
@@ -181,6 +181,20 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
           const v = validate(CaseUpdateSchema, patch);
           ensureChanges(v);
           return casesT.update(id, snakeize(v));
+        }),
+      /** Deep-copies a case (as a draft) and its current scenarios into a new case, in one transaction. */
+      clone: (sourceCaseId: string, input: CaseClone): Promise<Case> =>
+        run(async () => {
+          const v = validate(CaseCloneSchema, input);
+          return one(
+            CaseSchema,
+            await db.rpc('clone_case', {
+              p_source_case_id: sourceCaseId,
+              p_name: v.name,
+              p_valuation_date: v.valuationDate,
+              p_start_tax_year: v.startTaxYear,
+            }),
+          );
         }),
       archive: (id: string) => run(() => casesT.update(id, { archived_at: now() })),
       restore: (id: string) => run(() => casesT.update(id, { archived_at: null })),

@@ -3,6 +3,7 @@ import { AuthProvider } from './auth/AuthProvider';
 import { RequireAuth } from './auth/RequireAuth';
 import { CASH_FLOW_HOME } from './auth/safeNext';
 import { RepositoryProvider } from './data/RepositoryProvider';
+import CasePage from './pages/CasePage';
 import CashFlowLoginPage from './pages/CashFlowLoginPage';
 import ClientListPage from './pages/ClientListPage';
 import ClientPage from './pages/ClientPage';
@@ -15,6 +16,7 @@ export function CashFlowRoutes() {
       <Route element={<RequireAuth />}>
         <Route index element={<ClientListPage />} />
         <Route path="clients/:clientId" element={<ClientPage />} />
+        <Route path="cases/:caseId" element={<CasePage />} />
       </Route>
       <Route path="*" element={<Navigate to={CASH_FLOW_HOME} replace />} />
     </Routes>

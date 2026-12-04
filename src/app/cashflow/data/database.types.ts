@@ -297,6 +297,34 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      clone_case: {
+        Args: {
+          p_name: string
+          p_source_case_id: string
+          p_start_tax_year: number
+          p_valuation_date: string
+        }
+        Returns: {
+          archived_at: string | null
+          client_id: string
+          cloned_from_case_id: string | null
+          created_at: string
+          id: string
+          name: string
+          notes: string | null
+          owner_id: string
+          start_tax_year: number
+          status: string
+          updated_at: string
+          valuation_date: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cases"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       create_case: {
         Args: {
           p_base_scenario_name?: string

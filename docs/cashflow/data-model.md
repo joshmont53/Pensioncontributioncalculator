@@ -413,6 +413,14 @@ A single table with a few category-specific nullable columns (with check constra
 
 **Guard test:** a test reads the database catalogue for every table with a `case_id` (or that hangs off a case-scoped table) and fails if `clone_case` doesn't copy it. Adding a table in a later phase without updating cloning breaks the build.
 
+**As built (FAT-46,** migration `20261204222817_clone_case_function.sql`, tests `supabase/tests/clone_case.sql`**):**
+- Signature `clone_case(p_source_case_id, p_name, p_valuation_date, p_start_tax_year)`; the repository's `cases.clone()` defaults the tax year from the valuation date.
+- The copy is always a **draft**, keeps the notes and records `cloned_from_case_id`.
+- Scenarios copied: every current (not archived) scenario, plus the base scenario even if archived, so the copy has exactly one base. Each records `cloned_from_scenario_id`, which is also the old-to-new id map for scenario-scoped rows.
+- A missing case, or another user's (invisible under RLS), raises `no_data_found`, shown as "Record not found."
+- The guard checks every table with a `case_id` or `scenario_id` column has an `insert into public.<table>` in the function. **Convention: every case-scoped table carries `case_id`** (or `scenario_id`), even if it also hangs off another case row, so the guard sees it.
+- Case status: the form offers Draft and Active only; archiving uses `archived_at`.
+
 ## 6. Which phase creates which table
 
 | Phase | Ticket | Tables |

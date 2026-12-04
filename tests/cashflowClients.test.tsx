@@ -161,7 +161,7 @@ describe('client page', () => {
     renderAt(at, { clients: [{ ...smith }] });
     expect(await screen.findByText(/No people added yet/)).toBeTruthy();
     expect(screen.getByText('Add at least two people to record how they are related.')).toBeTruthy();
-    expect(screen.getByText('No cases yet.')).toBeTruthy();
+    expect(screen.getByText(/No cases yet/)).toBeTruthy();
   });
 
   it('links back to the client list', async () => {

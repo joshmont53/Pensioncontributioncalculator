@@ -230,6 +230,32 @@ describe('cases', () => {
     expect(e.code).toBe('invalid_reference');
   });
 
+  it('clones through clone_case, defaulting the tax year from the valuation date', async () => {
+    const { repo, calls } = fakeDb(ok({ ...caseRow, id: P2, name: 'Model 2027', cloned_from_case_id: CASE }));
+    const c = await repo.cases.clone(CASE, { name: ' Model 2027 ', valuationDate: '2027-04-05' });
+    expect(c.clonedFromCaseId).toBe(CASE);
+    expect(calls).toEqual([
+      {
+        target: 'rpc:clone_case',
+        chain: [['args', [{ p_source_case_id: CASE, p_name: 'Model 2027', p_valuation_date: '2027-04-05', p_start_tax_year: 2026 }]]],
+      },
+    ]);
+  });
+
+  it('validates a clone before sending it', async () => {
+    const { repo, calls } = fakeDb();
+    const e = await rejection(repo.cases.clone(CASE, { name: '  ', valuationDate: '2027-13-01' }));
+    expect(e.code).toBe('validation');
+    expect(e.issues.map((i) => i.path).sort()).toEqual(['name', 'valuationDate']);
+    expect(calls).toEqual([]);
+  });
+
+  it('reports a case that is missing or not yours as not found', async () => {
+    const { repo } = fakeDb(pgError('P0002', 'Case not found.'));
+    const e = await rejection(repo.cases.clone(CASE, { name: 'M', valuationDate: '2027-01-01' }));
+    expect([e.code, e.message]).toEqual(['not_found', 'Record not found.']);
+  });
+
   it('lists newest valuation first', async () => {
     const { repo, calls } = fakeDb(ok([caseRow]));
     await repo.cases.listByClient(CLIENT);

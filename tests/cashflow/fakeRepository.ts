@@ -7,10 +7,10 @@
 
 import { vi } from 'vitest';
 import {
-  ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
+  CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipUpdateSchema,
-  type Case, type Client, type ClientCreate, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
-  type Relationship, type RelationshipCreate, type RelationshipUpdate,
+  type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
+  type Relationship, type RelationshipCreate, type RelationshipUpdate, type Scenario,
 } from '@calc/core/cashflow';
 import { RepositoryError, toRepositoryError } from '../../src/app/cashflow/data/errors';
 import type { CashFlowRepository } from '../../src/app/cashflow/data/repository';
@@ -50,11 +50,20 @@ export function makeRelationship(clientId: string, personId: string, relatedPers
   };
 }
 
+export function makeScenario(caseId: string, over: Partial<Scenario> = {}): Scenario {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId, name: 'Base', isBase: true, description: null, sortOrder: 0,
+    clonedFromScenarioId: null, archivedAt: null, createdAt: t, updatedAt: t, ...over,
+  };
+}
+
 export interface FakeData {
   clients?: Client[];
   people?: Person[];
   relationships?: Relationship[];
   cases?: Case[];
+  scenarios?: Scenario[];
 }
 
 function check<T>(schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } }, v: unknown): T {
@@ -69,6 +78,7 @@ export function fakeRepository(initial: FakeData = {}) {
     people: [...(initial.people ?? [])],
     relationships: [...(initial.relationships ?? [])],
     cases: [...(initial.cases ?? [])],
+    scenarios: [...(initial.scenarios ?? [])],
   };
 
   const findClient = (id: string) => {
@@ -143,7 +153,47 @@ export function fakeRepository(initial: FakeData = {}) {
       }),
     },
     cases: {
-      listByClient: vi.fn(async (clientId: string) => db.cases.filter((c) => c.clientId === clientId && !c.archivedAt)),
+      listByClient: vi.fn(async (clientId: string, { includeArchived = false } = {}) =>
+        db.cases
+          .filter((c) => c.clientId === clientId && (includeArchived || !c.archivedAt))
+          .sort((a, b) => b.valuationDate.localeCompare(a.valuationDate))
+          .map((c) => ({ ...c })),
+      ),
+      get: vi.fn(async (id: string) => {
+        const c = db.cases.find((x) => x.id === id);
+        return c ? { ...c } : null;
+      }),
+      /** Like create_case: the case plus its Base scenario. */
+      create: vi.fn(async (input: CaseCreate) => {
+        const v = check(CaseCreateSchema, input);
+        const c = makeCase(v.clientId, { name: v.name, valuationDate: v.valuationDate, startTaxYear: v.startTaxYear, notes: v.notes });
+        db.cases.push(c);
+        db.scenarios.push(makeScenario(c.id, { name: v.baseScenarioName }));
+        return { ...c };
+      }),
+      update: vi.fn(async (id: string, values: CaseUpdate) => patch(db.cases, id, check(CaseUpdateSchema, values) as Partial<Case>)),
+      archive: vi.fn(async (id: string) => patch(db.cases, id, { archivedAt: tick() })),
+      restore: vi.fn(async (id: string) => patch(db.cases, id, { archivedAt: null })),
+      /** Like clone_case: a draft copy plus copies of the current (and base) scenarios. */
+      clone: vi.fn(async (sourceId: string, input: CaseClone) => {
+        const v = check(CaseCloneSchema, input);
+        const src = db.cases.find((x) => x.id === sourceId);
+        if (!src) throw new RepositoryError('not_found', 'Record not found.');
+        const c = makeCase(src.clientId, { ...v, status: 'draft', clonedFromCaseId: src.id, notes: src.notes });
+        db.cases.push(c);
+        for (const s of db.scenarios.filter((x) => x.caseId === src.id && (!x.archivedAt || x.isBase))) {
+          db.scenarios.push(makeScenario(c.id, { ...s, id: newId(), caseId: c.id, clonedFromScenarioId: s.id, archivedAt: null }));
+        }
+        return { ...c };
+      }),
+    },
+    scenarios: {
+      listByCase: vi.fn(async (caseId: string) =>
+        db.scenarios
+          .filter((x) => x.caseId === caseId && !x.archivedAt)
+          .sort((a, b) => Number(b.isBase) - Number(a.isBase) || a.sortOrder - b.sortOrder)
+          .map((x) => ({ ...x })),
+      ),
     },
   };
 

@@ -50,6 +50,7 @@ const CODE_DEFAULTS: Record<string, [RepositoryErrorCode, string]> = {
   '23502': ['constraint', 'A required value is missing.'],
   '42501': ['permission', "You don't have permission to do that."],
   PGRST116: ['not_found', 'Record not found.'],
+  P0002: ['not_found', 'Record not found.'], // no_data_found, e.g. clone_case on a missing case
 };
 
 interface PostgrestLikeError {
