@@ -17,3 +17,4 @@ export * from './schemas/people.js';
 export * from './schemas/relationships.js';
 export * from './schemas/cases.js';
 export * from './schemas/scenarios.js';
+export * from './taxTables/index.js';
