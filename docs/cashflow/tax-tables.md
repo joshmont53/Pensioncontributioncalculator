@@ -6,8 +6,8 @@
 Values by tax year. **Bold** = legislated; *italic †* = announced (policy published, not yet in law,
 or a proposed rate); plain ‡ = projected by the rule shown. Rates as percentages; money in £ a year unless marked /wk.
 
-Projected years use placeholder assumptions until the Phase 1b assumptions panel: CPI 2%,
-RPI 3%, earnings 3.5%; triple lock = highest of CPI, earnings and 2.5%.
+Projected years use the default economic assumptions (docs/cashflow/config-keys.md; overridable from Phase 1b): CPI 2%,
+RPI 3% from 2026/27; same as CPI inflation from 2030/31, earnings 3.5%; triple lock = highest of CPI, earnings and 2.5%.
 
 ## Income tax
 
@@ -162,10 +162,10 @@ RPI 3%, earnings 3.5%; triple lock = highest of CPI, earnings and 2.5%.
 
 | Item | 2026/27 | 2027/28 | 2028/29 | 2029/30 | 2030/31 | 2031/32 | Source / rule | Notes |
 |---|--:|--:|--:|--:|--:|--:|---|---|
-| Plan 1 repayment threshold | **£26,900** | *£28,005 †* | £28,845 ‡ | £29,710 ‡ | £30,600 ‡ | £31,520 ‡ | [7] [22]; after 2027/28: RPI |  |
-| Plan 2 repayment threshold | **£29,385** | *£29,385 †* | *£29,385 †* | *£29,385 †* | £30,265 ‡ | £31,175 ‡ | [7] [22] [23]; after 2029/30: RPI | Maintained to 2029-30 (Budget 2025); RPI from April 2030 |
-| Plan 4 repayment threshold | **£33,795** | £34,810 ‡ | £35,855 ‡ | £36,930 ‡ | £38,040 ‡ | £39,180 ‡ | [7]; after 2026/27: RPI | 2027-28 figure not yet found |
-| Plan 5 repayment threshold | **£25,000** | *£26,025 †* | £26,805 ‡ | £27,610 ‡ | £28,440 ‡ | £29,295 ‡ | [7] [22]; after 2027/28: RPI |  |
+| Plan 1 repayment threshold | **£26,900** | *£28,005 †* | £28,845 ‡ | £29,710 ‡ | £30,305 ‡ | £30,910 ‡ | [7] [22]; after 2027/28: RPI |  |
+| Plan 2 repayment threshold | **£29,385** | *£29,385 †* | *£29,385 †* | *£29,385 †* | £29,975 ‡ | £30,575 ‡ | [7] [22] [23]; after 2029/30: RPI | Maintained to 2029-30 (Budget 2025); RPI from April 2030 |
+| Plan 4 repayment threshold | **£33,795** | £34,810 ‡ | £35,855 ‡ | £36,930 ‡ | £37,670 ‡ | £38,425 ‡ | [7]; after 2026/27: RPI | 2027-28 figure not yet found |
+| Plan 5 repayment threshold | **£25,000** | *£26,025 †* | £26,805 ‡ | £27,610 ‡ | £28,160 ‡ | £28,725 ‡ | [7] [22]; after 2027/28: RPI |  |
 | Postgraduate loan repayment threshold | **£21,000** | **£21,000** | £21,000 ‡ | £21,000 ‡ | £21,000 ‡ | £21,000 ‡ | [7]; after 2027/28: unchanged |  |
 | Repayment rate (plans 1, 2, 4, 5) | **9%** | **9%** | 9% ‡ | 9% ‡ | 9% ‡ | 9% ‡ | [7]; after 2027/28: unchanged |  |
 | Postgraduate repayment rate | **6%** | **6%** | 6% ‡ | 6% ‡ | 6% ‡ | 6% ‡ | [7]; after 2027/28: unchanged |  |

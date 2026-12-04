@@ -45,12 +45,19 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   scenarios_unique_name_per_case: 'This case already has a scenario with that name.',
   scenarios_one_current_base: 'A case must always have one base scenario. Make another scenario the base first.',
   scenarios_base_not_archived: 'Restore the scenario before making it the base.',
+  // FAT-49 assumption overrides (20261204233000_assumption_overrides.sql)
+  assumption_overrides_no_overlap:
+    'This setting already has an override at this level covering some of those years. Change or remove that one first.',
+  assumption_overrides_years: 'The last year can’t be before the first year.',
+  assumption_overrides_scope_target: 'An override must belong to the right adviser default, case or scenario.',
+  assumption_overrides_key_format: 'Unknown setting.',
 };
 
 const CODE_DEFAULTS: Record<string, [RepositoryErrorCode, string]> = {
   '23505': ['conflict', 'That record already exists.'],
   '23503': ['invalid_reference', 'A linked record could not be found. It may have been deleted.'],
   '23514': ['constraint', 'Some of the values are not allowed.'],
+  '23P01': ['conflict', 'That overlaps an existing record.'], // exclusion constraint
   '23502': ['constraint', 'A required value is missing.'],
   '42501': ['permission', "You don't have permission to do that."],
   PGRST116: ['not_found', 'Record not found.'],

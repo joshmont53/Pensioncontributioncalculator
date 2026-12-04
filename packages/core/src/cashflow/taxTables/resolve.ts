@@ -1,5 +1,6 @@
 import { FIRST_TAX_YEAR, TAX_KEYS, TAX_TABLE, type TaxRounding, type TaxKey, type TaxKeyDef, type TaxValue } from './data.js';
 import type { SourceId } from './sources.js';
+import { economicDefaultRate } from '../config/economic.js';
 
 /**
  * Uprating assumptions for years after the published figures. A number applies
@@ -12,8 +13,12 @@ export interface ProjectionAssumptions {
   earnings: number | ((year: number) => number);
 }
 
-/** Placeholder defaults until the Phase 1b assumptions panel exists. */
-export const DEFAULT_PROJECTION_ASSUMPTIONS: ProjectionAssumptions = { cpi: 0.02, rpi: 0.03, earnings: 0.035 };
+/** The shipped economic defaults (config/economic.ts); overrides are applied by the resolver (FAT-50). */
+export const DEFAULT_PROJECTION_ASSUMPTIONS: ProjectionAssumptions = {
+  cpi: economicDefaultRate('economic.cpi'),
+  rpi: economicDefaultRate('economic.rpi'),
+  earnings: economicDefaultRate('economic.earnings'),
+};
 
 /** Triple lock floor. */
 export const TRIPLE_LOCK_MINIMUM = 0.025;

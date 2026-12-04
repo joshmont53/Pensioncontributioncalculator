@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
 import {
+  AssumptionOverrideCreateSchema, AssumptionOverrideSchema, AssumptionOverrideUpdateSchema, checkConfigValue,
+  type AssumptionOverride, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
   AgeAtDeathSetSchema, CasePersonProfileSchema, type AgeAtDeathSet, type CasePersonProfile,
   CaseCloneSchema, CaseCreateSchema, CaseSchema, CaseUpdateSchema,
   ClientCreateSchema, ClientSchema, ClientUpdateSchema,
@@ -90,6 +92,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
   const relationshipsT = crud(db, 'relationships', RelationshipSchema);
   const casesT = crud(db, 'cases', CaseSchema);
   const scenariosT = crud(db, 'scenarios', ScenarioSchema);
+  const overridesT = crud(db, 'assumption_overrides', AssumptionOverrideSchema);
   const now = () => new Date().toISOString();
 
   return {
@@ -249,6 +252,54 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
               .select()
               .single(),
           );
+        }),
+    },
+
+    /**
+     * Assumption overrides (FAT-49): the adviser's defaults (scope global), and
+     * case and scenario overrides. Keys and values are checked against the
+     * config registry before anything is sent.
+     */
+    overrides: {
+      listGlobal: (): Promise<AssumptionOverride[]> =>
+        run(async () =>
+          rows(AssumptionOverrideSchema, await db.from('assumption_overrides').select('*').eq('scope', 'global').order('key').order('from_tax_year', { nullsFirst: true })),
+        ),
+      /** The adviser's defaults plus every case and scenario override for the case: all the resolver needs. */
+      listForCase: (caseId: string): Promise<AssumptionOverride[]> =>
+        run(async () =>
+          rows(
+            AssumptionOverrideSchema,
+            await db
+              .from('assumption_overrides')
+              .select('*')
+              .or(`scope.eq.global,case_id.eq.${validate(CaseSchema.shape.id, caseId)}`)
+              .order('key')
+              .order('from_tax_year', { nullsFirst: true }),
+          ),
+        ),
+      create: (input: AssumptionOverrideCreate) =>
+        run(() => overridesT.insert(snakeize(validate(AssumptionOverrideCreateSchema, input)))),
+      update: (id: string, patch: AssumptionOverrideUpdate) =>
+        run(async () => {
+          const v = validate(AssumptionOverrideUpdateSchema, patch);
+          ensureChanges(v);
+          if (v.value !== undefined) {
+            // the range depends on the stored key
+            const { data, error } = await db.from('assumption_overrides').select('key').eq('id', id).maybeSingle();
+            if (error) throw fromDatabaseError(error);
+            if (!data) throw new RepositoryError('not_found', 'Record not found.');
+            const problem = checkConfigValue(data.key, v.value);
+            if (problem) throw new RepositoryError('validation', problem, [{ path: 'value', message: problem }]);
+          }
+          return overridesT.update(id, snakeize(v));
+        }),
+      /** Removing an override goes back to the inherited value. */
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('assumption_overrides').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
         }),
     },
   };

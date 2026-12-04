@@ -2,6 +2,8 @@ import { TAX_KEYS, TAX_TABLE, type TaxKeyDef, type TaxUnit, type TaxValue } from
 import { DEFAULT_PROJECTION_ASSUMPTIONS, resolveTaxYears, TRIPLE_LOCK_MINIMUM, type ProjectionAssumptions } from './resolve.js';
 import { SOURCES, type SourceId } from './sources.js';
 import { taxYearLabel } from '../taxYear.js';
+import type { EconomicKey } from '../config/economic.js';
+import { describeEconomicDefault } from '../config/report.js';
 
 const gbp = (n: number, pence: boolean) =>
   `£${n.toLocaleString('en-GB', { minimumFractionDigits: pence ? 2 : 0, maximumFractionDigits: pence ? 2 : 0 })}`;
@@ -18,7 +20,8 @@ export function formatTaxValue(value: TaxValue, unit: TaxUnit): string {
   }
 }
 
-const describe = (a: number | ((y: number) => number)) => (typeof a === 'number' ? `${Number((a * 100).toFixed(4))}%` : 'varies by year');
+const describe = (a: number | ((y: number) => number), key: EconomicKey, isDefault: boolean) =>
+  typeof a === 'number' ? `${Number((a * 100).toFixed(4))}%` : isDefault ? describeEconomicDefault(key) : 'varies by year';
 
 /**
  * Markdown review of the tax tables: every key for each year from 2026/27 to
@@ -27,6 +30,7 @@ const describe = (a: number | ((y: number) => number)) => (typeof a === 'number'
  */
 export function renderTaxTableReport(toYear: number, assumptions: ProjectionAssumptions = DEFAULT_PROJECTION_ASSUMPTIONS): string {
   const years = resolveTaxYears(toYear, assumptions);
+  const isDefault = assumptions === DEFAULT_PROJECTION_ASSUMPTIONS;
   const sourceNumbers = new Map<SourceId, number>();
   const cite = (id: SourceId) => {
     if (!sourceNumbers.has(id)) sourceNumbers.set(id, sourceNumbers.size + 1);
@@ -42,8 +46,8 @@ export function renderTaxTableReport(toYear: number, assumptions: ProjectionAssu
     'Values by tax year. **Bold** = legislated; *italic †* = announced (policy published, not yet in law,',
     'or a proposed rate); plain ‡ = projected by the rule shown. Rates as percentages; money in £ a year unless marked /wk.',
     '',
-    `Projected years use placeholder assumptions until the Phase 1b assumptions panel: CPI ${describe(assumptions.cpi)},`,
-    `RPI ${describe(assumptions.rpi)}, earnings ${describe(assumptions.earnings)}; triple lock = highest of CPI, earnings and ${TRIPLE_LOCK_MINIMUM * 100}%.`,
+    `Projected years use the default economic assumptions (docs/cashflow/config-keys.md; overridable from Phase 1b): CPI ${describe(assumptions.cpi, 'economic.cpi', isDefault)},`,
+    `RPI ${describe(assumptions.rpi, 'economic.rpi', isDefault)}, earnings ${describe(assumptions.earnings, 'economic.earnings', isDefault)}; triple lock = highest of CPI, earnings and ${TRIPLE_LOCK_MINIMUM * 100}%.`,
     '',
   ];
 

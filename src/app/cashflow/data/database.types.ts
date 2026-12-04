@@ -14,6 +14,67 @@ export type Database = {
   }
   public: {
     Tables: {
+      assumption_overrides: {
+        Row: {
+          case_id: string | null
+          created_at: string
+          from_tax_year: number | null
+          id: string
+          key: string
+          note: string | null
+          owner_id: string
+          scenario_id: string | null
+          scope: string
+          to_tax_year: number | null
+          updated_at: string
+          value: number
+        }
+        ComputedFields: never
+        Insert: {
+          case_id?: string | null
+          created_at?: string
+          from_tax_year?: number | null
+          id?: string
+          key: string
+          note?: string | null
+          owner_id?: string
+          scenario_id?: string | null
+          scope: string
+          to_tax_year?: number | null
+          updated_at?: string
+          value: number
+        }
+        Update: {
+          case_id?: string | null
+          created_at?: string
+          from_tax_year?: number | null
+          id?: string
+          key?: string
+          note?: string | null
+          owner_id?: string
+          scenario_id?: string | null
+          scope?: string
+          to_tax_year?: number | null
+          updated_at?: string
+          value?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assumption_overrides_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "assumption_overrides_scenario_id_case_id_fkey"
+            columns: ["scenario_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "scenarios"
+            referencedColumns: ["id", "case_id"]
+          },
+        ]
+      }
       case_person_profiles: {
         Row: {
           age_at_death: number | null

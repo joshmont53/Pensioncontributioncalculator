@@ -244,7 +244,16 @@ The forms check the same rules first, with names in the message (`relationshipIs
 
 A check constraint ties `scope` to which FK is set. Overlapping ranges for the same scope and key are rejected (exclusion constraint on an `int4range`). Keys are validated against the code registry (with Zod) rather than a database table, because the registry is versioned with the engine. Precedence is resolved in the engine (scenario per-year → scenario → case per-year → case → global → shipped tables).
 
-The shipped tax tables live in code (`taxYears.ts`), not the database. They are versioned, tested and sourced alongside the engine that uses them, and this table only holds *overrides*.
+The shipped tax tables live in code (`packages/core/src/cashflow/taxTables`), not the database. They are versioned, tested and sourced alongside the engine that uses them, and this table only holds *overrides*.
+
+**As built (FAT-49,** migration `20261204233000_assumption_overrides.sql`, tests `supabase/tests/assumption_overrides.sql`**):**
+- Columns as above plus `owner_id`, `id` and timestamps. `value` is `numeric(18,6)`: rates as fractions, money in £, ages in years, flags 1/0. `note` up to 500 characters.
+- `assumption_overrides_scope_target`: global has no case or scenario; case has a case only; scenario has both, and composite FK `(scenario_id, case_id) → scenarios (id, case_id)` (new unique key on `scenarios`) makes them agree. Deleting the case or scenario removes its overrides; global ones belong to the adviser.
+- `assumption_overrides_no_overlap`: exclusion constraint (`btree_gist`) on owner, scope, case, scenario, key and `int4range(from, to)` with nulls as 2000 and 2100, so one setting has at most one override per level per year. Errors as "This setting already has an override at this level covering some of those years."
+- `assumption_overrides_key_format`, `assumption_overrides_years` (2000 to 2100, from ≤ to). Which keys exist, and their ranges, is checked by the app against the **config registry** (`packages/core/src/cashflow/config`): every tax table key plus ten economic assumptions. The full list is generated into [config-keys.md](config-keys.md) (`pnpm docs:config-keys`).
+- Default economic assumptions (agreed 2026-12-04): CPI 2%; RPI 3% to 2029/30 then the same as CPI; average earnings and salary growth 3.5%; investment and pension returns 5%; cash, property and rental growth 3%; business value growth 2%. The tax tables' uprating reads these, so there is one copy of each number.
+- `clone_case` copies case overrides and the overrides of the scenarios it copies (archived scenarios' are left behind); `duplicate_scenario` copies a scenario's overrides. Both are one-off snapshots: later edits don't flow between copies.
+- Repository: `overrides.listGlobal`, `listForCase` (global + case + scenario rows, for the FAT-50 resolver), `create`, `update` (a new value is checked against the stored key's range), `delete`.
 
 **`assumption_presets`** + **`assumption_preset_values`** (Phase 10): named sets (Cautious / Central / Optimistic) applied by copying values into overrides.
 

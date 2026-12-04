@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  CASE_STATUSES, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema,
+  ASSUMPTION_SCOPES, CASE_STATUSES, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema,
   PersonCreateSchema, PersonUpdateSchema, RELATIONSHIP_TYPES, RelationshipCreateSchema,
   RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioUpdateSchema, SEXES, TAX_RESIDENCIES,
   taxYearLabel, taxYearOf,
@@ -57,6 +57,7 @@ describe('allowed values match the database check constraints', () => {
     ['tax_residency', TAX_RESIDENCIES],
     ['status', CASE_STATUSES],
     ['relationship_type', RELATIONSHIP_TYPES],
+    ['scope', ASSUMPTION_SCOPES],
   ])('%s', (column, values) => {
     expect(listFor(column)).toEqual([...values]);
   });

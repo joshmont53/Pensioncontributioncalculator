@@ -17,7 +17,8 @@
     "db:advisors": "supabase db advisors --remote",
     "db:test": "for f in supabase/tests/*.sql; do echo \"$f\"; supabase db query --remote --yes -f \"$f\" | grep -E 'PASSED|FAIL' || exit 1; done",
     "typecheck:cashflow": "tsc -p tsconfig.cashflow.json",
-    "docs:tax-tables": "vitest run tests/cashflowTaxTables.test.ts -u"
+    "docs:tax-tables": "vitest run tests/cashflowTaxTables.test.ts -u",
+    "docs:config-keys": "vitest run tests/cashflowConfig.test.ts -u"
   },
   "dependencies": {
     "@calc/core": "workspace:*",

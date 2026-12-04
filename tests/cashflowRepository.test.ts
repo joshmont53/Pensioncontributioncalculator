@@ -311,6 +311,82 @@ describe('scenarios', () => {
   });
 });
 
+describe('profiles (FAT-48)', () => {
+  const profileRow = { id: P2, owner_id: OWNER, case_id: CASE, client_id: CLIENT, person_id: P1, age_at_death: 92, created_at: TS, updated_at: TS };
+
+  it('sets an age at death by upserting on case and person', async () => {
+    const { repo, calls } = fakeDb(ok(profileRow));
+    expect((await repo.profiles.setAgeAtDeath({ caseId: CASE, clientId: CLIENT, personId: P1, ageAtDeath: 92 })).ageAtDeath).toBe(92);
+    expect(calls[0].chain[0]).toEqual(['upsert', [{ case_id: CASE, client_id: CLIENT, person_id: P1, age_at_death: 92 }, { onConflict: 'case_id,person_id' }]]);
+  });
+
+  it('refuses an age out of range without calling the database', async () => {
+    const { repo, calls } = fakeDb();
+    expect((await rejection(repo.profiles.setAgeAtDeath({ caseId: CASE, clientId: CLIENT, personId: P1, ageAtDeath: 126 }))).code).toBe('validation');
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('assumption overrides (FAT-49)', () => {
+  const overrideRow = {
+    id: P2, owner_id: OWNER, scope: 'case', case_id: CASE, scenario_id: null, key: 'economic.cpi',
+    from_tax_year: 2027, to_tax_year: 2027, value: 0.04, note: null, created_at: TS, updated_at: TS,
+  };
+
+  it('lists the adviser defaults and everything for a case', async () => {
+    const { repo, calls } = fakeDb(ok([]), ok([overrideRow]));
+    await repo.overrides.listGlobal();
+    expect(calls[0].chain).toContainEqual(['eq', ['scope', 'global']]);
+    const rows = await repo.overrides.listForCase(CASE);
+    expect(rows[0]).toMatchObject({ scope: 'case', caseId: CASE, key: 'economic.cpi', value: 0.04 });
+    expect(calls[1].chain).toContainEqual(['or', [`scope.eq.global,case_id.eq.${CASE}`]]);
+  });
+
+  it('creates with snake_case columns (owner set by the database)', async () => {
+    const { repo, calls } = fakeDb(ok(overrideRow));
+    await repo.overrides.create({ scope: 'case', caseId: CASE, key: 'economic.cpi', fromTaxYear: 2027, toTaxYear: 2027, value: 0.04 });
+    expect(calls[0].chain[0]).toEqual(['insert', [{
+      scope: 'case', case_id: CASE, scenario_id: null, key: 'economic.cpi', from_tax_year: 2027, to_tax_year: 2027, value: 0.04, note: null,
+    }]]);
+  });
+
+  it('refuses unknown keys and out-of-range values before sending', async () => {
+    const { repo, calls } = fakeDb();
+    expect((await rejection(repo.overrides.create({ scope: 'global', key: 'economic.gdp', value: 0.02 }))).message).toBe('Unknown setting "economic.gdp"');
+    expect((await rejection(repo.overrides.create({ scope: 'global', key: 'economic.cpi', value: 0.3 }))).message).toBe(
+      'CPI inflation must be between -20% and 20%',
+    );
+    expect(calls).toEqual([]);
+  });
+
+  it('checks a new value against the stored key before updating', async () => {
+    const { repo, calls } = fakeDb(ok({ key: 'economic.cpi' }));
+    expect((await rejection(repo.overrides.update(P2, { value: 0.5 }))).message).toBe('CPI inflation must be between -20% and 20%');
+    expect(calls).toHaveLength(1); // only the lookup
+    const second = fakeDb(ok({ key: 'economic.cpi' }), ok({ ...overrideRow, value: 0.05 }));
+    expect((await second.repo.overrides.update(P2, { value: 0.05 })).value).toBe(0.05);
+    expect(second.calls[1].chain[0]).toEqual(['update', [{ value: 0.05 }]]);
+  });
+
+  it('updating only the years needs no lookup', async () => {
+    const { repo, calls } = fakeDb(ok({ ...overrideRow, to_tax_year: null }));
+    await repo.overrides.update(P2, { toTaxYear: null });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('explains overlapping years', async () => {
+    const { repo } = fakeDb(pgError('23P01', 'conflicting key value violates exclusion constraint "assumption_overrides_no_overlap"'));
+    const e = await rejection(repo.overrides.create({ scope: 'global', key: 'economic.cpi', value: 0.02 }));
+    expect([e.code, e.message]).toEqual(['conflict', 'This setting already has an override at this level covering some of those years. Change or remove that one first.']);
+  });
+
+  it('deletes, and reports not found when nothing was deleted', async () => {
+    const { repo } = fakeDb(ok([{ id: P2 }]), ok([]));
+    await repo.overrides.delete(P2);
+    expect((await rejection(repo.overrides.delete(P2))).code).toBe('not_found');
+  });
+});
+
 describe('database errors', () => {
   it.each([
     ['PGRST116', 'JSON object requested, multiple (or no) rows returned', 'not_found', 'Record not found.'],

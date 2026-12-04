@@ -7,6 +7,8 @@
 
 import { vi } from 'vitest';
 import {
+  AssumptionOverrideCreateSchema, AssumptionOverrideUpdateSchema, checkConfigValue,
+  type AssumptionOverride, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
   AgeAtDeathSetSchema, type AgeAtDeathSet, type CasePersonProfile,
   CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioUpdateSchema,
@@ -65,6 +67,23 @@ export function makeProfile(c: Pick<Case, 'id' | 'clientId'>, personId: string, 
   return { id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, ageAtDeath: null, createdAt: t, updatedAt: t, ...over };
 }
 
+export function makeOverride(over: Partial<AssumptionOverride> & Pick<AssumptionOverride, 'key' | 'value'>): AssumptionOverride {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, scope: 'global', caseId: null, scenarioId: null, fromTaxYear: null, toTaxYear: null, note: null,
+    createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+/** Same rule as the database's exclusion constraint. */
+function overlaps(a: AssumptionOverride, b: Pick<AssumptionOverride, 'scope' | 'caseId' | 'scenarioId' | 'key' | 'fromTaxYear' | 'toTaxYear'>) {
+  const lo = (x: number | null) => x ?? 2000;
+  const hi = (x: number | null) => x ?? 2100;
+  return a.scope === b.scope && a.caseId === b.caseId && a.scenarioId === b.scenarioId && a.key === b.key
+    && lo(a.fromTaxYear) <= hi(b.toTaxYear) && lo(b.fromTaxYear) <= hi(a.toTaxYear);
+}
+const OVERLAP = 'This setting already has an override at this level covering some of those years. Change or remove that one first.';
+
 export interface FakeData {
   clients?: Client[];
   people?: Person[];
@@ -72,6 +91,7 @@ export interface FakeData {
   cases?: Case[];
   scenarios?: Scenario[];
   profiles?: CasePersonProfile[];
+  overrides?: AssumptionOverride[];
 }
 
 function check<T>(schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } }, v: unknown): T {
@@ -88,6 +108,7 @@ export function fakeRepository(initial: FakeData = {}) {
     cases: [...(initial.cases ?? [])],
     scenarios: [...(initial.scenarios ?? [])],
     profiles: [...(initial.profiles ?? [])],
+    overrides: [...(initial.overrides ?? [])],
   };
 
   const findClient = (id: string) => {
@@ -190,8 +211,14 @@ export function fakeRepository(initial: FakeData = {}) {
         if (!src) throw new RepositoryError('not_found', 'Record not found.');
         const c = makeCase(src.clientId, { ...v, status: 'draft', clonedFromCaseId: src.id, notes: src.notes });
         db.cases.push(c);
+        const newScenario = new Map<string, string>();
         for (const s of db.scenarios.filter((x) => x.caseId === src.id && (!x.archivedAt || x.isBase))) {
-          db.scenarios.push(makeScenario(c.id, { ...s, id: newId(), caseId: c.id, clonedFromScenarioId: s.id, archivedAt: null }));
+          const copy = makeScenario(c.id, { ...s, id: newId(), caseId: c.id, clonedFromScenarioId: s.id, archivedAt: null });
+          db.scenarios.push(copy);
+          newScenario.set(s.id, copy.id);
+        }
+        for (const o of db.overrides.filter((x) => x.caseId === src.id && (x.scope === 'case' || newScenario.has(x.scenarioId!)))) {
+          db.overrides.push(makeOverride({ ...o, id: newId(), caseId: c.id, scenarioId: o.scenarioId ? newScenario.get(o.scenarioId)! : null }));
         }
         for (const p of db.profiles.filter((x) => x.caseId === src.id)) {
           db.profiles.push(makeProfile(c, p.personId, { ageAtDeath: p.ageAtDeath }));
@@ -230,6 +257,7 @@ export function fakeRepository(initial: FakeData = {}) {
           name: v.name, isBase: false, description: src.description, sortOrder: max + 1, clonedFromScenarioId: src.id,
         });
         db.scenarios.push(sc);
+        for (const o of db.overrides.filter((x) => x.scenarioId === src.id)) db.overrides.push(makeOverride({ ...o, id: newId(), scenarioId: sc.id }));
         return { ...sc };
       }),
       setBase: vi.fn(async (id: string) => {
@@ -249,6 +277,32 @@ export function fakeRepository(initial: FakeData = {}) {
         const p = makeProfile({ id: v.caseId, clientId: v.clientId }, v.personId, { ageAtDeath: v.ageAtDeath });
         db.profiles.push(p);
         return { ...p };
+      }),
+    },
+    overrides: {
+      listGlobal: vi.fn(async () => db.overrides.filter((o) => o.scope === 'global').map((o) => ({ ...o }))),
+      listForCase: vi.fn(async (caseId: string) => db.overrides.filter((o) => o.scope === 'global' || o.caseId === caseId).map((o) => ({ ...o }))),
+      create: vi.fn(async (input: AssumptionOverrideCreate) => {
+        const v = check(AssumptionOverrideCreateSchema, input);
+        if (db.overrides.some((o) => overlaps(o, v))) throw new RepositoryError('conflict', OVERLAP);
+        const o = makeOverride(v);
+        db.overrides.push(o);
+        return { ...o };
+      }),
+      update: vi.fn(async (id: string, values: AssumptionOverrideUpdate) => {
+        const v = check(AssumptionOverrideUpdateSchema, values);
+        const row = db.overrides.find((o) => o.id === id);
+        if (!row) throw new RepositoryError('not_found', 'Record not found.');
+        const problem = v.value === undefined ? null : checkConfigValue(row.key, v.value);
+        if (problem) throw new RepositoryError('validation', problem);
+        const next = { ...row, ...v };
+        if (db.overrides.some((o) => o.id !== id && overlaps(o, next))) throw new RepositoryError('conflict', OVERLAP);
+        return patch(db.overrides, id, v as Partial<AssumptionOverride>);
+      }),
+      delete: vi.fn(async (id: string) => {
+        const i = db.overrides.findIndex((o) => o.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.overrides.splice(i, 1);
       }),
     },
   };
