@@ -135,8 +135,8 @@ Common columns (`id`, `owner_id`, `created_at`, `updated_at`) are not repeated b
 |---|---|---|
 | client_id | uuid not null | composite FK → clients |
 | first_name / last_name | text | first_name not null |
-| date_of_birth | date | needed for anyone modelled (enforced in the app, because contacts may not have one) |
-| sex | text check in ('female','male') | for ONS life expectancy and State Pension age tables; nullable for contacts |
+| date_of_birth | date | required when is_client (DB check `people_client_needs_dob_and_sex`); nullable for children and contacts |
+| sex | text check in ('female','male') | for ONS life expectancy and State Pension age tables; required when is_client, nullable for contacts |
 | tax_residency | text not null default 'ruk' check in ('ruk','scotland','wales') | current residency; Wales currently uses rUK rates but is kept separate in case that changes |
 | is_client | boolean not null default false | modelled for tax and income |
 | date_of_death | date | for a person who has already died, e.g. a late spouse whose unused NRB/RNRB can transfer |
