@@ -19,20 +19,20 @@ export default function PensionResultsScreen() {
   const { config } = useTaxConfig();
   const {
     employedEarnings, selfEmployedEarnings, netContribution, netGiftAid, savingsInterest, rentalProfit,
-    dividendIncome, hasStudentLoan, employerContribution, salarySacrifice, carryForward,
+    dividendIncome, hasStudentLoan, studentLoanPlan, employerContribution, salarySacrifice, carryForward,
     goalMode, goalTargetMonthly, goalFloorMonthly, goalTaxBandIdx, goalPsaIdx, scenarios,
   } = s;
   const {
-    B0, B2, TR_B, TR_H, TR_60, TR_A, SL_T, SL_R, SL_UNEARNED_THRESHOLD, TAX_YEAR, SL_PLAN,
+    B0, B2, TR_B, TR_H, TR_60, TR_A, SL_UNEARNED_THRESHOLD, TAX_YEAR,
     C1_Main, C1_Upper, C4_Main, C4_Upper, STANDARD_AA, TAPER_ADJUSTED, DIVIDEND_ALLOWANCE,
   } = config;
 
   // Same calculations as the web results page, from packages/core.
   const p = useMemo(() => calculatePension({
     employedEarnings, selfEmployedEarnings, netContribution, netGiftAid, savingsInterest,
-    rentalProfit, dividendIncome, hasStudentLoan, employerContribution, salarySacrifice, carryForward,
+    rentalProfit, dividendIncome, hasStudentLoan, studentLoanPlan, employerContribution, salarySacrifice, carryForward,
   }, config), [config, employedEarnings, selfEmployedEarnings, netContribution, netGiftAid, savingsInterest,
-      rentalProfit, dividendIncome, hasStudentLoan, employerContribution, salarySacrifice, carryForward]);
+      rentalProfit, dividendIncome, hasStudentLoan, studentLoanPlan, employerContribution, salarySacrifice, carryForward]);
   const plannerResult = useMemo(
     () => solvePensionGoal(p, { goalMode, goalTargetMonthly, goalFloorMonthly, goalTaxBandIdx, goalPsaIdx }),
     [p, goalMode, goalTargetMonthly, goalFloorMonthly, goalTaxBandIdx, goalPsaIdx],
@@ -47,7 +47,7 @@ export default function PensionResultsScreen() {
   const {
     totalEarnings, totalIncome, unearnedIncome, adjustedEarnings, grossContribution, grossGiftAid, effectiveEarnings,
     psaAmount, psaExempt, taxEngine, grossIncomeTax, grossDividendTax, pensionAdditionalRelief, giftAidAdditionalRelief,
-    totalAdditionalRelief, combinedBands, studentLoanIncome, studentLoan, class1NI, class4NI, totalNI, takeHomePay,
+    totalAdditionalRelief, combinedBands, studentLoanIncome, studentLoan, slThreshold, slRate, slPlanLabel, class1NI, class4NI, totalNI, takeHomePay,
     totalTaxLiability, thresholdIncome, adjustedIncomeForTaper, taperedAA, cfAvailable, totalCarryForward, totalPool,
     totalPensionInput, priorYearLabels, maxRelief, studentLoanFullyOffsettable, recommendedNet, recommendedGross,
     noContribTakeHome, withContribTotal, noContribTotal, totalRelief, insightText,
@@ -78,9 +78,9 @@ export default function PensionResultsScreen() {
       <Card title="Calculated">
         <StatRow label="Gross pension" value={fmtD(grossContribution)} valueColor={t.brand} />
         <StatRow label="Effective earnings" value={fmtD(effectiveEarnings)} valueColor={t.brand} />
-        {hasStudentLoan ? <StatRow label={`Student loan (${SL_PLAN})`} value={fmtD(studentLoan)} /> : null}
+        {hasStudentLoan ? <StatRow label={`Student loan (${slPlanLabel})`} value={fmtD(studentLoan)} /> : null}
         <StatRow label="Class 4 NI" value={fmtD(class4NI)} last />
-        <ToggleRow label={`Student loan (${SL_PLAN})`} value={hasStudentLoan} onChange={s.setHasStudentLoan} />
+        <ToggleRow label={`Student loan (${slPlanLabel})`} value={hasStudentLoan} onChange={s.setHasStudentLoan} />
         <SecondaryButton title="Edit inputs" onPress={() => router.navigate('/pension')} />
       </Card>
 
@@ -246,6 +246,8 @@ export default function PensionResultsScreen() {
           dividendIncome={dividendIncome}
           divBands={taxEngine.divBands}
           hasStudentLoan={hasStudentLoan}
+          slThreshold={slThreshold}
+          slPlanLabel={slPlanLabel}
           config={config}
         />
       </Card>
@@ -286,8 +288,8 @@ export default function PensionResultsScreen() {
         {hasStudentLoan ? (
           <>
             <View style={{ height: 10 }} />
-            <SectionLabel>Student loan ({SL_PLAN})</SectionLabel>
-            <StatRow label={`${SL_R}% above ${fmtD(SL_T)}`} value={fmtD(studentLoan)} last />
+            <SectionLabel>Student loan ({slPlanLabel})</SectionLabel>
+            <StatRow label={`${slRate}% above ${fmtD(slThreshold)}`} value={fmtD(studentLoan)} last />
           </>
         ) : null}
 
@@ -379,11 +381,11 @@ export default function PensionResultsScreen() {
               {dividendIncome > 0 ? `\n· Dividend income: ${fmtD(dividendIncome)}` : ''}
             </Body>
           ) : null}
-          <StatRow label={`Threshold (${SL_PLAN})`} value={fmtD(SL_T)} />
+          <StatRow label={`Threshold (${slPlanLabel})`} value={fmtD(slThreshold)} />
           <StatRow label={salarySacrifice > 0 ? 'Adjusted earnings' : 'Total earnings'} value={fmtD(studentLoanIncome)} />
-          <StatRow label="Earnings above threshold" value={fmtD(Math.max(0, studentLoanIncome - SL_T))}
-            valueColor={studentLoanIncome <= SL_T ? t.textMuted : undefined} />
-          <StatRow label={`Repayment (${SL_R}%)`} value={fmtD(studentLoan)} last={studentLoan === 0} />
+          <StatRow label="Earnings above threshold" value={fmtD(Math.max(0, studentLoanIncome - slThreshold))}
+            valueColor={studentLoanIncome <= slThreshold ? t.textMuted : undefined} />
+          <StatRow label={`Repayment (${slRate}%)`} value={fmtD(studentLoan)} last={studentLoan === 0} />
           {studentLoan > 0 ? (
             <>
               <StatRow label="Additional relief generated" value={`+${fmtD(totalAdditionalRelief)}`} valueColor={t.brand} />
@@ -416,7 +418,7 @@ export default function PensionResultsScreen() {
         {grossDividendTax > 0 ? <WaterfallRow label="Dividend tax" value={grossDividendTax} minus /> : null}
         {class1NI > 0 ? <WaterfallRow label="NI Class 1 — employed (PAYE)" value={class1NI} minus indent /> : null}
         {class4NI > 0 ? <WaterfallRow label="NI Class 4 — self-employed (SA)" value={class4NI} minus indent /> : null}
-        <WaterfallRow label={`Student loan (${SL_PLAN})`} value={studentLoan} minus />
+        <WaterfallRow label={`Student loan (${slPlanLabel})`} value={studentLoan} minus />
         <WaterfallRow label="Net pension contribution" value={netContribution} minus />
         {netGiftAid > 0 ? <WaterfallRow label="Net gift aid donation" value={netGiftAid} minus /> : null}
         {totalAdditionalRelief > 0 ? <WaterfallRow label="SA refund (additional relief)" value={totalAdditionalRelief} plus /> : null}
@@ -441,7 +443,7 @@ export default function PensionResultsScreen() {
         <Bucket label="Tax & NI" sublabel="income tax + dividend tax (net of relief) + NI"
           value={grossIncomeTax + grossDividendTax - totalAdditionalRelief + totalNI}
           pct={((grossIncomeTax + grossDividendTax - totalAdditionalRelief + totalNI) / totalIncome) * 100} background="" light />
-        <Bucket label={`Student loan (${SL_PLAN})`} value={studentLoan} pct={(studentLoan / totalIncome) * 100} background="" light />
+        <Bucket label={`Student loan (${slPlanLabel})`} value={studentLoan} pct={(studentLoan / totalIncome) * 100} background="" light />
 
         {(netContribution > 0 || netGiftAid > 0 || salarySacrifice > 0 || employerContribution > 0) ? (
           <>

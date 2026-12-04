@@ -8,12 +8,13 @@ import { StatInput } from './components/StatInput';
 import { StatDisplay } from './components/StatDisplay';
 import { FormattedNumberInput } from './components/FormattedNumberInput';
 import { CheckboxField } from './components/CheckboxField';
+import { StudentLoanPlanPicker } from './components/StudentLoanPlanPicker';
 import { AIComparison } from './components/AIComparison';
 
 export default function App() {
   const navigate = useNavigate();
   const { config } = useTaxConfig();
-  const { B0, B1, B2, B3, TR_B, TR_H, TR_60, TR_A, SL_T, SL_R, SL_UNEARNED_THRESHOLD, TAX_YEAR, SL_PLAN,
+  const { B0, B1, B2, B3, TR_B, TR_H, TR_60, TR_A, SL_UNEARNED_THRESHOLD, TAX_YEAR,
           NI_L, NI_U, C1_Main, C1_Upper, C4_Main, C4_Upper,
           STANDARD_AA, TAPER_THRESHOLD, TAPER_ADJUSTED, TAPER_MIN_AA,
           PSA_BASIC, PSA_HIGHER, DIVIDEND_ALLOWANCE } = config;
@@ -27,6 +28,7 @@ export default function App() {
     rentalProfit, setRentalProfit,
     dividendIncome, setDividendIncome,
     hasStudentLoan, setHasStudentLoan,
+    studentLoanPlan, setStudentLoanPlan,
     showDetails, setShowDetails,
     goalMode, setGoalMode,
     goalTargetMonthly, setGoalTargetMonthly,
@@ -58,16 +60,16 @@ export default function App() {
   // with the mobile app.
   const pension = useMemo(() => calculatePension({
     employedEarnings, selfEmployedEarnings, netContribution, netGiftAid, savingsInterest,
-    rentalProfit, dividendIncome, hasStudentLoan, employerContribution, salarySacrifice, carryForward,
+    rentalProfit, dividendIncome, hasStudentLoan, studentLoanPlan, employerContribution, salarySacrifice, carryForward,
   }, config), [config, employedEarnings, selfEmployedEarnings, netContribution, netGiftAid, savingsInterest,
-      rentalProfit, dividendIncome, hasStudentLoan, employerContribution, salarySacrifice, carryForward]);
+      rentalProfit, dividendIncome, hasStudentLoan, studentLoanPlan, employerContribution, salarySacrifice, carryForward]);
 
   const {
     totalEarnings, totalIncome, unearnedIncome, adjustedEarnings,
     grossContribution, grossGiftAid, effectiveEarnings, psaAmount, psaExempt,
     taxEngine, grossIncomeTax, grossDividendTax,
     pensionAdditionalRelief, giftAidAdditionalRelief, totalAdditionalRelief, combinedBands,
-    studentLoanIncome, studentLoan, class1NI, class4NI, totalNI,
+    studentLoanIncome, studentLoan, slThreshold, slRate, slPlanLabel, class1NI, class4NI, totalNI,
     takeHomePay, totalTaxLiability,
     thresholdIncome, adjustedIncomeForTaper, taperedAA, cfAvailable, totalCarryForward, totalPool, totalPensionInput,
     priorYearLabels,
@@ -235,7 +237,7 @@ export default function App() {
               />
               {hasStudentLoan && (
                 <StatDisplay
-                  label={`Student loan (${SL_PLAN})`}
+                  label={`Student loan (${slPlanLabel})`}
                   value={studentLoan}
                 />
               )}
@@ -251,9 +253,10 @@ export default function App() {
               <CheckboxField
                 checked={hasStudentLoan}
                 onChange={setHasStudentLoan}
-                label="Student loan (Plan 2)"
-                tooltip="Plan 2 only — other plans aren't currently supported. Repayments are calculated purely from income above the threshold; outstanding balance isn't taken into account."
+                label="Student loan"
+                tooltip="Plan 2 and Plan 5 only. Repayments are calculated purely from income above the threshold; outstanding balance isn't taken into account."
               />
+              {hasStudentLoan && <StudentLoanPlanPicker value={studentLoanPlan} onChange={setStudentLoanPlan} />}
               <div className="w-px h-5 bg-black/10" />
               <button
                 onClick={() => setShowDetails(v => !v)}
@@ -777,6 +780,8 @@ export default function App() {
             effectiveEarnings={effectiveEarnings}
             studentLoan={studentLoan}
             hasStudentLoan={hasStudentLoan}
+            slThreshold={slThreshold}
+            slPlanLabel={slPlanLabel}
             additionalRelief={totalAdditionalRelief}
             psaExempt={psaExempt}
             dividendIncome={dividendIncome}
@@ -887,9 +892,9 @@ export default function App() {
               {/* Student Loan */}
               {hasStudentLoan && (
                 <div className="mb-4">
-                  <div className="text-[11px] uppercase tracking-wider text-[#8a8a84] mb-2">Student Loan ({SL_PLAN})</div>
+                  <div className="text-[11px] uppercase tracking-wider text-[#8a8a84] mb-2">Student Loan ({slPlanLabel})</div>
                   <div className="flex justify-between items-center py-1">
-                    <span className="text-xs text-[#4a4a46]">{SL_R}% above {fmtD(SL_T)}</span>
+                    <span className="text-xs text-[#4a4a46]">{slRate}% above {fmtD(slThreshold)}</span>
                     <span className="text-xs text-[#1a1a18] font-medium tabular-nums">{fmtD(studentLoan)}</span>
                   </div>
                 </div>
@@ -1183,15 +1188,15 @@ export default function App() {
               )}
 
               <div className="space-y-3 mb-4">
-                <FactRow label={`Threshold (${SL_PLAN})`} value={fmtD(SL_T)} />
+                <FactRow label={`Threshold (${slPlanLabel})`} value={fmtD(slThreshold)} />
                 <FactRow label={salarySacrifice > 0 ? 'Adjusted earnings' : 'Total earnings'} value={fmtD(studentLoanIncome)} />
                 <FactRow
                   label="Earnings above threshold"
-                  value={fmtD(Math.max(0, studentLoanIncome - SL_T))}
-                  dimmed={studentLoanIncome <= SL_T}
+                  value={fmtD(Math.max(0, studentLoanIncome - slThreshold))}
+                  dimmed={studentLoanIncome <= slThreshold}
                 />
                 <FactRow
-                  label={`Repayment (${SL_R}%)`}
+                  label={`Repayment (${slRate}%)`}
                   value={fmtD(studentLoan)}
                   highlight
                 />
@@ -1254,7 +1259,7 @@ export default function App() {
               {grossDividendTax > 0 && <TakeHomeRow label="Dividend tax" value={grossDividendTax} minus />}
               {class1NI > 0 && <TakeHomeRow label="NI Class 1 — employed (PAYE)" value={class1NI} minus indent />}
               {class4NI > 0 && <TakeHomeRow label="NI Class 4 — self-employed (SA)" value={class4NI} minus indent />}
-              <TakeHomeRow label={`Student loan (${SL_PLAN})`} value={studentLoan} minus />
+              <TakeHomeRow label={`Student loan (${slPlanLabel})`} value={studentLoan} minus />
               <TakeHomeRow label="Net pension contribution" value={netContribution} minus />
               {netGiftAid > 0 && <TakeHomeRow label="Net gift aid donation" value={netGiftAid} minus />}
               {totalAdditionalRelief > 0 && (
@@ -1314,7 +1319,7 @@ export default function App() {
                 textColor="text-[#1a1a18]"
               />
               <BucketCard
-                label={`Student loan (${SL_PLAN})`}
+                label={`Student loan (${slPlanLabel})`}
                 value={studentLoan}
                 pct={(studentLoan / totalIncome) * 100}
                 color="bg-[#f0efeb]"

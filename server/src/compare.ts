@@ -12,7 +12,7 @@ const QUESTION = process.argv[2]
   ?? 'How much should I contribute to get out of the higher-rate band while keeping my take-home above £3,000 a month?';
 const INPUTS: PensionInputs = {
   employedEarnings: 65000, selfEmployedEarnings: 0, netContribution: 3000, netGiftAid: 0,
-  savingsInterest: 0, rentalProfit: 0, dividendIncome: 0, hasStudentLoan: true,
+  savingsInterest: 0, rentalProfit: 0, dividendIncome: 0, studentLoanPlan: 2, hasStudentLoan: true,
   employerContribution: 3000, salarySacrifice: 0, carryForward: [],
 };
 

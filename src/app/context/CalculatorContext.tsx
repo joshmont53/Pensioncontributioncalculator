@@ -1,7 +1,7 @@
 import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Outlet } from 'react-router';
-import type { Scenario, CarryForwardYear, GoalMode } from '@calc/core';
+import type { Scenario, CarryForwardYear, GoalMode, LoanPlan } from '@calc/core';
 
 export type { Scenario, CarryForwardYear };
 
@@ -14,6 +14,7 @@ function useCalculatorStateInternal() {
   const [rentalProfit, setRentalProfit] = useState(0);
   const [dividendIncome, setDividendIncome] = useState(0);
   const [hasStudentLoan, setHasStudentLoan] = useState(false);
+  const [studentLoanPlan, setStudentLoanPlan] = useState<LoanPlan>(2);
   const [showDetails, setShowDetails] = useState(true);
 
   // ─── Goal planner state ───────────────────────────────────────────────────
@@ -55,6 +56,7 @@ function useCalculatorStateInternal() {
     rentalProfit, setRentalProfit,
     dividendIncome, setDividendIncome,
     hasStudentLoan, setHasStudentLoan,
+    studentLoanPlan, setStudentLoanPlan,
     showDetails, setShowDetails,
     goalMode, setGoalMode,
     goalTargetMonthly, setGoalTargetMonthly,

@@ -1,6 +1,7 @@
 import type { TaxConfig } from './taxConfig.js';
 import { computeTax, calculateAdditionalRelief } from './taxEngine.js';
 import { fmt, fmtD } from './format.js';
+import type { LoanPlan } from './studentLoanEngine.js';
 
 // Pension contribution calculations, moved out of the web results page
 // (App.tsx) unchanged so the web and mobile apps share one implementation.
@@ -28,6 +29,7 @@ export interface PensionInputs {
   rentalProfit: number;
   dividendIncome: number;
   hasStudentLoan: boolean;
+  studentLoanPlan: LoanPlan;
   employerContribution: number;
   salarySacrifice: number;
   carryForward: CarryForwardYear[];
@@ -44,9 +46,9 @@ export interface PlannerGoal {
 export function calculatePension(inputs: PensionInputs, config: TaxConfig) {
   const {
     employedEarnings, selfEmployedEarnings, netContribution, netGiftAid, savingsInterest,
-    rentalProfit, dividendIncome, hasStudentLoan, employerContribution, salarySacrifice, carryForward,
+    rentalProfit, dividendIncome, hasStudentLoan, studentLoanPlan, employerContribution, salarySacrifice, carryForward,
   } = inputs;
-  const { B0, B1, B2, B3, TR_B, TR_H, SL_T, SL_R, SL_UNEARNED_THRESHOLD, TAX_YEAR, SL_PLAN,
+  const { B0, B1, B2, B3, TR_B, TR_H, SL_T, SL_R, SL5_T, SL5_R, SL_UNEARNED_THRESHOLD, TAX_YEAR,
           NI_L, NI_U, C1_Main, C1_Upper, C4_Main, C4_Upper,
           STANDARD_AA, TAPER_THRESHOLD, TAPER_ADJUSTED, TAPER_MIN_AA,
           PSA_BASIC, PSA_HIGHER } = config;
@@ -163,8 +165,12 @@ export function calculatePension(inputs: PensionInputs, config: TaxConfig) {
   // downstream total, the insight banner's student-loan paragraph, and the
   // take-home waterfall/bucket rows already correctly disappear once this
   // is 0, since they're all either derived from it or gate on value === 0.
+  // Plans differ only in threshold and rate; the income definition above is shared.
+  const slThreshold = studentLoanPlan === 5 ? SL5_T : SL_T;
+  const slRate = studentLoanPlan === 5 ? SL5_R : SL_R;
+  const slPlanLabel = `Plan ${studentLoanPlan}`;
   const studentLoan = hasStudentLoan
-    ? Math.max(0, (studentLoanIncome - SL_T) * (SL_R / 100))
+    ? Math.max(0, (studentLoanIncome - slThreshold) * (slRate / 100))
     : 0;
 
   // ─── National Insurance ───────────────────────────────────────────────────
@@ -318,11 +324,11 @@ export function calculatePension(inputs: PensionInputs, config: TaxConfig) {
       const shortfall = recommendedNet - netContribution;
       if (totalAdditionalRelief >= studentLoan) {
         parts.push(
-          `Your pension contribution fully offsets your ${SL_PLAN} student loan repayment of ${fmtD(studentLoan)} through additional tax relief.`
+          `Your pension contribution fully offsets your ${slPlanLabel} student loan repayment of ${fmtD(studentLoan)} through additional tax relief.`
         );
       } else if (!studentLoanFullyOffsettable) {
         parts.push(
-          `Your ${SL_PLAN} student loan repayment of ${fmtD(studentLoan)} can't be fully offset through pension contributions alone — the maximum additional relief achievable is ${fmtD(maxRelief)} (at a ${fmtD(recommendedNet)} net contribution).`
+          `Your ${slPlanLabel} student loan repayment of ${fmtD(studentLoan)} can't be fully offset through pension contributions alone — the maximum additional relief achievable is ${fmtD(maxRelief)} (at a ${fmtD(recommendedNet)} net contribution).`
         );
       } else if (shortfall > 1) {
         parts.push(
@@ -342,7 +348,7 @@ export function calculatePension(inputs: PensionInputs, config: TaxConfig) {
     taxEngine, grossIncomeTax, grossDividendTax,
     pensionAdditionalRelief, giftAidAdditionalRelief, totalAdditionalRelief,
     pensionBands, giftAidBands, combinedBands,
-    studentLoanIncome, studentLoan,
+    studentLoanIncome, studentLoan, slThreshold, slRate, slPlanLabel,
     class1NI, class4NI, totalNI,
     takeHomePay, totalTaxLiability,
     thresholdIncome, adjustedIncomeForTaper, taperedAA, cfAvailable, totalCarryForward, totalPool, totalPensionInput,

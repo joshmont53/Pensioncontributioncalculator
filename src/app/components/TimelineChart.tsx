@@ -9,6 +9,8 @@ interface TimelineChartProps {
   effectiveEarnings: number;
   studentLoan: number;
   hasStudentLoan: boolean;
+  slThreshold: number;
+  slPlanLabel: string;
   additionalRelief: number;
   psaExempt: number;
   dividendIncome: number;
@@ -24,6 +26,8 @@ export function TimelineChart({
   effectiveEarnings,
   studentLoan,
   hasStudentLoan,
+  slThreshold,
+  slPlanLabel,
   additionalRelief,
   psaExempt,
   dividendIncome,
@@ -46,7 +50,8 @@ export function TimelineChart({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const { B0, B1, B2, B3, TR_B, TR_H, TR_60, TR_A, SL_T, SL_PLAN } = config;
+    const { B0, B1, B2, B3, TR_B, TR_H, TR_60, TR_A } = config;
+    const SL_T = slThreshold;
 
     const DPR = window.devicePixelRatio || 1;
     const W_CSS = canvas.parentElement?.clientWidth || 800;
@@ -554,7 +559,7 @@ export function TimelineChart({
       ctx.textAlign = 'center';
       ctx.fillText(`£${SL_T.toLocaleString('en-GB')}`, x, _slTextY);
       ctx.font = `500 10px -apple-system, system-ui, sans-serif`;
-      ctx.fillText(`${SL_PLAN} threshold`, x, _slTextY + 13);
+      ctx.fillText(`${slPlanLabel} threshold`, x, _slTextY + 13);
     }
 
     // ── Mouse tooltip ─────────────────────────────────────────────────────
@@ -609,7 +614,7 @@ export function TimelineChart({
       canvas.removeEventListener('mousemove', handleMouseMove);
       canvas.removeEventListener('mouseleave', handleMouseLeave);
     };
-  }, [earnings, salarySacrifice, grossContribution, grossGiftAid, effectiveEarnings, studentLoan, hasStudentLoan, additionalRelief, psaExempt, dividendIncome, divBands, config]);
+  }, [earnings, salarySacrifice, grossContribution, grossGiftAid, effectiveEarnings, studentLoan, hasStudentLoan, slThreshold, slPlanLabel, additionalRelief, psaExempt, dividendIncome, divBands, config]);
 
   return (
     <div ref={containerRef} className="relative w-full">

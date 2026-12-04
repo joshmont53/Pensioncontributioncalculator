@@ -71,6 +71,13 @@ const PROFILES: Record<string, Inputs> = {
     s.setNetContribution(2000);
     s.setHasStudentLoan(true);
   },
+  'plan 5 student loan with salary sacrifice': s => {
+    s.setEmployedEarnings(42000);
+    s.setNetContribution(1500);
+    s.setSalarySacrifice(2000);
+    s.setHasStudentLoan(true);
+    s.setStudentLoanPlan(5);
+  },
   'low income with savings': s => {
     s.setEmployedEarnings(14000);
     s.setSavingsInterest(1500);
@@ -108,7 +115,7 @@ describe('pension results page', () => {
 
   it('custom tax config from the admin page', () => {
     localStorage.setItem('pension-calc-tax-config', JSON.stringify({
-      ...DEFAULT_CONFIG, B1: 45000, TR_H: 21, SL_T: 25000, SL_PLAN: 'Plan 1', TAX_YEAR: '2025/26',
+      ...DEFAULT_CONFIG, B1: 45000, TR_H: 21, SL_T: 25000, SL5_T: 26000, TAX_YEAR: '2025/26',
     }));
     expect(renderResults(PROFILES['taper zone with mixed income'])).toMatchSnapshot();
   });

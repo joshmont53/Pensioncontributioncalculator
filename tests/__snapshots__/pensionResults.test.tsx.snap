@@ -48,7 +48,7 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
@@ -523,7 +523,7 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
@@ -998,7 +998,7 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
@@ -1473,7 +1473,7 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
@@ -1948,7 +1948,7 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
@@ -2424,7 +2424,7 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
@@ -2902,8 +2902,12 @@ Class 4 NI
 ⓘ
 £1,166
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -3388,8 +3392,12 @@ Class 4 NI
 ⓘ
 £1,166
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -3855,8 +3863,12 @@ Class 4 NI
 ⓘ
 £1,166
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -4342,8 +4354,12 @@ Class 4 NI
 ⓘ
 £1,166
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -4812,8 +4828,12 @@ Class 4 NI
 ⓘ
 £1,166
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -5279,8 +5299,12 @@ Class 4 NI
 ⓘ
 £1,166
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -5740,14 +5764,18 @@ Gross pension
 Effective earnings
 ⓘ
 £107,500
-Student loan (Plan 1)
+Student loan (Plan 2)
 £8,820
 Class 4 NI
 ⓘ
 £49
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2025/26
@@ -5961,7 +5989,7 @@ Self-assessment
 Total NI
 £3,899
 Student Loan (
-Plan 1
+Plan 2
 )
 9
 % above
@@ -6021,7 +6049,7 @@ Unearned income of £16,000 is included in full (exceeds the £2,000 unearned in
 £5,000
 · Dividend income:
 £8,000
-Threshold (Plan 1)
+Threshold (Plan 2)
 £25,000
 Adjusted earnings
 £123,000
@@ -6063,7 +6091,7 @@ NI Class 1 — employed (PAYE)
 NI Class 4 — self-employed (SA)
 −
 £49
-Student loan (Plan 1)
+Student loan (Plan 2)
 −
 £8,820
 Net pension contribution
@@ -6094,7 +6122,7 @@ income tax + dividend tax (net of relief) + NI
 £43,811
 34.8
 % of earnings
-Student loan (Plan 1)
+Student loan (Plan 2)
 £8,820
 7.0
 % of earnings
@@ -6194,7 +6222,7 @@ exports[`pension results page > defaults — max-pension goal 1`] = `
 Your inputs
 Employed earnings
 £
-[input:80,000]
+[input:65,000]
 Self-employed profit
 £
 [input:0]
@@ -6232,16 +6260,24 @@ Gross pension
 £0
 Effective earnings
 ⓘ
-£80,000
+£65,000
 Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
 2026/27
+Ask AI about your results
+Generative vs agentic
+Your question goes to two AI integrations at once. A is given today's figures and answers in one go. B can run this calculator itself, as many times as it needs, before answering.
+[input:]
+Ask both
+Explain my results in plain English.
+How much should I contribute to get out of the higher-rate band while keeping my take-home above £3,000 a month?
+What would an extra £2,000 a year into my pension actually cost me in take-home pay?
 Contribution planner
 Adviser tool
 Hide
@@ -6257,10 +6293,10 @@ Keep at least
 [input:3,000]
 per month in bank · contribute everything else to pension
 Recommended contribution
-£26,903
+£15,203
 net / yr
 →
-£33,629
+£19,004
 gross (inc. basic-rate top-up)
 Apply ↑
 Projected take-home
@@ -6268,10 +6304,10 @@ Projected take-home
 £3,000
 / month
 SA refund (additional relief)
-£5,946
+£2,946
 returned via self-assessment
 Total govt top-up
-£12,672
+£6,747
 basic-rate relief + SA refund
 Scenario comparison
 Adviser tool
@@ -6291,9 +6327,9 @@ Net gift aid / yr
 [input:0]
 ↓ Snapshot from calculator
 Take-home
-£53,207
+£44,507
 per month
-£4,434
+£3,709
 Pension pot (gross)
 £6,250
 SA refund
@@ -6302,7 +6338,7 @@ Govt top-up (total)
 +
 £2,500
 Total wealth
-£59,457
+£50,757
 Apply ↑
 [input:Option B]
 Best
@@ -6315,20 +6351,20 @@ Net gift aid / yr
 [input:1,000]
 ↓ Snapshot from calculator
 Take-home
-£47,207
+£38,203
 per month
-£3,934
+£3,184
 Pension pot (gross)
 £15,000
 Charity (gross)
 £1,250
 SA refund
-£3,250
+£2,946
 Govt top-up (total)
 +
-£6,500
+£6,196
 Total wealth
-£63,457
+£54,453
 Apply ↑
 [input:Option C]
 ×
@@ -6340,9 +6376,9 @@ Net gift aid / yr
 [input:2,500]
 ↓ Snapshot from calculator
 Take-home
-£55,082
+£46,382
 per month
-£4,590
+£3,865
 Pension pot (gross)
 £0
 Charity (gross)
@@ -6353,7 +6389,7 @@ Govt top-up (total)
 +
 £1,250
 Total wealth
-£58,207
+£49,507
 Apply ↑
 Carry forward & annual allowance
 Adviser tool
@@ -6411,11 +6447,11 @@ Higher rate
 (
 40
 %)
-£29,730
+£14,730
 taxable
-£11,892
+£5,892
 Total income tax
-£19,432
+£13,432
 National Insurance
 Class 1 (
 8
@@ -6423,7 +6459,7 @@ Class 1 (
 2
 %)
 PAYE – employed
-£3,611
+£3,311
 Class 4 (
 6
 % /
@@ -6432,10 +6468,10 @@ Class 4 (
 Self-assessment
 £0
 Total NI
-£3,611
+£3,311
 Total tax liability
-£23,043
-28.8%
+£16,743
+25.8%
 effective rate on total income
 Tax relief on contributions
 Combined pension and gift aid — rates show total relief (additional via self-assessment).
@@ -6454,24 +6490,24 @@ Take-home pay summary
 Annual position after all taxes, contributions, and self-assessment refunds. Income tax is on gross earnings; the SA refund returns additional relief.
 Total earnings
 +
-£80,000
+£65,000
 Income tax
 −
-£19,432
+£13,432
 NI Class 1 — employed (PAYE)
 −
-£3,611
+£3,311
 Take-home pay (in bank)
-£56,957
+£48,257
 Where your earnings go
 In your bank
-£56,957
-71.2
+£48,257
+74.2
 % of earnings
 Tax & NI
 income tax + dividend tax (net of relief) + NI
-£23,043
-28.8
+£16,743
+25.8
 % of earnings
 Annual allowance usage
 Current year first, then carry forward from oldest. Total pension input:
@@ -6518,7 +6554,7 @@ exports[`pension results page > defaults — savings-allowance goal 1`] = `
 Your inputs
 Employed earnings
 £
-[input:80,000]
+[input:65,000]
 Self-employed profit
 £
 [input:0]
@@ -6556,16 +6592,24 @@ Gross pension
 £0
 Effective earnings
 ⓘ
-£80,000
+£65,000
 Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
 2026/27
+Ask AI about your results
+Generative vs agentic
+Your question goes to two AI integrations at once. A is given today's figures and answers in one go. B can run this calculator itself, as many times as it needs, before answering.
+[input:]
+Ask both
+Explain my results in plain English.
+How much should I contribute to get out of the higher-rate band while keeping my take-home above £3,000 a month?
+What would an extra £2,000 a year into my pension actually cost me in take-home pay?
 Contribution planner
 Adviser tool
 Hide
@@ -6578,21 +6622,21 @@ Hit tax threshold
 Recoup savings allowance
 Enter a savings interest amount above to see Personal Savings Allowance options.
 Recommended contribution
-£23,784
+£11,784
 net / yr
 →
-£29,730
+£14,730
 gross (inc. basic-rate top-up)
 Apply ↑
 Projected take-home
-£39,119
-£3,260
+£39,419
+£3,285
 / month
 SA refund (additional relief)
-£5,946
+£2,946
 returned via self-assessment
 Total govt top-up
-£11,892
+£5,892
 basic-rate relief + SA refund
 Scenario comparison
 Adviser tool
@@ -6612,9 +6656,9 @@ Net gift aid / yr
 [input:0]
 ↓ Snapshot from calculator
 Take-home
-£53,207
+£44,507
 per month
-£4,434
+£3,709
 Pension pot (gross)
 £6,250
 SA refund
@@ -6623,7 +6667,7 @@ Govt top-up (total)
 +
 £2,500
 Total wealth
-£59,457
+£50,757
 Apply ↑
 [input:Option B]
 Best
@@ -6636,20 +6680,20 @@ Net gift aid / yr
 [input:1,000]
 ↓ Snapshot from calculator
 Take-home
-£47,207
+£38,203
 per month
-£3,934
+£3,184
 Pension pot (gross)
 £15,000
 Charity (gross)
 £1,250
 SA refund
-£3,250
+£2,946
 Govt top-up (total)
 +
-£6,500
+£6,196
 Total wealth
-£63,457
+£54,453
 Apply ↑
 [input:Option C]
 ×
@@ -6661,9 +6705,9 @@ Net gift aid / yr
 [input:2,500]
 ↓ Snapshot from calculator
 Take-home
-£55,082
+£46,382
 per month
-£4,590
+£3,865
 Pension pot (gross)
 £0
 Charity (gross)
@@ -6674,7 +6718,7 @@ Govt top-up (total)
 +
 £1,250
 Total wealth
-£58,207
+£49,507
 Apply ↑
 Carry forward & annual allowance
 Adviser tool
@@ -6732,11 +6776,11 @@ Higher rate
 (
 40
 %)
-£29,730
+£14,730
 taxable
-£11,892
+£5,892
 Total income tax
-£19,432
+£13,432
 National Insurance
 Class 1 (
 8
@@ -6744,7 +6788,7 @@ Class 1 (
 2
 %)
 PAYE – employed
-£3,611
+£3,311
 Class 4 (
 6
 % /
@@ -6753,10 +6797,10 @@ Class 4 (
 Self-assessment
 £0
 Total NI
-£3,611
+£3,311
 Total tax liability
-£23,043
-28.8%
+£16,743
+25.8%
 effective rate on total income
 Tax relief on contributions
 Combined pension and gift aid — rates show total relief (additional via self-assessment).
@@ -6775,24 +6819,24 @@ Take-home pay summary
 Annual position after all taxes, contributions, and self-assessment refunds. Income tax is on gross earnings; the SA refund returns additional relief.
 Total earnings
 +
-£80,000
+£65,000
 Income tax
 −
-£19,432
+£13,432
 NI Class 1 — employed (PAYE)
 −
-£3,611
+£3,311
 Take-home pay (in bank)
-£56,957
+£48,257
 Where your earnings go
 In your bank
-£56,957
-71.2
+£48,257
+74.2
 % of earnings
 Tax & NI
 income tax + dividend tax (net of relief) + NI
-£23,043
-28.8
+£16,743
+25.8
 % of earnings
 Annual allowance usage
 Current year first, then carry forward from oldest. Total pension input:
@@ -6839,7 +6883,7 @@ exports[`pension results page > defaults — student-loan goal 1`] = `
 Your inputs
 Employed earnings
 £
-[input:80,000]
+[input:65,000]
 Self-employed profit
 £
 [input:0]
@@ -6877,16 +6921,24 @@ Gross pension
 £0
 Effective earnings
 ⓘ
-£80,000
+£65,000
 Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
 2026/27
+Ask AI about your results
+Generative vs agentic
+Your question goes to two AI integrations at once. A is given today's figures and answers in one go. B can run this calculator itself, as many times as it needs, before answering.
+[input:]
+Ask both
+Explain my results in plain English.
+How much should I contribute to get out of the higher-rate band while keeping my take-home above £3,000 a month?
+What would an extra £2,000 a year into my pension actually cost me in take-home pay?
 Contribution planner
 Adviser tool
 Hide
@@ -6902,10 +6954,10 @@ I need at least
 [input:3,000]
 per month in my bank · maximise pension with remaining income
 Recommended contribution
-£26,903
+£15,203
 net / yr
 →
-£33,629
+£19,004
 gross (inc. basic-rate top-up)
 Apply ↑
 Projected take-home
@@ -6913,10 +6965,10 @@ Projected take-home
 £3,000
 / month
 SA refund (additional relief)
-£5,946
+£2,946
 returned via self-assessment
 Total govt top-up
-£12,672
+£6,747
 basic-rate relief + SA refund
 Scenario comparison
 Adviser tool
@@ -6936,9 +6988,9 @@ Net gift aid / yr
 [input:0]
 ↓ Snapshot from calculator
 Take-home
-£53,207
+£44,507
 per month
-£4,434
+£3,709
 Pension pot (gross)
 £6,250
 SA refund
@@ -6947,7 +6999,7 @@ Govt top-up (total)
 +
 £2,500
 Total wealth
-£59,457
+£50,757
 Apply ↑
 [input:Option B]
 Best
@@ -6960,20 +7012,20 @@ Net gift aid / yr
 [input:1,000]
 ↓ Snapshot from calculator
 Take-home
-£47,207
+£38,203
 per month
-£3,934
+£3,184
 Pension pot (gross)
 £15,000
 Charity (gross)
 £1,250
 SA refund
-£3,250
+£2,946
 Govt top-up (total)
 +
-£6,500
+£6,196
 Total wealth
-£63,457
+£54,453
 Apply ↑
 [input:Option C]
 ×
@@ -6985,9 +7037,9 @@ Net gift aid / yr
 [input:2,500]
 ↓ Snapshot from calculator
 Take-home
-£55,082
+£46,382
 per month
-£4,590
+£3,865
 Pension pot (gross)
 £0
 Charity (gross)
@@ -6998,7 +7050,7 @@ Govt top-up (total)
 +
 £1,250
 Total wealth
-£58,207
+£49,507
 Apply ↑
 Carry forward & annual allowance
 Adviser tool
@@ -7056,11 +7108,11 @@ Higher rate
 (
 40
 %)
-£29,730
+£14,730
 taxable
-£11,892
+£5,892
 Total income tax
-£19,432
+£13,432
 National Insurance
 Class 1 (
 8
@@ -7068,7 +7120,7 @@ Class 1 (
 2
 %)
 PAYE – employed
-£3,611
+£3,311
 Class 4 (
 6
 % /
@@ -7077,10 +7129,10 @@ Class 4 (
 Self-assessment
 £0
 Total NI
-£3,611
+£3,311
 Total tax liability
-£23,043
-28.8%
+£16,743
+25.8%
 effective rate on total income
 Tax relief on contributions
 Combined pension and gift aid — rates show total relief (additional via self-assessment).
@@ -7099,24 +7151,24 @@ Take-home pay summary
 Annual position after all taxes, contributions, and self-assessment refunds. Income tax is on gross earnings; the SA refund returns additional relief.
 Total earnings
 +
-£80,000
+£65,000
 Income tax
 −
-£19,432
+£13,432
 NI Class 1 — employed (PAYE)
 −
-£3,611
+£3,311
 Take-home pay (in bank)
-£56,957
+£48,257
 Where your earnings go
 In your bank
-£56,957
-71.2
+£48,257
+74.2
 % of earnings
 Tax & NI
 income tax + dividend tax (net of relief) + NI
-£23,043
-28.8
+£16,743
+25.8
 % of earnings
 Annual allowance usage
 Current year first, then carry forward from oldest. Total pension input:
@@ -7163,7 +7215,7 @@ exports[`pension results page > defaults — take-home goal 1`] = `
 Your inputs
 Employed earnings
 £
-[input:80,000]
+[input:65,000]
 Self-employed profit
 £
 [input:0]
@@ -7201,16 +7253,24 @@ Gross pension
 £0
 Effective earnings
 ⓘ
-£80,000
+£65,000
 Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
 2026/27
+Ask AI about your results
+Generative vs agentic
+Your question goes to two AI integrations at once. A is given today's figures and answers in one go. B can run this calculator itself, as many times as it needs, before answering.
+[input:]
+Ask both
+Explain my results in plain English.
+How much should I contribute to get out of the higher-rate band while keeping my take-home above £3,000 a month?
+What would an extra £2,000 a year into my pension actually cost me in take-home pay?
 Contribution planner
 Adviser tool
 Hide
@@ -7225,23 +7285,7 @@ I need at least
 £
 [input:4,200]
 per month in my bank · maximise pension with remaining income
-Recommended contribution
-£8,743
-net / yr
-→
-£10,929
-gross (inc. basic-rate top-up)
-Apply ↑
-Projected take-home
-£50,400
-£4,200
-/ month
-SA refund (additional relief)
-£2,186
-returned via self-assessment
-Total govt top-up
-£4,372
-basic-rate relief + SA refund
+Your take-home without any contributions is already at or below this target. No contribution is needed.
 Scenario comparison
 Adviser tool
 Hide
@@ -7260,9 +7304,9 @@ Net gift aid / yr
 [input:0]
 ↓ Snapshot from calculator
 Take-home
-£53,207
+£44,507
 per month
-£4,434
+£3,709
 Pension pot (gross)
 £6,250
 SA refund
@@ -7271,7 +7315,7 @@ Govt top-up (total)
 +
 £2,500
 Total wealth
-£59,457
+£50,757
 Apply ↑
 [input:Option B]
 Best
@@ -7284,20 +7328,20 @@ Net gift aid / yr
 [input:1,000]
 ↓ Snapshot from calculator
 Take-home
-£47,207
+£38,203
 per month
-£3,934
+£3,184
 Pension pot (gross)
 £15,000
 Charity (gross)
 £1,250
 SA refund
-£3,250
+£2,946
 Govt top-up (total)
 +
-£6,500
+£6,196
 Total wealth
-£63,457
+£54,453
 Apply ↑
 [input:Option C]
 ×
@@ -7309,9 +7353,9 @@ Net gift aid / yr
 [input:2,500]
 ↓ Snapshot from calculator
 Take-home
-£55,082
+£46,382
 per month
-£4,590
+£3,865
 Pension pot (gross)
 £0
 Charity (gross)
@@ -7322,7 +7366,7 @@ Govt top-up (total)
 +
 £1,250
 Total wealth
-£58,207
+£49,507
 Apply ↑
 Carry forward & annual allowance
 Adviser tool
@@ -7380,11 +7424,11 @@ Higher rate
 (
 40
 %)
-£29,730
+£14,730
 taxable
-£11,892
+£5,892
 Total income tax
-£19,432
+£13,432
 National Insurance
 Class 1 (
 8
@@ -7392,7 +7436,7 @@ Class 1 (
 2
 %)
 PAYE – employed
-£3,611
+£3,311
 Class 4 (
 6
 % /
@@ -7401,10 +7445,10 @@ Class 4 (
 Self-assessment
 £0
 Total NI
-£3,611
+£3,311
 Total tax liability
-£23,043
-28.8%
+£16,743
+25.8%
 effective rate on total income
 Tax relief on contributions
 Combined pension and gift aid — rates show total relief (additional via self-assessment).
@@ -7423,24 +7467,24 @@ Take-home pay summary
 Annual position after all taxes, contributions, and self-assessment refunds. Income tax is on gross earnings; the SA refund returns additional relief.
 Total earnings
 +
-£80,000
+£65,000
 Income tax
 −
-£19,432
+£13,432
 NI Class 1 — employed (PAYE)
 −
-£3,611
+£3,311
 Take-home pay (in bank)
-£56,957
+£48,257
 Where your earnings go
 In your bank
-£56,957
-71.2
+£48,257
+74.2
 % of earnings
 Tax & NI
 income tax + dividend tax (net of relief) + NI
-£23,043
-28.8
+£16,743
+25.8
 % of earnings
 Annual allowance usage
 Current year first, then carry forward from oldest. Total pension input:
@@ -7487,7 +7531,7 @@ exports[`pension results page > defaults — tax-band goal (first option) 1`] = 
 Your inputs
 Employed earnings
 £
-[input:80,000]
+[input:65,000]
 Self-employed profit
 £
 [input:0]
@@ -7525,16 +7569,24 @@ Gross pension
 £0
 Effective earnings
 ⓘ
-£80,000
+£65,000
 Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
 2026/27
+Ask AI about your results
+Generative vs agentic
+Your question goes to two AI integrations at once. A is given today's figures and answers in one go. B can run this calculator itself, as many times as it needs, before answering.
+[input:]
+Ask both
+Explain my results in plain English.
+How much should I contribute to get out of the higher-rate band while keeping my take-home above £3,000 a month?
+What would an extra £2,000 a year into my pension actually cost me in take-home pay?
 Contribution planner
 Adviser tool
 Hide
@@ -7547,21 +7599,21 @@ Hit tax threshold
 Recoup savings allowance
 Basic rate only (effective income ≤ £50,270)
 Recommended contribution
-£23,784
+£11,784
 net / yr
 →
-£29,730
+£14,730
 gross (inc. basic-rate top-up)
 Apply ↑
 Projected take-home
-£39,119
-£3,260
+£39,419
+£3,285
 / month
 SA refund (additional relief)
-£5,946
+£2,946
 returned via self-assessment
 Total govt top-up
-£11,892
+£5,892
 basic-rate relief + SA refund
 Scenario comparison
 Adviser tool
@@ -7581,9 +7633,9 @@ Net gift aid / yr
 [input:0]
 ↓ Snapshot from calculator
 Take-home
-£53,207
+£44,507
 per month
-£4,434
+£3,709
 Pension pot (gross)
 £6,250
 SA refund
@@ -7592,7 +7644,7 @@ Govt top-up (total)
 +
 £2,500
 Total wealth
-£59,457
+£50,757
 Apply ↑
 [input:Option B]
 Best
@@ -7605,20 +7657,20 @@ Net gift aid / yr
 [input:1,000]
 ↓ Snapshot from calculator
 Take-home
-£47,207
+£38,203
 per month
-£3,934
+£3,184
 Pension pot (gross)
 £15,000
 Charity (gross)
 £1,250
 SA refund
-£3,250
+£2,946
 Govt top-up (total)
 +
-£6,500
+£6,196
 Total wealth
-£63,457
+£54,453
 Apply ↑
 [input:Option C]
 ×
@@ -7630,9 +7682,9 @@ Net gift aid / yr
 [input:2,500]
 ↓ Snapshot from calculator
 Take-home
-£55,082
+£46,382
 per month
-£4,590
+£3,865
 Pension pot (gross)
 £0
 Charity (gross)
@@ -7643,7 +7695,7 @@ Govt top-up (total)
 +
 £1,250
 Total wealth
-£58,207
+£49,507
 Apply ↑
 Carry forward & annual allowance
 Adviser tool
@@ -7701,11 +7753,11 @@ Higher rate
 (
 40
 %)
-£29,730
+£14,730
 taxable
-£11,892
+£5,892
 Total income tax
-£19,432
+£13,432
 National Insurance
 Class 1 (
 8
@@ -7713,7 +7765,7 @@ Class 1 (
 2
 %)
 PAYE – employed
-£3,611
+£3,311
 Class 4 (
 6
 % /
@@ -7722,10 +7774,10 @@ Class 4 (
 Self-assessment
 £0
 Total NI
-£3,611
+£3,311
 Total tax liability
-£23,043
-28.8%
+£16,743
+25.8%
 effective rate on total income
 Tax relief on contributions
 Combined pension and gift aid — rates show total relief (additional via self-assessment).
@@ -7744,24 +7796,24 @@ Take-home pay summary
 Annual position after all taxes, contributions, and self-assessment refunds. Income tax is on gross earnings; the SA refund returns additional relief.
 Total earnings
 +
-£80,000
+£65,000
 Income tax
 −
-£19,432
+£13,432
 NI Class 1 — employed (PAYE)
 −
-£3,611
+£3,311
 Take-home pay (in bank)
-£56,957
+£48,257
 Where your earnings go
 In your bank
-£56,957
-71.2
+£48,257
+74.2
 % of earnings
 Tax & NI
 income tax + dividend tax (net of relief) + NI
-£23,043
-28.8
+£16,743
+25.8
 % of earnings
 Annual allowance usage
 Current year first, then carry forward from oldest. Total pension input:
@@ -7808,7 +7860,7 @@ exports[`pension results page > defaults — tax-band goal (second option) 1`] =
 Your inputs
 Employed earnings
 £
-[input:80,000]
+[input:65,000]
 Self-employed profit
 £
 [input:0]
@@ -7846,16 +7898,24 @@ Gross pension
 £0
 Effective earnings
 ⓘ
-£80,000
+£65,000
 Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
 2026/27
+Ask AI about your results
+Generative vs agentic
+Your question goes to two AI integrations at once. A is given today's figures and answers in one go. B can run this calculator itself, as many times as it needs, before answering.
+[input:]
+Ask both
+Explain my results in plain English.
+How much should I contribute to get out of the higher-rate band while keeping my take-home above £3,000 a month?
+What would an extra £2,000 a year into my pension actually cost me in take-home pay?
 Contribution planner
 Adviser tool
 Hide
@@ -7868,21 +7928,21 @@ Hit tax threshold
 Recoup savings allowance
 Basic rate only (effective income ≤ £50,270)
 Recommended contribution
-£23,784
+£11,784
 net / yr
 →
-£29,730
+£14,730
 gross (inc. basic-rate top-up)
 Apply ↑
 Projected take-home
-£39,119
-£3,260
+£39,419
+£3,285
 / month
 SA refund (additional relief)
-£5,946
+£2,946
 returned via self-assessment
 Total govt top-up
-£11,892
+£5,892
 basic-rate relief + SA refund
 Scenario comparison
 Adviser tool
@@ -7902,9 +7962,9 @@ Net gift aid / yr
 [input:0]
 ↓ Snapshot from calculator
 Take-home
-£53,207
+£44,507
 per month
-£4,434
+£3,709
 Pension pot (gross)
 £6,250
 SA refund
@@ -7913,7 +7973,7 @@ Govt top-up (total)
 +
 £2,500
 Total wealth
-£59,457
+£50,757
 Apply ↑
 [input:Option B]
 Best
@@ -7926,20 +7986,20 @@ Net gift aid / yr
 [input:1,000]
 ↓ Snapshot from calculator
 Take-home
-£47,207
+£38,203
 per month
-£3,934
+£3,184
 Pension pot (gross)
 £15,000
 Charity (gross)
 £1,250
 SA refund
-£3,250
+£2,946
 Govt top-up (total)
 +
-£6,500
+£6,196
 Total wealth
-£63,457
+£54,453
 Apply ↑
 [input:Option C]
 ×
@@ -7951,9 +8011,9 @@ Net gift aid / yr
 [input:2,500]
 ↓ Snapshot from calculator
 Take-home
-£55,082
+£46,382
 per month
-£4,590
+£3,865
 Pension pot (gross)
 £0
 Charity (gross)
@@ -7964,7 +8024,7 @@ Govt top-up (total)
 +
 £1,250
 Total wealth
-£58,207
+£49,507
 Apply ↑
 Carry forward & annual allowance
 Adviser tool
@@ -8022,11 +8082,11 @@ Higher rate
 (
 40
 %)
-£29,730
+£14,730
 taxable
-£11,892
+£5,892
 Total income tax
-£19,432
+£13,432
 National Insurance
 Class 1 (
 8
@@ -8034,7 +8094,7 @@ Class 1 (
 2
 %)
 PAYE – employed
-£3,611
+£3,311
 Class 4 (
 6
 % /
@@ -8043,10 +8103,10 @@ Class 4 (
 Self-assessment
 £0
 Total NI
-£3,611
+£3,311
 Total tax liability
-£23,043
-28.8%
+£16,743
+25.8%
 effective rate on total income
 Tax relief on contributions
 Combined pension and gift aid — rates show total relief (additional via self-assessment).
@@ -8065,24 +8125,24 @@ Take-home pay summary
 Annual position after all taxes, contributions, and self-assessment refunds. Income tax is on gross earnings; the SA refund returns additional relief.
 Total earnings
 +
-£80,000
+£65,000
 Income tax
 −
-£19,432
+£13,432
 NI Class 1 — employed (PAYE)
 −
-£3,611
+£3,311
 Take-home pay (in bank)
-£56,957
+£48,257
 Where your earnings go
 In your bank
-£56,957
-71.2
+£48,257
+74.2
 % of earnings
 Tax & NI
 income tax + dividend tax (net of relief) + NI
-£23,043
-28.8
+£16,743
+25.8
 % of earnings
 Annual allowance usage
 Current year first, then carry forward from oldest. Total pension input:
@@ -8174,8 +8234,12 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -8637,8 +8701,12 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -9097,8 +9165,12 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -9559,8 +9631,12 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -10006,8 +10082,12 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -10466,8 +10546,12 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -10924,7 +11008,7 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
@@ -11242,7 +11326,7 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
@@ -11557,7 +11641,7 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
@@ -11875,7 +11959,7 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
@@ -12193,7 +12277,7 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
@@ -12508,7 +12592,7 @@ Class 4 NI
 ⓘ
 £0
 [checkbox:false]
-Student loan (Plan 2)
+Student loan
 ⓘ
 Hide details
 Tax year
@@ -12775,6 +12859,2582 @@ used
 remaining"
 `;
 
+exports[`pension results page > plan 5 student loan with salary sacrifice — max-pension goal 1`] = `
+"Home
+Your inputs
+Employed earnings
+£
+[input:42,000]
+Self-employed profit
+£
+[input:0]
+Savings interest
+ⓘ
+£
+[input:0]
+Rental Profit (Taxable)
+ⓘ
+£
+[input:0]
+Dividend income
+ⓘ
+£
+[input:0]
+Net pension
+ⓘ
+£
+[input:1,500]
+Employer pension
+ⓘ
+£
+[input:0]
+Salary sacrifice
+ⓘ
+£
+[input:2,000]
+Net gift aid
+ⓘ
+£
+[input:0]
+Calculated
+Gross pension
+ⓘ
+£1,875
+Effective earnings
+ⓘ
+£38,125
+Student loan (Plan 5)
+£1,350
+Class 4 NI
+ⓘ
+£0
+[checkbox:true]
+Student loan
+ⓘ
+Plan
+2
+Plan
+5
+Hide details
+Tax year
+2026/27
+Ask AI about your results
+Generative vs agentic
+Your question goes to two AI integrations at once. A is given today's figures and answers in one go. B can run this calculator itself, as many times as it needs, before answering.
+[input:]
+Ask both
+Explain my results in plain English.
+How much should I contribute to get out of the higher-rate band while keeping my take-home above £3,000 a month?
+What would an extra £2,000 a year into my pension actually cost me in take-home pay?
+Contribution planner
+Adviser tool
+Hide
+Set a financial goal — we'll calculate the exact pension contribution needed to achieve it. Hit
+Apply
+to load the result into the calculator above.
+Target take-home
+Offset student loan
+Maximise pension
+Hit tax threshold
+Recoup savings allowance
+Keep at least
+£
+[input:3,000]
+per month in bank · contribute everything else to pension
+Your minimum take-home floor exceeds what you receive without any contributions.
+Scenario comparison
+Adviser tool
+Hide
+Compare up to 3 contribution strategies side by side. Use
+Snapshot
+to copy the current calculator values, or enter figures manually. Hit
+Apply ↑
+on any scenario to load it into the calculator above.
+[input:Option A]
+×
+Net pension / yr
+£
+[input:5,000]
+Net gift aid / yr
+£
+[input:0]
+↓ Snapshot from calculator
+Take-home
+£25,970
+per month
+£2,164
+Pension pot (gross)
+£6,250
+SA refund
+£0
+Govt top-up (total)
++
+£1,250
+Total wealth
+£32,220
+Apply ↑
+[input:Option B]
+Best
+×
+Net pension / yr
+£
+[input:12,000]
+Net gift aid / yr
+£
+[input:1,000]
+↓ Snapshot from calculator
+Take-home
+£17,970
+per month
+£1,497
+Pension pot (gross)
+£15,000
+Charity (gross)
+£1,250
+SA refund
+£0
+Govt top-up (total)
++
+£3,250
+Total wealth
+£34,220
+Apply ↑
+[input:Option C]
+×
+Net pension / yr
+£
+[input:0]
+Net gift aid / yr
+£
+[input:2,500]
+↓ Snapshot from calculator
+Take-home
+£28,470
+per month
+£2,372
+Pension pot (gross)
+£0
+Charity (gross)
+£3,125
+SA refund
+£0
+Govt top-up (total)
++
+£625
+Total wealth
+£31,595
+Apply ↑
+Carry forward & annual allowance
+Adviser tool
+Hide
+Unused annual allowances from the past 3 tax years can be carried forward. Enter each prior year's allowance and how much was used.
+2026/27
+allowance
+£60,000
+Standard allowance
+Carry forward available
+£180,000
+From prior 3 years
+Total pool
+£240,000
+£236,125 remaining
+Tax year
+Annual allowance
+Contributions used
+Carry forward
+2023/24
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+2024/25
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+2025/26
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+Your income and tax bands
+Gross earnings (before pension)
+Effective earnings (after pension & gift aid)
+Removed by pension
+💡
+Your gross pension contribution of £1,875 reduces your taxable income from £40,000 to £38,125. Your Plan 5 student loan repayment of £1,350 can't be fully offset through pension contributions alone — the maximum additional relief achievable is £0 (at a £0 net contribution).
+Total tax liability
+Based on
+adjusted earnings (£40,000, after salary sacrifice)
+before any pension or gift aid relief.
+Income Tax
+Basic rate
+(
+20
+%)
+£27,430
+taxable
+£5,486
+Total income tax
+£5,486
+National Insurance
+Class 1 (
+8
+% /
+2
+%)
+PAYE – employed
+£2,194
+Class 4 (
+6
+% /
+2
+%)
+Self-assessment
+£0
+Total NI
+£2,194
+Student Loan (
+Plan 5
+)
+9
+% above
+£25,000
+£1,350
+Total tax liability
+£9,030
+21.5%
+effective rate on total income
+Tax relief on contributions
+Combined pension and gift aid — rates show total relief (additional via self-assessment).
+£12,570
+£40,000
+From salary & other non-dividend income
+Taxable income:
+£27,430
+→
+£25,555
+From
+Basic rate 20% (0%)
+£1,875
+gross
+—
+extra relief
+Total gross contribution
+£1,875
+Relief at source (20%)
++
+£375
+Additional relief (self-assessment)
++
+£0
+Total tax relief
+£375
+25.0%
+effective relief rate on net contributions
+Student loan impact
+How your pension contribution and gift aid reduce your effective student loan burden.
+Threshold (Plan 5)
+£25,000
+Adjusted earnings
+£40,000
+Earnings above threshold
+£15,000
+Repayment (9%)
+£1,350
+Additional relief generated
++£0
+Student loan after relief
+£1,350
+⚠ This can't be fully offset through pension contributions alone. The maximum additional relief achievable is
+£0
+(at a
+£0
+net contribution, gross:
+£0
+), leaving
+£1,350
+of your student loan uncovered.
+Take-home pay summary
+Annual position after all taxes, contributions, and self-assessment refunds. Income tax is on gross earnings; the SA refund returns additional relief.
+Total earnings
++
+£42,000
+Salary sacrifice (pension)
+−
+£2,000
+Income tax
+−
+£5,486
+NI Class 1 — employed (PAYE)
+−
+£2,194
+Student loan (Plan 5)
+−
+£1,350
+Net pension contribution
+−
+£1,500
+Take-home pay (in bank)
+£29,470
+Where your earnings go
+In your bank
+£29,470
+70.2
+% of earnings
+Pension pot (gross)
+personal + salary sacrifice
+£3,875
+9.2
+% of earnings
+Tax & NI
+income tax + dividend tax (net of relief) + NI
+£7,680
+18.3
+% of earnings
+Student loan (Plan 5)
+£1,350
+3.2
+% of earnings
+Impact of contributions
+How your overall financial position compares to making no pension or gift aid contributions.
+Without contributions
+In bank
+£30,970
+Pension pot
+£0
+Charity
+£0
+Total wealth
+£30,970
+With contributions
+In bank
+£29,470
+Pension pot (gross)
+£1,875
+Total wealth
+£33,345
+Difference
+Bank impact
+−
+£1,500
+Pension gained (gross)
++
+£1,875
+Net gain
++
+£2,375
+govt top-ups on contributions
+By making contributions of
+£1,500
+net (
+£1,875
+gross), your total wealth is
+£2,375
+higher
+than if you made no contributions. The extra
+£2,375
+comes entirely from government tax relief —
+£375
+added at source
+.
+Your bank account is
+£1,500
+lower
+, but your pension pot is
+£1,875
+larger.
+Annual allowance usage
+Current year first, then carry forward from oldest. Total pension input:
+£3,875
+.
+2026/27
+Current year
+£3,875
+/
+£60,000
+£56,125
+remaining
+2023/24
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+2024/25
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+2025/26
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+£240,000
+total pool
+£3,875
+used
+£236,125
+remaining"
+`;
+
+exports[`pension results page > plan 5 student loan with salary sacrifice — savings-allowance goal 1`] = `
+"Home
+Your inputs
+Employed earnings
+£
+[input:42,000]
+Self-employed profit
+£
+[input:0]
+Savings interest
+ⓘ
+£
+[input:0]
+Rental Profit (Taxable)
+ⓘ
+£
+[input:0]
+Dividend income
+ⓘ
+£
+[input:0]
+Net pension
+ⓘ
+£
+[input:1,500]
+Employer pension
+ⓘ
+£
+[input:0]
+Salary sacrifice
+ⓘ
+£
+[input:2,000]
+Net gift aid
+ⓘ
+£
+[input:0]
+Calculated
+Gross pension
+ⓘ
+£1,875
+Effective earnings
+ⓘ
+£38,125
+Student loan (Plan 5)
+£1,350
+Class 4 NI
+ⓘ
+£0
+[checkbox:true]
+Student loan
+ⓘ
+Plan
+2
+Plan
+5
+Hide details
+Tax year
+2026/27
+Ask AI about your results
+Generative vs agentic
+Your question goes to two AI integrations at once. A is given today's figures and answers in one go. B can run this calculator itself, as many times as it needs, before answering.
+[input:]
+Ask both
+Explain my results in plain English.
+How much should I contribute to get out of the higher-rate band while keeping my take-home above £3,000 a month?
+What would an extra £2,000 a year into my pension actually cost me in take-home pay?
+Contribution planner
+Adviser tool
+Hide
+Set a financial goal — we'll calculate the exact pension contribution needed to achieve it. Hit
+Apply
+to load the result into the calculator above.
+Target take-home
+Offset student loan
+Maximise pension
+Hit tax threshold
+Recoup savings allowance
+Enter a savings interest amount above to see Personal Savings Allowance options.
+You already receive the maximum Personal Savings Allowance at your income level.
+Scenario comparison
+Adviser tool
+Hide
+Compare up to 3 contribution strategies side by side. Use
+Snapshot
+to copy the current calculator values, or enter figures manually. Hit
+Apply ↑
+on any scenario to load it into the calculator above.
+[input:Option A]
+×
+Net pension / yr
+£
+[input:5,000]
+Net gift aid / yr
+£
+[input:0]
+↓ Snapshot from calculator
+Take-home
+£25,970
+per month
+£2,164
+Pension pot (gross)
+£6,250
+SA refund
+£0
+Govt top-up (total)
++
+£1,250
+Total wealth
+£32,220
+Apply ↑
+[input:Option B]
+Best
+×
+Net pension / yr
+£
+[input:12,000]
+Net gift aid / yr
+£
+[input:1,000]
+↓ Snapshot from calculator
+Take-home
+£17,970
+per month
+£1,497
+Pension pot (gross)
+£15,000
+Charity (gross)
+£1,250
+SA refund
+£0
+Govt top-up (total)
++
+£3,250
+Total wealth
+£34,220
+Apply ↑
+[input:Option C]
+×
+Net pension / yr
+£
+[input:0]
+Net gift aid / yr
+£
+[input:2,500]
+↓ Snapshot from calculator
+Take-home
+£28,470
+per month
+£2,372
+Pension pot (gross)
+£0
+Charity (gross)
+£3,125
+SA refund
+£0
+Govt top-up (total)
++
+£625
+Total wealth
+£31,595
+Apply ↑
+Carry forward & annual allowance
+Adviser tool
+Hide
+Unused annual allowances from the past 3 tax years can be carried forward. Enter each prior year's allowance and how much was used.
+2026/27
+allowance
+£60,000
+Standard allowance
+Carry forward available
+£180,000
+From prior 3 years
+Total pool
+£240,000
+£236,125 remaining
+Tax year
+Annual allowance
+Contributions used
+Carry forward
+2023/24
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+2024/25
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+2025/26
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+Your income and tax bands
+Gross earnings (before pension)
+Effective earnings (after pension & gift aid)
+Removed by pension
+💡
+Your gross pension contribution of £1,875 reduces your taxable income from £40,000 to £38,125. Your Plan 5 student loan repayment of £1,350 can't be fully offset through pension contributions alone — the maximum additional relief achievable is £0 (at a £0 net contribution).
+Total tax liability
+Based on
+adjusted earnings (£40,000, after salary sacrifice)
+before any pension or gift aid relief.
+Income Tax
+Basic rate
+(
+20
+%)
+£27,430
+taxable
+£5,486
+Total income tax
+£5,486
+National Insurance
+Class 1 (
+8
+% /
+2
+%)
+PAYE – employed
+£2,194
+Class 4 (
+6
+% /
+2
+%)
+Self-assessment
+£0
+Total NI
+£2,194
+Student Loan (
+Plan 5
+)
+9
+% above
+£25,000
+£1,350
+Total tax liability
+£9,030
+21.5%
+effective rate on total income
+Tax relief on contributions
+Combined pension and gift aid — rates show total relief (additional via self-assessment).
+£12,570
+£40,000
+From salary & other non-dividend income
+Taxable income:
+£27,430
+→
+£25,555
+From
+Basic rate 20% (0%)
+£1,875
+gross
+—
+extra relief
+Total gross contribution
+£1,875
+Relief at source (20%)
++
+£375
+Additional relief (self-assessment)
++
+£0
+Total tax relief
+£375
+25.0%
+effective relief rate on net contributions
+Student loan impact
+How your pension contribution and gift aid reduce your effective student loan burden.
+Threshold (Plan 5)
+£25,000
+Adjusted earnings
+£40,000
+Earnings above threshold
+£15,000
+Repayment (9%)
+£1,350
+Additional relief generated
++£0
+Student loan after relief
+£1,350
+⚠ This can't be fully offset through pension contributions alone. The maximum additional relief achievable is
+£0
+(at a
+£0
+net contribution, gross:
+£0
+), leaving
+£1,350
+of your student loan uncovered.
+Take-home pay summary
+Annual position after all taxes, contributions, and self-assessment refunds. Income tax is on gross earnings; the SA refund returns additional relief.
+Total earnings
++
+£42,000
+Salary sacrifice (pension)
+−
+£2,000
+Income tax
+−
+£5,486
+NI Class 1 — employed (PAYE)
+−
+£2,194
+Student loan (Plan 5)
+−
+£1,350
+Net pension contribution
+−
+£1,500
+Take-home pay (in bank)
+£29,470
+Where your earnings go
+In your bank
+£29,470
+70.2
+% of earnings
+Pension pot (gross)
+personal + salary sacrifice
+£3,875
+9.2
+% of earnings
+Tax & NI
+income tax + dividend tax (net of relief) + NI
+£7,680
+18.3
+% of earnings
+Student loan (Plan 5)
+£1,350
+3.2
+% of earnings
+Impact of contributions
+How your overall financial position compares to making no pension or gift aid contributions.
+Without contributions
+In bank
+£30,970
+Pension pot
+£0
+Charity
+£0
+Total wealth
+£30,970
+With contributions
+In bank
+£29,470
+Pension pot (gross)
+£1,875
+Total wealth
+£33,345
+Difference
+Bank impact
+−
+£1,500
+Pension gained (gross)
++
+£1,875
+Net gain
++
+£2,375
+govt top-ups on contributions
+By making contributions of
+£1,500
+net (
+£1,875
+gross), your total wealth is
+£2,375
+higher
+than if you made no contributions. The extra
+£2,375
+comes entirely from government tax relief —
+£375
+added at source
+.
+Your bank account is
+£1,500
+lower
+, but your pension pot is
+£1,875
+larger.
+Annual allowance usage
+Current year first, then carry forward from oldest. Total pension input:
+£3,875
+.
+2026/27
+Current year
+£3,875
+/
+£60,000
+£56,125
+remaining
+2023/24
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+2024/25
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+2025/26
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+£240,000
+total pool
+£3,875
+used
+£236,125
+remaining"
+`;
+
+exports[`pension results page > plan 5 student loan with salary sacrifice — student-loan goal 1`] = `
+"Home
+Your inputs
+Employed earnings
+£
+[input:42,000]
+Self-employed profit
+£
+[input:0]
+Savings interest
+ⓘ
+£
+[input:0]
+Rental Profit (Taxable)
+ⓘ
+£
+[input:0]
+Dividend income
+ⓘ
+£
+[input:0]
+Net pension
+ⓘ
+£
+[input:1,500]
+Employer pension
+ⓘ
+£
+[input:0]
+Salary sacrifice
+ⓘ
+£
+[input:2,000]
+Net gift aid
+ⓘ
+£
+[input:0]
+Calculated
+Gross pension
+ⓘ
+£1,875
+Effective earnings
+ⓘ
+£38,125
+Student loan (Plan 5)
+£1,350
+Class 4 NI
+ⓘ
+£0
+[checkbox:true]
+Student loan
+ⓘ
+Plan
+2
+Plan
+5
+Hide details
+Tax year
+2026/27
+Ask AI about your results
+Generative vs agentic
+Your question goes to two AI integrations at once. A is given today's figures and answers in one go. B can run this calculator itself, as many times as it needs, before answering.
+[input:]
+Ask both
+Explain my results in plain English.
+How much should I contribute to get out of the higher-rate band while keeping my take-home above £3,000 a month?
+What would an extra £2,000 a year into my pension actually cost me in take-home pay?
+Contribution planner
+Adviser tool
+Hide
+Set a financial goal — we'll calculate the exact pension contribution needed to achieve it. Hit
+Apply
+to load the result into the calculator above.
+Target take-home
+Offset student loan
+Maximise pension
+Hit tax threshold
+Recoup savings allowance
+Find the pension contribution where the self-assessment refund is large enough to fully offset the annual student loan repayment of
+£1,350
+. The loan is still repaid via PAYE, but the SA refund covers that cost in full.
+Recommended contribution
+£0
+net / yr
+→
+£0
+gross (inc. basic-rate top-up)
+Apply ↑
+Projected take-home
+£30,970
+£2,581
+/ month
+SA refund (additional relief)
+£0
+returned via self-assessment
+Total govt top-up
+£0
+basic-rate relief + SA refund
+⚠
+This is the most relief achievable (£0) — it doesn't fully cover your £1,350 student loan repayment. The remaining £1,350 can't be offset through pension contributions alone.
+Scenario comparison
+Adviser tool
+Hide
+Compare up to 3 contribution strategies side by side. Use
+Snapshot
+to copy the current calculator values, or enter figures manually. Hit
+Apply ↑
+on any scenario to load it into the calculator above.
+[input:Option A]
+×
+Net pension / yr
+£
+[input:5,000]
+Net gift aid / yr
+£
+[input:0]
+↓ Snapshot from calculator
+Take-home
+£25,970
+per month
+£2,164
+Pension pot (gross)
+£6,250
+SA refund
+£0
+Govt top-up (total)
++
+£1,250
+Total wealth
+£32,220
+Apply ↑
+[input:Option B]
+Best
+×
+Net pension / yr
+£
+[input:12,000]
+Net gift aid / yr
+£
+[input:1,000]
+↓ Snapshot from calculator
+Take-home
+£17,970
+per month
+£1,497
+Pension pot (gross)
+£15,000
+Charity (gross)
+£1,250
+SA refund
+£0
+Govt top-up (total)
++
+£3,250
+Total wealth
+£34,220
+Apply ↑
+[input:Option C]
+×
+Net pension / yr
+£
+[input:0]
+Net gift aid / yr
+£
+[input:2,500]
+↓ Snapshot from calculator
+Take-home
+£28,470
+per month
+£2,372
+Pension pot (gross)
+£0
+Charity (gross)
+£3,125
+SA refund
+£0
+Govt top-up (total)
++
+£625
+Total wealth
+£31,595
+Apply ↑
+Carry forward & annual allowance
+Adviser tool
+Hide
+Unused annual allowances from the past 3 tax years can be carried forward. Enter each prior year's allowance and how much was used.
+2026/27
+allowance
+£60,000
+Standard allowance
+Carry forward available
+£180,000
+From prior 3 years
+Total pool
+£240,000
+£236,125 remaining
+Tax year
+Annual allowance
+Contributions used
+Carry forward
+2023/24
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+2024/25
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+2025/26
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+Your income and tax bands
+Gross earnings (before pension)
+Effective earnings (after pension & gift aid)
+Removed by pension
+💡
+Your gross pension contribution of £1,875 reduces your taxable income from £40,000 to £38,125. Your Plan 5 student loan repayment of £1,350 can't be fully offset through pension contributions alone — the maximum additional relief achievable is £0 (at a £0 net contribution).
+Total tax liability
+Based on
+adjusted earnings (£40,000, after salary sacrifice)
+before any pension or gift aid relief.
+Income Tax
+Basic rate
+(
+20
+%)
+£27,430
+taxable
+£5,486
+Total income tax
+£5,486
+National Insurance
+Class 1 (
+8
+% /
+2
+%)
+PAYE – employed
+£2,194
+Class 4 (
+6
+% /
+2
+%)
+Self-assessment
+£0
+Total NI
+£2,194
+Student Loan (
+Plan 5
+)
+9
+% above
+£25,000
+£1,350
+Total tax liability
+£9,030
+21.5%
+effective rate on total income
+Tax relief on contributions
+Combined pension and gift aid — rates show total relief (additional via self-assessment).
+£12,570
+£40,000
+From salary & other non-dividend income
+Taxable income:
+£27,430
+→
+£25,555
+From
+Basic rate 20% (0%)
+£1,875
+gross
+—
+extra relief
+Total gross contribution
+£1,875
+Relief at source (20%)
++
+£375
+Additional relief (self-assessment)
++
+£0
+Total tax relief
+£375
+25.0%
+effective relief rate on net contributions
+Student loan impact
+How your pension contribution and gift aid reduce your effective student loan burden.
+Threshold (Plan 5)
+£25,000
+Adjusted earnings
+£40,000
+Earnings above threshold
+£15,000
+Repayment (9%)
+£1,350
+Additional relief generated
++£0
+Student loan after relief
+£1,350
+⚠ This can't be fully offset through pension contributions alone. The maximum additional relief achievable is
+£0
+(at a
+£0
+net contribution, gross:
+£0
+), leaving
+£1,350
+of your student loan uncovered.
+Take-home pay summary
+Annual position after all taxes, contributions, and self-assessment refunds. Income tax is on gross earnings; the SA refund returns additional relief.
+Total earnings
++
+£42,000
+Salary sacrifice (pension)
+−
+£2,000
+Income tax
+−
+£5,486
+NI Class 1 — employed (PAYE)
+−
+£2,194
+Student loan (Plan 5)
+−
+£1,350
+Net pension contribution
+−
+£1,500
+Take-home pay (in bank)
+£29,470
+Where your earnings go
+In your bank
+£29,470
+70.2
+% of earnings
+Pension pot (gross)
+personal + salary sacrifice
+£3,875
+9.2
+% of earnings
+Tax & NI
+income tax + dividend tax (net of relief) + NI
+£7,680
+18.3
+% of earnings
+Student loan (Plan 5)
+£1,350
+3.2
+% of earnings
+Impact of contributions
+How your overall financial position compares to making no pension or gift aid contributions.
+Without contributions
+In bank
+£30,970
+Pension pot
+£0
+Charity
+£0
+Total wealth
+£30,970
+With contributions
+In bank
+£29,470
+Pension pot (gross)
+£1,875
+Total wealth
+£33,345
+Difference
+Bank impact
+−
+£1,500
+Pension gained (gross)
++
+£1,875
+Net gain
++
+£2,375
+govt top-ups on contributions
+By making contributions of
+£1,500
+net (
+£1,875
+gross), your total wealth is
+£2,375
+higher
+than if you made no contributions. The extra
+£2,375
+comes entirely from government tax relief —
+£375
+added at source
+.
+Your bank account is
+£1,500
+lower
+, but your pension pot is
+£1,875
+larger.
+Annual allowance usage
+Current year first, then carry forward from oldest. Total pension input:
+£3,875
+.
+2026/27
+Current year
+£3,875
+/
+£60,000
+£56,125
+remaining
+2023/24
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+2024/25
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+2025/26
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+£240,000
+total pool
+£3,875
+used
+£236,125
+remaining"
+`;
+
+exports[`pension results page > plan 5 student loan with salary sacrifice — take-home goal 1`] = `
+"Home
+Your inputs
+Employed earnings
+£
+[input:42,000]
+Self-employed profit
+£
+[input:0]
+Savings interest
+ⓘ
+£
+[input:0]
+Rental Profit (Taxable)
+ⓘ
+£
+[input:0]
+Dividend income
+ⓘ
+£
+[input:0]
+Net pension
+ⓘ
+£
+[input:1,500]
+Employer pension
+ⓘ
+£
+[input:0]
+Salary sacrifice
+ⓘ
+£
+[input:2,000]
+Net gift aid
+ⓘ
+£
+[input:0]
+Calculated
+Gross pension
+ⓘ
+£1,875
+Effective earnings
+ⓘ
+£38,125
+Student loan (Plan 5)
+£1,350
+Class 4 NI
+ⓘ
+£0
+[checkbox:true]
+Student loan
+ⓘ
+Plan
+2
+Plan
+5
+Hide details
+Tax year
+2026/27
+Ask AI about your results
+Generative vs agentic
+Your question goes to two AI integrations at once. A is given today's figures and answers in one go. B can run this calculator itself, as many times as it needs, before answering.
+[input:]
+Ask both
+Explain my results in plain English.
+How much should I contribute to get out of the higher-rate band while keeping my take-home above £3,000 a month?
+What would an extra £2,000 a year into my pension actually cost me in take-home pay?
+Contribution planner
+Adviser tool
+Hide
+Set a financial goal — we'll calculate the exact pension contribution needed to achieve it. Hit
+Apply
+to load the result into the calculator above.
+Target take-home
+Offset student loan
+Maximise pension
+Hit tax threshold
+Recoup savings allowance
+I need at least
+£
+[input:4,200]
+per month in my bank · maximise pension with remaining income
+Your take-home without any contributions is already at or below this target. No contribution is needed.
+Scenario comparison
+Adviser tool
+Hide
+Compare up to 3 contribution strategies side by side. Use
+Snapshot
+to copy the current calculator values, or enter figures manually. Hit
+Apply ↑
+on any scenario to load it into the calculator above.
+[input:Option A]
+×
+Net pension / yr
+£
+[input:5,000]
+Net gift aid / yr
+£
+[input:0]
+↓ Snapshot from calculator
+Take-home
+£25,970
+per month
+£2,164
+Pension pot (gross)
+£6,250
+SA refund
+£0
+Govt top-up (total)
++
+£1,250
+Total wealth
+£32,220
+Apply ↑
+[input:Option B]
+Best
+×
+Net pension / yr
+£
+[input:12,000]
+Net gift aid / yr
+£
+[input:1,000]
+↓ Snapshot from calculator
+Take-home
+£17,970
+per month
+£1,497
+Pension pot (gross)
+£15,000
+Charity (gross)
+£1,250
+SA refund
+£0
+Govt top-up (total)
++
+£3,250
+Total wealth
+£34,220
+Apply ↑
+[input:Option C]
+×
+Net pension / yr
+£
+[input:0]
+Net gift aid / yr
+£
+[input:2,500]
+↓ Snapshot from calculator
+Take-home
+£28,470
+per month
+£2,372
+Pension pot (gross)
+£0
+Charity (gross)
+£3,125
+SA refund
+£0
+Govt top-up (total)
++
+£625
+Total wealth
+£31,595
+Apply ↑
+Carry forward & annual allowance
+Adviser tool
+Hide
+Unused annual allowances from the past 3 tax years can be carried forward. Enter each prior year's allowance and how much was used.
+2026/27
+allowance
+£60,000
+Standard allowance
+Carry forward available
+£180,000
+From prior 3 years
+Total pool
+£240,000
+£236,125 remaining
+Tax year
+Annual allowance
+Contributions used
+Carry forward
+2023/24
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+2024/25
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+2025/26
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+Your income and tax bands
+Gross earnings (before pension)
+Effective earnings (after pension & gift aid)
+Removed by pension
+💡
+Your gross pension contribution of £1,875 reduces your taxable income from £40,000 to £38,125. Your Plan 5 student loan repayment of £1,350 can't be fully offset through pension contributions alone — the maximum additional relief achievable is £0 (at a £0 net contribution).
+Total tax liability
+Based on
+adjusted earnings (£40,000, after salary sacrifice)
+before any pension or gift aid relief.
+Income Tax
+Basic rate
+(
+20
+%)
+£27,430
+taxable
+£5,486
+Total income tax
+£5,486
+National Insurance
+Class 1 (
+8
+% /
+2
+%)
+PAYE – employed
+£2,194
+Class 4 (
+6
+% /
+2
+%)
+Self-assessment
+£0
+Total NI
+£2,194
+Student Loan (
+Plan 5
+)
+9
+% above
+£25,000
+£1,350
+Total tax liability
+£9,030
+21.5%
+effective rate on total income
+Tax relief on contributions
+Combined pension and gift aid — rates show total relief (additional via self-assessment).
+£12,570
+£40,000
+From salary & other non-dividend income
+Taxable income:
+£27,430
+→
+£25,555
+From
+Basic rate 20% (0%)
+£1,875
+gross
+—
+extra relief
+Total gross contribution
+£1,875
+Relief at source (20%)
++
+£375
+Additional relief (self-assessment)
++
+£0
+Total tax relief
+£375
+25.0%
+effective relief rate on net contributions
+Student loan impact
+How your pension contribution and gift aid reduce your effective student loan burden.
+Threshold (Plan 5)
+£25,000
+Adjusted earnings
+£40,000
+Earnings above threshold
+£15,000
+Repayment (9%)
+£1,350
+Additional relief generated
++£0
+Student loan after relief
+£1,350
+⚠ This can't be fully offset through pension contributions alone. The maximum additional relief achievable is
+£0
+(at a
+£0
+net contribution, gross:
+£0
+), leaving
+£1,350
+of your student loan uncovered.
+Take-home pay summary
+Annual position after all taxes, contributions, and self-assessment refunds. Income tax is on gross earnings; the SA refund returns additional relief.
+Total earnings
++
+£42,000
+Salary sacrifice (pension)
+−
+£2,000
+Income tax
+−
+£5,486
+NI Class 1 — employed (PAYE)
+−
+£2,194
+Student loan (Plan 5)
+−
+£1,350
+Net pension contribution
+−
+£1,500
+Take-home pay (in bank)
+£29,470
+Where your earnings go
+In your bank
+£29,470
+70.2
+% of earnings
+Pension pot (gross)
+personal + salary sacrifice
+£3,875
+9.2
+% of earnings
+Tax & NI
+income tax + dividend tax (net of relief) + NI
+£7,680
+18.3
+% of earnings
+Student loan (Plan 5)
+£1,350
+3.2
+% of earnings
+Impact of contributions
+How your overall financial position compares to making no pension or gift aid contributions.
+Without contributions
+In bank
+£30,970
+Pension pot
+£0
+Charity
+£0
+Total wealth
+£30,970
+With contributions
+In bank
+£29,470
+Pension pot (gross)
+£1,875
+Total wealth
+£33,345
+Difference
+Bank impact
+−
+£1,500
+Pension gained (gross)
++
+£1,875
+Net gain
++
+£2,375
+govt top-ups on contributions
+By making contributions of
+£1,500
+net (
+£1,875
+gross), your total wealth is
+£2,375
+higher
+than if you made no contributions. The extra
+£2,375
+comes entirely from government tax relief —
+£375
+added at source
+.
+Your bank account is
+£1,500
+lower
+, but your pension pot is
+£1,875
+larger.
+Annual allowance usage
+Current year first, then carry forward from oldest. Total pension input:
+£3,875
+.
+2026/27
+Current year
+£3,875
+/
+£60,000
+£56,125
+remaining
+2023/24
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+2024/25
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+2025/26
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+£240,000
+total pool
+£3,875
+used
+£236,125
+remaining"
+`;
+
+exports[`pension results page > plan 5 student loan with salary sacrifice — tax-band goal (first option) 1`] = `
+"Home
+Your inputs
+Employed earnings
+£
+[input:42,000]
+Self-employed profit
+£
+[input:0]
+Savings interest
+ⓘ
+£
+[input:0]
+Rental Profit (Taxable)
+ⓘ
+£
+[input:0]
+Dividend income
+ⓘ
+£
+[input:0]
+Net pension
+ⓘ
+£
+[input:1,500]
+Employer pension
+ⓘ
+£
+[input:0]
+Salary sacrifice
+ⓘ
+£
+[input:2,000]
+Net gift aid
+ⓘ
+£
+[input:0]
+Calculated
+Gross pension
+ⓘ
+£1,875
+Effective earnings
+ⓘ
+£38,125
+Student loan (Plan 5)
+£1,350
+Class 4 NI
+ⓘ
+£0
+[checkbox:true]
+Student loan
+ⓘ
+Plan
+2
+Plan
+5
+Hide details
+Tax year
+2026/27
+Ask AI about your results
+Generative vs agentic
+Your question goes to two AI integrations at once. A is given today's figures and answers in one go. B can run this calculator itself, as many times as it needs, before answering.
+[input:]
+Ask both
+Explain my results in plain English.
+How much should I contribute to get out of the higher-rate band while keeping my take-home above £3,000 a month?
+What would an extra £2,000 a year into my pension actually cost me in take-home pay?
+Contribution planner
+Adviser tool
+Hide
+Set a financial goal — we'll calculate the exact pension contribution needed to achieve it. Hit
+Apply
+to load the result into the calculator above.
+Target take-home
+Offset student loan
+Maximise pension
+Hit tax threshold
+Recoup savings allowance
+Threshold options will appear once earnings are entered above.
+Your effective income is already within the basic rate band.
+Scenario comparison
+Adviser tool
+Hide
+Compare up to 3 contribution strategies side by side. Use
+Snapshot
+to copy the current calculator values, or enter figures manually. Hit
+Apply ↑
+on any scenario to load it into the calculator above.
+[input:Option A]
+×
+Net pension / yr
+£
+[input:5,000]
+Net gift aid / yr
+£
+[input:0]
+↓ Snapshot from calculator
+Take-home
+£25,970
+per month
+£2,164
+Pension pot (gross)
+£6,250
+SA refund
+£0
+Govt top-up (total)
++
+£1,250
+Total wealth
+£32,220
+Apply ↑
+[input:Option B]
+Best
+×
+Net pension / yr
+£
+[input:12,000]
+Net gift aid / yr
+£
+[input:1,000]
+↓ Snapshot from calculator
+Take-home
+£17,970
+per month
+£1,497
+Pension pot (gross)
+£15,000
+Charity (gross)
+£1,250
+SA refund
+£0
+Govt top-up (total)
++
+£3,250
+Total wealth
+£34,220
+Apply ↑
+[input:Option C]
+×
+Net pension / yr
+£
+[input:0]
+Net gift aid / yr
+£
+[input:2,500]
+↓ Snapshot from calculator
+Take-home
+£28,470
+per month
+£2,372
+Pension pot (gross)
+£0
+Charity (gross)
+£3,125
+SA refund
+£0
+Govt top-up (total)
++
+£625
+Total wealth
+£31,595
+Apply ↑
+Carry forward & annual allowance
+Adviser tool
+Hide
+Unused annual allowances from the past 3 tax years can be carried forward. Enter each prior year's allowance and how much was used.
+2026/27
+allowance
+£60,000
+Standard allowance
+Carry forward available
+£180,000
+From prior 3 years
+Total pool
+£240,000
+£236,125 remaining
+Tax year
+Annual allowance
+Contributions used
+Carry forward
+2023/24
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+2024/25
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+2025/26
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+Your income and tax bands
+Gross earnings (before pension)
+Effective earnings (after pension & gift aid)
+Removed by pension
+💡
+Your gross pension contribution of £1,875 reduces your taxable income from £40,000 to £38,125. Your Plan 5 student loan repayment of £1,350 can't be fully offset through pension contributions alone — the maximum additional relief achievable is £0 (at a £0 net contribution).
+Total tax liability
+Based on
+adjusted earnings (£40,000, after salary sacrifice)
+before any pension or gift aid relief.
+Income Tax
+Basic rate
+(
+20
+%)
+£27,430
+taxable
+£5,486
+Total income tax
+£5,486
+National Insurance
+Class 1 (
+8
+% /
+2
+%)
+PAYE – employed
+£2,194
+Class 4 (
+6
+% /
+2
+%)
+Self-assessment
+£0
+Total NI
+£2,194
+Student Loan (
+Plan 5
+)
+9
+% above
+£25,000
+£1,350
+Total tax liability
+£9,030
+21.5%
+effective rate on total income
+Tax relief on contributions
+Combined pension and gift aid — rates show total relief (additional via self-assessment).
+£12,570
+£40,000
+From salary & other non-dividend income
+Taxable income:
+£27,430
+→
+£25,555
+From
+Basic rate 20% (0%)
+£1,875
+gross
+—
+extra relief
+Total gross contribution
+£1,875
+Relief at source (20%)
++
+£375
+Additional relief (self-assessment)
++
+£0
+Total tax relief
+£375
+25.0%
+effective relief rate on net contributions
+Student loan impact
+How your pension contribution and gift aid reduce your effective student loan burden.
+Threshold (Plan 5)
+£25,000
+Adjusted earnings
+£40,000
+Earnings above threshold
+£15,000
+Repayment (9%)
+£1,350
+Additional relief generated
++£0
+Student loan after relief
+£1,350
+⚠ This can't be fully offset through pension contributions alone. The maximum additional relief achievable is
+£0
+(at a
+£0
+net contribution, gross:
+£0
+), leaving
+£1,350
+of your student loan uncovered.
+Take-home pay summary
+Annual position after all taxes, contributions, and self-assessment refunds. Income tax is on gross earnings; the SA refund returns additional relief.
+Total earnings
++
+£42,000
+Salary sacrifice (pension)
+−
+£2,000
+Income tax
+−
+£5,486
+NI Class 1 — employed (PAYE)
+−
+£2,194
+Student loan (Plan 5)
+−
+£1,350
+Net pension contribution
+−
+£1,500
+Take-home pay (in bank)
+£29,470
+Where your earnings go
+In your bank
+£29,470
+70.2
+% of earnings
+Pension pot (gross)
+personal + salary sacrifice
+£3,875
+9.2
+% of earnings
+Tax & NI
+income tax + dividend tax (net of relief) + NI
+£7,680
+18.3
+% of earnings
+Student loan (Plan 5)
+£1,350
+3.2
+% of earnings
+Impact of contributions
+How your overall financial position compares to making no pension or gift aid contributions.
+Without contributions
+In bank
+£30,970
+Pension pot
+£0
+Charity
+£0
+Total wealth
+£30,970
+With contributions
+In bank
+£29,470
+Pension pot (gross)
+£1,875
+Total wealth
+£33,345
+Difference
+Bank impact
+−
+£1,500
+Pension gained (gross)
++
+£1,875
+Net gain
++
+£2,375
+govt top-ups on contributions
+By making contributions of
+£1,500
+net (
+£1,875
+gross), your total wealth is
+£2,375
+higher
+than if you made no contributions. The extra
+£2,375
+comes entirely from government tax relief —
+£375
+added at source
+.
+Your bank account is
+£1,500
+lower
+, but your pension pot is
+£1,875
+larger.
+Annual allowance usage
+Current year first, then carry forward from oldest. Total pension input:
+£3,875
+.
+2026/27
+Current year
+£3,875
+/
+£60,000
+£56,125
+remaining
+2023/24
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+2024/25
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+2025/26
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+£240,000
+total pool
+£3,875
+used
+£236,125
+remaining"
+`;
+
+exports[`pension results page > plan 5 student loan with salary sacrifice — tax-band goal (second option) 1`] = `
+"Home
+Your inputs
+Employed earnings
+£
+[input:42,000]
+Self-employed profit
+£
+[input:0]
+Savings interest
+ⓘ
+£
+[input:0]
+Rental Profit (Taxable)
+ⓘ
+£
+[input:0]
+Dividend income
+ⓘ
+£
+[input:0]
+Net pension
+ⓘ
+£
+[input:1,500]
+Employer pension
+ⓘ
+£
+[input:0]
+Salary sacrifice
+ⓘ
+£
+[input:2,000]
+Net gift aid
+ⓘ
+£
+[input:0]
+Calculated
+Gross pension
+ⓘ
+£1,875
+Effective earnings
+ⓘ
+£38,125
+Student loan (Plan 5)
+£1,350
+Class 4 NI
+ⓘ
+£0
+[checkbox:true]
+Student loan
+ⓘ
+Plan
+2
+Plan
+5
+Hide details
+Tax year
+2026/27
+Ask AI about your results
+Generative vs agentic
+Your question goes to two AI integrations at once. A is given today's figures and answers in one go. B can run this calculator itself, as many times as it needs, before answering.
+[input:]
+Ask both
+Explain my results in plain English.
+How much should I contribute to get out of the higher-rate band while keeping my take-home above £3,000 a month?
+What would an extra £2,000 a year into my pension actually cost me in take-home pay?
+Contribution planner
+Adviser tool
+Hide
+Set a financial goal — we'll calculate the exact pension contribution needed to achieve it. Hit
+Apply
+to load the result into the calculator above.
+Target take-home
+Offset student loan
+Maximise pension
+Hit tax threshold
+Recoup savings allowance
+Threshold options will appear once earnings are entered above.
+Your effective income is already within the basic rate band.
+Scenario comparison
+Adviser tool
+Hide
+Compare up to 3 contribution strategies side by side. Use
+Snapshot
+to copy the current calculator values, or enter figures manually. Hit
+Apply ↑
+on any scenario to load it into the calculator above.
+[input:Option A]
+×
+Net pension / yr
+£
+[input:5,000]
+Net gift aid / yr
+£
+[input:0]
+↓ Snapshot from calculator
+Take-home
+£25,970
+per month
+£2,164
+Pension pot (gross)
+£6,250
+SA refund
+£0
+Govt top-up (total)
++
+£1,250
+Total wealth
+£32,220
+Apply ↑
+[input:Option B]
+Best
+×
+Net pension / yr
+£
+[input:12,000]
+Net gift aid / yr
+£
+[input:1,000]
+↓ Snapshot from calculator
+Take-home
+£17,970
+per month
+£1,497
+Pension pot (gross)
+£15,000
+Charity (gross)
+£1,250
+SA refund
+£0
+Govt top-up (total)
++
+£3,250
+Total wealth
+£34,220
+Apply ↑
+[input:Option C]
+×
+Net pension / yr
+£
+[input:0]
+Net gift aid / yr
+£
+[input:2,500]
+↓ Snapshot from calculator
+Take-home
+£28,470
+per month
+£2,372
+Pension pot (gross)
+£0
+Charity (gross)
+£3,125
+SA refund
+£0
+Govt top-up (total)
++
+£625
+Total wealth
+£31,595
+Apply ↑
+Carry forward & annual allowance
+Adviser tool
+Hide
+Unused annual allowances from the past 3 tax years can be carried forward. Enter each prior year's allowance and how much was used.
+2026/27
+allowance
+£60,000
+Standard allowance
+Carry forward available
+£180,000
+From prior 3 years
+Total pool
+£240,000
+£236,125 remaining
+Tax year
+Annual allowance
+Contributions used
+Carry forward
+2023/24
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+2024/25
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+2025/26
+£
+[input:60,000]
+£
+[input:0]
+£60,000
+Your income and tax bands
+Gross earnings (before pension)
+Effective earnings (after pension & gift aid)
+Removed by pension
+💡
+Your gross pension contribution of £1,875 reduces your taxable income from £40,000 to £38,125. Your Plan 5 student loan repayment of £1,350 can't be fully offset through pension contributions alone — the maximum additional relief achievable is £0 (at a £0 net contribution).
+Total tax liability
+Based on
+adjusted earnings (£40,000, after salary sacrifice)
+before any pension or gift aid relief.
+Income Tax
+Basic rate
+(
+20
+%)
+£27,430
+taxable
+£5,486
+Total income tax
+£5,486
+National Insurance
+Class 1 (
+8
+% /
+2
+%)
+PAYE – employed
+£2,194
+Class 4 (
+6
+% /
+2
+%)
+Self-assessment
+£0
+Total NI
+£2,194
+Student Loan (
+Plan 5
+)
+9
+% above
+£25,000
+£1,350
+Total tax liability
+£9,030
+21.5%
+effective rate on total income
+Tax relief on contributions
+Combined pension and gift aid — rates show total relief (additional via self-assessment).
+£12,570
+£40,000
+From salary & other non-dividend income
+Taxable income:
+£27,430
+→
+£25,555
+From
+Basic rate 20% (0%)
+£1,875
+gross
+—
+extra relief
+Total gross contribution
+£1,875
+Relief at source (20%)
++
+£375
+Additional relief (self-assessment)
++
+£0
+Total tax relief
+£375
+25.0%
+effective relief rate on net contributions
+Student loan impact
+How your pension contribution and gift aid reduce your effective student loan burden.
+Threshold (Plan 5)
+£25,000
+Adjusted earnings
+£40,000
+Earnings above threshold
+£15,000
+Repayment (9%)
+£1,350
+Additional relief generated
++£0
+Student loan after relief
+£1,350
+⚠ This can't be fully offset through pension contributions alone. The maximum additional relief achievable is
+£0
+(at a
+£0
+net contribution, gross:
+£0
+), leaving
+£1,350
+of your student loan uncovered.
+Take-home pay summary
+Annual position after all taxes, contributions, and self-assessment refunds. Income tax is on gross earnings; the SA refund returns additional relief.
+Total earnings
++
+£42,000
+Salary sacrifice (pension)
+−
+£2,000
+Income tax
+−
+£5,486
+NI Class 1 — employed (PAYE)
+−
+£2,194
+Student loan (Plan 5)
+−
+£1,350
+Net pension contribution
+−
+£1,500
+Take-home pay (in bank)
+£29,470
+Where your earnings go
+In your bank
+£29,470
+70.2
+% of earnings
+Pension pot (gross)
+personal + salary sacrifice
+£3,875
+9.2
+% of earnings
+Tax & NI
+income tax + dividend tax (net of relief) + NI
+£7,680
+18.3
+% of earnings
+Student loan (Plan 5)
+£1,350
+3.2
+% of earnings
+Impact of contributions
+How your overall financial position compares to making no pension or gift aid contributions.
+Without contributions
+In bank
+£30,970
+Pension pot
+£0
+Charity
+£0
+Total wealth
+£30,970
+With contributions
+In bank
+£29,470
+Pension pot (gross)
+£1,875
+Total wealth
+£33,345
+Difference
+Bank impact
+−
+£1,500
+Pension gained (gross)
++
+£1,875
+Net gain
++
+£2,375
+govt top-ups on contributions
+By making contributions of
+£1,500
+net (
+£1,875
+gross), your total wealth is
+£2,375
+higher
+than if you made no contributions. The extra
+£2,375
+comes entirely from government tax relief —
+£375
+added at source
+.
+Your bank account is
+£1,500
+lower
+, but your pension pot is
+£1,875
+larger.
+Annual allowance usage
+Current year first, then carry forward from oldest. Total pension input:
+£3,875
+.
+2026/27
+Current year
+£3,875
+/
+£60,000
+£56,125
+remaining
+2023/24
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+2024/25
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+2025/26
+Carry forward
+£0
+/
+£60,000
+£60,000
+remaining
+£240,000
+total pool
+£3,875
+used
+£236,125
+remaining"
+`;
+
 exports[`pension results page > taper zone with mixed income — max-pension goal 1`] = `
 "Home
 Your inputs
@@ -12825,8 +15485,12 @@ Class 4 NI
 ⓘ
 £49
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -13344,8 +16008,12 @@ Class 4 NI
 ⓘ
 £49
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -13860,8 +16528,12 @@ Class 4 NI
 ⓘ
 £49
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -14378,8 +17050,12 @@ Class 4 NI
 ⓘ
 £49
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -14897,8 +17573,12 @@ Class 4 NI
 ⓘ
 £49
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
@@ -15414,8 +18094,12 @@ Class 4 NI
 ⓘ
 £49
 [checkbox:true]
-Student loan (Plan 2)
+Student loan
 ⓘ
+Plan
+2
+Plan
+5
 Hide details
 Tax year
 2026/27
