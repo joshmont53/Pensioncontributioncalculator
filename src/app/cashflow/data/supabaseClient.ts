@@ -27,7 +27,14 @@ export function getSupabase(): SupabaseClient<Database> {
     );
   }
   client = createClient<Database>(url, key, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      // PKCE: the magic link carries a one-time code that only this browser can
+      // exchange, rather than tokens in the URL.
+      flowType: 'pkce',
+    },
   });
   return client;
 }

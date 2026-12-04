@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Calculator, GraduationCap } from 'lucide-react';
+import { Calculator, GraduationCap, TrendingUp } from 'lucide-react';
 
 export interface CalculatorNavItem {
   id: string;
@@ -25,6 +25,14 @@ export const calculators: CalculatorNavItem[] = [
     description: 'Compare overpaying a student loan against investing the difference.',
     path: '/student-loan-calculator',
     icon: GraduationCap,
+    status: 'available',
+  },
+  {
+    id: 'cash-flow',
+    label: 'Cash Flow Modeller',
+    description: 'Lifetime cash flow planning for clients: income, tax, assets and inheritance, year by year. Sign-in required.',
+    path: '/cash-flow',
+    icon: TrendingUp,
     status: 'available',
   },
 ];

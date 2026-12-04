@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { createBrowserRouter } from 'react-router';
 import AppShell from './layout/AppShell';
 import { PensionCalculatorLayout } from './context/CalculatorContext';
@@ -8,6 +9,9 @@ import StudentLoanResults from './pages/StudentLoanResults';
 import PensionCalculatorInput from './Home';
 import PensionCalculatorResults from './App';
 import PensionCalculatorAdmin from './Admin';
+
+// Loaded on demand so the public calculators don't download the Supabase client.
+const CashFlowApp = lazy(() => import('./cashflow/CashFlowApp'));
 
 export const router = createBrowserRouter([
   {
@@ -28,6 +32,14 @@ export const router = createBrowserRouter([
           { path: '/pension-calculator/results', element: <PensionCalculatorResults /> },
           { path: '/admin', element: <PensionCalculatorAdmin /> },
         ],
+      },
+      {
+        path: '/cash-flow/*',
+        element: (
+          <Suspense fallback={<p className="p-10 text-sm text-[#8a8a84]">Loading…</p>}>
+            <CashFlowApp />
+          </Suspense>
+        ),
       },
     ],
   },
