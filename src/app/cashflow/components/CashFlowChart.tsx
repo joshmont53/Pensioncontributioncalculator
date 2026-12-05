@@ -19,6 +19,8 @@ interface Props {
   firstYear: number;
   selectedYear: number | null;
   onSelectYear: (year: number) => void;
+  basis: Basis;
+  onBasisChange: (basis: Basis) => void;
 }
 
 const short = (v: number) => {
@@ -61,8 +63,7 @@ function YearTick({ x, y, payload, rows, selectedYear }: { x?: number; y?: numbe
 }
 
 /** Net income and tax per tax year (FAT-59). Bars open the year drill-down. */
-export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear }: Props) {
-  const [basis, setBasis] = useState<Basis>('nominal');
+export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, basis, onBasisChange: setBasis }: Props) {
   const [showTable, setShowTable] = useState(false);
   const data = rows[basis];
   // about a dozen labelled years, however long the projection

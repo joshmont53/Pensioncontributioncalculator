@@ -158,7 +158,7 @@ function personYear(p: PersonPlan, year: number, age: number | null, base: numbe
 
   for (const { income, total } of amounts) {
     lines.push({
-      id: `${year}:income:${income.id}`, category: 'income', personId, amount: total,
+      id: `${year}:income:${income.id}`, category: 'income', personId, incomeId: income.id, amount: total,
       label: `${INCOME_WORDS[income.incomeType]}${income.description ? `: ${income.description}` : ''}`,
       explanation: incomeText(income, year, base, rates),
     });
@@ -174,7 +174,8 @@ function personYear(p: PersonPlan, year: number, age: number | null, base: numbe
   const grossIncome = amounts.reduce((t, a) => t + a.total, 0);
 
   const it = incomeTax({ nonSavingsIncome, taxResidency: p.person.taxResidency }, incomeTaxSettings(cfg));
-  const ni = nationalInsurance({ taxYear: year, employmentEarnings: employment, class4Profits: trading.profit + partnership, statePensionAge: p.spa }, nationalInsuranceSettings(cfg));
+  const niSettings = nationalInsuranceSettings(cfg);
+  const ni = nationalInsurance({ taxYear: year, employmentEarnings: employment, class4Profits: trading.profit + partnership, statePensionAge: p.spa }, niSettings);
   const tax = it.tax + ni.total;
 
   if (trading.allowanceUsed > 0) {
@@ -197,7 +198,7 @@ function personYear(p: PersonPlan, year: number, age: number | null, base: numbe
   const notes = [...it.warnings, ...trading.warnings, ...ni.notes, ...(sum(['company_dividend']) > 0 ? [DIVIDENDS_NOT_TAXED_NOTE] : [])];
   notes.forEach((text, k) => lines.push({ id: `${year}:note:${personId}:${k}`, category: 'note', personId, amount: 0, label: 'Note', explanation: text }));
 
-  return { personId, age, alive: true, grossIncome, tax, netIncome: grossIncome - tax, taxDetail: { incomeTax: it, nationalInsurance: ni } };
+  return { personId, age, alive: true, grossIncome, tax, netIncome: grossIncome - tax, taxDetail: { incomeTax: it, nationalInsurance: ni, nationalInsuranceSettings: niSettings } };
 }
 
 /** Projects a case under one scenario, year by year. */
@@ -290,7 +291,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
 
     const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((t, x) => t + f(x), 0);
     return {
-      year, cpiIndex: cpiDeflator(base, year, rates), people, assets, liabilities: [], lines,
+      year, cpiIndex: cpiDeflator(base, year, rates),
+      economic: { cpi: rates('economic.cpi', year), rpi: rates('economic.rpi', year), earnings: rates('economic.earnings', year), salaryGrowth: rates('economic.salaryGrowth', year) },
+      people, assets, liabilities: [], lines,
       household: {
         externalIncome: sum(people, (p) => p.grossIncome),
         tax: sum(people, (p) => p.tax),

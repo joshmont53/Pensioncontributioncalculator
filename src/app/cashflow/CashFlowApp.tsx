@@ -21,6 +21,7 @@ export function CashFlowRoutes() {
         <Route path="cases/:caseId" element={<CasePage />} />
         <Route path="cases/:caseId/scenarios/:scenarioId" element={<ScenarioPage view="timeline" />} />
         <Route path="cases/:caseId/scenarios/:scenarioId/assumptions" element={<ScenarioPage view="assumptions" />} />
+        <Route path="cases/:caseId/scenarios/:scenarioId/years/:year" element={<ScenarioPage view="year" />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to={CASH_FLOW_HOME} replace />} />

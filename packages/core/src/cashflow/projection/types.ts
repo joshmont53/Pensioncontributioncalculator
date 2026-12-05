@@ -7,7 +7,7 @@
 // All amounts are £ for the tax year, at full precision (rounded for display).
 
 import type { IncomeTaxResult } from '../tax/incomeTax.js';
-import type { NationalInsuranceResult } from '../tax/nationalInsurance.js';
+import type { NationalInsuranceResult, NationalInsuranceSettings } from '../tax/nationalInsurance.js';
 
 export interface PersonYear {
   personId: string;
@@ -27,6 +27,8 @@ export interface PersonTaxDetail {
   /** Income tax on non-savings income. */
   incomeTax: IncomeTaxResult;
   nationalInsurance: NationalInsuranceResult;
+  /** The NI rates and thresholds used, for showing them beside the figures. */
+  nationalInsuranceSettings: NationalInsuranceSettings;
 }
 
 /** One asset (cash, ISA, GIA, pension, property, ...) for one year. */
@@ -86,6 +88,8 @@ export interface AuditLine {
   label: string;
   amount: number;
   personId?: string;
+  /** The income record an income line comes from. */
+  incomeId?: string;
   assetId?: string;
   liabilityId?: string;
   explanation?: string;
@@ -99,6 +103,8 @@ export interface ProjectionYear {
    * year by year (1 in the first year). Divide an amount by it for today's money.
    */
   cpiIndex: number;
+  /** The year's escalation rates from the settings (0.035 = 3.5%), for showing how incomes rose. */
+  economic: { cpi: number; rpi: number; earnings: number; salaryGrowth: number };
   people: PersonYear[];
   assets: AssetYear[];
   liabilities: LiabilityYear[];

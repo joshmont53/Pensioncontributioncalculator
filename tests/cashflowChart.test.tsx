@@ -5,7 +5,7 @@ import { project } from '@calc/core/cashflow';
 import { chartRows } from '../src/app/cashflow/projection';
 import { formatPounds } from '../src/app/cashflow/format';
 import { makeCase, makeClient, makeIncome, makePerson, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
-import { renderCashFlow } from './cashflow/renderCashFlow';
+import { currentPath, renderCashFlow } from './cashflow/renderCashFlow';
 
 // FAT-59: the cash flow chart. Its figures must be the engine's, and the
 // "today's money" toggle must divide by the engine's CPI index.
@@ -100,12 +100,14 @@ describe('the chart on the scenario screen', () => {
     expect(row('2026/27').getAllByRole('cell')[1].textContent).toBe('£78,000');
   });
 
-  it('selecting a year opens it', async () => {
+  it('selecting a year opens its drill-down, keeping today’s money', async () => {
     await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Today’s money' }));
     showTable();
     fireEvent.click(screen.getByRole('button', { name: '2030/31' }));
-    expect(within(screen.getByRole('region', { name: 'Selected year' })).getByText('2030/31')).toBeTruthy();
-    expect(row('2030/31').getAllByRole('cell').length).toBeGreaterThan(0);
+    await screen.findByRole('tablist', { name: 'Year detail' });
+    expect(currentPath()).toBe(`/cash-flow/cases/${model.id}/scenarios/${base.id}/years/2030`);
+    expect(screen.getByText(/Today’s money \(inflation-adjusted/)).toBeTruthy();
   });
 
   it('lists what was left out', async () => {

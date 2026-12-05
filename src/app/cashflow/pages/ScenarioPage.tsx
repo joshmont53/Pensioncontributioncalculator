@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   CaseSchema, taxYearLabel,
   type AssumptionOverride, type Case, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Scenario,
@@ -13,13 +13,14 @@ import { LifeExpectancyPanel } from '../components/LifeExpectancyPanel';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { Button } from '../../components/ui/button';
 import { TimelineTable } from '../components/TimelineTable';
+import { YearDrillDown } from '../components/YearDrillDown';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { formatDate } from '../format';
 import { useLoad } from '../hooks/useLoad';
 import { caseTimeline, lifeExpectancies, livingPeople } from '../lifeExpectancy';
-import { chartRows, scenarioProjection } from '../projection';
-import { scenarioPath, sortScenarios } from '../scenarios';
+import { chartRows, scenarioProjection, type Basis } from '../projection';
+import { scenarioPath, sortScenarios, yearPath } from '../scenarios';
 import { assumptionsPath, firstSettingsYear, LEVEL_LABELS } from '../settings';
 import { card } from '../styles';
 
@@ -35,18 +36,28 @@ interface ScenarioPageData {
 
 const EMPTY: ScenarioPageData = { caseRecord: null, client: null, people: [], scenarios: [], profiles: [], overrides: [], incomes: [] };
 
-type View = 'timeline' | 'assumptions';
+type View = 'timeline' | 'assumptions' | 'year';
 
 /**
  * /cash-flow/cases/:caseId/scenarios/:scenarioId: one scenario.
  * Timeline view: the cash flow chart (FAT-59), life expectancy and the year axis (FAT-48).
  * Assumptions view (…/assumptions): settings at case or scenario level (FAT-51).
+ * Year view (…/years/:year): one tax year's drill-down (FAT-60).
+ * ?money=real shows today's money, in the chart and the drill-down alike.
  */
 export default function ScenarioPage({ view = 'timeline' }: { view?: View }) {
-  const { caseId = '', scenarioId = '' } = useParams();
+  const { caseId = '', scenarioId = '', year: yearParam } = useParams();
   const repo = useRepository();
+  const navigate = useNavigate();
+  const [search, setSearch] = useSearchParams();
   const [level, setLevel] = useState<'case' | 'scenario'>('case');
-  const [selectedYear, setSelectedYear] = useState<number | null>(null);
+  const basis: Basis = search.get('money') === 'real' ? 'real' : 'nominal';
+  const setBasis = (b: Basis) => setSearch(b === 'real' ? { money: 'real' } : {}, { replace: true });
+  const keepMoney = basis === 'real' ? '?money=real' : '';
+  const asYear = (v: string | null | undefined) => (v != null && /^\d{4}$/.test(v) ? Number(v) : null);
+  const selectedYear = asYear(yearParam);
+  /** Back to the chart, with the year just viewed highlighted. */
+  const backToChart = (cId: string, sId: string, y: number) => `${scenarioPath(cId, sId)}?${new URLSearchParams({ ...(basis === 'real' ? { money: 'real' } : {}), seen: String(y) })}`;
 
   const state = useLoad<ScenarioPageData>(async () => {
     if (!CaseSchema.shape.id.safeParse(caseId).success) return EMPTY;
@@ -79,7 +90,9 @@ export default function ScenarioPage({ view = 'timeline' }: { view?: View }) {
     { label: 'Clients', to: '/cash-flow' },
     ...(data.client ? [{ label: data.client.name, to: clientPath(data.client.id) }] : []),
     ...(c ? [{ label: c.name, to: casePath(c.id) }] : []),
-    { label: scenario?.name ?? 'Scenario' },
+    ...(view === 'year' && c && scenario
+      ? [{ label: scenario.name, to: scenarioPath(c.id, scenario.id) + keepMoney }, { label: selectedYear != null ? taxYearLabel(selectedYear) : 'Year' }]
+      : [{ label: scenario?.name ?? 'Scenario' }]),
   ];
 
   if (state.status !== 'ready') {
@@ -105,6 +118,27 @@ export default function ScenarioPage({ view = 'timeline' }: { view?: View }) {
   }
 
   const living = livingPeople(data.people);
+
+  if (view === 'year') {
+    const year = projected?.projection?.years.find((y) => y.year === selectedYear);
+    return (
+      <CashFlowLayout crumbs={crumbs}>
+        {year ? (
+          <YearDrillDown
+            year={year} people={living} incomes={data.incomes} householdName={data.client?.name ?? ''} scenarioName={scenario.name}
+            basis={basis} firstYear={c.startTaxYear} onBack={() => navigate(backToChart(c.id, scenario.id, year.year))}
+          />
+        ) : (
+          <div className={`${card} p-8 text-sm`}>
+            <p className="text-[#1a1a18] font-medium mb-2">{projected?.error ? 'The projection couldn’t be worked out' : 'This year isn’t in the projection'}</p>
+            <p className="text-[#8a8a84] mb-4">{projected?.error ?? 'The projection may have changed (for example a new age at death), or the link is wrong.'}</p>
+            <Link to={scenarioPath(c.id, scenario.id) + keepMoney} className="underline underline-offset-4">Back to {scenario.name}</Link>
+          </div>
+        )}
+      </CashFlowLayout>
+    );
+  }
+
   const expectancies = lifeExpectancies(living, data.profiles, c);
   const timeline = caseTimeline(c.startTaxYear, expectancies);
   const tabs = sortScenarios(data.scenarios.filter((s) => !s.archivedAt || s.id === scenario.id));
@@ -176,13 +210,10 @@ export default function ScenarioPage({ view = 'timeline' }: { view?: View }) {
             </section>
           )}
           {projected?.rows && (
-            <CashFlowChart rows={projected.rows} firstYear={c.startTaxYear} selectedYear={selectedYear} onSelectYear={setSelectedYear} />
-          )}
-          {selectedYear != null && (
-            <section aria-label="Selected year" className={`${card} mb-6 p-6 text-sm`}>
-              <p className="font-medium text-[#1a1a18]">{taxYearLabel(selectedYear)}</p>
-              <p className="text-[#8a8a84]">The year in detail (income sources and tax cards) is the next step, FAT-60.</p>
-            </section>
+            <CashFlowChart
+              rows={projected.rows} firstYear={c.startTaxYear} selectedYear={asYear(search.get('seen'))} basis={basis} onBasisChange={setBasis}
+              onSelectYear={(y) => navigate(yearPath(c.id, scenario.id, y) + keepMoney)}
+            />
           )}
           <LifeExpectancyPanel
             startTaxYear={c.startTaxYear}

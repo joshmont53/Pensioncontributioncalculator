@@ -107,3 +107,16 @@ export const ESCALATION_LABELS: Record<EscalationType, string> = {
 };
 
 export const CERTAINTY_LABELS: Record<Certainty, string> = { confirmed: 'Confirmed', expected: 'Expected', possible: 'Possible' };
+
+/** How each income type is taxed, for the drill-down's "Tax treatment" pill. */
+export const TAX_TREATMENT: Record<IncomeType, { label: string; tone: 'earned' | 'dividend' | 'free' }> = {
+  employment: { label: 'Income tax · earned', tone: 'earned' },
+  self_employment: { label: 'Income tax · trading', tone: 'earned' },
+  partnership: { label: 'Income tax · trading', tone: 'earned' },
+  company_dividend: { label: 'Dividend tax (from Phase 3d)', tone: 'dividend' },
+  rental: { label: 'Income tax · property', tone: 'earned' },
+  other_taxable: { label: 'Income tax', tone: 'earned' },
+  other_tax_free: { label: 'Tax-free', tone: 'free' },
+  gift_received: { label: 'Tax-free', tone: 'free' },
+  inheritance_received: { label: 'Tax-free', tone: 'free' },
+};

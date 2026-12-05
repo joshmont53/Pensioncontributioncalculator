@@ -83,6 +83,7 @@ function validProjection(seed: number): Projection {
     years.push({
       year: startYear + i,
       cpiIndex: 1,
+      economic: { cpi: 0.02, rpi: 0.03, earnings: 0.035, salaryGrowth: 0.035 },
       people: persons,
       assets,
       liabilities,
