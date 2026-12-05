@@ -61,6 +61,8 @@ const CODE_DEFAULTS: Record<string, [RepositoryErrorCode, string]> = {
   '23502': ['constraint', 'A required value is missing.'],
   '42501': ['permission', "You don't have permission to do that."],
   PGRST116: ['not_found', 'Record not found.'],
+  PGRST301: ['permission', 'Your sign-in is no longer valid. Sign out and sign in again.'], // JWT can't be decoded
+  PGRST303: ['permission', 'Your sign-in has expired. Sign out and sign in again.'], // JWT claims (e.g. expiry)
   P0002: ['not_found', 'Record not found.'], // no_data_found, e.g. clone_case on a missing case
 };
 
@@ -74,8 +76,21 @@ export function fromZodError(error: ZodError): RepositoryError {
   return new RepositoryError('validation', issues[0]?.message ?? 'Invalid data.', issues, error);
 }
 
+const GENERIC = 'Something went wrong. Please try again.';
+
+/**
+ * The message for an error with no friendly text. Reads and writes both end
+ * up here, so it doesn't say which. The code is shown so a report can be
+ * traced: a PGRST code is the app's request being refused by the API (a bug
+ * in the app, so trying again won't help); anything else came from Postgres.
+ */
+function unknownMessage(code: string | undefined): string {
+  if (code?.startsWith('PGRST')) return `The database couldn’t handle the app’s request (error ${code}). This is a problem in the app, not your data; please report it.`;
+  return code ? `Something went wrong in the database (error ${code}). Please try again.` : GENERIC;
+}
+
 export function fromDatabaseError(error: PostgrestLikeError): RepositoryError {
-  const [code, fallback] = CODE_DEFAULTS[error.code ?? ''] ?? ['unknown', 'Something went wrong saving your changes.'];
+  const [code, fallback] = CODE_DEFAULTS[error.code ?? ''] ?? ['unknown', unknownMessage(error.code)];
   const constraint = /constraint "([^"]+)"/.exec(error.message ?? '')?.[1];
   const message = (constraint && CONSTRAINT_MESSAGES[constraint]) || fallback;
   return new RepositoryError(code, message, [], error);
@@ -86,5 +101,5 @@ export function toRepositoryError(error: unknown): RepositoryError {
   if (error instanceof RepositoryError) return error;
   if (error instanceof ZodError) return fromZodError(error);
   if (error && typeof error === 'object' && 'code' in error) return fromDatabaseError(error as PostgrestLikeError);
-  return new RepositoryError('unknown', 'Something went wrong saving your changes.', [], error);
+  return new RepositoryError('unknown', GENERIC, [], error);
 }

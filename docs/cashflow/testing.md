@@ -60,3 +60,10 @@ income-tax-001: £60,000 employment income, 2026/27, rUK, income tax only
 - **deterministic** (`checkDeterministic(run, input)`): two runs give identical output, and the input is unchanged.
 
 The output contract these rules check is `Projection` in `packages/core/src/cashflow/projection/types.ts`.
+
+## Data layer against the real API (`pnpm test:live`)
+The screen and repository tests use stand-ins for Supabase, so they can't tell whether the real API accepts the app's requests. `tests/live/cashflowLiveQueries.test.ts` runs every repository method against the Supabase project in `.env` (dev), **signed out**. Every table and function refuses a signed-out caller with "permission denied", and nothing is read or written. PostgREST checks the request before that, so any other answer is a bug in the app: an ambiguous or unknown embed (PGRST200/201), a missing column or table, or a function called with the wrong argument names (PGRST202).
+
+- It's skipped in `pnpm test` (it needs the network). Run `pnpm test:live` after any change to the repository or a migration, once the migration is applied to dev.
+- It fails if a repository method has no live call, so new methods can't be missed.
+- It doesn't replace trying the change signed in: it proves the requests are well-formed, not that the screens behave.

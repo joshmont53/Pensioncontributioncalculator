@@ -437,7 +437,10 @@ describe('database errors', () => {
       'Each person can have only one current partner. Add an end date to the existing partnership first.'],
     ['23514', 'new row violates constraint "relationships_one_parent_child_per_pair": these two people already have a parent/child relationship', 'constraint',
       'These two people already have a parent/child relationship.'],
-    ['XX000', 'boom', 'unknown', 'Something went wrong saving your changes.'],
+    ['XX000', 'boom', 'unknown', 'Something went wrong in the database (error XX000). Please try again.'],
+    ['PGRST201', 'Could not embed because more than one relationship was found', 'unknown',
+      'The database couldn’t handle the app’s request (error PGRST201). This is a problem in the app, not your data; please report it.'],
+    ['PGRST303', 'JWT expired', 'permission', 'Your sign-in has expired. Sign out and sign in again.'],
   ])('%s → %s', async (code, message, expectedCode, expectedMessage) => {
     const { repo } = fakeDb(pgError(code, message));
     const e = await rejection(repo.people.update(P1, { firstName: 'Ann' }));
@@ -472,7 +475,10 @@ describe('incomes (FAT-20)', () => {
     expect(income.amount).toBe(60000);
     expect(income.employment).toMatchObject({ bonusAmount: 5000, isDirector: false });
     expect(income.selfEmployment).toBeNull();
-    expect(calls[0].chain[0]).toEqual(['select', ['*, employment_details(*), self_employment_details(*)']]);
+    // each details table has two foreign keys to incomes, so the embed must name one (PGRST201 otherwise)
+    expect(calls[0].chain[0]).toEqual(['select', [
+      '*, employment_details!employment_details_income_id_owner_id_fkey(*), self_employment_details!self_employment_details_income_id_owner_id_fkey(*)',
+    ]]);
     expect(calls[0].chain[1]).toEqual(['eq', ['case_id', CASE]]);
   });
 

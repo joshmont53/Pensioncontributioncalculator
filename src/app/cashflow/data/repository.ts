@@ -87,6 +87,15 @@ function crud<T>(db: Db, table: Table, schema: z.ZodType<T>) {
   };
 }
 
+/**
+ * An income with its details. Each details table has two foreign keys to
+ * incomes, (id, owner_id) and (id, income_type), so the embed must name one
+ * or PostgREST refuses the query (PGRST201). Checked against the live API by
+ * tests/live/cashflowLiveQueries.test.ts.
+ */
+export const INCOME_SELECT =
+  '*, employment_details!employment_details_income_id_owner_id_fkey(*), self_employment_details!self_employment_details_income_id_owner_id_fkey(*)';
+
 /** A row from incomes with its embedded 1:1 details (PostgREST returns an object, or null). */
 function toIncomeWithDetails(row: Record<string, unknown>): IncomeWithDetails {
   const { employment_details: e, self_employment_details: se, ...income } = row;
@@ -275,7 +284,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
         run(async () => {
           const { data, error } = await db
             .from('incomes')
-            .select('*, employment_details(*), self_employment_details(*)')
+            .select(INCOME_SELECT)
             .eq('case_id', caseId)
             .order('created_at')
             .order('id');
@@ -297,7 +306,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
           );
           const { data, error } = await db
             .from('incomes')
-            .select('*, employment_details(*), self_employment_details(*)')
+            .select(INCOME_SELECT)
             .eq('id', saved.id)
             .single();
           if (error) throw fromDatabaseError(error);
