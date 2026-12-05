@@ -42,5 +42,8 @@
     "Class 4 = the lower of £1,045.80 and £927 = £927 (reduced by £118.80). NI £2,321.40; total tax £13,753.40; net £46,246.60."
   ],
   "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15). Annual maximum: Social Security (Contributions) Regulations 2001 reg 100.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-05"
+  }
 }

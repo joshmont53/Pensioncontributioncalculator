@@ -33,5 +33,8 @@
     "No Class 1 over State Pension age. Total tax £5,486; net £34,514."
   ],
   "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. State Pension age: Pensions Act 1995 Sch 4 as amended (gov.uk/state-pension-age). No employee Class 1 over State Pension age: SSCBA 1992 s6(1)(c).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-05"
+  }
 }

@@ -47,5 +47,8 @@
     "Household tax = £12,047.7315 + £4,531.80 = £16,579.5315 → £16,579.53; net £90,000 − £16,579.5315 = £73,420.4685 → £73,420.47."
   ],
   "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15). Class 4 for the year of State Pension age: SSCBA 1992 s15(3)(b) and SSCR 2001 reg 93 (exception applies from the following tax year).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-05"
+  }
 }

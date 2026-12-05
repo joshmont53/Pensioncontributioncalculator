@@ -56,5 +56,8 @@
     "Bob total £9,066.20; net £40,933.80. Household: income £160,000; tax £46,708.80; net £113,291.20."
   ],
   "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15). Trading allowance: ITTOIA 2005 Part 7A. Annual maximum: SSCR 2001 reg 100.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-05"
+  }
 }
