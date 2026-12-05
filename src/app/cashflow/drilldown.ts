@@ -109,6 +109,12 @@ export interface TaxBandPicture {
   thresholds: number[];
   /** What makes up the tax-free zone. */
   taxFreeParts: { label: string; amount: number }[];
+  /**
+   * Where the bar ends: the end of the last thing drawn. Every bar is drawn
+   * the same length, from £0 to here. Gross income for now; Phase 3f's relief
+   * zones extend the bands beyond it, and this must take them in.
+   */
+  end: number;
 }
 
 const BAND_NAMES = { basic: 'Basic rate', higher: 'Higher rate', additional: 'Additional rate' } as const;
@@ -156,5 +162,6 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
     ...mine.filter((r) => r.treatment.tone === 'free').map((r) => ({ label: r.description !== '—' ? r.description : r.category, amount: r.amount })),
     ...(allowance > 0 ? [{ label: 'Trading allowance', amount: allowance }] : []),
   ];
-  return { gross: p.grossIncome, taxedTo, zones, taper, thresholds, taxFreeParts };
+  const end = Math.max(p.grossIncome, ...zones.map((z) => z.to), taper?.to ?? 0);
+  return { gross: p.grossIncome, taxedTo, zones, taper, thresholds, taxFreeParts, end };
 }

@@ -85,6 +85,10 @@ describe('the bands, at each edge', () => {
     expect(pic.thresholds).toEqual([0, 37_700, 100_000, 125_140]);
   });
 
+  it('the bar ends at the person’s total income', () => {
+    for (const amount of [12_570, 60_000, 150_000]) expect(annOn(amount).end).toBe(amount);
+  });
+
   it('the zones are the engine’s tax: each band’s width × rate adds up to its income tax', () => {
     for (const amount of [12_570, 50_270, 60_000, 110_000, 125_140, 150_000]) {
       const { y, rows } = firstYear([makeIncome(model, ann.id, { amount })]);
@@ -155,6 +159,27 @@ describe('the bar', () => {
     expect(bar.getByText('£19,000')).toBeTruthy();
     fireEvent.mouseMove(document.querySelector('[data-zone="taxFree"]')!);
     expect(screen.getByRole('tooltip').textContent).toContain('Trading allowance: £1,000');
+  });
+
+  it('every bar is the same length: £0 at the left end, each person’s total at the right', () => {
+    // £12,570 and £150,000: very different incomes, the same bar (jsdom has no layout, so the width is the 900px fallback)
+    draw([makeIncome(model, ann.id, { amount: 150_000 }), makeIncome(model, bob.id, { amount: 12_570 })]);
+    const groups = ['Ann', 'Bob'].map((n) => screen.getByRole('group', { name: `${n}’s income and tax bands` }));
+    const totals = groups.map((g) => Number(g.querySelector('[data-marker="total"]')!.getAttribute('x1')));
+    const starts = groups.map((g) => Number(g.querySelector('[data-zone]')!.getAttribute('x')));
+    const ends = groups.map((g) => Math.max(...[...g.querySelectorAll('[data-zone]')].map((z) => Number(z.getAttribute('x')) + Number(z.getAttribute('width')))));
+    expect(totals).toEqual([876, 876]);
+    expect(starts).toEqual([24, 24]);
+    expect(ends[0]).toBeCloseTo(876, 6);
+    expect(ends[1]).toBeCloseTo(876, 6);
+  });
+
+  it('a sliver of a band can still be hovered', () => {
+    // £125,500: £360 at the additional rate, about 2px of the bar
+    draw([makeIncome(model, ann.id, { amount: 125_500 })]);
+    expect(Number(document.querySelector('[data-zone="additional"]')!.getAttribute('width'))).toBeLessThan(8);
+    fireEvent.mouseMove(document.querySelector('[data-hit="additional"]')!);
+    expect(screen.getByRole('tooltip').textContent).toContain('45% — Additional rate');
   });
 
   it('divides by the CPI index in today’s money', () => {

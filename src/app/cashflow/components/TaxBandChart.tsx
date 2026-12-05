@@ -20,9 +20,10 @@ const TAXABLE = '#2a6e52';
 const HINT = '#8a8a84';
 const TAPER = '#c0752a';
 
-// Geometry (px), as in the prototype
-const PL = 22;
-const PR = 22;
+// Geometry (px), as in the prototype. Every bar runs the same length, from
+// PL to the width less PR: £0 at the left, the person's total at the right.
+const PL = 24;
+const PR = 24;
 const BY = 82;
 const BH = 22;
 const BAR_TOP = BY - BH / 2;
@@ -37,9 +38,8 @@ const TAXABLE_Y = BAR_BOT + 40;
 /** Room below the bar: the threshold and taper labels, and the taxable income marker when there is one. */
 const HEIGHT = BAR_BOT + 36;
 const HEIGHT_WITH_TAXABLE = TAXABLE_Y + 20;
-/** The bar never shows less than this much income, so small incomes don't fill it. */
-const MIN_DOMAIN = 30_000;
-const DOMAIN_HEADROOM = 1.08;
+/** Zones thinner than this still get a hover target this wide. */
+const MIN_HIT = 8;
 const MIN_THRESH_GAP = 52;
 
 /** Rough text width, for keeping labels apart (system-ui averages ~0.56em a character). */
@@ -83,13 +83,15 @@ function PersonBar({ pic, money }: { pic: TaxBandPicture; money: (v: number) => 
   const [tip, setTip] = useState<Tip | null>(null);
   const id = useId().replace(/:/g, '');
   const TW = W - PL - PR;
-  const domain = Math.max(pic.gross * DOMAIN_HEADROOM, MIN_DOMAIN);
-  const px = (v: number) => PL + Math.min(1, Math.max(0, v / domain)) * TW;
+  const px = (v: number) => PL + Math.min(1, Math.max(0, v / pic.end)) * TW;
+  /** A centred label's x, moved in so it stays within the bar's ends. */
+  const inside = (cx: number, w: number) => Math.max(PL + w / 2, Math.min(W - PR - w / 2, cx));
 
   // labels above the bar: skip any that would overlap the one before
   const used: Record<string, number> = {};
-  const label = (row: string, text: string, cx: number, y: number, size: number, weight: number, fill: string, gap = 4): ReactNode => {
+  const label = (row: string, text: string, mid: number, y: number, size: number, weight: number, fill: string, gap = 4): ReactNode => {
     const w = textWidth(text, size);
+    const cx = inside(mid, w);
     const left = cx - w / 2;
     if (left - (used[row] ?? -Infinity) < gap) return null;
     used[row] = left + w;
@@ -109,8 +111,9 @@ function PersonBar({ pic, money }: { pic: TaxBandPicture; money: (v: number) => 
       w > 52 && name ? label('nm', name, mid, A_NM, 9, 400, col) : null,
     ];
   });
+  const TAPER_TEXT = '60% effective: allowance taper';
   const taperLabel = pic.taper && px(pic.taper.to) - px(pic.taper.from) > 40
-    ? <text x={(px(pic.taper.from) + px(pic.taper.to)) / 2} y={BAR_BOT + 28} textAnchor="middle" fontSize={9} fontWeight={500} fill={TAPER}>60% effective: allowance taper</text>
+    ? <text x={inside((px(pic.taper.from) + px(pic.taper.to)) / 2, textWidth(TAPER_TEXT, 9))} y={BAR_BOT + 28} textAnchor="middle" fontSize={9} fontWeight={500} fill={TAPER}>{TAPER_TEXT}</text>
     : null;
 
   // threshold ticks under the bar, thinned where they'd collide
@@ -123,12 +126,13 @@ function PersonBar({ pic, money }: { pic: TaxBandPicture; money: (v: number) => 
     if (showText) lastX = x;
     return [
       <line key={`t${v}`} x1={x} x2={x} y1={BAR_BOT} y2={B_TICK} stroke="rgba(74,74,70,0.3)" />,
-      showText ? <text key={`l${v}`} x={x} y={B_THRESH} textAnchor={v === 0 ? 'start' : 'middle'} fontSize={9} fontWeight={300} fill={HINT}>{money(v)}</text> : null,
+      showText ? <text key={`l${v}`} x={v === 0 ? x : inside(x, textWidth(money(v), 9))} y={B_THRESH} textAnchor={v === 0 ? 'start' : 'middle'} fontSize={9} fontWeight={300} fill={HINT}>{money(v)}</text> : null,
     ];
   });
 
   const hasTaxable = pic.taxedTo < pic.gross - 0.005;
   const xt = px(pic.taxedTo);
+  const xtLabel = inside(xt, textWidth('Taxable income', 9.5));
   const diamond = (x: number, r: number, fill: string) => <path d={`M${x},${BY - r} L${x + r},${BY} L${x},${BY + r} L${x - r},${BY} Z`} fill={fill} />;
 
   return (
@@ -150,6 +154,16 @@ function PersonBar({ pic, money }: { pic: TaxBandPicture; money: (v: number) => 
             onMouseMove={(e) => setTip({ x: e.nativeEvent.offsetX, lines: zoneTip(z, pic, money) })}
           />
         ))}
+        {/* a wider, invisible hover target for slivers, e.g. £360 at the additional rate on £125,500 */}
+        {pic.zones.filter((z) => px(z.to) - px(z.from) < MIN_HIT).map((z) => {
+          const x = Math.max(PL, Math.min(W - PR - MIN_HIT, (px(z.from) + px(z.to)) / 2 - MIN_HIT / 2));
+          return (
+            <rect
+              key={`hit-${z.kind}`} data-hit={z.kind} x={x} y={BAR_TOP - 4} width={MIN_HIT} height={BH + 8} fill="transparent"
+              onMouseMove={(e) => setTip({ x: e.nativeEvent.offsetX, lines: zoneTip(z, pic, money) })}
+            />
+          );
+        })}
         {pic.taper && (
           <rect data-zone="taper" x={px(pic.taper.from)} y={BAR_TOP} width={Math.max(0, px(pic.taper.to) - px(pic.taper.from))} height={BH} fill={`url(#${id}-taper)`} pointerEvents="none" />
         )}
@@ -161,7 +175,7 @@ function PersonBar({ pic, money }: { pic: TaxBandPicture; money: (v: number) => 
         {taperLabel}
 
         {/* total income marker */}
-        <line x1={xTot} x2={xTot} y1={BAR_TOP - 8} y2={BAR_BOT + 8} stroke={GREEN} strokeWidth={2} />
+        <line data-marker="total" x1={xTot} x2={xTot} y1={BAR_TOP - 8} y2={BAR_BOT + 8} stroke={GREEN} strokeWidth={2} />
         {diamond(xTot, 5, GREEN)}
         <text x={W - PR} y={GROSS_Y1} textAnchor="end" fontSize={10.5} fontWeight={500} fill={GREEN}>{money(pic.gross)}</text>
         <text x={W - PR} y={GROSS_Y2} textAnchor="end" fontSize={9} fontWeight={300} fill={HINT}>Total income</text>
@@ -171,8 +185,8 @@ function PersonBar({ pic, money }: { pic: TaxBandPicture; money: (v: number) => 
           <>
             <line x1={xt} x2={xt} y1={BAR_TOP - 6} y2={BAR_BOT + 6} stroke={TAXABLE} strokeWidth={1.5} strokeDasharray="4 3" />
             {diamond(xt, 4, TAXABLE)}
-            <text x={Math.max(PL + 50, Math.min(W - PR - 50, xt))} y={TAXABLE_Y} textAnchor="middle" fontSize={9.5} fontWeight={600} fill={TAXABLE}>{money(pic.taxedTo)}</text>
-            <text x={Math.max(PL + 50, Math.min(W - PR - 50, xt))} y={TAXABLE_Y + 12} textAnchor="middle" fontSize={8.5} fontWeight={300} fill={HINT}>Taxable income</text>
+            <text x={xtLabel} y={TAXABLE_Y} textAnchor="middle" fontSize={9.5} fontWeight={600} fill={TAXABLE}>{money(pic.taxedTo)}</text>
+            <text x={xtLabel} y={TAXABLE_Y + 12} textAnchor="middle" fontSize={8.5} fontWeight={300} fill={HINT}>Taxable income</text>
           </>
         )}
 
@@ -223,7 +237,7 @@ export function TaxBandChart({ year, rows, clients, k, avatar }: {
         </div>
       ))}
       <p className="mt-1 text-[10px] text-[#a8a8a0]">
-        Hover over a bar for each band’s figures. Each bar is drawn to its own person’s income. Pension relief, salary sacrifice and Gift Aid zones arrive in Phase 3f.
+        Hover over a bar for each band’s figures. Every bar runs from £0 to that person’s total income, so the bars show how each income splits across the bands, not who earns more. Pension relief, salary sacrifice and Gift Aid zones arrive in Phase 3f.
       </p>
     </div>
   );
