@@ -3,12 +3,12 @@
 
 /** Tax year containing an ISO date (YYYY-MM-DD). Parsed as text, so time zones can't shift it. */
 export function taxYearOf(isoDate: string): number {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate); // not-config: date format
   if (!m) throw new Error(`Expected a YYYY-MM-DD date, got "${isoDate}"`);
   const year = Number(m[1]);
   const month = Number(m[2]);
-  const day = Number(m[3]);
-  return month > 4 || (month === 4 && day >= 6) ? year : year - 1;
+  const day = Number(m[3]); // not-config: date part
+  return month > 4 || (month === 4 && day >= 6) ? year : year - 1; // not-config: tax year starts 6 April
 }
 
 /** 2026 → "2026/27"; 2099 → "2099/00". */

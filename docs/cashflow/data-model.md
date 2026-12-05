@@ -272,6 +272,15 @@ The shipped tax tables live in code (`packages/core/src/cashflow/taxTables`), no
 - Resolution: by level first (scenario > case > adviser default); within a level a value beats a rule. A rule's year = last year's figure × (1 + rate), with the figure's statutory rounding if it has one, else nearest £1 (a year) or 1p (a week). A rule covering published years replaces them (the editors warn which years); a rule can't change the first year (2026/27), as there's nothing to uprate from. Later years carry on from a value set inside a rule's years, and sums (e.g. NI thresholds tied to the PA) follow their parts.
 - UI: the grid cell editor has "Change how it rises from this year" (method, rate for fixed, rounding, the shipped rule, **Apply from this year onwards** / **Remove rule from this year onwards**); cells driven by a rule are shaded blue. The simple view shows each £ figure's shipped rule, and the Override dialog has "Set a value / Change how it rises". Sources read e.g. "Case rule from 2028/29: CPI".
 
+**No hard-coded values (FAT-53):** three test files keep every number in the settings.
+- `tests/cashflowConfigSensitivity.test.ts`:
+  - every setting is changed at each level (adviser, case, scenario), alone and stacked; the most specific level wins, and out-of-range values are refused or ignored;
+  - CPI, RPI, earnings and the triple-lock minimum each move exactly the figures that rise with them, worked out from the table definitions;
+  - every £ figure × every uprating method × every level gives the figure worked out in the test (rate and rounding), with the value-beats-rule and first-year cases.
+- `packages/core/src/cashflow/config/usage.ts` (`CONFIG_USAGE`) lists, for every setting, the calculations that read it now (`usedBy`) or the phase that will (`planned`). The type requires every setting; each consumer in `CONFIG_CONSUMERS` needs a probe in the sensitivity tests proving that its output changes when a setting it uses changes. **When a phase starts reading a setting, move it to `usedBy` and add the probe.** The list is also shown in [config-keys.md](config-keys.md).
+- `tests/cashflowNoHardcodedValues.test.ts` reads the calculation code in `packages/core/src/cashflow`, except the data files (tax tables, sources, economic defaults, ONS life tables). Any number other than 0, 1, 2 and 100 needs `// not-config: <reason>` on its line. A number equal to a published tax figure or an economic default needs `// not-config(not a tax figure): <reason>`.
+- `.github/workflows/tests.yml` runs the type check and all tests on every push and pull request. The database tests (`pnpm db:test`) are still run by hand.
+
 **`assumption_presets`** + **`assumption_preset_values`** (Phase 10): named sets (Cautious / Central / Optimistic) applied by copying values into overrides.
 
 ### 4.4 Case facts

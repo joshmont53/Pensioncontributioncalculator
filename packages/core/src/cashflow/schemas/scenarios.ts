@@ -17,7 +17,7 @@ export const ScenarioSchema = z.object({
 });
 export type Scenario = z.infer<typeof ScenarioSchema>;
 
-const sortOrder = z.number().int().min(0).max(32767);
+const sortOrder = z.number().int().min(0).max(32767); // not-config: smallint column
 
 // The base flag is not set through create or update: the Base scenario comes
 // with the case (create_case) and moves with set_base_scenario, so a case

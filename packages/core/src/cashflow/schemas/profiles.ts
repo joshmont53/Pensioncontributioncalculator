@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { id, timestamp } from './common.js';
 
 export const MIN_AGE_AT_DEATH = 1;
-export const MAX_AGE_AT_DEATH = 125;
+export const MAX_AGE_AT_DEATH = 125; // not-config: input limit
 
 /** Age at death override: the person dies in the tax year in which they reach it. null = ONS cohort default. */
 export const ageAtDeath = z

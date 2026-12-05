@@ -12,8 +12,8 @@ export const ageOn6April = (dateOfBirth: string, taxYear: number) => ageOn(dateO
 
 /** The tax year in which someone reaches an age (a 29 February birthday counts as 1 March in other years). */
 export function deathTaxYear(dateOfBirth: string, ageAtDeath: number): number {
-  const by = Number(dateOfBirth.slice(0, 4));
-  return taxYearOf(new Date(birthdayIn(dateOfBirth, by + ageAtDeath)).toISOString().slice(0, 10));
+  const by = Number(dateOfBirth.slice(0, 4)); // not-config: date part
+  return taxYearOf(new Date(birthdayIn(dateOfBirth, by + ageAtDeath)).toISOString().slice(0, 10)); // not-config: date part
 }
 
 /** The lowest age at death that still falls in or after the first tax year: the age reached during it. */

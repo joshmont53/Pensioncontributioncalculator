@@ -3,12 +3,12 @@
 // when they round to the same penny.
 
 /** Differences smaller than half a penny are treated as zero. */
-export const MONEY_TOLERANCE = 0.005;
+export const MONEY_TOLERANCE = 0.005; // not-config: half a penny
 
 export function roundPence(amount: number): number {
   // Round half away from zero, with a tiny nudge so 0.125 → 0.13 despite binary floating point.
   const sign = amount < 0 ? -1 : 1;
-  return (sign * Math.round(Math.abs(amount) * 100 + 1e-7)) / 100;
+  return (sign * Math.round(Math.abs(amount) * 100 + 1e-7)) / 100; // not-config: float tolerance
 }
 
 export function moneyEqual(a: number, b: number): boolean {

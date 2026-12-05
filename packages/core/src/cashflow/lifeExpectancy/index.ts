@@ -13,15 +13,15 @@ import { ONS_COHORT_EX, ONS_COHORT_FIRST_YEAR, ONS_COHORT_LAST_YEAR, ONS_COHORT_
 
 export { ONS_COHORT_EX, ONS_COHORT_FIRST_YEAR, ONS_COHORT_LAST_YEAR, ONS_COHORT_MAX_AGE, ONS_COHORT_SOURCE };
 
-const DAY = 86_400_000;
+const DAY = 86_400_000; // not-config: milliseconds in a day
 const parse = (iso: string) => iso.split('-').map(Number) as [number, number, number];
 const utc = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d);
-const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; // not-config: calendar rule
 
 /** The date of someone's birthday in a given year (29 February → 1 March in non-leap years), as UTC ms. */
 export function birthdayIn(dateOfBirth: string, year: number): number {
   const [, m, d] = parse(dateOfBirth);
-  return m === 2 && d === 29 && !isLeap(year) ? utc(year, 3, 1) : utc(year, m, d);
+  return m === 2 && d === 29 && !isLeap(year) ? utc(year, 3, 1) : utc(year, m, d); // not-config: 29 February moves to 1 March
 }
 
 /** Age in years with a fraction: whole years, plus the share of the current birthday-year gone. */

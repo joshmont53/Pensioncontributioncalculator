@@ -5,7 +5,7 @@ import { id, optionalText, taxYear, timestamp } from './common.js';
 /** global = the adviser's own defaults; case and scenario override those. */
 export const ASSUMPTION_SCOPES = ['global', 'case', 'scenario'] as const;
 export type AssumptionScope = (typeof ASSUMPTION_SCOPES)[number];
-export const MAX_OVERRIDE_NOTE = 500;
+export const MAX_OVERRIDE_NOTE = 500; // not-config(not a tax figure): input limit
 
 /**
  * An override of one setting for a range of tax years (inclusive; null = no

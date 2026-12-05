@@ -20,8 +20,8 @@ export type TaxResidency = (typeof TAX_RESIDENCIES)[number];
 export type CaseStatus = (typeof CASE_STATUSES)[number];
 export type RelationshipType = (typeof RELATIONSHIP_TYPES)[number];
 
-export const MIN_TAX_YEAR = 2000;
-export const MAX_TAX_YEAR = 2100;
+export const MIN_TAX_YEAR = 2000; // not-config(not a tax figure): input limit
+export const MAX_TAX_YEAR = 2100; // not-config: input limit
 
 /** Any 8-4-4-4-12 hex id (format only; ownership is enforced by the database). */
 export const id = z.guid();

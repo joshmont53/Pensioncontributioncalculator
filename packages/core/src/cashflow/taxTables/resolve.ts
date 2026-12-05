@@ -54,15 +54,15 @@ const rateFor = (a: number | ((y: number) => number), year: number) => (typeof a
 
 export function roundTax(value: number, rule: TaxRounding): number {
   // Small epsilon so e.g. 12570 * 1.02 = 12821.400000000001 doesn't round up a step.
-  const eps = 1e-9;
+  const eps = 1e-9; // not-config: float tolerance
   switch (rule) {
     case 'none': return value;
     case 'up1': return Math.ceil(value - eps);
-    case 'up10': return Math.ceil(value / 10 - eps) * 10;
+    case 'up10': return Math.ceil(value / 10 - eps) * 10; // not-config: rounding step
     case 'up100': return Math.ceil(value / 100 - eps) * 100;
-    case 'up1000': return Math.ceil(value / 1000 - eps) * 1000;
-    case 'nearest5': return Math.round(value / 5) * 5;
-    case 'nearest0.05': return Math.round(value * 20) / 20;
+    case 'up1000': return Math.ceil(value / 1000 - eps) * 1000; // not-config(not a tax figure): rounding step
+    case 'nearest5': return Math.round(value / 5) * 5; // not-config: rounding step
+    case 'nearest0.05': return Math.round(value * 20) / 20; // not-config: rounding step
     case 'nearest1': return Math.round(value + eps);
     case 'nearest0.01': return Math.round(value * 100 + eps) / 100;
   }

@@ -24,9 +24,9 @@ export interface ConfigKeyDef {
 /** Allowed override range by unit (tax keys). */
 export const UNIT_RANGES: Record<ConfigUnit, { min: number; max: number; integer: boolean }> = {
   rate: { min: 0, max: 1, integer: false },
-  gbp: { min: 0, max: 100_000_000, integer: false },
-  gbpWeekly: { min: 0, max: 100_000, integer: false },
-  age: { min: 16, max: 100, integer: true },
+  gbp: { min: 0, max: 100_000_000, integer: false }, // not-config: override range limit
+  gbpWeekly: { min: 0, max: 100_000, integer: false }, // not-config(not a tax figure): override range limit
+  age: { min: 16, max: 100, integer: true }, // not-config: override range limit
   flag: { min: 0, max: 1, integer: true },
 };
 

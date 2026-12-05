@@ -1,0 +1,34 @@
+# Unit tests and the cash flow type check on every push and pull request
+# (FAT-53). Includes the config sensitivity and no-hard-coded-values tests.
+# Needs no secrets: the tests use an in-memory repository, not Supabase. The
+# database tests (pnpm db:test) need the dev project's credentials, so they
+# are still run by hand.
+
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version from package.json "packageManager"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      # The web app and the shared core only (not mobile or server)
+      - run: pnpm install --frozen-lockfile --filter . --filter @calc/core
+      - run: pnpm typecheck:cashflow
+      - run: pnpm test
