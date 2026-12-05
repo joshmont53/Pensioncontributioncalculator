@@ -19,7 +19,13 @@ export function signedIn(): AuthClient {
 }
 
 function CurrentPath() {
-  return <div data-testid="path">{useLocation().pathname}</div>;
+  const location = useLocation();
+  return (
+    <>
+      <div data-testid="path">{location.pathname}</div>
+      <div data-testid="search">{location.search}</div>
+    </>
+  );
 }
 
 export function renderCashFlow(path: string, data: FakeData | ReturnType<typeof fakeRepository> = {}) {
@@ -40,3 +46,5 @@ export function renderCashFlow(path: string, data: FakeData | ReturnType<typeof 
 }
 
 export const currentPath = () => screen.getByTestId('path').textContent;
+/** The query string, e.g. "?money=real". */
+export const currentSearch = () => screen.getByTestId('search').textContent;

@@ -126,7 +126,7 @@ export default function ScenarioPage({ view = 'timeline' }: { view?: View }) {
         {year ? (
           <YearDrillDown
             year={year} people={living} incomes={data.incomes} householdName={data.client?.name ?? ''} scenarioName={scenario.name}
-            basis={basis} firstYear={c.startTaxYear} onBack={() => navigate(backToChart(c.id, scenario.id, year.year))}
+            basis={basis} onBasisChange={setBasis} firstYear={c.startTaxYear} onBack={() => navigate(backToChart(c.id, scenario.id, year.year))}
           />
         ) : (
           <div className={`${card} p-8 text-sm`}>

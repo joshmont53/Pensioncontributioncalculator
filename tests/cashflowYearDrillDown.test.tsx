@@ -5,7 +5,7 @@ import { project } from '@calc/core/cashflow';
 import { escalationText, incomeSourceRows, nonSavingsText } from '../src/app/cashflow/drilldown';
 import { formatPounds } from '../src/app/cashflow/format';
 import { makeCase, makeClient, makeIncome, makePerson, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
-import { currentPath, renderCashFlow } from './cashflow/renderCashFlow';
+import { currentPath, currentSearch, renderCashFlow } from './cashflow/renderCashFlow';
 
 // FAT-60: the year drill-down. Every figure it shows must be the engine's.
 // Hand-worked 2026/27 figures: Ann's £60,000 salary pays income tax £11,432
@@ -148,6 +148,22 @@ describe('the drill-down screen', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Income detail/ }));
     const first = within(within(screen.getByRole('table', { name: 'Income sources' })).getAllByRole('row')[1]).getAllByRole('cell')[3].textContent;
     expect(first).toBe(formatPounds(y.lines.find((l) => l.incomeId === salary.id)!.amount / y.cpiIndex));
+  });
+
+  it('switches between the money of each year and today’s money on the page, keeping the tab', async () => {
+    await open(2030);
+    const y = engine().years.find((x) => x.year === 2030)!;
+    const money = within(screen.getByRole('group', { name: 'Money' }));
+    expect(money.getByRole('button', { name: 'Money of each year' }).getAttribute('aria-pressed')).toBe('true');
+    expect(values('Net income vs outflows')[0]).toBe(formatPounds(y.household.externalIncome));
+    fireEvent.click(screen.getByRole('tab', { name: /Income detail/ }));
+    fireEvent.click(money.getByRole('button', { name: 'Today’s money' }));
+    expect([currentPath(), currentSearch()]).toEqual([yearAt(2030), '?money=real']);
+    expect(screen.getByRole('tab', { name: /Income detail/ }).getAttribute('aria-selected')).toBe('true');
+    expect(card('Total tax liability').getByText('Combined tax liability').parentElement!.textContent).toBe(`Combined tax liability${formatPounds(y.household.tax / y.cpiIndex)}`);
+    fireEvent.click(money.getByRole('button', { name: 'Money of each year' }));
+    expect([currentPath(), currentSearch()]).toEqual([yearAt(2030), '']);
+    expect(card('Total tax liability').getByText('Combined tax liability').parentElement!.textContent).toBe(`Combined tax liability${formatPounds(y.household.tax)}`);
   });
 
   it('a year outside the projection says so', async () => {

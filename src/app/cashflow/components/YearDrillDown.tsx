@@ -80,11 +80,12 @@ interface Props {
   householdName: string;
   scenarioName: string;
   basis: Basis;
+  onBasisChange: (basis: Basis) => void;
   firstYear: number;
   onBack: () => void;
 }
 
-export function YearDrillDown({ year, people, incomes, householdName, scenarioName, basis, firstYear, onBack }: Props) {
+export function YearDrillDown({ year, people, incomes, householdName, scenarioName, basis, onBasisChange, firstYear, onBack }: Props) {
   const [tab, setTab] = useState<Tab>('summary');
   const k = basis === 'real' ? year.cpiIndex : 1;
   const money = (v: number) => formatPounds(v / k);
@@ -110,6 +111,16 @@ export function YearDrillDown({ year, people, incomes, householdName, scenarioNa
           {basis === 'real' && (
             <p className="mt-1"><span className="rounded-full border-[0.5px] border-[#b8d4c4] bg-[#e8f2ed] px-2.5 py-0.5 text-[11px] text-[#1d4e3a]">▼ Today’s money (inflation-adjusted to {taxYearLabel(firstYear)} prices)</span></p>
           )}
+        </div>
+        <div className="ml-auto flex rounded-lg border-[0.5px] border-black/8 bg-[#F0EFE9] p-0.5" role="group" aria-label="Money">
+          {(['nominal', 'real'] as const).map((b) => (
+            <button
+              key={b} type="button" aria-pressed={b === basis} onClick={() => onBasisChange(b)}
+              className={`rounded-md px-3.5 py-1.5 text-[12.5px] ${b === basis ? 'bg-white font-medium text-[#1A1A18] shadow-sm' : 'text-[#6B6B65] hover:text-[#1A1A18]'}`}
+            >
+              {b === 'nominal' ? 'Money of each year' : 'Today’s money'}
+            </button>
+          ))}
         </div>
       </div>
 
