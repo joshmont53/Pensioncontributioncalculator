@@ -7,7 +7,7 @@
 
 import { vi } from 'vitest';
 import {
-  AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideUpdateSchema, checkConfigValue,
+  AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideUpdateSchema, checkOverrideValue,
   type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
   AgeAtDeathSetSchema, type AgeAtDeathSet, type CasePersonProfile,
   CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
@@ -70,42 +70,47 @@ export function makeProfile(c: Pick<Case, 'id' | 'clientId'>, personId: string, 
 export function makeOverride(over: Partial<AssumptionOverride> & Pick<AssumptionOverride, 'key' | 'value'>): AssumptionOverride {
   const t = tick();
   return {
-    id: newId(), ownerId: OWNER, scope: 'global', caseId: null, scenarioId: null, fromTaxYear: null, toTaxYear: null, note: null,
+    id: newId(), ownerId: OWNER, scope: 'global', caseId: null, scenarioId: null, fromTaxYear: null, toTaxYear: null, note: null, uprateBy: null,
     createdAt: t, updatedAt: t, ...over,
   };
 }
 
-/** Same rule as the database's exclusion constraint. */
-function overlaps(a: AssumptionOverride, b: Pick<AssumptionOverride, 'scope' | 'caseId' | 'scenarioId' | 'key' | 'fromTaxYear' | 'toTaxYear'>) {
+type Target = Pick<AssumptionOverride, 'scope' | 'caseId' | 'scenarioId' | 'key' | 'fromTaxYear' | 'toTaxYear'>;
+const isRule = (o: Pick<AssumptionOverride, 'uprateBy'>) => o.uprateBy != null;
+
+/** Same rule as the database's exclusion constraint: values and rules are kept apart. */
+function overlaps(a: AssumptionOverride, b: Target & Pick<AssumptionOverride, 'uprateBy'>) {
   const lo = (x: number | null) => x ?? 2000;
   const hi = (x: number | null) => x ?? 2100;
-  return a.scope === b.scope && a.caseId === b.caseId && a.scenarioId === b.scenarioId && a.key === b.key
+  return a.scope === b.scope && a.caseId === b.caseId && a.scenarioId === b.scenarioId && a.key === b.key && isRule(a) === isRule(b)
     && lo(a.fromTaxYear) <= hi(b.toTaxYear) && lo(b.fromTaxYear) <= hi(a.toTaxYear);
 }
 /**
  * Same as the database's set_assumption_override / clear_assumption_override:
- * cut [from, to] out of one level's rows for a key, optionally insert a value,
- * then join touching rows with the same value and note.
+ * cut [from, to] out of one level's values (or rules) for a key, optionally
+ * insert one, then join touching rows with the same value, rule and note.
  */
 function paint(
   rows: AssumptionOverride[],
-  t: Pick<AssumptionOverride, 'scope' | 'caseId' | 'scenarioId' | 'key' | 'fromTaxYear' | 'toTaxYear'>,
-  set?: { value: number; note: string | null },
+  t: Target,
+  rules: boolean,
+  set?: { value: number; note: string | null; uprateBy: AssumptionOverride['uprateBy'] },
 ) {
   const lo = t.fromTaxYear ?? 2000;
   const hi = t.toTaxYear ?? 2100;
-  const same = (o: AssumptionOverride) => o.scope === t.scope && o.caseId === t.caseId && o.scenarioId === t.scenarioId && o.key === t.key;
+  const same = (o: AssumptionOverride) =>
+    o.scope === t.scope && o.caseId === t.caseId && o.scenarioId === t.scenarioId && o.key === t.key && isRule(o) === rules;
   for (const o of rows.filter((x) => same(x) && (x.fromTaxYear ?? 2000) <= hi && (x.toTaxYear ?? 2100) >= lo)) {
     rows.splice(rows.indexOf(o), 1);
     if ((o.fromTaxYear ?? 2000) < lo) rows.push(makeOverride({ ...o, id: newId(), toTaxYear: lo - 1 }));
     if ((o.toTaxYear ?? 2100) > hi) rows.push(makeOverride({ ...o, id: newId(), fromTaxYear: hi + 1 }));
   }
   if (!set) return;
-  rows.push(makeOverride({ ...t, id: newId(), value: set.value, note: set.note?.trim() || null }));
+  rows.push(makeOverride({ ...t, id: newId(), value: set.value, note: set.note?.trim() || null, uprateBy: rules ? set.uprateBy : null }));
   const mine = rows.filter(same).sort((a, b) => (a.fromTaxYear ?? 2000) - (b.fromTaxYear ?? 2000));
   for (let i = 1; i < mine.length; i++) {
     const prev = mine[i - 1], cur = mine[i];
-    if ((prev.toTaxYear ?? 2100) + 1 === (cur.fromTaxYear ?? 2000) && prev.value === cur.value && prev.note === cur.note) {
+    if ((prev.toTaxYear ?? 2100) + 1 === (cur.fromTaxYear ?? 2000) && prev.value === cur.value && prev.note === cur.note && prev.uprateBy === cur.uprateBy) {
       prev.toTaxYear = cur.toTaxYear;
       rows.splice(rows.indexOf(cur), 1);
       mine.splice(i--, 1);
@@ -322,16 +327,20 @@ export function fakeRepository(initial: FakeData = {}) {
       }),
       set: vi.fn(async (input: AssumptionOverrideCreate) => {
         const v = check(AssumptionOverrideCreateSchema, input);
-        paint(db.overrides, v, { value: v.value, note: v.note });
+        paint(db.overrides, v, v.uprateBy != null, { value: v.value, note: v.note, uprateBy: v.uprateBy });
       }),
       clear: vi.fn(async (input: AssumptionOverrideClear) => {
-        paint(db.overrides, check(AssumptionOverrideClearSchema, input));
+        const v = check(AssumptionOverrideClearSchema, input);
+        paint(db.overrides, v, v.rules);
       }),
       update: vi.fn(async (id: string, values: AssumptionOverrideUpdate) => {
         const v = check(AssumptionOverrideUpdateSchema, values);
         const row = db.overrides.find((o) => o.id === id);
         if (!row) throw new RepositoryError('not_found', 'Record not found.');
-        const problem = v.value === undefined ? null : checkConfigValue(row.key, v.value);
+        const problem =
+          v.uprateBy !== undefined && row.uprateBy == null ? 'A value can’t be changed into an uprating rule'
+          : v.value === undefined && v.uprateBy === undefined ? null
+          : checkOverrideValue(row.key, v.uprateBy ?? row.uprateBy, v.value ?? row.value);
         if (problem) throw new RepositoryError('validation', problem);
         const next = { ...row, ...v };
         if (db.overrides.some((o) => o.id !== id && overlaps(o, next))) throw new RepositoryError('conflict', OVERLAP);

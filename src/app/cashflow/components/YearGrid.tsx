@@ -1,5 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { CONFIG_REGISTRY, taxYearLabel, type AssumptionOverride, type ConfigKey, type ConfigValue } from '@calc/core/cashflow';
+import {
+  CONFIG_REGISTRY, UPRATE_METHODS, UPRATE_METHOD_LABELS, canHaveUpratingRule, describeShippedUprating, taxYearLabel,
+  type AssumptionOverride, type ConfigKey, type ConfigValue, type UprateMethod,
+} from '@calc/core/cashflow';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -8,8 +11,8 @@ import { Switch } from '../../components/ui/switch';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import {
-  SETTINGS_YEARS, VALUE_LABELS, allowedText, cellState, formatCell, parseInput, resolveForLevel, settingGroups, toInput,
-  type CellKind, type CellState, type LevelContext,
+  SETTINGS_YEARS, VALUE_LABELS, allowedText, cellState, formatCell, isOverriddenSource, parseInput, parseRuleRate, publishedWarning,
+  resolveForLevel, ruleRoundingText, settingGroups, toInput, type CellKind, type CellState, type LevelContext,
 } from '../settings';
 import { card } from '../styles';
 import { NativeSelect } from './form';
@@ -26,6 +29,8 @@ const ALL = 'all';
 const KIND_CLASSES: Record<CellKind, string> = {
   own: 'bg-amber-200/70 font-semibold text-[#1a1a18]',
   inherited: 'bg-amber-50 text-[#1a1a18]',
+  ownRule: 'bg-sky-200/70 font-semibold text-[#1a1a18]',
+  inheritedRule: 'bg-sky-50 text-[#1a1a18]',
   default: 'text-[#5a5a54]',
 };
 
@@ -41,7 +46,7 @@ export function YearGrid({ ctx, overrides, firstYear, reload }: Props) {
 
   const resolved = useMemo(() => resolveForLevel(ctx, overrides, firstYear, span), [ctx, overrides, firstYear, span]);
   const years = resolved.years;
-  const isOverridden = (key: ConfigKey) => years.some((y) => y.sources[key].kind === 'override');
+  const isOverridden = (key: ConfigKey) => years.some((y) => isOverriddenSource(y.sources[key].kind));
   const shownGroups = groups
     .filter((g) => show === ALL || g.name === show)
     .map((g) => ({ ...g, keys: onlyOverridden ? g.keys.filter(isOverridden) : g.keys }))
@@ -87,6 +92,8 @@ export function YearGrid({ ctx, overrides, firstYear, reload }: Props) {
       <p className="flex flex-wrap gap-4 text-xs text-[#8a8a84]">
         <span><span className={`inline-block w-3 h-3 mr-1 align-middle rounded-sm ${KIND_CLASSES.own}`} />Overridden here</span>
         <span><span className={`inline-block w-3 h-3 mr-1 align-middle rounded-sm border border-amber-200 ${KIND_CLASSES.inherited}`} />Overridden at a lower level</span>
+        <span><span className={`inline-block w-3 h-3 mr-1 align-middle rounded-sm ${KIND_CLASSES.ownRule}`} />Uprating rule set here</span>
+        <span><span className={`inline-block w-3 h-3 mr-1 align-middle rounded-sm border border-sky-200 ${KIND_CLASSES.inheritedRule}`} />Uprating rule at a lower level</span>
         <span>Hover a cell to see where its value comes from. Click to change it.</span>
       </p>
 
@@ -182,7 +189,7 @@ function Cell({
   return (
     <Popover open onOpenChange={(o) => !o && onClose()}>
       <PopoverAnchor asChild>{button}</PopoverAnchor>
-      <PopoverContent className="w-80" align="end">
+      <PopoverContent className="w-96 max-h-[80vh] overflow-y-auto" align="end">
         <CellEditor settingKey={settingKey} year={year} state={state} value={value} ctx={ctx} onSaved={onSaved} />
       </PopoverContent>
     </Popover>
@@ -202,6 +209,9 @@ function CellEditor({
   const repo = useRepository();
   const def = CONFIG_REGISTRY[settingKey];
   const start = state.own ? state.own.value : typeof value === 'boolean' ? Number(value) : value;
+  const ruleable = canHaveUpratingRule(settingKey);
+  const [method, setMethod] = useState<UprateMethod>(state.ownRule?.uprateBy ?? 'cpi');
+  const [rate, setRate] = useState(state.ownRule?.uprateBy === 'fixed' ? toInput('rate', state.ownRule.value) : '');
   const [text, setText] = useState(start == null ? '' : toInput(def.unit, start));
   const [note, setNote] = useState(state.own?.note ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -235,6 +245,20 @@ function CellEditor({
     void run(() => repo.overrides.set({ ...target, value: parsed.value, fromTaxYear: year, toTaxYear, note: note.trim() || null }));
   }
 
+  function setRule() {
+    let ruleValue = 0;
+    if (method === 'fixed') {
+      const parsed = parseRuleRate(settingKey, rate);
+      if ('error' in parsed) {
+        setError(parsed.error);
+        return;
+      }
+      ruleValue = parsed.value;
+    }
+    void run(() => repo.overrides.set({ ...target, value: ruleValue, uprateBy: method, fromTaxYear: year, toTaxYear: null, note: note.trim() || null }));
+  }
+  const warning = ruleable ? publishedWarning(settingKey, year, null) : null;
+
   const inputId = `cell-${settingKey}-${year}`;
   return (
     <form className="space-y-3 text-sm" onSubmit={(e: FormEvent) => (e.preventDefault(), setValue(year))}>
@@ -264,7 +288,7 @@ function CellEditor({
         <strong>This year only</strong>: later years carry on from it (projected figures are uprated from this value).{' '}
         <strong>From this year onwards</strong>: the same value in every later year.
       </p>
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" disabled={busy}>
           This year only
@@ -282,6 +306,50 @@ function CellEditor({
             Reset from this year onwards
           </Button>
         </div>
+      )}
+      {ruleable && (
+        <fieldset className="space-y-2 border-t border-black/5 pt-3">
+          <legend className="font-medium text-[#1a1a18]">Change how it rises from this year</legend>
+          <p className="text-xs text-[#8a8a84]">Shipped: {describeShippedUprating(settingKey)}.</p>
+          <div className="flex gap-2">
+            <div className="space-y-1 flex-1">
+              <Label htmlFor={`${inputId}-method`}>Rises with</Label>
+              <NativeSelect id={`${inputId}-method`} value={method} onChange={(e) => setMethod(e.target.value as UprateMethod)}>
+                {UPRATE_METHODS.map((m) => (
+                  <option key={m} value={m}>
+                    {UPRATE_METHOD_LABELS[m]}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+            {method === 'fixed' && (
+              <div className="space-y-1 w-28">
+                <Label htmlFor={`${inputId}-rate`}>Rate (% a year)</Label>
+                <Input id={`${inputId}-rate`} inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
+              </div>
+            )}
+          </div>
+          <p className="text-xs text-[#8a8a84]">
+            Each year is last year’s figure uprated by this. {ruleRoundingText(settingKey)} A value set for a year at this level beats the rule, and later years rise from it.
+          </p>
+          {warning && <p className="text-xs text-amber-800">{warning}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" disabled={busy} onClick={setRule}>
+              Apply from this year onwards
+            </Button>
+            {state.ownRule && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => run(() => repo.overrides.clear({ ...target, fromTaxYear: year, toTaxYear: null, rules: true }))}
+              >
+                Remove rule from this year onwards
+              </Button>
+            )}
+          </div>
+        </fieldset>
       )}
     </form>
   );

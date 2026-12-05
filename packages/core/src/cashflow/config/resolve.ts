@@ -6,21 +6,30 @@
 // constraint), so at most one per level applies to a year. Overridden values
 // feed the year-by-year chain: projected tax figures carry on from them, sums
 // follow their parts, and CPI/RPI/earnings overrides drive uprating.
+//
+// Uprating rules (FAT-145) are overrides with uprateBy set: from their first
+// year, a £ figure rises from last year's by the rule. Precedence is by level
+// first; within a level a value beats a rule (values and rules may overlap).
 
 import type { AssumptionOverride } from '../schemas/assumptionOverrides.js';
 import { SOURCES } from '../taxTables/sources.js';
 import { FIRST_TAX_YEAR, TAX_TABLE, type TaxKey, type TaxValue } from '../taxTables/data.js';
-import { resolveTaxYears, type Provenance, type ProjectionAssumptions } from '../taxTables/resolve.js';
+import { indexRate, resolveTaxYears, type Provenance, type ProjectionAssumptions } from '../taxTables/resolve.js';
 import { taxYearLabel } from '../taxYear.js';
 import { ECONOMIC_ASSUMPTIONS, ECONOMIC_KEYS, economicDefault, type EconomicKey } from './economic.js';
-import { CONFIG_REGISTRY, checkConfigValue, configKeyDef, type ConfigKey } from './registry.js';
+import { CONFIG_REGISTRY, configKeyDef, type ConfigKey } from './registry.js';
+import { checkOverrideValue, describeRule, ruleRounding, type UprateMethod } from './uprating.js';
 
 export type OverrideLevel = 'global' | 'case' | 'scenario';
 export type ConfigValue = TaxValue;
-export type OverrideRow = Pick<AssumptionOverride, 'id' | 'scope' | 'caseId' | 'scenarioId' | 'key' | 'fromTaxYear' | 'toTaxYear' | 'value' | 'note'>;
+export type OverrideRow = Pick<AssumptionOverride, 'id' | 'scope' | 'caseId' | 'scenarioId' | 'key' | 'fromTaxYear' | 'toTaxYear' | 'value' | 'note' | 'uprateBy'>;
 
 export type ConfigSource =
   | { kind: 'override'; level: OverrideLevel; overrideId: string; fromTaxYear: number | null; toTaxYear: number | null; note: string | null }
+  | {
+      kind: 'rule'; level: OverrideLevel; overrideId: string; fromTaxYear: number | null; toTaxYear: number | null; note: string | null;
+      uprateBy: UprateMethod; rate: number;
+    }
   | { kind: 'tax'; provenance: Exclude<Provenance, { status: 'pinned' }> }
   | { kind: 'economic'; basis: string; sameAs?: EconomicKey };
 
@@ -49,7 +58,7 @@ export interface IgnoredOverride {
 
 export interface ResolvedConfig {
   years: YearConfig[];
-  /** Rows that apply here but can't be used (unknown setting, or a value now out of range). */
+  /** Rows that apply here but can't be used (unknown setting, a value now out of range, or a rule on a figure that isn't £). */
   ignored: IgnoredOverride[];
 }
 
@@ -79,7 +88,7 @@ export function resolveConfig(input: ResolveConfigInput): ResolvedConfig {
       (o.scope === 'case' && input.caseId != null && o.caseId === input.caseId) ||
       (o.scope === 'scenario' && input.scenarioId != null && o.scenarioId === input.scenarioId && o.caseId === input.caseId);
     if (!applies || !levels.has(o.scope)) continue;
-    const problem = checkConfigValue(o.key, o.value);
+    const problem = checkOverrideValue(o.key, o.uprateBy, o.value);
     if (problem) {
       ignored.push({ id: o.id, key: o.key, reason: problem });
       continue;
@@ -93,7 +102,8 @@ export function resolveConfig(input: ResolveConfigInput): ResolvedConfig {
     const perLevel = byKey.get(key);
     if (!perLevel) return undefined;
     for (const level of PRIORITY) {
-      const hit = perLevel.get(level)?.find((o) => covers(o, year));
+      const rows = perLevel.get(level)?.filter((o) => covers(o, year)) ?? [];
+      const hit = rows.find((o) => o.uprateBy == null) ?? rows[0];
       if (hit) return hit;
     }
     return undefined;
@@ -118,9 +128,12 @@ export function resolveConfig(input: ResolveConfigInput): ResolvedConfig {
     tripleLockMinimum: (y) => econ('economic.tripleLockMinimum', y),
   };
   const asValue = (key: string, n: number): TaxValue => (configKeyDef(key)?.unit === 'flag' ? n === 1 : n);
+  const ruleRate = (o: OverrideRow, year: number): number =>
+    o.uprateBy === 'none' ? 0 : o.uprateBy === 'fixed' ? o.value : indexRate(o.uprateBy!, assumptions, year);
   const tax = resolveTaxYears(toYear, assumptions, (key: TaxKey, year) => {
     const hit = overrideFor(key, year);
-    return hit ? asValue(key, hit.value) : undefined;
+    if (!hit) return undefined;
+    return hit.uprateBy ? { rate: ruleRate(hit, year), round: ruleRounding(key) } : asValue(key, hit.value);
   });
 
   const years: YearConfig[] = [];
@@ -132,7 +145,8 @@ export function resolveConfig(input: ResolveConfigInput): ResolvedConfig {
       values[key] = t.values[key];
       const hit = overrideFor(key, t.year);
       const p = t.provenance[key];
-      sources[key] = hit ? overrideSource(hit) : { kind: 'tax', provenance: p as Exclude<Provenance, { status: 'pinned' }> };
+      // a rule in the first year keeps the published figure, so that's the source
+      sources[key] = hit && p.status === 'pinned' ? overrideSource(hit, ruleRate(hit, t.year)) : { kind: 'tax', provenance: p as Exclude<Provenance, { status: 'pinned' }> };
     }
     for (const key of ECONOMIC_KEYS) {
       values[key] = econ(key, t.year);
@@ -149,8 +163,9 @@ export function resolveYearConfig(year: number, input: Omit<ResolveConfigInput, 
   return resolveConfig({ ...input, fromYear: year, toYear: year }).years[0];
 }
 
-function overrideSource(o: OverrideRow): ConfigSource {
-  return { kind: 'override', level: o.scope, overrideId: o.id, fromTaxYear: o.fromTaxYear, toTaxYear: o.toTaxYear, note: o.note };
+function overrideSource(o: OverrideRow, rate = 0): ConfigSource {
+  const base = { level: o.scope, overrideId: o.id, fromTaxYear: o.fromTaxYear, toTaxYear: o.toTaxYear, note: o.note };
+  return o.uprateBy ? { kind: 'rule', ...base, uprateBy: o.uprateBy, rate: o.uprateBy === 'fixed' ? o.value : rate } : { kind: 'override', ...base };
 }
 
 function economicSource(key: EconomicKey, year: number): ConfigSource {
@@ -160,6 +175,7 @@ function economicSource(key: EconomicKey, year: number): ConfigSource {
 }
 
 const LEVEL_NAMES: Record<OverrideLevel, string> = { scenario: 'Scenario override', case: 'Case override', global: 'Adviser default' };
+const RULE_NAMES: Record<OverrideLevel, string> = { scenario: 'Scenario rule', case: 'Case rule', global: 'Adviser rule' };
 
 /** The years an override covers, e.g. "2027/28 only", "from 2031/32", "all years". */
 export function describeYears(from: number | null, to: number | null): string {
@@ -175,6 +191,12 @@ export function describeSource(source: ConfigSource): string {
       const years = describeYears(source.fromTaxYear, source.toTaxYear);
       const sep = years.startsWith('from') || years.startsWith('to ') ? ' ' : ', ';
       return `${LEVEL_NAMES[source.level]}${sep}${years}${source.note ? ` (${source.note})` : ''}`;
+    }
+    case 'rule': {
+      const years = describeYears(source.fromTaxYear, source.toTaxYear);
+      const sep = years.startsWith('from') || years.startsWith('to ') ? ' ' : ', ';
+      const how = describeRule(source.uprateBy, source.uprateBy === 'fixed' ? source.rate : 0);
+      return `${RULE_NAMES[source.level]}${sep}${years}: ${how}${source.note ? ` (${source.note})` : ''}`;
     }
     case 'economic':
       return source.sameAs ? `Default: same as ${CONFIG_REGISTRY[source.sameAs].label}` : `Default: ${source.basis}`;

@@ -100,7 +100,7 @@ describe('override schemas', () => {
 
   it('accepts each level, filling blanks with null', () => {
     expect(AssumptionOverrideCreateSchema.parse({ scope: 'global', key: 'economic.cpi', value: 0.025 })).toEqual({
-      scope: 'global', caseId: null, scenarioId: null, key: 'economic.cpi', fromTaxYear: null, toTaxYear: null, value: 0.025, note: null,
+      scope: 'global', caseId: null, scenarioId: null, key: 'economic.cpi', fromTaxYear: null, toTaxYear: null, value: 0.025, uprateBy: null, note: null,
     });
     expect(AssumptionOverrideCreateSchema.parse(ok).note).toBe('spike');
     expect(err({ scope: 'scenario', caseId: CASE, scenarioId: SCEN, key: 'incomeTax.personalAllowance', fromTaxYear: 2031, value: 13000 })).toBeNull();

@@ -42,7 +42,7 @@ describe('cellState', () => {
   const at = (y: number) => r.years.find((x) => x.year === y)!;
   it('own, inherited and default cells', () => {
     expect(cellState(at(2027), 'economic.cpi', 'case', overrides, caseCtx)).toEqual({
-      text: '4%', kind: 'own', source: 'Case override, 2027/28 only (Spike)', own: { fromTaxYear: 2027, toTaxYear: 2027, note: 'Spike', value: 0.04 },
+      text: '4%', kind: 'own', source: 'Case override, 2027/28 only (Spike)', own: { fromTaxYear: 2027, toTaxYear: 2027, note: 'Spike', value: 0.04, uprateBy: null },
     });
     expect(cellState(at(2026), 'economic.cpi', 'case', overrides, caseCtx)).toMatchObject({ text: '2.5%', kind: 'inherited', source: 'Adviser default, all years' });
     expect(cellState(at(2026), 'economic.rpi', 'case', overrides, caseCtx)).toMatchObject({ text: '3%', kind: 'default' });
@@ -174,3 +174,43 @@ describe('year-by-year grid', () => {
     expect(within(screen.getByRole('group', { name: 'CPI inflation' })).getByText('2027/28 only: 4%')).toBeTruthy();
   });
 });
+
+describe('uprating rules in the grid (FAT-145)', () => {
+  const show = (group: string) => fireEvent.change(screen.getByLabelText('Show'), { target: { value: group } });
+
+  it('sets a rule from a year: the ISA limit rises 3% a year from £25,000', async () => {
+    const fake = await openGrid(data({ overrides: [caseRow({ key: 'isa.annualLimit', value: 25000, fromTaxYear: 2028, toTaxYear: 2028 })] }));
+    show('ISAs');
+    fireEvent.click(cell('ISA subscription limit', '2029/30'));
+    expect(editor().getByText('Shipped: Unchanged after 2027/28.')).toBeTruthy();
+    fireEvent.change(editor().getByLabelText('Rises with'), { target: { value: 'fixed' } });
+    fireEvent.change(editor().getByLabelText('Rate (% a year)'), { target: { value: '3' } });
+    fireEvent.click(editor().getByRole('button', { name: 'Apply from this year onwards' }));
+    await waitFor(() => expect(cell('ISA subscription limit', '2030/31').textContent).toBe('£26,523'));
+    expect(fake.repo.overrides.set).toHaveBeenCalledWith(expect.objectContaining({ key: 'isa.annualLimit', fromTaxYear: 2029, toTaxYear: null, value: 0.03, uprateBy: 'fixed' }));
+    expect(cell('ISA subscription limit', '2029/30').textContent).toBe('£25,750');
+    expect(cell('ISA subscription limit', '2029/30').getAttribute('data-kind')).toBe('ownRule');
+    expect(cell('ISA subscription limit', '2029/30').getAttribute('title')).toBe('Case rule from 2029/30: 3% a year');
+    expect(cell('ISA subscription limit', '2028/29').getAttribute('data-kind')).toBe('own');
+  });
+
+  it('removes a rule from a year; rates have no rule section; scenario sees an inherited rule', async () => {
+    const rule = caseRow({ key: 'isa.annualLimit', value: 0, uprateBy: 'cpi', fromTaxYear: 2028 });
+    const fake = await openGrid(data({ overrides: [rule] }));
+    expect(editorOf('CPI inflation', '2030/31').queryByText('Change how it rises from this year')).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    show('ISAs');
+    fireEvent.click(cell('ISA subscription limit', '2030/31'));
+    fireEvent.click(editor().getByRole('button', { name: 'Remove rule from this year onwards' }));
+    await waitFor(() => expect(cell('ISA subscription limit', '2031/32').textContent).toBe('£20,808'));
+    expect(fake.repo.overrides.clear).toHaveBeenCalledWith(expect.objectContaining({ key: 'isa.annualLimit', fromTaxYear: 2030, toTaxYear: null, rules: true }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'This scenario' }));
+    await waitFor(() => expect(cell('ISA subscription limit', '2029/30').getAttribute('data-kind')).toBe('inheritedRule'));
+  });
+});
+
+function editorOf(label: string, year: string) {
+  fireEvent.click(cell(label, year));
+  return editor();
+}

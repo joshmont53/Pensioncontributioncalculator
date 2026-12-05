@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
 import {
-  AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideSchema, AssumptionOverrideUpdateSchema, checkConfigValue,
+  AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideSchema, AssumptionOverrideUpdateSchema, checkOverrideValue,
   type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
   AgeAtDeathSetSchema, CasePersonProfileSchema, type AgeAtDeathSet, type CasePersonProfile,
   CaseCloneSchema, CaseCreateSchema, CaseSchema, CaseUpdateSchema,
@@ -283,6 +283,8 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       /**
        * Sets a value for a range of years at one level, replacing (splitting)
        * that level's existing overrides for those years, in one step (FAT-52).
+       * With uprateBy, sets an uprating rule instead, replacing that level's
+       * rules (values at the level stay, and beat the rule) (FAT-145).
        */
       set: (input: AssumptionOverrideCreate): Promise<void> =>
         run(async () => {
@@ -296,10 +298,11 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
             p_to: v.toTaxYear as number,
             p_value: v.value,
             ...(v.note ? { p_note: v.note } : {}),
+            ...(v.uprateBy ? { p_uprate_by: v.uprateBy } : {}),
           });
           if (error) throw fromDatabaseError(error);
         }),
-      /** Removes one level's override for a range of years (back to the inherited value), splitting as needed. */
+      /** Removes one level's values (or, with rules: true, its rules) for a range of years, splitting as needed. */
       clear: (input: AssumptionOverrideClear): Promise<void> =>
         run(async () => {
           const v = validate(AssumptionOverrideClearSchema, input);
@@ -310,6 +313,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
             p_key: v.key,
             p_from: v.fromTaxYear as number,
             p_to: v.toTaxYear as number,
+            p_rules: v.rules,
           });
           if (error) throw fromDatabaseError(error);
         }),
@@ -317,12 +321,15 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
         run(async () => {
           const v = validate(AssumptionOverrideUpdateSchema, patch);
           ensureChanges(v);
-          if (v.value !== undefined) {
-            // the range depends on the stored key
-            const { data, error } = await db.from('assumption_overrides').select('key').eq('id', id).maybeSingle();
+          if (v.value !== undefined || v.uprateBy !== undefined) {
+            // the range depends on the stored key, and whether the row is a rule
+            const { data, error } = await db.from('assumption_overrides').select('key, uprate_by, value').eq('id', id).maybeSingle();
             if (error) throw fromDatabaseError(error);
             if (!data) throw new RepositoryError('not_found', 'Record not found.');
-            const problem = checkConfigValue(data.key, v.value);
+            const stored = AssumptionOverrideSchema.shape.uprateBy.parse(data.uprate_by ?? null);
+            const problem =
+              v.uprateBy !== undefined && stored == null ? 'A value can’t be changed into an uprating rule'
+              : checkOverrideValue(data.key, v.uprateBy ?? stored, v.value ?? Number(data.value));
             if (problem) throw new RepositoryError('validation', problem, [{ path: 'value', message: problem }]);
           }
           return overridesT.update(id, snakeize(v));

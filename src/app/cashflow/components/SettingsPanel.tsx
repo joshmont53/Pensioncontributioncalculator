@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import {
-  CONFIG_REGISTRY, describeSource, describeYears, taxYearLabel,
+  CONFIG_REGISTRY, describeShippedUprating, describeSource, describeYears, taxYearLabel,
   type AssumptionOverride, type ConfigKey, type ConfigSource, type OverrideLevel, type YearConfig,
 } from '@calc/core/cashflow';
 import { Button } from '../../components/ui/button';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
-import { SETTINGS_YEARS, formatSetting, resolveForLevel, rowsAtLevel, settingGroups, type LevelContext } from '../settings';
+import {
+  SETTINGS_YEARS, formatSetting, isOverriddenSource, resolveForLevel, rowsAtLevel, ruleText, settingGroups, type LevelContext,
+} from '../settings';
 import { card } from '../styles';
 import { NativeSelect } from './form';
 import { OverrideDialog, type OverrideValues } from './OverrideDialog';
@@ -51,7 +53,11 @@ export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload }: 
 
   async function save(v: OverrideValues) {
     if (!editing) return;
-    if (editing.row) await repo.overrides.update(editing.row.id, v);
+    if (editing.row) {
+      // a value stays a value; a rule can change its method
+      const { uprateBy, ...rest } = v;
+      await repo.overrides.update(editing.row.id, uprateBy ? v : rest);
+    }
     else {
       // replaces this level's existing value for those years (splitting as needed)
       await repo.overrides.set({
@@ -176,7 +182,7 @@ function OverrideCount({ n }: { n: number }) {
 
 function sourceText(source: ConfigSource, level: OverrideLevel) {
   const text = describeSource(source);
-  return source.kind === 'override' && source.level !== level ? `Inherited: ${text}` : text;
+  return isOverriddenSource(source.kind) && (source as { level: OverrideLevel }).level !== level ? `Inherited: ${text}` : text;
 }
 
 function SettingRow({
@@ -194,7 +200,9 @@ function SettingRow({
   const def = CONFIG_REGISTRY[settingKey];
   const value = shown.values[settingKey];
   const varies = later.some((y) => y.values[settingKey] !== value);
-  const own = shown.sources[settingKey].kind === 'override' && (shown.sources[settingKey] as { level: OverrideLevel }).level === level;
+  const src = shown.sources[settingKey];
+  const own = isOverriddenSource(src.kind) && (src as { level: OverrideLevel }).level === level;
+  const shipped = def.kind === 'tax' && (def.unit === 'gbp' || def.unit === 'gbpWeekly') ? describeShippedUprating(settingKey) : null;
 
   return (
     <div role="group" aria-label={def.label} className="flex flex-wrap items-start justify-between gap-4 px-6 py-3 text-sm">
@@ -202,19 +210,22 @@ function SettingRow({
         <p className="font-medium text-[#1a1a18]">{def.label}</p>
         {def.description && <p className="text-xs text-[#8a8a84]">{def.description}</p>}
         <p className={own ? 'text-[#1a1a18]' : 'text-[#8a8a84]'}>{sourceText(shown.sources[settingKey], level)}</p>
+        {shipped && <p className="text-xs text-[#8a8a84]">Shipped: {shipped}</p>}
         {varies && <p className="text-xs text-amber-800">Changes in later years</p>}
         {rows.length > 0 && (
           <ul className="pt-1 space-y-1">
             {rows.map((r) => {
               const years = describeYears(r.fromTaxYear, r.toTaxYear);
               const yearsText = years.charAt(0).toUpperCase() + years.slice(1);
+              const what = r.uprateBy ? ruleText(r.uprateBy, r.value) : formatSetting(def.unit === 'flag' ? r.value === 1 : r.value, def.unit);
+              const noun = r.uprateBy ? 'rule' : 'override';
               return (
                 <li key={r.id} className="flex flex-wrap items-center gap-2">
-                  <span className="text-[#1a1a18]">{`${yearsText}: ${formatSetting(def.unit === 'flag' ? r.value === 1 : r.value, def.unit)}${r.note ? ` · ${r.note}` : ''}`}</span>
-                  <Button variant="outline" size="sm" className="h-7" onClick={() => onEdit(r)} aria-label={`Edit override: ${years}`}>
+                  <span className="text-[#1a1a18]">{`${yearsText}: ${what}${r.note ? ` · ${r.note}` : ''}`}</span>
+                  <Button variant="outline" size="sm" className="h-7" onClick={() => onEdit(r)} aria-label={`Edit ${noun}: ${years}`}>
                     Edit
                   </Button>
-                  <Button variant="outline" size="sm" className="h-7" onClick={() => onRemove(r)} aria-label={`Remove override: ${years}`}>
+                  <Button variant="outline" size="sm" className="h-7" onClick={() => onRemove(r)} aria-label={`Remove ${noun}: ${years}`}>
                     Remove
                   </Button>
                 </li>

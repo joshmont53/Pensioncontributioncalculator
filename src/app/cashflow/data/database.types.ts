@@ -27,6 +27,7 @@ export type Database = {
           scope: string
           to_tax_year: number | null
           updated_at: string
+          uprate_by: string | null
           value: number
         }
         ComputedFields: never
@@ -42,6 +43,7 @@ export type Database = {
           scope: string
           to_tax_year?: number | null
           updated_at?: string
+          uprate_by?: string | null
           value: number
         }
         Update: {
@@ -56,6 +58,7 @@ export type Database = {
           scope?: string
           to_tax_year?: number | null
           updated_at?: string
+          uprate_by?: string | null
           value?: number
         }
         Relationships: [
@@ -420,10 +423,12 @@ export type Database = {
           p_from: number
           p_key: string
           p_note: string
+          p_rules: boolean
           p_scenario_id: string
           p_scope: string
           p_set: boolean
           p_to: number
+          p_uprate_by: string
           p_value: number
         }
         Returns: undefined
@@ -433,6 +438,7 @@ export type Database = {
           p_case_id: string
           p_from: number
           p_key: string
+          p_rules?: boolean
           p_scenario_id: string
           p_scope: string
           p_to: number
@@ -528,6 +534,7 @@ export type Database = {
           p_scenario_id: string
           p_scope: string
           p_to: number
+          p_uprate_by?: string
           p_value: number
         }
         Returns: undefined

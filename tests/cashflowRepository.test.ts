@@ -330,7 +330,7 @@ describe('profiles (FAT-48)', () => {
 describe('assumption overrides (FAT-49)', () => {
   const overrideRow = {
     id: P2, owner_id: OWNER, scope: 'case', case_id: CASE, scenario_id: null, key: 'economic.cpi',
-    from_tax_year: 2027, to_tax_year: 2027, value: 0.04, note: null, created_at: TS, updated_at: TS,
+    from_tax_year: 2027, to_tax_year: 2027, value: 0.04, uprate_by: null, note: null, created_at: TS, updated_at: TS,
   };
 
   it('lists the adviser defaults and everything for a case', async () => {
@@ -346,7 +346,7 @@ describe('assumption overrides (FAT-49)', () => {
     const { repo, calls } = fakeDb(ok(overrideRow));
     await repo.overrides.create({ scope: 'case', caseId: CASE, key: 'economic.cpi', fromTaxYear: 2027, toTaxYear: 2027, value: 0.04 });
     expect(calls[0].chain[0]).toEqual(['insert', [{
-      scope: 'case', case_id: CASE, scenario_id: null, key: 'economic.cpi', from_tax_year: 2027, to_tax_year: 2027, value: 0.04, note: null,
+      scope: 'case', case_id: CASE, scenario_id: null, key: 'economic.cpi', from_tax_year: 2027, to_tax_year: 2027, value: 0.04, uprate_by: null, note: null,
     }]]);
   });
 
@@ -360,10 +360,10 @@ describe('assumption overrides (FAT-49)', () => {
   });
 
   it('checks a new value against the stored key before updating', async () => {
-    const { repo, calls } = fakeDb(ok({ key: 'economic.cpi' }));
+    const { repo, calls } = fakeDb(ok({ key: 'economic.cpi', uprate_by: null }));
     expect((await rejection(repo.overrides.update(P2, { value: 0.5 }))).message).toBe('CPI inflation must be between -20% and 20%');
     expect(calls).toHaveLength(1); // only the lookup
-    const second = fakeDb(ok({ key: 'economic.cpi' }), ok({ ...overrideRow, value: 0.05 }));
+    const second = fakeDb(ok({ key: 'economic.cpi', uprate_by: null }), ok({ ...overrideRow, value: 0.05 }));
     expect((await second.repo.overrides.update(P2, { value: 0.05 })).value).toBe(0.05);
     expect(second.calls[1].chain[0]).toEqual(['update', [{ value: 0.05 }]]);
   });
@@ -392,7 +392,7 @@ describe('assumption overrides (FAT-49)', () => {
     const { repo, calls } = fakeDb(ok(null));
     await repo.overrides.clear({ scope: 'global', key: 'economic.cpi', fromTaxYear: 2030, toTaxYear: 2030 });
     expect(calls).toEqual([{ target: 'rpc:clear_assumption_override', chain: [['args', [{
-      p_scope: 'global', p_case_id: null, p_scenario_id: null, p_key: 'economic.cpi', p_from: 2030, p_to: 2030,
+      p_scope: 'global', p_case_id: null, p_scenario_id: null, p_key: 'economic.cpi', p_from: 2030, p_to: 2030, p_rules: false,
     }]]] }]);
   });
 
@@ -401,6 +401,21 @@ describe('assumption overrides (FAT-49)', () => {
     expect((await rejection(repo.overrides.set({ scope: 'global', key: 'economic.cpi', value: 0.5 }))).code).toBe('validation');
     expect((await rejection(repo.overrides.clear({ scope: 'case', key: 'economic.cpi' }))).code).toBe('validation');
     expect(calls).toEqual([]);
+  });
+
+  it('sends uprating rules (FAT-145), and checks a rule’s rate against the stored rule', async () => {
+    const { repo, calls } = fakeDb(ok(null), ok(null));
+    await repo.overrides.set({ scope: 'case', caseId: CASE, key: 'isa.annualLimit', fromTaxYear: 2028, value: 0.03, uprateBy: 'fixed' });
+    await repo.overrides.clear({ scope: 'case', caseId: CASE, key: 'isa.annualLimit', fromTaxYear: 2028, rules: true });
+    expect(calls.map((c) => c.chain[0][1][0])).toMatchObject([
+      { p_key: 'isa.annualLimit', p_from: 2028, p_to: null, p_value: 0.03, p_uprate_by: 'fixed' },
+      { p_key: 'isa.annualLimit', p_from: 2028, p_to: null, p_rules: true },
+    ]);
+    const rule = fakeDb(ok({ key: 'isa.annualLimit', uprate_by: 'fixed' }));
+    expect((await rejection(rule.repo.overrides.update(P2, { value: 25000 }))).message).toBe('Rate must be between -20% and 20% a year');
+    expect((await rejection(repo.overrides.set({ scope: 'global', key: 'incomeTax.basicRate', value: 0, uprateBy: 'cpi' }))).message).toBe(
+      'Only £ figures can have an uprating rule',
+    );
   });
 
   it('deletes, and reports not found when nothing was deleted', async () => {

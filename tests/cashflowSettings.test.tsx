@@ -88,7 +88,7 @@ describe('adviser defaults (Settings page)', () => {
     fireEvent.click(dialog().getByRole('button', { name: 'Save override' }));
     await waitFor(() => expect(setting('CPI inflation').getByText('2.5%')).toBeTruthy());
     expect(fake.repo.overrides.set).toHaveBeenCalledWith({
-      scope: 'global', caseId: null, scenarioId: null, key: 'economic.cpi', value: 0.025, fromTaxYear: null, toTaxYear: null, note: null,
+      scope: 'global', caseId: null, scenarioId: null, key: 'economic.cpi', value: 0.025, fromTaxYear: null, toTaxYear: null, note: null, uprateBy: null,
     });
     expect(setting('CPI inflation').getByText('Adviser default, all years')).toBeTruthy();
 
@@ -182,7 +182,7 @@ describe('case and scenario assumptions', () => {
     fireEvent.click(dialog().getByRole('button', { name: 'Save override' }));
     await waitFor(() => expect(setting('CPI inflation').getByText('Changes in later years')).toBeTruthy());
     expect(fake.repo.overrides.set).toHaveBeenCalledWith({
-      scope: 'case', caseId: model.id, scenarioId: null, key: 'economic.cpi', value: 0.03, fromTaxYear: 2028, toTaxYear: null, note: 'Sticky inflation',
+      scope: 'case', caseId: model.id, scenarioId: null, key: 'economic.cpi', value: 0.03, fromTaxYear: 2028, toTaxYear: null, note: 'Sticky inflation', uprateBy: null,
     });
     expect(setting('CPI inflation').getByText('2%')).toBeTruthy(); // 2026/27
     pick('Show values for', '2028');
@@ -223,5 +223,54 @@ describe('case and scenario assumptions', () => {
     fireEvent.click(setting('Personal allowance').getByRole('button', { name: 'Remove override: 2026/27 only' }));
     await waitFor(() => expect(setting('Personal allowance').getByText('£12,800')).toBeTruthy());
     expect(setting('Personal allowance').getByText('Inherited: Adviser default, all years')).toBeTruthy();
+  });
+});
+
+describe('uprating rules in the simple view (FAT-145)', () => {
+  it('£ figures say how they rise; a rule from 2028/29 makes the ISA limit rise with CPI', async () => {
+    const fake = await openAssumptions();
+    expect(setting('ISA subscription limit').getByText('Shipped: Unchanged after 2027/28')).toBeTruthy();
+    expect(screen.queryByText('Shipped: Rises with', { exact: false, selector: '[aria-label="CPI inflation"] *' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Override ISA subscription limit' }));
+    type('What to change', 'rule');
+    expect(dialog().queryByLabelText('Rate (% a year)')).toBeNull(); // CPI needs no rate
+    expect(dialog().getByText(/Rounded to the nearest £1 each year/)).toBeTruthy();
+    type('Applies to', 'from');
+    type('From tax year', '2028');
+    fireEvent.click(dialog().getByRole('button', { name: 'Save override' }));
+    await waitFor(() => expect(setting('ISA subscription limit').getByText('From 2028/29: rises with CPI')).toBeTruthy());
+    expect(fake.repo.overrides.set).toHaveBeenCalledWith({
+      scope: 'case', caseId: model.id, scenarioId: null, key: 'isa.annualLimit', value: 0, fromTaxYear: 2028, toTaxYear: null, note: null, uprateBy: 'cpi',
+    });
+    pick('Show values for', '2030');
+    expect(setting('ISA subscription limit').getByText('£21,224')).toBeTruthy();
+    expect(setting('ISA subscription limit').getByText('Case rule from 2028/29: CPI')).toBeTruthy();
+  });
+
+  it('a fixed rate is checked, and editing a rule can change its method; rates and flags have no rule option', async () => {
+    const fake = await openAssumptions(data({ overrides: [caseRow({ key: 'isa.annualLimit', value: 0, uprateBy: 'cpi', fromTaxYear: 2029 })] }));
+    fireEvent.click(setting('ISA subscription limit').getByRole('button', { name: 'Edit rule: from 2029/30' }));
+    expect((dialog().getByLabelText('What to change') as HTMLSelectElement).disabled).toBe(true);
+    type('Rises with', 'fixed');
+    type('Rate (% a year)', '30');
+    fireEvent.click(dialog().getByRole('button', { name: 'Save override' }));
+    expect(await dialog().findByText('Rate must be between -20% and 20% a year')).toBeTruthy();
+    type('Rate (% a year)', '3');
+    fireEvent.click(dialog().getByRole('button', { name: 'Save override' }));
+    await waitFor(() => expect(setting('ISA subscription limit').getByText('From 2029/30: rises 3% a year')).toBeTruthy());
+    expect(fake.repo.overrides.update).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ value: 0.03, uprateBy: 'fixed' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Override CPI inflation' }));
+    expect(dialog().queryByLabelText('What to change')).toBeNull();
+  });
+
+  it('warns when a rule replaces published figures', async () => {
+    await openAssumptions();
+    fireEvent.click(screen.getByRole('button', { name: 'Override Personal allowance' }));
+    type('What to change', 'rule');
+    type('Applies to', 'from');
+    type('From tax year', '2028');
+    expect(dialog().getByText('This replaces the published figures for 2028/29 to 2030/31.')).toBeTruthy();
+    expect(dialog().getByText(/Rounded up to the next £10 each year/)).toBeTruthy();
   });
 });

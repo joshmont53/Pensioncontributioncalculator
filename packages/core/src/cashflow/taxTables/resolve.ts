@@ -1,4 +1,4 @@
-import { FIRST_TAX_YEAR, TAX_KEYS, TAX_TABLE, type TaxRounding, type TaxKey, type TaxKeyDef, type TaxValue } from './data.js';
+import { FIRST_TAX_YEAR, TAX_KEYS, TAX_TABLE, type IndexBy, type TaxRounding, type TaxKey, type TaxKeyDef, type TaxValue } from './data.js';
 import type { SourceId } from './sources.js';
 import { economicDefaultRate } from '../config/economic.js';
 
@@ -15,8 +15,20 @@ export interface ProjectionAssumptions {
   tripleLockMinimum?: number | ((year: number) => number);
 }
 
-/** A value to use instead of the published or projected one (adviser overrides, FAT-50). */
-export type PinnedValue = (key: TaxKey, year: number) => TaxValue | undefined;
+/**
+ * A value to use instead of the published or projected one (adviser overrides,
+ * FAT-50), or an uprating rule (FAT-145): last year's figure × (1 + rate),
+ * with the figure's rounding. A rule can't apply in the first year (there's no
+ * previous figure), so that year keeps its published value.
+ */
+export type PinnedValue = (key: TaxKey, year: number) => TaxValue | { rate: number; round: TaxRounding } | undefined;
+
+/** The rate an index or rule uses in a year; the triple lock is the highest of CPI, earnings and its minimum. */
+export function indexRate(by: IndexBy, assumptions: ProjectionAssumptions, year: number): number {
+  if (by !== 'tripleLock') return rateFor(assumptions[by], year);
+  const floor = assumptions.tripleLockMinimum ?? DEFAULT_PROJECTION_ASSUMPTIONS.tripleLockMinimum!;
+  return Math.max(rateFor(assumptions.cpi, year), rateFor(assumptions.earnings, year), rateFor(floor, year));
+}
 
 /** The shipped economic defaults (config/economic.ts); overrides are applied by the resolver (FAT-50). */
 export const DEFAULT_PROJECTION_ASSUMPTIONS: ProjectionAssumptions = {
@@ -40,7 +52,7 @@ export interface ResolvedTaxYear {
 const def = (key: TaxKey): TaxKeyDef => TAX_TABLE[key] as TaxKeyDef;
 const rateFor = (a: number | ((y: number) => number), year: number) => (typeof a === 'function' ? a(year) : a);
 
-function round(value: number, rule: TaxRounding): number {
+export function roundTax(value: number, rule: TaxRounding): number {
   // Small epsilon so e.g. 12570 * 1.02 = 12821.400000000001 doesn't round up a step.
   const eps = 1e-9;
   switch (rule) {
@@ -51,6 +63,8 @@ function round(value: number, rule: TaxRounding): number {
     case 'up1000': return Math.ceil(value / 1000 - eps) * 1000;
     case 'nearest5': return Math.round(value / 5) * 5;
     case 'nearest0.05': return Math.round(value * 20) / 20;
+    case 'nearest1': return Math.round(value + eps);
+    case 'nearest0.01': return Math.round(value * 100 + eps) / 100;
   }
 }
 
@@ -73,7 +87,6 @@ export function resolveTaxYears(
   assumptions: ProjectionAssumptions = DEFAULT_PROJECTION_ASSUMPTIONS,
   pinned?: PinnedValue,
 ): ResolvedTaxYear[] {
-  const floor = assumptions.tripleLockMinimum ?? DEFAULT_PROJECTION_ASSUMPTIONS.tripleLockMinimum!;
   if (!Number.isInteger(toYear) || toYear < FIRST_TAX_YEAR) {
     throw new Error(`Tax tables start in ${FIRST_TAX_YEAR}; got ${toYear}`);
   }
@@ -86,7 +99,12 @@ export function resolveTaxYears(
 
     for (const key of TAX_KEYS) {
       const d = def(key);
-      const pin = pinned?.(key, year);
+      let pin = pinned?.(key, year);
+      if (pin !== null && typeof pin === 'object') {
+        const last = prev?.values[key];
+        // first year: nothing to uprate from, so the published figure stands
+        pin = prev === undefined ? undefined : typeof last === 'number' ? roundTax(last * (1 + pin.rate), pin.round) : last;
+      }
       if (pin !== undefined) {
         // later projected years carry on from this value
         values[key] = pin;
@@ -107,11 +125,8 @@ export function resolveTaxYears(
         values[key] = last;
         provenance[key] = { status: 'projected', rule: 'unchanged' };
       } else {
-        const rate =
-          projection.by === 'tripleLock'
-            ? Math.max(rateFor(assumptions.cpi, year), rateFor(assumptions.earnings, year), rateFor(floor, year))
-            : rateFor(assumptions[projection.by], year);
-        values[key] = round(last * (1 + rate), projection.round);
+        const rate = indexRate(projection.by, assumptions, year);
+        values[key] = roundTax(last * (1 + rate), projection.round);
         provenance[key] = { status: 'projected', rule: projection.by === 'tripleLock' ? 'triple lock' : `${projection.by.toUpperCase()}` };
       }
     }

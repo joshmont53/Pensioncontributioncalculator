@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CONFIG_KEYS, ECONOMIC_KEYS, describeSource, economicDefault, inheritedLevels, resolveConfig, resolveTaxYears, resolveYearConfig,
+  AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, CONFIG_KEYS, ECONOMIC_KEYS, canHaveUpratingRule, describeShippedUprating,
+  publishedYearsIn, describeSource, economicDefault, inheritedLevels, resolveConfig, resolveTaxYears, resolveYearConfig,
   type AssumptionOverride,
 } from '@calc/core/cashflow';
 
@@ -10,10 +11,13 @@ const CASE = '00000000-0000-4000-8000-0000000000c1';
 const S1 = '00000000-0000-4000-8000-0000000000d1';
 const S2 = '00000000-0000-4000-8000-0000000000d2';
 let n = 0;
-type O = Pick<AssumptionOverride, 'id' | 'scope' | 'caseId' | 'scenarioId' | 'key' | 'fromTaxYear' | 'toTaxYear' | 'value' | 'note'>;
+type O = Pick<AssumptionOverride, 'id' | 'scope' | 'caseId' | 'scenarioId' | 'key' | 'fromTaxYear' | 'toTaxYear' | 'value' | 'note' | 'uprateBy'>;
 const o = (scope: O['scope'], key: string, value: number, from: number | null = null, to: number | null = null, note: string | null = null): O => ({
-  id: `o${++n}`, scope, key, value, fromTaxYear: from, toTaxYear: to, note,
+  id: `o${++n}`, scope, key, value, fromTaxYear: from, toTaxYear: to, note, uprateBy: null,
   caseId: scope === 'global' ? null : CASE, scenarioId: scope === 'scenario' ? S1 : null,
+});
+const rule = (scope: O['scope'], key: string, uprateBy: NonNullable<O['uprateBy']>, from: number | null, to: number | null = null, rate = 0): O => ({
+  ...o(scope, key, rate, from, to), uprateBy,
 });
 const forCase = (overrides: O[], extra: { scenarioId?: string; levels?: ('global' | 'case' | 'scenario')[] } = {}) => ({
   fromYear: 2026, toYear: 2040, overrides, caseId: CASE, ...extra,
@@ -181,5 +185,104 @@ describe('resolveYearConfig', () => {
     const y = resolveYearConfig(2031, forCase([o('case', 'incomeTax.personalAllowance', 12570, 2031, 2032)]));
     expect(y.year).toBe(2031);
     expect(y.values['incomeTax.personalAllowance']).toBe(12570);
+  });
+});
+
+describe('uprating rules (FAT-145)', () => {
+  const pa = 'incomeTax.personalAllowance';
+  const isa = 'isa.annualLimit';
+  const run = (rows: O[], extra: { scenarioId?: string } = {}) => resolveConfig(forCase(rows, extra));
+  const series = (r: ReturnType<typeof resolveConfig>, key: string, from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => val(r, key, from + i));
+
+  it('example: the ISA limit rises with CPI from 2028/29 (nearest £1, as it has no rounding rule)', () => {
+    const r = run([rule('case', isa, 'cpi', 2028)]);
+    expect(series(run([]), isa, 2026, 2030)).toEqual([20000, 20000, 20000, 20000, 20000]);
+    expect(series(r, isa, 2026, 2030)).toEqual([20000, 20000, 20400, 20808, 21224]); // 20,808 × 1.02 = 21,224.16
+    expect(describeSource(src(r, isa, 2028))).toBe('Case rule from 2028/29: CPI');
+  });
+
+  it('example: the ISA limit at £25,000 in 2028/29, then 3% a year', () => {
+    const r = run([o('case', isa, 25000, 2028, 2028), rule('case', isa, 'fixed', 2029, null, 0.03)]);
+    expect(series(r, isa, 2027, 2031)).toEqual([20000, 25000, 25750, 26523, 27319]); // 26,522.50 → 26,523; 27,318.69 → 27,319
+    expect(describeSource(src(r, isa, 2029))).toBe('Case rule from 2029/30: 3% a year');
+  });
+
+  it('example: the personal allowance rises with CPI from 2028/29, replacing the legislated freeze', () => {
+    const r = run([rule('case', pa, 'cpi', 2028)]);
+    // statutory rounding kept (up to £10): 12,821.40 → 12,830; 13,086.60 → 13,090; 13,351.80 → 13,360; then CPI as shipped
+    expect(series(r, pa, 2027, 2031)).toEqual([12570, 12830, 13090, 13360, 13630]);
+    expect(val(r, 'ni.primaryThreshold', 2029)).toBe(12570); // published NI figure isn't tied to the PA until 2031/32
+    expect(val(r, 'ni.primaryThreshold', 2031)).toBe(13630); // then follows it
+    expect(publishedYearsIn(pa, 2028, null)).toEqual([2028, 2030]);
+    expect(publishedYearsIn(isa, 2029, null)).toBeNull();
+  });
+
+  it('a frozen rule stops uprating; a rule for a range then hands back to the shipped rule', () => {
+    expect(series(run([rule('case', pa, 'none', 2031)]), pa, 2030, 2033)).toEqual([12570, 12570, 12570, 12570]);
+    const r = run([rule('case', pa, 'none', 2031, 2032)]);
+    expect(series(r, pa, 2031, 2034)).toEqual([12570, 12570, 12830, 13090]);
+  });
+
+  it('within a level a value beats a rule; between levels the most specific level wins', () => {
+    const caseRule = rule('case', pa, 'cpi', 2028);
+    const caseValue = o('case', pa, 13000, 2029, 2029);
+    expect(series(run([caseRule, caseValue]), pa, 2028, 2030)).toEqual([12830, 13000, 13260]);
+    const scenFrozen = rule('scenario', pa, 'none', 2028);
+    expect(series(run([caseRule, caseValue, scenFrozen], { scenarioId: S1 }), pa, 2028, 2030)).toEqual([12570, 12570, 12570]);
+    const scenValue = o('scenario', pa, 14000, 2030, 2030);
+    expect(series(run([caseValue, scenFrozen, scenValue], { scenarioId: S1 }), pa, 2029, 2031)).toEqual([12570, 14000, 14000]);
+  });
+
+  it('each method uses the resolved assumptions', () => {
+    const at = (by: NonNullable<O['uprateBy']>, extra: O[] = []) => val(run([rule('case', isa, by, 2030, 2030, by === 'fixed' ? 0.1 : 0), ...extra]), isa, 2030);
+    expect(at('cpi', [o('case', 'economic.cpi', 0.05, 2030, 2030)])).toBe(21000);
+    expect(at('rpi')).toBe(20400); // RPI = CPI from 2030/31
+    expect(at('earnings')).toBe(20700);
+    expect(at('tripleLock', [o('case', 'economic.tripleLockMinimum', 0.06, 2030, 2030)])).toBe(21200);
+    expect(at('fixed')).toBe(22000);
+    expect(at('none')).toBe(20000);
+  });
+
+  it('a rule from the first year keeps that year’s figure and uprates from the next', () => {
+    expect(series(run([rule('case', isa, 'fixed', 2026, null, 0.1)]), isa, 2026, 2027)).toEqual([20000, 22000]);
+  });
+
+  it('rules for figures that aren’t £, or with a rate out of range, are ignored and reported', () => {
+    const bad1 = rule('case', 'incomeTax.basicRate', 'cpi', 2030);
+    const bad2 = rule('case', isa, 'fixed', 2030, null, 0.5);
+    expect(run([bad1, bad2]).ignored).toEqual([
+      { id: bad1.id, key: 'incomeTax.basicRate', reason: 'Only £ figures can have an uprating rule' },
+      { id: bad2.id, key: isa, reason: 'Rate must be between -20% and 20% a year' },
+    ]);
+  });
+
+  it('describes the shipped rule', () => {
+    expect(canHaveUpratingRule(isa)).toBe(true);
+    expect(canHaveUpratingRule('economic.cpi')).toBe(false);
+    expect(describeShippedUprating(isa)).toBe('Unchanged after 2027/28');
+    expect(describeShippedUprating(pa)).toBe('Rises with CPI after 2030/31');
+    expect(describeShippedUprating('statePension.newFullWeekly')).toBe('Rises with the triple lock after 2027/28');
+    expect(describeShippedUprating('ni.upperEarningsLimit')).toBe('Personal allowance + Basic rate band (above the personal allowance) after 2030/31');
+  });
+
+  it('describes rule sources at each level', () => {
+    const r = run([rule('global', isa, 'none', null), rule('scenario', pa, 'earnings', 2031, 2031)], { scenarioId: S1 });
+    expect(describeSource(src(r, isa, 2030))).toBe('Adviser rule, all years: frozen');
+    expect(describeSource(src(r, pa, 2031))).toBe('Scenario rule, 2031/32 only: earnings');
+  });
+
+  it('schemas: a rule needs a £ figure and, for fixed, a rate in range; other methods store 0', () => {
+    const base = { scope: 'case', caseId: CASE, key: isa, fromTaxYear: 2028 } as const;
+    expect(AssumptionOverrideCreateSchema.parse({ ...base, uprateBy: 'cpi', value: 0 }).uprateBy).toBe('cpi');
+    expect(AssumptionOverrideCreateSchema.parse({ ...base, value: 25000 }).uprateBy).toBeNull();
+    const err = (v: object) => {
+      const p = AssumptionOverrideCreateSchema.safeParse(v);
+      return p.success ? null : p.error.issues[0].message;
+    };
+    expect(err({ ...base, key: 'economic.cpi', uprateBy: 'cpi', value: 0 })).toBe('Only £ figures can have an uprating rule');
+    expect(err({ ...base, uprateBy: 'fixed', value: 0.3 })).toBe('Rate must be between -20% and 20% a year');
+    expect(err({ ...base, uprateBy: 'cpi', value: 0.03 })).toBe('Only a fixed rule has a rate');
+    expect(AssumptionOverrideClearSchema.parse({ scope: 'global', key: isa }).rules).toBe(false);
   });
 });

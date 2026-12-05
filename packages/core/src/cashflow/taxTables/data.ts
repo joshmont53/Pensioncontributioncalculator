@@ -22,7 +22,8 @@ export type TaxUnit = 'gbp' | 'gbpWeekly' | 'rate' | 'age' | 'flag';
 export type TaxValue = number | boolean | null;
 export type PublishedStatus = 'legislated' | 'announced';
 export type IndexBy = 'cpi' | 'rpi' | 'earnings' | 'tripleLock';
-export type TaxRounding = 'none' | 'up1' | 'up10' | 'up100' | 'up1000' | 'nearest5' | 'nearest0.05';
+/** nearest1 and nearest0.01 are only used by adviser uprating rules on figures with no statutory rounding. */
+export type TaxRounding = 'none' | 'up1' | 'up10' | 'up100' | 'up1000' | 'nearest5' | 'nearest0.05' | 'nearest1' | 'nearest0.01';
 
 export type TaxProjection =
   | { kind: 'flat' }

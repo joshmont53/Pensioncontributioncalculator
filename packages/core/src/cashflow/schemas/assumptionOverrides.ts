@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { checkConfigValue } from '../config/registry.js';
+import { UPRATE_METHODS, checkOverrideValue } from '../config/uprating.js';
 import { id, optionalText, taxYear, timestamp } from './common.js';
 
 /** global = the adviser's own defaults; case and scenario override those. */
@@ -7,7 +7,11 @@ export const ASSUMPTION_SCOPES = ['global', 'case', 'scenario'] as const;
 export type AssumptionScope = (typeof ASSUMPTION_SCOPES)[number];
 export const MAX_OVERRIDE_NOTE = 500;
 
-/** An override of one setting for a range of tax years (inclusive; null = no limit). */
+/**
+ * An override of one setting for a range of tax years (inclusive; null = no
+ * limit). Either a value, or (uprateBy set, £ figures only) a rule for how the
+ * figure rises each year; a fixed rule's value is its rate, other rules store 0.
+ */
 export const AssumptionOverrideSchema = z.object({
   id,
   ownerId: id,
@@ -18,6 +22,7 @@ export const AssumptionOverrideSchema = z.object({
   fromTaxYear: z.number().int().nullable(),
   toTaxYear: z.number().int().nullable(),
   value: z.number(),
+  uprateBy: z.enum(UPRATE_METHODS).nullable(),
   note: z.string().nullable(),
   createdAt: timestamp,
   updatedAt: timestamp,
@@ -41,6 +46,7 @@ export const AssumptionOverrideCreateSchema = z
     key: z.string(),
     ...years,
     value: z.number({ error: 'Enter a number' }),
+    uprateBy: z.enum(UPRATE_METHODS).nullish().transform((v) => v ?? null),
     note,
   })
   .superRefine((v, ctx) => {
@@ -50,25 +56,30 @@ export const AssumptionOverrideCreateSchema = z
       : v.scope === 'scenario' && (!v.caseId || !v.scenarioId) ? 'A scenario override needs its case and scenario'
       : null;
     if (scopeError) ctx.addIssue({ code: 'custom', message: scopeError, path: ['scope'] });
-    const valueError = checkConfigValue(v.key, v.value);
+    const valueError = checkOverrideValue(v.key, v.uprateBy, v.value);
     if (valueError) ctx.addIssue({ code: 'custom', message: valueError, path: [valueError.startsWith('Unknown') ? 'key' : 'value'] });
   })
   .refine(yearsInOrder, yearsMessage);
 export type AssumptionOverrideCreate = z.input<typeof AssumptionOverrideCreateSchema>;
 
-/** The key and level don't change; the value is checked against the row's key by the repository. */
+/**
+ * The key, level and kind don't change: a rule can change its method, but a
+ * value can't become a rule. The value is checked against the row's key and
+ * rule by the repository.
+ */
 export const AssumptionOverrideUpdateSchema = z
   .object({
     fromTaxYear: taxYear.nullable(),
     toTaxYear: taxYear.nullable(),
     value: z.number({ error: 'Enter a number' }),
+    uprateBy: z.enum(UPRATE_METHODS),
     note,
   })
   .partial()
   .refine(yearsInOrder, yearsMessage);
 export type AssumptionOverrideUpdate = z.input<typeof AssumptionOverrideUpdateSchema>;
 
-/** Which level, setting and years to clear (back to the inherited value). */
+/** Which level, setting and years to clear (back to the inherited value): values, or rules if `rules` is set. */
 export const AssumptionOverrideClearSchema = z
   .object({
     scope: z.enum(ASSUMPTION_SCOPES),
@@ -76,6 +87,7 @@ export const AssumptionOverrideClearSchema = z
     scenarioId: id.nullish().transform((v) => v ?? null),
     key: z.string().min(1),
     ...years,
+    rules: z.boolean().default(false),
   })
   .superRefine((v, ctx) => {
     const ok =

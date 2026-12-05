@@ -2,9 +2,10 @@
 // hot-reload the screens.
 
 import {
-  CONFIG_KEYS, CONFIG_REGISTRY, FIRST_TAX_YEAR, checkConfigValue, describeSource, formatTaxValue, resolveConfig, taxYearOf,
+  CONFIG_KEYS, CONFIG_REGISTRY, FIRST_TAX_YEAR, ROUNDING_LABELS, checkConfigValue, checkOverrideValue, describeSource, formatConfigBound,
+  formatTaxValue, publishedYearsIn, resolveConfig, ruleRounding, taxYearLabel, taxYearOf,
   type AssumptionOverride, type ConfigKey, type ConfigKeyDef, type ConfigUnit, type ConfigValue, type OverrideLevel,
-  type ResolvedConfig, type YearConfig,
+  type ResolvedConfig, type UprateMethod, type YearConfig,
 } from '@calc/core/cashflow';
 
 export const SETTINGS_PATH = '/cash-flow/settings';
@@ -128,33 +129,85 @@ export function resolveForLevel(ctx: LevelContext, overrides: readonly Assumptio
   });
 }
 
-export type CellKind = 'own' | 'inherited' | 'default';
+/**
+ * own / inherited = a value set at this level / a level below; ownRule /
+ * inheritedRule = the figure follows an uprating rule (FAT-145); default =
+ * shipped figures.
+ */
+export type CellKind = 'own' | 'inherited' | 'ownRule' | 'inheritedRule' | 'default';
+
+type OwnRow = Pick<AssumptionOverride, 'fromTaxYear' | 'toTaxYear' | 'note' | 'value' | 'uprateBy'>;
 
 export interface CellState {
   text: string;
-  /** own = overridden at this level; inherited = by a level below; default = shipped figures. */
   kind: CellKind;
   /** Where the value came from, for the tooltip. */
   source: string;
-  /** This level's override covering the year, if any. */
-  own?: { fromTaxYear: number | null; toTaxYear: number | null; note: string | null; value: number };
+  /** This level's value covering the year, if any. */
+  own?: OwnRow;
+  /** This level's uprating rule covering the year, if any (a value at the level beats it). */
+  ownRule?: OwnRow;
 }
+
+const coversYear = (o: Pick<AssumptionOverride, 'fromTaxYear' | 'toTaxYear'>, year: number) =>
+  (o.fromTaxYear ?? 0) <= year && year <= (o.toTaxYear ?? 9999);
+const pick = (o: AssumptionOverride): OwnRow => ({ fromTaxYear: o.fromTaxYear, toTaxYear: o.toTaxYear, note: o.note, value: o.value, uprateBy: o.uprateBy });
+
+/** Whether a resolved value came from an override or rule (at any level). */
+export const isOverriddenSource = (kind: string) => kind === 'override' || kind === 'rule';
 
 /** What one grid cell shows. */
 export function cellState(year: YearConfig, key: ConfigKey, level: OverrideLevel, overrides: readonly AssumptionOverride[], ctx: LevelContext): CellState {
   const def = CONFIG_REGISTRY[key];
   const src = year.sources[key];
-  const kind: CellKind = src.kind !== 'override' ? 'default' : src.level === level ? 'own' : 'inherited';
-  const ownRow =
-    kind === 'own'
-      ? rowsAtLevel(overrides, ctx, key).find((o) => (o.fromTaxYear ?? 0) <= year.year && year.year <= (o.toTaxYear ?? 9999))
-      : undefined;
+  const kind: CellKind =
+    src.kind === 'override' ? (src.level === level ? 'own' : 'inherited')
+    : src.kind === 'rule' ? (src.level === level ? 'ownRule' : 'inheritedRule')
+    : 'default';
+  const mine = rowsAtLevel(overrides, ctx, key).filter((o) => coversYear(o, year.year));
+  const own = mine.find((o) => o.uprateBy == null);
+  const ownRule = mine.find((o) => o.uprateBy != null);
   return {
     text: formatSetting(year.values[key], def.unit),
     kind,
     source: describeSource(src),
-    ...(ownRow ? { own: { fromTaxYear: ownRow.fromTaxYear, toTaxYear: ownRow.toTaxYear, note: ownRow.note, value: ownRow.value } } : {}),
+    ...(own ? { own: pick(own) } : {}),
+    ...(ownRule ? { ownRule: pick(ownRule) } : {}),
   };
+}
+
+/** Reads a fixed rule's rate box, in % a year (3 → 0.03). */
+export function parseRuleRate(key: string, text: string): { value: number } | { error: string } {
+  const cleaned = text.replace(/[%\s]/g, '');
+  if (cleaned === '' || !/^-?\d*\.?\d+$/.test(cleaned)) return { error: 'Enter a rate' };
+  const value = Math.round(Number(cleaned) * 10_000) / 1_000_000;
+  const problem = checkOverrideValue(key, 'fixed', value);
+  return problem ? { error: problem } : { value };
+}
+
+/** A rule in words: "rises with CPI", "rises 3% a year", "frozen". */
+export function ruleText(uprateBy: UprateMethod, rate: number): string {
+  switch (uprateBy) {
+    case 'none': return 'frozen';
+    case 'fixed': return `rises ${formatConfigBound('rate', rate)} a year`;
+    case 'tripleLock': return 'rises with the triple lock';
+    case 'earnings': return 'rises with earnings';
+    default: return `rises with ${uprateBy.toUpperCase()}`;
+  }
+}
+
+/** "Rounded up to the next £10 each year." */
+export const ruleRoundingText = (key: string) => {
+  const r = ROUNDING_LABELS[ruleRounding(key)];
+  return `${r.charAt(0).toUpperCase()}${r.slice(1)} each year.`;
+};
+
+/** Warning when a rule would replace published figures, or null. */
+export function publishedWarning(key: string, from: number | null, to: number | null): string | null {
+  const span = publishedYearsIn(key, from, to);
+  if (!span) return null;
+  const years = span[0] === span[1] ? taxYearLabel(span[0]) : `${taxYearLabel(span[0])} to ${taxYearLabel(span[1])}`;
+  return `This replaces the published ${span[0] === span[1] ? 'figure' : 'figures'} for ${years}.`;
 }
 
 /** Short form for grid cells: no "/wk", so columns stay narrow. */
