@@ -23,6 +23,9 @@ export function CashFlowLayout({ crumbs = [], children }: { crumbs?: Crumb[]; ch
             Cash Flow Modeller
           </Link>
           <div className="flex items-center gap-3 text-sm text-[#8a8a84]">
+            <Link to="/cash-flow/settings" className="text-[#1a1a18] hover:underline underline-offset-4">
+              Settings
+            </Link>
             <span>
               Signed in as <span className="text-[#1a1a18]">{user?.email}</span>
             </span>

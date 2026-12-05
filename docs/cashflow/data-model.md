@@ -261,6 +261,8 @@ The shipped tax tables live in code (`packages/core/src/cashflow/taxTables`), no
 - Rows for other cases or scenarios are skipped; rows that apply but can't be used (unknown setting, value out of range) are returned in `ignored`. Yes/no settings stored as 1/0 come back as booleans.
 - `inheritedLevels(level)` gives what a level falls back to, so "reset" (deleting an override) and the panel's "inherited" value use the same code. `describeSource()` gives labels such as "Case override, 2027/28 only (note)", "Scenario override from 2031/32", "Adviser default, all years", "Legislated: <source>", "Projected: CPI", "Default: Bank of England inflation target".
 
+**Settings panel, simple view (FAT-51):** adviser defaults at `/cash-flow/settings`; case and scenario overrides on each scenario's **Assumptions** tab (level switch: This case / This scenario), alongside life expectancy. Each setting shows its value for a chosen tax year, where it comes from ("Inherited: …" when from a lower level), "Changes in later years" when it does, and this level's own overrides with Edit/Remove. Overrides apply to all years, from a tax year onwards, or one tax year (start-and-end ranges come with the year-by-year grid, FAT-52). Rates are typed in %. Unusable rows are listed with Remove. The default funding strategy and surplus destination moved to Phases 6 and 5 (FAT-33, FAT-32).
+
 **`assumption_presets`** + **`assumption_preset_values`** (Phase 10): named sets (Cautious / Central / Optimistic) applied by copying values into overrides.
 
 ### 4.4 Case facts

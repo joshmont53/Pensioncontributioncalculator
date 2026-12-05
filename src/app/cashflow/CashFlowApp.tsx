@@ -8,6 +8,7 @@ import CashFlowLoginPage from './pages/CashFlowLoginPage';
 import ClientListPage from './pages/ClientListPage';
 import ClientPage from './pages/ClientPage';
 import ScenarioPage from './pages/ScenarioPage';
+import SettingsPage from './pages/SettingsPage';
 
 /** Routes under /cash-flow/*. Everything except login needs a signed-in user. */
 export function CashFlowRoutes() {
@@ -18,7 +19,9 @@ export function CashFlowRoutes() {
         <Route index element={<ClientListPage />} />
         <Route path="clients/:clientId" element={<ClientPage />} />
         <Route path="cases/:caseId" element={<CasePage />} />
-        <Route path="cases/:caseId/scenarios/:scenarioId" element={<ScenarioPage />} />
+        <Route path="cases/:caseId/scenarios/:scenarioId" element={<ScenarioPage view="timeline" />} />
+        <Route path="cases/:caseId/scenarios/:scenarioId/assumptions" element={<ScenarioPage view="assumptions" />} />
+        <Route path="settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to={CASH_FLOW_HOME} replace />} />
     </Routes>
