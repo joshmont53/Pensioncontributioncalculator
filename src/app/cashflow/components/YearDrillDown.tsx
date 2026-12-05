@@ -4,6 +4,7 @@ import { taxYearLabel, type IncomeWithDetails, type Person, type PersonYear, typ
 import { agesText, incomeSourceRows, nonSavingsText, type IncomeSourceRow } from '../drilldown';
 import { formatPounds, formatRate } from '../format';
 import type { Basis } from '../projection';
+import { TaxBandChart } from './TaxBandChart';
 
 // The year drill-down (FAT-60), laid out as in the prototype: Summary and
 // Income detail tabs, with the later tabs as placeholders until their phases.
@@ -179,6 +180,9 @@ export function YearDrillDown({ year, people, incomes, householdName, scenarioNa
         <div role="tabpanel" aria-label="Income detail" className="space-y-3.5">
           <Card title="Income sources this tax year">
             <IncomeSources rows={rows} basis={basis} firstYear={firstYear} money={money} name={name} avatarIndex={avatarIndex} />
+          </Card>
+          <Card title="Income and tax bands">
+            <TaxBandChart year={year} rows={rows} clients={clients} k={k} avatar={(id) => <Avatar name={name(id)} index={avatarIndex(id)} />} />
           </Card>
           <div className="grid items-start gap-3.5 md:grid-cols-3">
             <Card title="Total tax liability">

@@ -6,7 +6,7 @@
 //
 // All amounts are £ for the tax year, at full precision (rounded for display).
 
-import type { IncomeTaxResult } from '../tax/incomeTax.js';
+import type { IncomeTaxResult, IncomeTaxSettings } from '../tax/incomeTax.js';
 import type { NationalInsuranceResult, NationalInsuranceSettings } from '../tax/nationalInsurance.js';
 
 export interface PersonYear {
@@ -26,6 +26,8 @@ export interface PersonYear {
 export interface PersonTaxDetail {
   /** Income tax on non-savings income. */
   incomeTax: IncomeTaxResult;
+  /** The income tax settings used (allowance, taper limit, bands), for the tax-band visual. */
+  incomeTaxSettings: IncomeTaxSettings;
   nationalInsurance: NationalInsuranceResult;
   /** The NI rates and thresholds used, for showing them beside the figures. */
   nationalInsuranceSettings: NationalInsuranceSettings;

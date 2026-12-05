@@ -1,0 +1,230 @@
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { Person, ProjectionYear } from '@calc/core/cashflow';
+import { taxBandPicture, type BandZone, type IncomeSourceRow, type TaxBandPicture, type ZoneKind } from '../drilldown';
+import { formatPounds, formatRate } from '../format';
+
+// The income-and-tax-bands visual (FAT-61), after the prototype's drill-down
+// canvas: one horizontal bar per person, with the zones, threshold ticks, the
+// total income and taxable income markers, and hover tooltips. Drawn in SVG
+// from the engine's band breakdown. Relief, salary sacrifice, dividend-rate
+// and student loan zones join it in their phases.
+//
+// The allowance taper isn't a band: it's shown hatched over the higher rate
+// band, as the 60% effective rate it causes.
+
+const ZONE_FILL: Record<ZoneKind, string> = {
+  nil: '#e8e7e0', basic: '#b8d4c8', higher: '#6aaa8e', additional: '#c0392b', dividends: '#d4edf4', taxFree: '#b8d9e3',
+};
+const GREEN = '#1d4e3a';
+const TAXABLE = '#2a6e52';
+const HINT = '#8a8a84';
+const TAPER = '#c0752a';
+
+// Geometry (px), as in the prototype
+const PL = 22;
+const PR = 22;
+const BY = 82;
+const BH = 22;
+const BAR_TOP = BY - BH / 2;
+const BAR_BOT = BY + BH / 2;
+const GROSS_Y1 = BAR_TOP - 53;
+const GROSS_Y2 = BAR_TOP - 40;
+const A_PCT = BAR_TOP - 27;
+const A_NM = BAR_TOP - 14;
+const B_TICK = BAR_BOT + 5;
+const B_THRESH = BAR_BOT + 16;
+const TAXABLE_Y = BAR_BOT + 40;
+/** Room below the bar: the threshold and taper labels, and the taxable income marker when there is one. */
+const HEIGHT = BAR_BOT + 36;
+const HEIGHT_WITH_TAXABLE = TAXABLE_Y + 20;
+/** The bar never shows less than this much income, so small incomes don't fill it. */
+const MIN_DOMAIN = 30_000;
+const DOMAIN_HEADROOM = 1.08;
+const MIN_THRESH_GAP = 52;
+
+/** Rough text width, for keeping labels apart (system-ui averages ~0.56em a character). */
+const textWidth = (text: string, size: number) => text.length * size * 0.56;
+
+function useWidth(fallback: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(fallback);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => el.clientWidth > 200 && setWidth(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
+interface Tip { x: number; lines: string[] }
+
+function zoneTip(z: BandZone, pic: TaxBandPicture, money: (v: number) => string): string[] {
+  switch (z.kind) {
+    case 'nil': return ['0% — Personal allowance', `Allowance: ${money(z.to - z.from)}`, 'No income tax on this portion'];
+    case 'basic':
+    case 'higher':
+    case 'additional': {
+      const lines = [`${formatRate(z.rate!)} — ${z.name}`, `${money(z.to - z.from)} of income, ${money(z.from)} to ${money(z.to)}`, `Tax: ${money((z.to - z.from) * z.rate!)}`];
+      if (z.kind === 'higher' && pic.taper && pic.taper.to > z.from) lines.push(`${money(pic.taper.from)} to ${money(pic.taper.to)}: 60% effective, as the allowance tapers by £1 for every £2`);
+      return lines;
+    }
+    case 'dividends': return ['Company dividends', money(z.to - z.from), 'Not taxed yet: dividend tax comes in Phase 3d'];
+    case 'taxFree': return ['Tax-free income', ...pic.taxFreeParts.map((p) => `  ${p.label}: ${money(p.amount)}`)];
+  }
+}
+
+function PersonBar({ pic, money }: { pic: TaxBandPicture; money: (v: number) => string }) {
+  const [ref, W] = useWidth(900);
+  const [tip, setTip] = useState<Tip | null>(null);
+  const id = useId().replace(/:/g, '');
+  const TW = W - PL - PR;
+  const domain = Math.max(pic.gross * DOMAIN_HEADROOM, MIN_DOMAIN);
+  const px = (v: number) => PL + Math.min(1, Math.max(0, v / domain)) * TW;
+
+  // labels above the bar: skip any that would overlap the one before
+  const used: Record<string, number> = {};
+  const label = (row: string, text: string, cx: number, y: number, size: number, weight: number, fill: string, gap = 4): ReactNode => {
+    const w = textWidth(text, size);
+    const left = cx - w / 2;
+    if (left - (used[row] ?? -Infinity) < gap) return null;
+    used[row] = left + w;
+    return <text key={`${row}-${text}-${cx}`} x={cx} y={y} textAnchor="middle" fontSize={size} fontWeight={weight} fill={fill}>{text}</text>;
+  };
+
+  const zoneLabels = pic.zones.flatMap((z) => {
+    const x1 = px(z.from);
+    const x2 = px(z.to);
+    const w = x2 - x1;
+    const mid = (x1 + x2) / 2;
+    const col = z.kind === 'nil' ? HINT : z.kind === 'dividends' ? '#2980b9' : z.kind === 'taxFree' ? '#0f6e56' : '#2a2a26';
+    const pct = z.rate == null ? (z.kind === 'taxFree' ? 'Tax-free' : 'Not taxed yet') : formatRate(z.rate);
+    const name = z.kind === 'taxFree' ? '' : z.kind === 'dividends' ? 'Dividends' : z.name;
+    return [
+      w > 26 ? label('pct', pct, mid, A_PCT, 11, 600, col, 5) : null,
+      w > 52 && name ? label('nm', name, mid, A_NM, 9, 400, col) : null,
+    ];
+  });
+  const taperLabel = pic.taper && px(pic.taper.to) - px(pic.taper.from) > 40
+    ? <text x={(px(pic.taper.from) + px(pic.taper.to)) / 2} y={BAR_BOT + 28} textAnchor="middle" fontSize={9} fontWeight={500} fill={TAPER}>60% effective: allowance taper</text>
+    : null;
+
+  // threshold ticks under the bar, thinned where they'd collide
+  const xTot = px(pic.gross);
+  let lastX = -Infinity;
+  const ticks = pic.thresholds.flatMap((v) => {
+    const x = px(v);
+    if (v > 0 && Math.abs(x - xTot) < MIN_THRESH_GAP) return [];
+    const showText = x - lastX >= MIN_THRESH_GAP - 10;
+    if (showText) lastX = x;
+    return [
+      <line key={`t${v}`} x1={x} x2={x} y1={BAR_BOT} y2={B_TICK} stroke="rgba(74,74,70,0.3)" />,
+      showText ? <text key={`l${v}`} x={x} y={B_THRESH} textAnchor={v === 0 ? 'start' : 'middle'} fontSize={9} fontWeight={300} fill={HINT}>{money(v)}</text> : null,
+    ];
+  });
+
+  const hasTaxable = pic.taxedTo < pic.gross - 0.005;
+  const xt = px(pic.taxedTo);
+  const diamond = (x: number, r: number, fill: string) => <path d={`M${x},${BY - r} L${x + r},${BY} L${x},${BY + r} L${x - r},${BY} Z`} fill={fill} />;
+
+  return (
+    <div ref={ref} className="relative w-full" onMouseLeave={() => setTip(null)}>
+      <svg width={W} height={hasTaxable ? HEIGHT_WITH_TAXABLE : HEIGHT} role="img" aria-label={`Income ${money(pic.gross)} across the tax bands`} className="block">
+        <defs>
+          <pattern id={`${id}-taper`} width={5} height={5} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width={5} height={5} fill="#f5ddc8" /><line x1={0} y1={0} x2={0} y2={5} stroke={TAPER} strokeWidth={1.5} strokeOpacity={0.6} />
+          </pattern>
+          <pattern id={`${id}-free`} width={5} height={5} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width={5} height={5} fill="rgba(184,217,227,0.4)" /><line x1={0} y1={0} x2={0} y2={5} stroke="#4a90a4" strokeWidth={1.5} strokeOpacity={0.55} />
+          </pattern>
+        </defs>
+
+        {pic.zones.map((z) => (
+          <rect
+            key={z.kind} data-zone={z.kind} x={px(z.from)} y={BAR_TOP} width={Math.max(0, px(z.to) - px(z.from))} height={BH}
+            fill={z.kind === 'taxFree' ? `url(#${id}-free)` : ZONE_FILL[z.kind]}
+            onMouseMove={(e) => setTip({ x: e.nativeEvent.offsetX, lines: zoneTip(z, pic, money) })}
+          />
+        ))}
+        {pic.taper && (
+          <rect data-zone="taper" x={px(pic.taper.from)} y={BAR_TOP} width={Math.max(0, px(pic.taper.to) - px(pic.taper.from))} height={BH} fill={`url(#${id}-taper)`} pointerEvents="none" />
+        )}
+        {pic.zones.filter((z) => z.kind === 'dividends' || z.kind === 'taxFree').map((z) => (
+          <line key={`edge-${z.kind}`} x1={px(z.from)} x2={px(z.from)} y1={BAR_TOP - 4} y2={BAR_BOT + 4} stroke={z.kind === 'taxFree' ? '#4a90a4' : 'rgba(41,128,185,0.5)'} strokeWidth={1.5} />
+        ))}
+
+        {zoneLabels}
+        {taperLabel}
+
+        {/* total income marker */}
+        <line x1={xTot} x2={xTot} y1={BAR_TOP - 8} y2={BAR_BOT + 8} stroke={GREEN} strokeWidth={2} />
+        {diamond(xTot, 5, GREEN)}
+        <text x={W - PR} y={GROSS_Y1} textAnchor="end" fontSize={10.5} fontWeight={500} fill={GREEN}>{money(pic.gross)}</text>
+        <text x={W - PR} y={GROSS_Y2} textAnchor="end" fontSize={9} fontWeight={300} fill={HINT}>Total income</text>
+
+        {/* taxable income marker, where tax-free or untaxed income follows */}
+        {hasTaxable && (
+          <>
+            <line x1={xt} x2={xt} y1={BAR_TOP - 6} y2={BAR_BOT + 6} stroke={TAXABLE} strokeWidth={1.5} strokeDasharray="4 3" />
+            {diamond(xt, 4, TAXABLE)}
+            <text x={Math.max(PL + 50, Math.min(W - PR - 50, xt))} y={TAXABLE_Y} textAnchor="middle" fontSize={9.5} fontWeight={600} fill={TAXABLE}>{money(pic.taxedTo)}</text>
+            <text x={Math.max(PL + 50, Math.min(W - PR - 50, xt))} y={TAXABLE_Y + 12} textAnchor="middle" fontSize={8.5} fontWeight={300} fill={HINT}>Taxable income</text>
+          </>
+        )}
+
+        {ticks}
+      </svg>
+      {tip && (
+        <div
+          role="tooltip" className="pointer-events-none absolute z-20 w-[230px] -translate-y-full rounded-md bg-[#1a1a18] px-3 py-2 text-[11px] leading-[1.6] text-white shadow-[0_4px_16px_rgba(0,0,0,.3)]"
+          style={{ left: Math.max(0, Math.min(W - 230, tip.x - 115)), top: BAR_TOP - 10 }}
+        >
+          {tip.lines.map((l, i) => <div key={i} className="whitespace-pre">{l}</div>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Legend({ taper, taxable, free }: { taper: boolean; taxable: boolean; free: boolean }) {
+  const hatch = (line: string, fill: string) => ({ background: `repeating-linear-gradient(45deg, ${line} 0, ${line} 1.5px, transparent 0, transparent 4px), ${fill}` });
+  return (
+    <div className="mb-3.5 flex flex-wrap gap-4 text-[11px] text-[#4a4a46]">
+      <span className="flex items-center gap-1.5"><span className="h-0.5 w-[18px]" style={{ background: GREEN }} />Total income</span>
+      {taxable && <span className="flex items-center gap-1.5"><span className="w-[18px] border-t-2 border-dashed" style={{ borderColor: TAXABLE }} />Taxable income (dashed line)</span>}
+      {free && <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-3.5 rounded-sm" style={hatch('#4a90a4', '#b8d9e3')} />Tax-free income</span>}
+      {taper && <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-3.5 rounded-sm" style={hatch(TAPER, '#f5ddc8')} />Allowance taper (60% effective rate)</span>}
+    </div>
+  );
+}
+
+/** Each client's income across the tax bands for the year. */
+export function TaxBandChart({ year, rows, clients, k, avatar }: {
+  year: ProjectionYear; rows: IncomeSourceRow[]; clients: Person[]; k: number; avatar: (personId: string) => ReactNode;
+}) {
+  const money = (v: number) => formatPounds(v / k);
+  const pictures = clients.map((c) => ({ c, pic: taxBandPicture(year, rows, c.id) })).filter((x) => x.pic) as { c: Person; pic: TaxBandPicture }[];
+  if (pictures.length === 0) return <p className="py-1 text-[13px] text-[#9B9B94]">No income this year.</p>;
+  return (
+    <div>
+      <Legend
+        taper={pictures.some((x) => x.pic.taper)}
+        taxable={pictures.some((x) => x.pic.taxedTo < x.pic.gross - 0.005)}
+        free={pictures.some((x) => x.pic.zones.some((z) => z.kind === 'taxFree'))}
+      />
+      {pictures.map(({ c, pic }, i) => (
+        <div key={c.id} aria-label={`${c.firstName}’s income and tax bands`} role="group" className={i > 0 ? 'mt-5 border-t-[0.5px] border-black/8 pt-5' : 'mb-5'}>
+          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-[#6B6B65]">{avatar(c.id)}{c.firstName} — gross income {money(pic.gross)}</div>
+          <PersonBar pic={pic} money={money} />
+        </div>
+      ))}
+      <p className="mt-1 text-[10px] text-[#a8a8a0]">
+        Hover over a bar for each band’s figures. Each bar is drawn to its own person’s income. Pension relief, salary sacrifice and Gift Aid zones arrive in Phase 3f.
+      </p>
+    </div>
+  );
+}

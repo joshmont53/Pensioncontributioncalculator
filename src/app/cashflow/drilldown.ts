@@ -83,3 +83,78 @@ export function agesText(year: ProjectionYear, people: Pick<Person, 'id' | 'firs
     .map(({ p, py }) => `${p.firstName} aged ${py!.age}`)
     .join(', ');
 }
+
+// ------------------------------------------------------------------ tax-band visual (FAT-61)
+
+export type ZoneKind = 'nil' | 'basic' | 'higher' | 'additional' | 'dividends' | 'taxFree';
+
+export interface BandZone {
+  kind: ZoneKind;
+  /** Where the zone starts and ends on the person's income, from £0. */
+  from: number;
+  to: number;
+  /** Income tax rate on the zone; null where none is charged yet. */
+  rate: number | null;
+  name: string;
+}
+
+export interface TaxBandPicture {
+  gross: number;
+  /** Where non-savings income (the income taxed through the bands) ends. */
+  taxedTo: number;
+  zones: BandZone[];
+  /** Where the allowance taper gives a 60% effective rate (shown over the higher band, not a band of its own). */
+  taper: { from: number; to: number } | null;
+  /** Ticks under the bar: £0, the allowance, the higher rate threshold, the taper limit, the additional rate threshold. */
+  thresholds: number[];
+  /** What makes up the tax-free zone. */
+  taxFreeParts: { label: string; amount: number }[];
+}
+
+const BAND_NAMES = { basic: 'Basic rate', higher: 'Higher rate', additional: 'Additional rate' } as const;
+
+/**
+ * One person's income laid along a bar, from the engine's figures:
+ * non-savings income through the allowance and bands, then dividends (not
+ * taxed until Phase 3d), then tax-free income (including any trading
+ * allowance).
+ */
+export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], personId: string): TaxBandPicture | null {
+  const p = year.people.find((x) => x.personId === personId);
+  const d = p?.taxDetail;
+  if (!p || !d || p.grossIncome <= 0) return null;
+  const it = d.incomeTax;
+  const s = d.incomeTaxSettings;
+  const taxedTo = it.personalAllowanceUsed + it.taxableIncome;
+  const mine = rows.filter((r) => r.personId === personId);
+  const dividends = mine.filter((r) => r.incomeType === 'company_dividend').reduce((t, r) => t + r.amount, 0);
+  const allowance = year.lines.find((l) => l.personId === personId && l.label === 'Trading allowance')?.amount ?? 0;
+
+  const zones: BandZone[] = [];
+  if (it.personalAllowanceUsed > 0) zones.push({ kind: 'nil', from: 0, to: it.personalAllowanceUsed, rate: 0, name: 'Nil rate' });
+  let at = it.personalAllowanceUsed;
+  for (const b of it.bands) {
+    if (b.amount <= 0) continue;
+    zones.push({ kind: b.band, from: at, to: at + b.amount, rate: b.rate, name: BAND_NAMES[b.band] });
+    at += b.amount;
+  }
+  if (dividends > 0) zones.push({ kind: 'dividends', from: taxedTo, to: taxedTo + dividends, rate: null, name: 'Dividends' });
+  const taxFreeFrom = taxedTo + dividends;
+  if (p.grossIncome - taxFreeFrom > 0.005) zones.push({ kind: 'taxFree', from: taxFreeFrom, to: p.grossIncome, rate: null, name: 'Tax-free' });
+
+  const limit = s.personalAllowanceIncomeLimit;
+  const taperEnd = limit + 2 * s.personalAllowance;
+  const taper = it.adjustedNetIncome > limit && taxedTo > limit ? { from: limit, to: Math.min(taxedTo, taperEnd) } : null;
+
+  const higherFrom = it.personalAllowance + s.basicRateLimit;
+  const additionalFrom = it.personalAllowance + Math.max(s.basicRateLimit, s.additionalRateThreshold);
+  const thresholds = [0, it.personalAllowance, ...[higherFrom, taper ? limit : NaN, additionalFrom].filter((v) => v < taxedTo)]
+    .filter((v, i, all) => Number.isFinite(v) && all.indexOf(v) === i)
+    .sort((a, b) => a - b);
+
+  const taxFreeParts = [
+    ...mine.filter((r) => r.treatment.tone === 'free').map((r) => ({ label: r.description !== '—' ? r.description : r.category, amount: r.amount })),
+    ...(allowance > 0 ? [{ label: 'Trading allowance', amount: allowance }] : []),
+  ];
+  return { gross: p.grossIncome, taxedTo, zones, taper, thresholds, taxFreeParts };
+}

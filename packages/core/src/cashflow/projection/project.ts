@@ -173,7 +173,8 @@ function personYear(p: PersonPlan, year: number, age: number | null, base: numbe
   const nonSavingsIncome = employment.reduce((t, e) => t + e, 0) + trading.profit + partnership + sum(['other_taxable']);
   const grossIncome = amounts.reduce((t, a) => t + a.total, 0);
 
-  const it = incomeTax({ nonSavingsIncome, taxResidency: p.person.taxResidency }, incomeTaxSettings(cfg));
+  const itSettings = incomeTaxSettings(cfg);
+  const it = incomeTax({ nonSavingsIncome, taxResidency: p.person.taxResidency }, itSettings);
   const niSettings = nationalInsuranceSettings(cfg);
   const ni = nationalInsurance({ taxYear: year, employmentEarnings: employment, class4Profits: trading.profit + partnership, statePensionAge: p.spa }, niSettings);
   const tax = it.tax + ni.total;
@@ -198,7 +199,7 @@ function personYear(p: PersonPlan, year: number, age: number | null, base: numbe
   const notes = [...it.warnings, ...trading.warnings, ...ni.notes, ...(sum(['company_dividend']) > 0 ? [DIVIDENDS_NOT_TAXED_NOTE] : [])];
   notes.forEach((text, k) => lines.push({ id: `${year}:note:${personId}:${k}`, category: 'note', personId, amount: 0, label: 'Note', explanation: text }));
 
-  return { personId, age, alive: true, grossIncome, tax, netIncome: grossIncome - tax, taxDetail: { incomeTax: it, nationalInsurance: ni, nationalInsuranceSettings: niSettings } };
+  return { personId, age, alive: true, grossIncome, tax, netIncome: grossIncome - tax, taxDetail: { incomeTax: it, incomeTaxSettings: itSettings, nationalInsurance: ni, nationalInsuranceSettings: niSettings } };
 }
 
 /** Projects a case under one scenario, year by year. */
