@@ -31,6 +31,7 @@ One JSON file per worked example, named `<id>.json`:
 ```
 
 - `calculator` names an adapter in `tests/cashflow/golden/calculators.ts` (input object in, named £ lines out).
+  - `projection.year` (Phase 2 on) runs the whole engine, `project()`, on a case built from the input with the shipped settings, and reports the fixture's tax year. Lines are per person, `<key>.grossIncome`, `.tradingAllowance`, `.personalAllowance`, `.taxableIncome`, `.basicRateTax`, `.higherRateTax`, `.additionalRateTax`, `.incomeTax`, `.class1`, `.class1AnnualMaximumReduction`, `.class4`, `.class4AnnualMaximumReduction`, `.nationalInsurance`, `.totalTax`, `.netIncome` and `.cashReserve`, and for the household, `household.externalIncome`, `.tax`, `.netIncome` and `.cashReserves`. People need a date of birth for a fixture after the first projected year.
 - `expected` lists the lines to check. Each one is compared to the penny.
 - `workings` and `source` must let someone reproduce the figures without the code.
 - `signedOff` stays `null` until the adviser approves: `{ "by": "adviser", "date": "YYYY-MM-DD" }`. Unsigned fixtures still run; `pnpm test` lists them.

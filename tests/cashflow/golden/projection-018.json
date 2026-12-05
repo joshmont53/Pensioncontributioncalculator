@@ -1,0 +1,39 @@
+{
+  "id": "projection-018",
+  "title": "£60,000 salary, reaching State Pension age on 15 June 2029, 2029/30",
+  "phase": "2",
+  "calculator": "projection.year",
+  "taxYear": 2029,
+  "input": {
+    "startTaxYear": 2029,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1962-06-15"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 60000
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 60000,
+    "ann.incomeTax": 11432,
+    "ann.class1": 615.73,
+    "ann.nationalInsurance": 615.73,
+    "ann.totalTax": 12047.73,
+    "ann.netIncome": 47952.27
+  },
+  "workings": [
+    "Born 15 June 1962: State Pension age 67, reached 15 June 2029.",
+    "Thresholds still frozen in 2029/30: income tax £11,432 as projection-004.",
+    "6 April 2029 to 15 June 2029 is 70 days of the 365-day tax year. Class 1 is charged on earnings before then, taken as spread evenly (agreed in FAT-58): the year’s Class 1 of £3,210.60 × 70 ÷ 365 = £615.7315 → £615.73.",
+    "Total tax £12,047.73; net £47,952.27."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15). State Pension age: Pensions Act 2007 timetable (67 for those born 6 March 1961 to 5 April 1977). Earnings apportioned by days, as agreed in FAT-58.",
+  "signedOff": null
+}

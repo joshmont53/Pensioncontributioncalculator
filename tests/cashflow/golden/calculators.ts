@@ -4,7 +4,7 @@
 
 import { z } from 'zod';
 import { computeTax, DEFAULT_CONFIG } from '@calc/core';
-import { incomeTax, incomeTaxSettings, resolveYearConfig, TAX_RESIDENCIES } from '@calc/core/cashflow';
+import { cashReserveId, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, TAX_RESIDENCIES } from '@calc/core/cashflow';
 import type { GoldenCalculator } from './harness';
 
 function configFor(taxYear: number) {
@@ -28,7 +28,91 @@ const CashFlowIncomeTaxInput = z.object({
   taxResidency: z.enum(TAX_RESIDENCIES).default('ruk'),
 });
 
+const ProjectionYearInput = z.object({
+  /** First projected tax year; defaults to the fixture's tax year. */
+  startTaxYear: z.number().int().optional(),
+  /** Clients, each with a short key used in the output lines (e.g. "ann"). */
+  people: z.array(z.object({
+    key: z.string().regex(/^[a-z]+$/),
+    dateOfBirth: z.iso.date().nullable().default(null),
+    /** Kept late so no one dies inside a fixture's year. */
+    ageAtDeath: z.number().int().default(95),
+  })).min(1),
+  incomes: z.array(z.object({
+    person: z.string(),
+    type: z.enum(INCOME_TYPES),
+    /** £ per `frequency`, in the first projected year's money. */
+    amount: z.number().min(0),
+    frequency: z.enum(FREQUENCIES).default('annual'),
+    bonus: z.number().min(0).default(0),
+    usesTradingAllowance: z.boolean().default(false),
+    escalation: z.enum(ESCALATION_TYPES).default('none'),
+    escalationRate: z.number().nullable().default(null),
+  })),
+});
+
 export const CALCULATORS: Record<string, GoldenCalculator> = {
+  /**
+   * The whole projection engine (FAT-62): runs project() on a case built from
+   * the input with the shipped settings, and reports the fixture's tax year,
+   * per person ("<key>.<line>") and for the household.
+   */
+  'projection.year': (input, taxYear) => {
+    const v = ProjectionYearInput.parse(input);
+    const start = v.startTaxYear ?? taxYear;
+    const people = v.people.map((p) => ({
+      id: p.key, firstName: p.key, lastName: 'Golden', dateOfBirth: p.dateOfBirth, sex: null, taxResidency: 'ruk' as const,
+      isClient: true, dateOfDeath: null, archivedAt: null,
+    }));
+    const incomes = v.incomes.map((i, n) => {
+      if (!people.some((p) => p.id === i.person)) throw new Error(`Income ${n + 1} belongs to unknown person "${i.person}"`);
+      return {
+        id: `income-${n + 1}`, personId: i.person, incomeType: i.type, description: null, amount: i.amount, frequency: i.frequency,
+        startTaxYear: null, endTaxYear: null, escalationType: i.escalation, escalationRate: i.escalationRate,
+        employment: i.type === 'employment' ? { bonusAmount: i.bonus } : null,
+        selfEmployment: i.type === 'self_employment' ? { usesTradingAllowance: i.usesTradingAllowance } : null,
+      };
+    });
+    const projection = project(
+      { caseRecord: { id: 'case', startTaxYear: start, valuationDate: `${start}-06-01` }, people, profiles: v.people.map((p) => ({ personId: p.key, ageAtDeath: p.ageAtDeath })), incomes },
+      { id: 'scenario', caseId: 'case' },
+      { overrides: [] },
+    );
+    const y = projection.years.find((x) => x.year === taxYear);
+    if (!y) throw new Error(`${taxYear} isn’t in the projection`);
+
+    const out: Record<string, number> = {};
+    for (const p of y.people) {
+      const k = p.personId;
+      const it = p.taxDetail?.incomeTax;
+      const ni = p.taxDetail?.nationalInsurance;
+      const band = (name: string) => it?.bands.find((b) => b.band === name)?.tax ?? 0;
+      Object.assign(out, {
+        [`${k}.grossIncome`]: p.grossIncome,
+        [`${k}.tradingAllowance`]: y.lines.find((l) => l.personId === k && l.label === 'Trading allowance')?.amount ?? 0,
+        [`${k}.personalAllowance`]: it?.personalAllowance ?? 0,
+        [`${k}.taxableIncome`]: it?.taxableIncome ?? 0,
+        [`${k}.basicRateTax`]: band('basic'),
+        [`${k}.higherRateTax`]: band('higher'),
+        [`${k}.additionalRateTax`]: band('additional'),
+        [`${k}.incomeTax`]: it?.tax ?? 0,
+        [`${k}.class1`]: ni?.class1.total ?? 0,
+        [`${k}.class1AnnualMaximumReduction`]: ni?.class1.annualMaximumReduction ?? 0,
+        [`${k}.class4`]: ni?.class4.total ?? 0,
+        [`${k}.class4AnnualMaximumReduction`]: ni?.class4.annualMaximumReduction ?? 0,
+        [`${k}.nationalInsurance`]: ni?.total ?? 0,
+        [`${k}.totalTax`]: p.tax,
+        [`${k}.netIncome`]: p.netIncome,
+        [`${k}.cashReserve`]: y.assets.find((a) => a.assetId === cashReserveId(k))?.closing ?? 0,
+      });
+    }
+    out['household.externalIncome'] = y.household.externalIncome;
+    out['household.tax'] = y.household.tax;
+    out['household.netIncome'] = y.people.reduce((t, p) => t + p.netIncome, 0);
+    out['household.cashReserves'] = y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.closing, 0);
+    return out;
+  },
+
   /** Cash flow income tax (FAT-57), with the year's shipped settings from the multi-year tables. */
   'incomeTax.cashflow': (input, taxYear) => {
     const v = CashFlowIncomeTaxInput.parse(input);

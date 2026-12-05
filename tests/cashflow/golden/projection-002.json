@@ -1,0 +1,43 @@
+{
+  "id": "projection-002",
+  "title": "£12,571 salary, 2026/27: £1 over the allowance and primary threshold",
+  "phase": "2",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 12571
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 12571,
+    "ann.personalAllowance": 12570,
+    "ann.taxableIncome": 1,
+    "ann.basicRateTax": 0.2,
+    "ann.higherRateTax": 0,
+    "ann.additionalRateTax": 0,
+    "ann.incomeTax": 0.2,
+    "ann.class1": 0.08,
+    "ann.class4": 0,
+    "ann.nationalInsurance": 0.08,
+    "ann.totalTax": 0.28,
+    "ann.netIncome": 12570.72,
+    "ann.cashReserve": 12570.72
+  },
+  "workings": [
+    "Taxable income = £12,571 − £12,570 = £1 × 20% = £0.20.",
+    "Class 1 = (£12,571 − £12,570) × 8% = £0.08.",
+    "Total tax = £0.20 + £0.08 = £0.28; net income = £12,571 − £0.28 = £12,570.72, all saved to the cash reserve (no outgoings until Phase 4)."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15).",
+  "signedOff": null
+}

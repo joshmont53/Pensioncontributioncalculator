@@ -1,0 +1,39 @@
+{
+  "id": "projection-012",
+  "title": "Self-employed, £60,000 profit, 2026/27: Class 4 upper rate",
+  "phase": "2",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "self_employment",
+        "amount": 60000
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 60000,
+    "ann.tradingAllowance": 0,
+    "ann.taxableIncome": 47430,
+    "ann.incomeTax": 11432,
+    "ann.class1": 0,
+    "ann.class4": 2456.6,
+    "ann.nationalInsurance": 2456.6,
+    "ann.totalTax": 13888.6,
+    "ann.netIncome": 46111.4
+  },
+  "workings": [
+    "Income tax as projection-004: £11,432.",
+    "Class 4 = £37,700 × 6% = £2,262 + £9,730 × 2% = £194.60 = £2,456.60.",
+    "Total tax £13,888.60; net income £60,000 − £13,888.60 = £46,111.40."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15). Trading allowance: ITTOIA 2005 Part 7A (£1,000 in 2026/27, £3,000 from 2027/28 per docs/cashflow/tax-tables.md).",
+  "signedOff": null
+}
