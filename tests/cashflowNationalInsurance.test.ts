@@ -165,6 +165,11 @@ describe('State Pension age cut-off', () => {
     expect(ni([40_000], 0, spa, 2027).class1.total).toBeCloseTo((40_000 - 12_570) * 0.08 * 238 / 366, 8);
   });
 
+  it('unknown (no date of birth): charged as if under State Pension age all year', () => {
+    expect(shareOfYearBeforeStatePensionAge(2040, null)).toBe(1);
+    expect(nationalInsurance({ taxYear: 2026, employmentEarnings: [30_000], class4Profits: 0, statePensionAge: null }, s2026).total).toBeCloseTo(17_430 * 0.08, 8);
+  });
+
   it('born before 6 October 1954: over State Pension age; earlier years aren’t worked out', () => {
     const spa = statePensionAge('1950-06-01');
     expect(ni([30_000], 30_000, spa).total).toBe(0);
