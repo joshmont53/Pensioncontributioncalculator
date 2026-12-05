@@ -83,20 +83,20 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `ni.primaryThreshold` | Class 1 primary threshold (employee) | £ a year | £0 to £100,000,000 | yes | Phase 2: National Insurance |
-| `ni.upperEarningsLimit` | Class 1 upper earnings limit | £ a year | £0 to £100,000,000 | yes | Phase 2: National Insurance |
-| `ni.lowerEarningsLimitWeekly` | Lower earnings limit (State Pension qualifying year) | £ a week | £0 to £100,000 | yes | Phase 2: National Insurance |
-| `ni.employeeMainRate` | Employee rate (PT to UEL) | rate | 0% to 100% |  | Phase 2: National Insurance |
-| `ni.employeeUpperRate` | Employee rate (above UEL) | rate | 0% to 100% |  | Phase 2: National Insurance |
-| `ni.secondaryThreshold` | Employer secondary threshold | £ a year | £0 to £100,000,000 | yes | Phase 2: National Insurance |
-| `ni.employerRate` | Employer rate | rate | 0% to 100% |  | Phase 2: National Insurance |
-| `ni.class4LowerProfitsLimit` | Class 4 lower profits limit | £ a year | £0 to £100,000,000 | yes | Phase 2: National Insurance |
-| `ni.class4UpperProfitsLimit` | Class 4 upper profits limit | £ a year | £0 to £100,000,000 | yes | Phase 2: National Insurance |
-| `ni.class4MainRate` | Class 4 main rate | rate | 0% to 100% |  | Phase 2: National Insurance |
-| `ni.class4UpperRate` | Class 4 rate above upper profits limit | rate | 0% to 100% |  | Phase 2: National Insurance |
-| `ni.class2SmallProfitsThreshold` | Class 2 small profits threshold | £ a year | £0 to £100,000,000 | yes | Phase 2: National Insurance |
-| `ni.class2VoluntaryWeekly` | Class 2 voluntary rate | £ a week | £0 to £100,000 | yes | Phase 2: National Insurance |
-| `ni.class3Weekly` | Class 3 voluntary rate | £ a week | £0 to £100,000 | yes | Phase 2: National Insurance |
+| `ni.primaryThreshold` | Class 1 primary threshold (employee) | £ a year | £0 to £100,000,000 | yes | National Insurance |
+| `ni.upperEarningsLimit` | Class 1 upper earnings limit | £ a year | £0 to £100,000,000 | yes | National Insurance |
+| `ni.lowerEarningsLimitWeekly` | Lower earnings limit (State Pension qualifying year) | £ a week | £0 to £100,000 | yes | Phase 3a: State Pension |
+| `ni.employeeMainRate` | Employee rate (PT to UEL) | rate | 0% to 100% |  | National Insurance |
+| `ni.employeeUpperRate` | Employee rate (above UEL) | rate | 0% to 100% |  | National Insurance |
+| `ni.secondaryThreshold` | Employer secondary threshold | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
+| `ni.employerRate` | Employer rate | rate | 0% to 100% |  | Phase 3f: reliefs |
+| `ni.class4LowerProfitsLimit` | Class 4 lower profits limit | £ a year | £0 to £100,000,000 | yes | National Insurance |
+| `ni.class4UpperProfitsLimit` | Class 4 upper profits limit | £ a year | £0 to £100,000,000 | yes | National Insurance |
+| `ni.class4MainRate` | Class 4 main rate | rate | 0% to 100% |  | National Insurance |
+| `ni.class4UpperRate` | Class 4 rate above upper profits limit | rate | 0% to 100% |  | National Insurance |
+| `ni.class2SmallProfitsThreshold` | Class 2 small profits threshold | £ a year | £0 to £100,000,000 | yes | Phase 3a: State Pension |
+| `ni.class2VoluntaryWeekly` | Class 2 voluntary rate | £ a week | £0 to £100,000 | yes | Phase 3a: State Pension |
+| `ni.class3Weekly` | Class 3 voluntary rate | £ a week | £0 to £100,000 | yes | Phase 3a: State Pension |
 | `ni.salarySacrificeNicExemptCap` | Salary sacrifice pension contributions free of NI (cap) | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
 
 ### Capital gains tax

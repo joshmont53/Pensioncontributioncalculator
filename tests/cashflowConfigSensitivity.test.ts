@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CONFIG_CONSUMERS, CONFIG_KEYS, CONFIG_REGISTRY, CONFIG_USAGE, ECONOMIC_KEYS, TAX_KEYS, TAX_TABLE, UPRATE_METHODS,
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
-  incomeTax, incomeTaxSettings, settingNumber, tradingProfit,
+  incomeTax, incomeTaxSettings, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -236,6 +236,11 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
   tradingProfit: (overrides) =>
     resolve(overrides, LAST).years.map((y) =>
       [500, 2_500, 10_000].map((amount) => tradingProfit([{ amount, usesTradingAllowance: true }], settingNumber(y, 'trading.tradingAllowance')).profit)),
+  // earnings and profits either side of every threshold, alone and together, every year
+  nationalInsurance: (overrides) =>
+    resolve(overrides, LAST).years.map((y) =>
+      [[5_000, 0], [20_000, 0], [60_000, 0], [0, 5_000], [0, 20_000], [0, 60_000], [30_000, 40_000]].map(([earnings, profits]) =>
+        nationalInsurance({ taxYear: y.year, employmentEarnings: [earnings], class4Profits: profits, statePensionAge: { date: '2060-01-01', description: '68' } }, nationalInsuranceSettings(y)).total)),
 };
 
 describe('which calculations use each setting', () => {
