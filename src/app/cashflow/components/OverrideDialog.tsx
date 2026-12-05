@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
 import { toRepositoryError } from '../data/errors';
-import { allowedText, appliesOf, parseInput, toInput, yearsFor, type Applies } from '../settings';
+import { VALUE_LABELS, allowedText, appliesOf, parseInput, toInput, yearsFor, type Applies } from '../settings';
 import { Field, NativeSelect } from './form';
 
 export interface OverrideValues {
@@ -32,7 +32,6 @@ interface Props {
   onSave: (values: OverrideValues) => Promise<void>;
 }
 
-const VALUE_LABELS = { rate: 'Value (%)', gbp: 'Value (£)', gbpWeekly: 'Value (£ a week)', age: 'Value (age)', flag: 'Value' } as const;
 
 /** Add or change one override: value, which years, and a note. */
 export function OverrideDialog({ open, onOpenChange, def, existing, levelText, current, year, years, onSave }: Props) {
@@ -133,6 +132,10 @@ export function OverrideDialog({ open, onOpenChange, def, existing, levelText, c
           <Field id="override-note" label="Note (optional)">
             <Textarea id="override-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Autumn Budget announcement" />
           </Field>
+
+          {!existing && (
+            <p className="text-xs text-[#8a8a84]">Replaces any override already set at this level for those years.</p>
+          )}
 
           {error && (
             <p role="alert" className="text-sm text-red-700">

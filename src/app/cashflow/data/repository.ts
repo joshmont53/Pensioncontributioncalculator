@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
 import {
-  AssumptionOverrideCreateSchema, AssumptionOverrideSchema, AssumptionOverrideUpdateSchema, checkConfigValue,
-  type AssumptionOverride, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
+  AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideSchema, AssumptionOverrideUpdateSchema, checkConfigValue,
+  type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
   AgeAtDeathSetSchema, CasePersonProfileSchema, type AgeAtDeathSet, type CasePersonProfile,
   CaseCloneSchema, CaseCreateSchema, CaseSchema, CaseUpdateSchema,
   ClientCreateSchema, ClientSchema, ClientUpdateSchema,
@@ -280,6 +280,39 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
         ),
       create: (input: AssumptionOverrideCreate) =>
         run(() => overridesT.insert(snakeize(validate(AssumptionOverrideCreateSchema, input)))),
+      /**
+       * Sets a value for a range of years at one level, replacing (splitting)
+       * that level's existing overrides for those years, in one step (FAT-52).
+       */
+      set: (input: AssumptionOverrideCreate): Promise<void> =>
+        run(async () => {
+          const v = validate(AssumptionOverrideCreateSchema, input);
+          const { error } = await db.rpc('set_assumption_override', {
+            p_scope: v.scope,
+            p_case_id: v.caseId as string,
+            p_scenario_id: v.scenarioId as string,
+            p_key: v.key,
+            p_from: v.fromTaxYear as number,
+            p_to: v.toTaxYear as number,
+            p_value: v.value,
+            ...(v.note ? { p_note: v.note } : {}),
+          });
+          if (error) throw fromDatabaseError(error);
+        }),
+      /** Removes one level's override for a range of years (back to the inherited value), splitting as needed. */
+      clear: (input: AssumptionOverrideClear): Promise<void> =>
+        run(async () => {
+          const v = validate(AssumptionOverrideClearSchema, input);
+          const { error } = await db.rpc('clear_assumption_override', {
+            p_scope: v.scope,
+            p_case_id: v.caseId as string,
+            p_scenario_id: v.scenarioId as string,
+            p_key: v.key,
+            p_from: v.fromTaxYear as number,
+            p_to: v.toTaxYear as number,
+          });
+          if (error) throw fromDatabaseError(error);
+        }),
       update: (id: string, patch: AssumptionOverrideUpdate) =>
         run(async () => {
           const v = validate(AssumptionOverrideUpdateSchema, patch);

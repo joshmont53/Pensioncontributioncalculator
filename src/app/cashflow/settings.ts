@@ -2,12 +2,16 @@
 // hot-reload the screens.
 
 import {
-  CONFIG_KEYS, CONFIG_REGISTRY, FIRST_TAX_YEAR, checkConfigValue, formatTaxValue, taxYearOf,
+  CONFIG_KEYS, CONFIG_REGISTRY, FIRST_TAX_YEAR, checkConfigValue, describeSource, formatTaxValue, resolveConfig, taxYearOf,
   type AssumptionOverride, type ConfigKey, type ConfigKeyDef, type ConfigUnit, type ConfigValue, type OverrideLevel,
+  type ResolvedConfig, type YearConfig,
 } from '@calc/core/cashflow';
 
 export const SETTINGS_PATH = '/cash-flow/settings';
 export const assumptionsPath = (caseId: string, scenarioId: string) => `/cash-flow/cases/${caseId}/scenarios/${scenarioId}/assumptions`;
+
+/** Label for the value box, by unit. */
+export const VALUE_LABELS: Record<ConfigUnit, string> = { rate: 'Value (%)', gbp: 'Value (£)', gbpWeekly: 'Value (£ a week)', age: 'Value (age)', flag: 'Value' };
 
 /** How many tax years the year picker and "varies" check cover. */
 export const SETTINGS_YEARS = 50;
@@ -105,3 +109,53 @@ export function yearsFor(applies: Applies, year: number, existing?: Pick<Assumpt
     case 'range': return { fromTaxYear: existing?.fromTaxYear ?? null, toTaxYear: existing?.toTaxYear ?? null };
   }
 }
+
+const LEVELS_UP_TO: Record<OverrideLevel, OverrideLevel[]> = {
+  global: ['global'],
+  case: ['global', 'case'],
+  scenario: ['global', 'case', 'scenario'],
+};
+
+/** Settings as seen at a level: that level's overrides and the ones below it, never the ones above. */
+export function resolveForLevel(ctx: LevelContext, overrides: readonly AssumptionOverride[], firstYear: number, years = SETTINGS_YEARS): ResolvedConfig {
+  return resolveConfig({
+    fromYear: firstYear,
+    toYear: firstYear + years - 1,
+    overrides,
+    caseId: ctx.level === 'global' ? null : ctx.caseId,
+    scenarioId: ctx.level === 'scenario' ? ctx.scenarioId : null,
+    levels: LEVELS_UP_TO[ctx.level],
+  });
+}
+
+export type CellKind = 'own' | 'inherited' | 'default';
+
+export interface CellState {
+  text: string;
+  /** own = overridden at this level; inherited = by a level below; default = shipped figures. */
+  kind: CellKind;
+  /** Where the value came from, for the tooltip. */
+  source: string;
+  /** This level's override covering the year, if any. */
+  own?: { fromTaxYear: number | null; toTaxYear: number | null; note: string | null; value: number };
+}
+
+/** What one grid cell shows. */
+export function cellState(year: YearConfig, key: ConfigKey, level: OverrideLevel, overrides: readonly AssumptionOverride[], ctx: LevelContext): CellState {
+  const def = CONFIG_REGISTRY[key];
+  const src = year.sources[key];
+  const kind: CellKind = src.kind !== 'override' ? 'default' : src.level === level ? 'own' : 'inherited';
+  const ownRow =
+    kind === 'own'
+      ? rowsAtLevel(overrides, ctx, key).find((o) => (o.fromTaxYear ?? 0) <= year.year && year.year <= (o.toTaxYear ?? 9999))
+      : undefined;
+  return {
+    text: formatSetting(year.values[key], def.unit),
+    kind,
+    source: describeSource(src),
+    ...(ownRow ? { own: { fromTaxYear: ownRow.fromTaxYear, toTaxYear: ownRow.toTaxYear, note: ownRow.note, value: ownRow.value } } : {}),
+  };
+}
+
+/** Short form for grid cells: no "/wk", so columns stay narrow. */
+export const formatCell = (value: ConfigValue, unit: ConfigUnit) => formatSetting(value, unit).replace('/wk', '');

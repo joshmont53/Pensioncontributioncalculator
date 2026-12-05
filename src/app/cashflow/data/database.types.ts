@@ -414,6 +414,31 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _paint_assumption_override: {
+        Args: {
+          p_case_id: string
+          p_from: number
+          p_key: string
+          p_note: string
+          p_scenario_id: string
+          p_scope: string
+          p_set: boolean
+          p_to: number
+          p_value: number
+        }
+        Returns: undefined
+      }
+      clear_assumption_override: {
+        Args: {
+          p_case_id: string
+          p_from: number
+          p_key: string
+          p_scenario_id: string
+          p_scope: string
+          p_to: number
+        }
+        Returns: undefined
+      }
       clone_case: {
         Args: {
           p_name: string
@@ -493,6 +518,19 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      set_assumption_override: {
+        Args: {
+          p_case_id: string
+          p_from: number
+          p_key: string
+          p_note?: string
+          p_scenario_id: string
+          p_scope: string
+          p_to: number
+          p_value: number
+        }
+        Returns: undefined
       }
       set_base_scenario: {
         Args: { p_scenario_id: string }

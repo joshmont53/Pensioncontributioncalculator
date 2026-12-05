@@ -7,8 +7,8 @@
 
 import { vi } from 'vitest';
 import {
-  AssumptionOverrideCreateSchema, AssumptionOverrideUpdateSchema, checkConfigValue,
-  type AssumptionOverride, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
+  AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideUpdateSchema, checkConfigValue,
+  type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
   AgeAtDeathSetSchema, type AgeAtDeathSet, type CasePersonProfile,
   CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioUpdateSchema,
@@ -82,6 +82,37 @@ function overlaps(a: AssumptionOverride, b: Pick<AssumptionOverride, 'scope' | '
   return a.scope === b.scope && a.caseId === b.caseId && a.scenarioId === b.scenarioId && a.key === b.key
     && lo(a.fromTaxYear) <= hi(b.toTaxYear) && lo(b.fromTaxYear) <= hi(a.toTaxYear);
 }
+/**
+ * Same as the database's set_assumption_override / clear_assumption_override:
+ * cut [from, to] out of one level's rows for a key, optionally insert a value,
+ * then join touching rows with the same value and note.
+ */
+function paint(
+  rows: AssumptionOverride[],
+  t: Pick<AssumptionOverride, 'scope' | 'caseId' | 'scenarioId' | 'key' | 'fromTaxYear' | 'toTaxYear'>,
+  set?: { value: number; note: string | null },
+) {
+  const lo = t.fromTaxYear ?? 2000;
+  const hi = t.toTaxYear ?? 2100;
+  const same = (o: AssumptionOverride) => o.scope === t.scope && o.caseId === t.caseId && o.scenarioId === t.scenarioId && o.key === t.key;
+  for (const o of rows.filter((x) => same(x) && (x.fromTaxYear ?? 2000) <= hi && (x.toTaxYear ?? 2100) >= lo)) {
+    rows.splice(rows.indexOf(o), 1);
+    if ((o.fromTaxYear ?? 2000) < lo) rows.push(makeOverride({ ...o, id: newId(), toTaxYear: lo - 1 }));
+    if ((o.toTaxYear ?? 2100) > hi) rows.push(makeOverride({ ...o, id: newId(), fromTaxYear: hi + 1 }));
+  }
+  if (!set) return;
+  rows.push(makeOverride({ ...t, id: newId(), value: set.value, note: set.note?.trim() || null }));
+  const mine = rows.filter(same).sort((a, b) => (a.fromTaxYear ?? 2000) - (b.fromTaxYear ?? 2000));
+  for (let i = 1; i < mine.length; i++) {
+    const prev = mine[i - 1], cur = mine[i];
+    if ((prev.toTaxYear ?? 2100) + 1 === (cur.fromTaxYear ?? 2000) && prev.value === cur.value && prev.note === cur.note) {
+      prev.toTaxYear = cur.toTaxYear;
+      rows.splice(rows.indexOf(cur), 1);
+      mine.splice(i--, 1);
+    }
+  }
+}
+
 const OVERLAP = 'This setting already has an override at this level covering some of those years. Change or remove that one first.';
 
 export interface FakeData {
@@ -288,6 +319,13 @@ export function fakeRepository(initial: FakeData = {}) {
         const o = makeOverride(v);
         db.overrides.push(o);
         return { ...o };
+      }),
+      set: vi.fn(async (input: AssumptionOverrideCreate) => {
+        const v = check(AssumptionOverrideCreateSchema, input);
+        paint(db.overrides, v, { value: v.value, note: v.note });
+      }),
+      clear: vi.fn(async (input: AssumptionOverrideClear) => {
+        paint(db.overrides, check(AssumptionOverrideClearSchema, input));
       }),
       update: vi.fn(async (id: string, values: AssumptionOverrideUpdate) => {
         const v = check(AssumptionOverrideUpdateSchema, values);

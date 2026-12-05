@@ -380,6 +380,29 @@ describe('assumption overrides (FAT-49)', () => {
     expect([e.code, e.message]).toEqual(['conflict', 'This setting already has an override at this level covering some of those years. Change or remove that one first.']);
   });
 
+  it('sets a range of years through set_assumption_override (FAT-52)', async () => {
+    const { repo, calls } = fakeDb(ok(null));
+    await repo.overrides.set({ scope: 'case', caseId: CASE, key: 'economic.cpi', fromTaxYear: 2030, value: 0.03, note: ' Sticky ' });
+    expect(calls).toEqual([{ target: 'rpc:set_assumption_override', chain: [['args', [{
+      p_scope: 'case', p_case_id: CASE, p_scenario_id: null, p_key: 'economic.cpi', p_from: 2030, p_to: null, p_value: 0.03, p_note: 'Sticky',
+    }]]] }]);
+  });
+
+  it('clears a range of years through clear_assumption_override', async () => {
+    const { repo, calls } = fakeDb(ok(null));
+    await repo.overrides.clear({ scope: 'global', key: 'economic.cpi', fromTaxYear: 2030, toTaxYear: 2030 });
+    expect(calls).toEqual([{ target: 'rpc:clear_assumption_override', chain: [['args', [{
+      p_scope: 'global', p_case_id: null, p_scenario_id: null, p_key: 'economic.cpi', p_from: 2030, p_to: 2030,
+    }]]] }]);
+  });
+
+  it('set and clear check the value and level before sending', async () => {
+    const { repo, calls } = fakeDb();
+    expect((await rejection(repo.overrides.set({ scope: 'global', key: 'economic.cpi', value: 0.5 }))).code).toBe('validation');
+    expect((await rejection(repo.overrides.clear({ scope: 'case', key: 'economic.cpi' }))).code).toBe('validation');
+    expect(calls).toEqual([]);
+  });
+
   it('deletes, and reports not found when nothing was deleted', async () => {
     const { repo } = fakeDb(ok([{ id: P2 }]), ok([]));
     await repo.overrides.delete(P2);

@@ -87,7 +87,7 @@ describe('adviser defaults (Settings page)', () => {
     type('Value (%)', '2.5');
     fireEvent.click(dialog().getByRole('button', { name: 'Save override' }));
     await waitFor(() => expect(setting('CPI inflation').getByText('2.5%')).toBeTruthy());
-    expect(fake.repo.overrides.create).toHaveBeenCalledWith({
+    expect(fake.repo.overrides.set).toHaveBeenCalledWith({
       scope: 'global', caseId: null, scenarioId: null, key: 'economic.cpi', value: 0.025, fromTaxYear: null, toTaxYear: null, note: null,
     });
     expect(setting('CPI inflation').getByText('Adviser default, all years')).toBeTruthy();
@@ -103,18 +103,28 @@ describe('adviser defaults (Settings page)', () => {
     type('Value (%)', '30');
     fireEvent.click(dialog().getByRole('button', { name: 'Save override' }));
     expect(await dialog().findByText('CPI inflation must be between -20% and 20%')).toBeTruthy();
-    expect(fake.repo.overrides.create).not.toHaveBeenCalled();
+    expect(fake.repo.overrides.set).not.toHaveBeenCalled();
   });
 
-  it('shows a clash with existing years in the dialog', async () => {
+  it('a new override replaces this level’s value for those years (no clash)', async () => {
+    const fake = await openSettings(data({ overrides: [makeOverride({ key: 'economic.cpi', value: 0.025 })] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Override CPI inflation' }));
+    expect(dialog().getByText('Replaces any override already set at this level for those years.')).toBeTruthy();
+    type('Value (%)', '3');
+    fireEvent.change(dialog().getByLabelText('Applies to'), { target: { value: 'from' } });
+    type('From tax year', '2030');
+    fireEvent.click(dialog().getByRole('button', { name: 'Save override' }));
+    await waitFor(() => expect(fake.db.overrides.map((o) => [o.fromTaxYear, o.toTaxYear, o.value])).toEqual(expect.arrayContaining([[null, 2029, 0.025], [2030, null, 0.03]])));
+    expect(fake.db.overrides).toHaveLength(2);
+  });
+
+  it('shows a database refusal in the dialog', async () => {
     const fake = await openSettings();
-    fake.repo.overrides.create.mockRejectedValueOnce(
-      new RepositoryError('conflict', 'This setting already has an override at this level covering some of those years. Change or remove that one first.'),
-    );
+    fake.repo.overrides.set.mockRejectedValueOnce(new RepositoryError('permission', "You don't have permission to do that."));
     fireEvent.click(screen.getByRole('button', { name: 'Override CPI inflation' }));
     type('Value (%)', '3');
     fireEvent.click(dialog().getByRole('button', { name: 'Save override' }));
-    expect(await dialog().findByText(/already has an override at this level/)).toBeTruthy();
+    expect(await dialog().findByText("You don't have permission to do that.")).toBeTruthy();
   });
 
   it('overrides a yes/no tax setting', async () => {
@@ -125,7 +135,7 @@ describe('adviser defaults (Settings page)', () => {
     type('From tax year', '2028');
     fireEvent.click(dialog().getByRole('button', { name: 'Save override' }));
     await waitFor(() =>
-      expect(fake.repo.overrides.create).toHaveBeenCalledWith(expect.objectContaining({ key: 'iht.pensionsInEstate', value: 0, fromTaxYear: 2028, toTaxYear: null })),
+      expect(fake.repo.overrides.set).toHaveBeenCalledWith(expect.objectContaining({ key: 'iht.pensionsInEstate', value: 0, fromTaxYear: 2028, toTaxYear: null })),
     );
   });
 
@@ -171,7 +181,7 @@ describe('case and scenario assumptions', () => {
     type('Note (optional)', 'Sticky inflation');
     fireEvent.click(dialog().getByRole('button', { name: 'Save override' }));
     await waitFor(() => expect(setting('CPI inflation').getByText('Changes in later years')).toBeTruthy());
-    expect(fake.repo.overrides.create).toHaveBeenCalledWith({
+    expect(fake.repo.overrides.set).toHaveBeenCalledWith({
       scope: 'case', caseId: model.id, scenarioId: null, key: 'economic.cpi', value: 0.03, fromTaxYear: 2028, toTaxYear: null, note: 'Sticky inflation',
     });
     expect(setting('CPI inflation').getByText('2%')).toBeTruthy(); // 2026/27
@@ -191,7 +201,7 @@ describe('case and scenario assumptions', () => {
     fireEvent.change(dialog().getByLabelText('Applies to'), { target: { value: 'only' } });
     fireEvent.click(dialog().getByRole('button', { name: 'Save override' }));
     await waitFor(() => expect(setting('CPI inflation').getByText('4%')).toBeTruthy());
-    expect(fake.repo.overrides.create).toHaveBeenCalledWith(
+    expect(fake.repo.overrides.set).toHaveBeenCalledWith(
       expect.objectContaining({ scope: 'scenario', caseId: model.id, scenarioId: early.id, fromTaxYear: 2028, toTaxYear: 2028, value: 0.04 }),
     );
     // the case level still shows its own value

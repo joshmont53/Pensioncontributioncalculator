@@ -67,3 +67,22 @@ export const AssumptionOverrideUpdateSchema = z
   .partial()
   .refine(yearsInOrder, yearsMessage);
 export type AssumptionOverrideUpdate = z.input<typeof AssumptionOverrideUpdateSchema>;
+
+/** Which level, setting and years to clear (back to the inherited value). */
+export const AssumptionOverrideClearSchema = z
+  .object({
+    scope: z.enum(ASSUMPTION_SCOPES),
+    caseId: id.nullish().transform((v) => v ?? null),
+    scenarioId: id.nullish().transform((v) => v ?? null),
+    key: z.string().min(1),
+    ...years,
+  })
+  .superRefine((v, ctx) => {
+    const ok =
+      (v.scope === 'global' && !v.caseId && !v.scenarioId) ||
+      (v.scope === 'case' && v.caseId && !v.scenarioId) ||
+      (v.scope === 'scenario' && v.caseId && v.scenarioId);
+    if (!ok) ctx.addIssue({ code: 'custom', message: 'The level doesn’t match the case and scenario given', path: ['scope'] });
+  })
+  .refine(yearsInOrder, yearsMessage);
+export type AssumptionOverrideClear = z.input<typeof AssumptionOverrideClearSchema>;

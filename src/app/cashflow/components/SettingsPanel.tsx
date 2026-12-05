@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react';
 import {
-  CONFIG_REGISTRY, describeSource, describeYears, resolveConfig, taxYearLabel,
+  CONFIG_REGISTRY, describeSource, describeYears, taxYearLabel,
   type AssumptionOverride, type ConfigKey, type ConfigSource, type OverrideLevel, type YearConfig,
 } from '@calc/core/cashflow';
 import { Button } from '../../components/ui/button';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
-import { SETTINGS_YEARS, formatSetting, rowsAtLevel, settingGroups, type LevelContext } from '../settings';
+import { SETTINGS_YEARS, formatSetting, resolveForLevel, rowsAtLevel, settingGroups, type LevelContext } from '../settings';
 import { card } from '../styles';
 import { NativeSelect } from './form';
 import { OverrideDialog, type OverrideValues } from './OverrideDialog';
+import { YearGrid } from './YearGrid';
 
 interface Props {
   ctx: LevelContext;
@@ -22,35 +23,19 @@ interface Props {
   reload: () => void;
 }
 
-const LEVELS_UP_TO: Record<OverrideLevel, OverrideLevel[]> = {
-  global: ['global'],
-  case: ['global', 'case'],
-  scenario: ['global', 'case', 'scenario'],
-};
-
 type Editing = { key: ConfigKey; row?: AssumptionOverride } | null;
 
 /** Every setting's value at a level for a chosen year, where it comes from, and this level's overrides. */
 export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload }: Props) {
   const repo = useRepository();
+  const [mode, setMode] = useState<'simple' | 'grid'>('simple');
   const [year, setYear] = useState(firstYear);
   const [editing, setEditing] = useState<Editing>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const years = useMemo(() => Array.from({ length: SETTINGS_YEARS }, (_, i) => firstYear + i), [firstYear]);
   const groups = useMemo(() => settingGroups(), []);
 
-  const resolved = useMemo(
-    () =>
-      resolveConfig({
-        fromYear: firstYear,
-        toYear: firstYear + SETTINGS_YEARS - 1,
-        overrides,
-        caseId: ctx.level === 'global' ? null : ctx.caseId,
-        scenarioId: ctx.level === 'scenario' ? ctx.scenarioId : null,
-        levels: LEVELS_UP_TO[ctx.level],
-      }),
-    [overrides, firstYear, ctx.level, ctx.caseId, ctx.scenarioId],
-  );
+  const resolved = useMemo(() => resolveForLevel(ctx, overrides, firstYear), [overrides, firstYear, ctx]);
   const shown = resolved.years.find((y) => y.year === year) ?? resolved.years[0];
   const later = resolved.years.filter((y) => y.year > shown.year);
 
@@ -68,7 +53,8 @@ export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload }: 
     if (!editing) return;
     if (editing.row) await repo.overrides.update(editing.row.id, v);
     else {
-      await repo.overrides.create({
+      // replaces this level's existing value for those years (splitting as needed)
+      await repo.overrides.set({
         scope: ctx.level,
         caseId: ctx.level === 'global' ? null : ctx.caseId,
         scenarioId: ctx.level === 'scenario' ? ctx.scenarioId : null,
@@ -95,8 +81,28 @@ export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload }: 
 
   const editingValue = editing ? shown.values[editing.key] : null;
 
+  const modeSwitch = (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="View">
+      {(['simple', 'grid'] as const).map((m) => (
+        <Button key={m} size="sm" variant={m === mode ? 'default' : 'outline'} aria-pressed={m === mode} onClick={() => setMode(m)}>
+          {m === 'simple' ? 'Simple' : 'Year by year'}
+        </Button>
+      ))}
+    </div>
+  );
+
+  if (mode === 'grid') {
+    return (
+      <div className="space-y-6">
+        {modeSwitch}
+        <YearGrid ctx={ctx} overrides={overrides} firstYear={firstYear} reload={reload} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
+      {modeSwitch}
       {resolved.ignored.length > 0 && (
         <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <p className="font-medium mb-2">These overrides can’t be used, so they are ignored:</p>
