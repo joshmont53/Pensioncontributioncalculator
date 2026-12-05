@@ -1,9 +1,13 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { CaseSchema, taxYearLabel, type AssumptionOverride, type Case, type CasePersonProfile, type Client, type Person, type Scenario } from '@calc/core/cashflow';
+import {
+  CaseSchema, taxYearLabel,
+  type AssumptionOverride, type Case, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Scenario,
+} from '@calc/core/cashflow';
 import { Badge } from '../../components/ui/badge';
 import { casePath } from '../cases';
 import { clientPath } from '../clients';
+import { CashFlowChart } from '../components/CashFlowChart';
 import { CashFlowLayout, LoadStatus } from '../components/CashFlowLayout';
 import { LifeExpectancyPanel } from '../components/LifeExpectancyPanel';
 import { SettingsPanel } from '../components/SettingsPanel';
@@ -14,6 +18,7 @@ import { useRepository } from '../data/RepositoryProvider';
 import { formatDate } from '../format';
 import { useLoad } from '../hooks/useLoad';
 import { caseTimeline, lifeExpectancies, livingPeople } from '../lifeExpectancy';
+import { chartRows, scenarioProjection } from '../projection';
 import { scenarioPath, sortScenarios } from '../scenarios';
 import { assumptionsPath, firstSettingsYear, LEVEL_LABELS } from '../settings';
 import { card } from '../styles';
@@ -25,39 +30,51 @@ interface ScenarioPageData {
   scenarios: Scenario[];
   profiles: CasePersonProfile[];
   overrides: AssumptionOverride[];
+  incomes: IncomeWithDetails[];
 }
 
-const EMPTY: ScenarioPageData = { caseRecord: null, client: null, people: [], scenarios: [], profiles: [], overrides: [] };
+const EMPTY: ScenarioPageData = { caseRecord: null, client: null, people: [], scenarios: [], profiles: [], overrides: [], incomes: [] };
 
 type View = 'timeline' | 'assumptions';
 
 /**
  * /cash-flow/cases/:caseId/scenarios/:scenarioId: one scenario.
- * Timeline view: the year axis and life expectancy (FAT-48).
+ * Timeline view: the cash flow chart (FAT-59), life expectancy and the year axis (FAT-48).
  * Assumptions view (…/assumptions): settings at case or scenario level (FAT-51).
  */
 export default function ScenarioPage({ view = 'timeline' }: { view?: View }) {
   const { caseId = '', scenarioId = '' } = useParams();
   const repo = useRepository();
   const [level, setLevel] = useState<'case' | 'scenario'>('case');
+  const [selectedYear, setSelectedYear] = useState<number | null>(null);
 
   const state = useLoad<ScenarioPageData>(async () => {
     if (!CaseSchema.shape.id.safeParse(caseId).success) return EMPTY;
     const caseRecord = await repo.cases.get(caseId);
     if (!caseRecord) return EMPTY;
-    const [client, people, scenarios, profiles, overrides] = await Promise.all([
+    const [client, people, scenarios, profiles, overrides, incomes] = await Promise.all([
       repo.clients.get(caseRecord.clientId),
       repo.people.listByClient(caseRecord.clientId),
       repo.scenarios.listByCase(caseId, { includeArchived: true }),
       repo.profiles.listByCase(caseId),
       repo.overrides.listForCase(caseId),
+      repo.incomes.listByCase(caseId),
     ]);
-    return { caseRecord, client, people, scenarios, profiles, overrides };
+    return { caseRecord, client, people, scenarios, profiles, overrides, incomes };
   }, [repo, caseId]);
 
   const data = state.status === 'ready' ? state.data : EMPTY;
   const c = data.caseRecord;
   const scenario = data.scenarios.find((s) => s.id === scenarioId);
+  const projected = useMemo(() => {
+    if (!c || !scenario) return null;
+    try {
+      const p = scenarioProjection({ caseRecord: c, scenario, people: data.people, profiles: data.profiles, incomes: data.incomes, overrides: data.overrides });
+      return { projection: p, rows: { nominal: chartRows(p, data.people, 'nominal'), real: chartRows(p, data.people, 'real') }, error: null };
+    } catch (e) {
+      return { projection: null, rows: null, error: e instanceof Error ? e.message : String(e) };
+    }
+  }, [c, scenario, data]);
   const crumbs = [
     { label: 'Clients', to: '/cash-flow' },
     ...(data.client ? [{ label: data.client.name, to: clientPath(data.client.id) }] : []),
@@ -144,6 +161,29 @@ export default function ScenarioPage({ view = 'timeline' }: { view?: View }) {
 
       {view === 'timeline' ? (
         <>
+          {projected?.error && (
+            <div role="alert" className={`${card} mb-6 p-6 text-sm`}>
+              <p className="font-medium text-[#1a1a18]">The projection couldn’t be worked out</p>
+              <p className="text-[#8a8a84]">{projected.error}</p>
+            </div>
+          )}
+          {projected?.projection && projected.projection.warnings.length > 0 && (
+            <section aria-label="Projection warnings" className={`${card} mb-6 p-6 text-sm`}>
+              <h2 className="mb-2 font-medium text-[#1a1a18]">Left out or assumed</h2>
+              <ul className="list-disc space-y-1 pl-5 text-[#4a4a46]">
+                {projected.projection.warnings.map((w) => <li key={w}>{w}</li>)}
+              </ul>
+            </section>
+          )}
+          {projected?.rows && (
+            <CashFlowChart rows={projected.rows} firstYear={c.startTaxYear} selectedYear={selectedYear} onSelectYear={setSelectedYear} />
+          )}
+          {selectedYear != null && (
+            <section aria-label="Selected year" className={`${card} mb-6 p-6 text-sm`}>
+              <p className="font-medium text-[#1a1a18]">{taxYearLabel(selectedYear)}</p>
+              <p className="text-[#8a8a84]">The year in detail (income sources and tax cards) is the next step, FAT-60.</p>
+            </section>
+          )}
           <LifeExpectancyPanel
             startTaxYear={c.startTaxYear}
             expectancies={expectancies.filter((e) => e.person.isClient)}

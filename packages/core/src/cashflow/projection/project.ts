@@ -21,7 +21,7 @@
 // modelled as a full year.
 
 import { resolveConfig, type OverrideRow } from '../config/resolve.js';
-import { escalationFactor, incomeInYear, ratesFromConfig, type RateLookup } from '../escalation.js';
+import { cpiDeflator, escalationFactor, incomeInYear, ratesFromConfig, type RateLookup } from '../escalation.js';
 import { onsAgeAtDeath } from '../lifeExpectancy/index.js';
 import { formatMoney } from '../money.js';
 import type { Case } from '../schemas/cases.js';
@@ -290,7 +290,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
 
     const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((t, x) => t + f(x), 0);
     return {
-      year, people, assets, liabilities: [], lines,
+      year, cpiIndex: cpiDeflator(base, year, rates), people, assets, liabilities: [], lines,
       household: {
         externalIncome: sum(people, (p) => p.grossIncome),
         tax: sum(people, (p) => p.tax),

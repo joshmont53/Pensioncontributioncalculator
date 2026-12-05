@@ -94,6 +94,11 @@ export interface AuditLine {
 export interface ProjectionYear {
   /** Tax year start year (2026 = 2026/27). */
   year: number;
+  /**
+   * Prices this year relative to the first projected year: CPI compounded
+   * year by year (1 in the first year). Divide an amount by it for today's money.
+   */
+  cpiIndex: number;
   people: PersonYear[];
   assets: AssetYear[];
   liabilities: LiabilityYear[];

@@ -243,6 +243,12 @@ describe('settings for this scenario', () => {
     expect(yearOf(p, 2028).people[0].grossIncome).toBeCloseTo(60_000 * 1.05 * 1.05, 8);
   });
 
+  it('gives each year its CPI index for today’s money: compounded year by year from the settings', () => {
+    const p = run(f, [row(SCEN, 'economic.cpi', 0.05)]);
+    expect(p.years.slice(0, 3).map((y) => y.cpiIndex)).toEqual([1, expect.closeTo(1.05, 12), expect.closeTo(1.05 * 1.05, 12)]);
+    expect(run(f).years[2].cpiIndex).toBeCloseTo(1.02 * 1.02, 12);
+  });
+
   it('warns about an override it can’t use', () => {
     const p = run(f, [row(SCEN, 'no.suchSetting', 1)]);
     expect(p.warnings).toEqual([expect.stringContaining('A settings override for no.suchSetting isn’t used')]);

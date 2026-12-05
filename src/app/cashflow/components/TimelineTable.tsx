@@ -7,7 +7,7 @@ interface Props {
   people: Person[];
 }
 
-/** The year axis: one row per tax year, with each person's age on 6 April. Figures arrive from Phase 2. */
+/** The year axis: one row per tax year, with each person's age on 6 April. */
 export function TimelineTable({ timeline, people }: Props) {
   const names = new Map(people.map((p) => [p.id, p.firstName]));
   return (
@@ -17,7 +17,7 @@ export function TimelineTable({ timeline, people }: Props) {
           Timeline
         </h2>
         <p className="text-sm text-[#8a8a84]">
-          Ages on 6 April each tax year. Income, tax, spending and assets will appear here as the calculations are added (from Phase 2).
+          Ages on 6 April each tax year, and each client’s final modelled year.
         </p>
       </div>
       <div className="max-h-[32rem] overflow-auto">

@@ -22,6 +22,11 @@ export function formatMoney(value: number): string {
   return (Number.isInteger(value) ? pounds : poundsAndPence).format(value);
 }
 
+/** Rounded to the pound, for projected figures: 45357.4 → "£45,357". */
+export function formatPounds(value: number): string {
+  return pounds.format(Math.round(value) || 0);
+}
+
 /** 0.035 → "3.5%". */
 export function formatRate(value: number): string {
   return `${Number((value * 100).toFixed(4))}%`;
