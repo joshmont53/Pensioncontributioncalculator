@@ -19,6 +19,7 @@ export * from './schemas/cases.js';
 export * from './schemas/scenarios.js';
 export * from './schemas/profiles.js';
 export * from './schemas/assumptionOverrides.js';
+export * from './schemas/incomes.js';
 export * from './household.js';
 export * from './lifeExpectancy/index.js';
 export * from './timeline.js';

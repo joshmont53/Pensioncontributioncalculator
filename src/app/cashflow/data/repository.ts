@@ -4,6 +4,7 @@ import {
   AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideSchema, AssumptionOverrideUpdateSchema, checkOverrideValue,
   type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
   AgeAtDeathSetSchema, CasePersonProfileSchema, type AgeAtDeathSet, type CasePersonProfile,
+  EmploymentDetailsSchema, IncomeSaveSchema, IncomeSchema, SelfEmploymentDetailsSchema, type IncomeSave, type IncomeWithDetails,
   CaseCloneSchema, CaseCreateSchema, CaseSchema, CaseUpdateSchema,
   ClientCreateSchema, ClientSchema, ClientUpdateSchema,
   PersonCreateSchema, PersonSchema, PersonUpdateSchema,
@@ -83,6 +84,19 @@ function crud<T>(db: Db, table: Table, schema: z.ZodType<T>) {
     async update(id: string, values: Record<string, unknown>): Promise<T> {
       return one(schema, await from().update(values as never).eq('id', id).select().single());
     },
+  };
+}
+
+/** A row from incomes with its embedded 1:1 details (PostgREST returns an object, or null). */
+function toIncomeWithDetails(row: Record<string, unknown>): IncomeWithDetails {
+  const { employment_details: e, self_employment_details: se, ...income } = row;
+  const embedded = (v: unknown) => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null)) as object | null;
+  const emp = embedded(e);
+  const self = embedded(se);
+  return {
+    ...IncomeSchema.parse(camelize(income)),
+    employment: emp ? EmploymentDetailsSchema.parse(camelize(emp)) : null,
+    selfEmployment: self ? SelfEmploymentDetailsSchema.parse(camelize(self)) : null,
   };
 }
 
@@ -252,6 +266,49 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
               .select()
               .single(),
           );
+        }),
+    },
+
+    /** Income facts (FAT-20). An income and its type's details are saved together, atomically. */
+    incomes: {
+      listByCase: (caseId: string): Promise<IncomeWithDetails[]> =>
+        run(async () => {
+          const { data, error } = await db
+            .from('incomes')
+            .select('*, employment_details(*), self_employment_details(*)')
+            .eq('case_id', caseId)
+            .order('created_at')
+            .order('id');
+          if (error) throw fromDatabaseError(error);
+          return ((data as Record<string, unknown>[] | null) ?? []).map(toIncomeWithDetails);
+        }),
+      /** Creates (id null) or replaces an income and its details. */
+      save: (id: string | null, input: IncomeSave): Promise<IncomeWithDetails> =>
+        run(async () => {
+          const { employment, selfEmployment, ...income } = validate(IncomeSaveSchema, input);
+          const details = employment ?? selfEmployment;
+          const saved = one(
+            IncomeSchema,
+            await db.rpc('save_income', {
+              p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
+              p_income: snakeize(income) as never,
+              ...(details ? { p_details: snakeize(details) as never } : {}),
+            }),
+          );
+          const { data, error } = await db
+            .from('incomes')
+            .select('*, employment_details(*), self_employment_details(*)')
+            .eq('id', saved.id)
+            .single();
+          if (error) throw fromDatabaseError(error);
+          return toIncomeWithDetails(data as Record<string, unknown>);
+        }),
+      /** Incomes are deleted outright (a cloned case is the history); details go with them. */
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('incomes').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
         }),
     },
 

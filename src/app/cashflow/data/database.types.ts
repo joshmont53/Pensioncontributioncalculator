@@ -229,6 +229,135 @@ export type Database = {
         }
         Relationships: []
       }
+      employment_details: {
+        Row: {
+          bonus_amount: number
+          created_at: string
+          employment_basis: string
+          income_id: string
+          income_type: string
+          is_director: boolean
+          owner_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          bonus_amount?: number
+          created_at?: string
+          employment_basis?: string
+          income_id: string
+          income_type?: string
+          is_director?: boolean
+          owner_id?: string
+          updated_at?: string
+        }
+        Update: {
+          bonus_amount?: number
+          created_at?: string
+          employment_basis?: string
+          income_id?: string
+          income_type?: string
+          is_director?: boolean
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employment_details_income_id_income_type_fkey"
+            columns: ["income_id", "income_type"]
+            isOneToOne: false
+            referencedRelation: "incomes"
+            referencedColumns: ["id", "income_type"]
+          },
+          {
+            foreignKeyName: "employment_details_income_id_owner_id_fkey"
+            columns: ["income_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "incomes"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
+      incomes: {
+        Row: {
+          amount: number
+          case_id: string
+          certainty: string
+          client_id: string
+          created_at: string
+          description: string | null
+          end_tax_year: number | null
+          escalation_rate: number | null
+          escalation_type: string
+          frequency: string
+          id: string
+          income_type: string
+          owner_id: string
+          person_id: string | null
+          start_tax_year: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          case_id: string
+          certainty?: string
+          client_id: string
+          created_at?: string
+          description?: string | null
+          end_tax_year?: number | null
+          escalation_rate?: number | null
+          escalation_type: string
+          frequency: string
+          id?: string
+          income_type: string
+          owner_id?: string
+          person_id?: string | null
+          start_tax_year?: number | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          case_id?: string
+          certainty?: string
+          client_id?: string
+          created_at?: string
+          description?: string | null
+          end_tax_year?: number | null
+          escalation_rate?: number | null
+          escalation_type?: string
+          frequency?: string
+          id?: string
+          income_type?: string
+          owner_id?: string
+          person_id?: string | null
+          start_tax_year?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incomes_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "incomes_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "incomes_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
       people: {
         Row: {
           archived_at: string | null
@@ -412,6 +541,49 @@ export type Database = {
           },
         ]
       }
+      self_employment_details: {
+        Row: {
+          created_at: string
+          income_id: string
+          income_type: string
+          owner_id: string
+          updated_at: string
+          uses_trading_allowance: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          income_id: string
+          income_type?: string
+          owner_id?: string
+          updated_at?: string
+          uses_trading_allowance?: boolean
+        }
+        Update: {
+          created_at?: string
+          income_id?: string
+          income_type?: string
+          owner_id?: string
+          updated_at?: string
+          uses_trading_allowance?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "self_employment_details_income_id_income_type_fkey"
+            columns: ["income_id", "income_type"]
+            isOneToOne: false
+            referencedRelation: "incomes"
+            referencedColumns: ["id", "income_type"]
+          },
+          {
+            foreignKeyName: "self_employment_details_income_id_owner_id_fkey"
+            columns: ["income_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "incomes"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -521,6 +693,33 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "scenarios"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_income: {
+        Args: { p_details?: Json; p_id: string; p_income: Json }
+        Returns: {
+          amount: number
+          case_id: string
+          certainty: string
+          client_id: string
+          created_at: string
+          description: string | null
+          end_tax_year: number | null
+          escalation_rate: number | null
+          escalation_type: string
+          frequency: string
+          id: string
+          income_type: string
+          owner_id: string
+          person_id: string | null
+          start_tax_year: number | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "incomes"
           isOneToOne: true
           isSetofReturn: false
         }

@@ -34,7 +34,7 @@ The starting point was `cashflow_db_schema.xlsx` (attached to FAT-16), corrected
 | Ages | `smallint`. Ages are in completed years on 6 April of the tax year |
 | Enum-like values | `text` plus a `check (col in (...))` constraint (easier to extend than Postgres enums). Codes are lower snake_case, e.g. `buy_to_let` |
 | Frequencies | `check (frequency in ('weekly','monthly','quarterly','semi_annual','annual','one_off'))` |
-| Escalation | `escalation_type check in ('none','cpi','rpi','salary','fixed')` + `escalation_rate numeric(9,6)` (only for `fixed`); "from assumption" is the default |
+| Escalation | `escalation_type check in ('none','cpi','rpi','earnings','salary','fixed')` + `escalation_rate numeric(9,6)` (only for `fixed`); "from assumption" is the default |
 | Naming | snake_case, plural table names, `<thing>_id` for foreign keys |
 | Precision | The engine calculates at full precision; rounding happens only for display. Golden tests compare to the penny |
 
@@ -300,13 +300,19 @@ The shipped tax tables live in code (`packages/core/src/cashflow/taxTables`), no
 | description | text | |
 | amount | numeric(14,2) not null | per frequency |
 | frequency | text | |
-| start_tax_year / end_tax_year | smallint | null start = from the case start year; null end = open-ended (or until retirement or death, via scenario events) |
-| escalation_type / escalation_rate | | employment defaults to `salary` |
-| certainty | text check in ('confirmed','expected','possible') | for display and later what-ifs |
+| start_tax_year / end_tax_year | smallint | null start = from the case start year; null end = open-ended (or until retirement or death, via scenario events). A `one_off` is received in a single year |
+| escalation_type / escalation_rate | | new incomes default to `salary` (employment), `earnings` (self-employment, partnership), `none` (gifts, inheritances) or `cpi` (the rest); a rate only for `fixed` |
+| certainty | text check in ('confirmed','expected','possible') | display only for now: every income is projected whatever its certainty |
 
 Investment yield, savings interest, pension income and engine drawdowns are **not** stored as incomes. They are generated from assets, pensions and scenario decisions.
 
-**`employment_details`** (1:1 with `incomes` where type = employment): `employment_basis` ('paye'), `bonus_amount`, `bonus_frequency`, `is_director boolean`.
+**`employment_details`** (1:1 with `incomes` where type = employment): `employment_basis` ('paye'), `bonus_amount` (£ a year, escalates with the salary), `is_director boolean`. No row = no bonus, not a director.
+
+**`self_employment_details`** (1:1 where type = self_employment): `uses_trading_allowance boolean`. Off (or no row) = the amount is **profit**; on = no expenses claimed, so the amount is gross trading income and the trading allowance is deducted. Partnership income has no details (the trading allowance can't be used against a partnership share).
+
+Detail tables carry `income_type` with a composite foreign key to `incomes (id, income_type)`, so a detail row can only belong to an income of its type. The app writes an income and its details together through `save_income(p_id, p_income, p_details)`, which also removes old details when the type changes.
+
+Phase 2 decisions (FAT-20): company dividends are stored now and taxed in Phase 3d; employee NI is worked out on annual earnings (exact for directors, a close approximation for others when a bonus is paid).
 
 **`rental_details`** (1:1 where type = rental, Phase 3e): `property_asset_id` (not null, FK → assets), `void_months numeric(4,2)`, `annual_expenses numeric(14,2)`, `use_property_allowance boolean`, `rent_a_room boolean`.
 
@@ -482,7 +488,7 @@ A single table with a few category-specific nullable columns (with check constra
 | 0 | FAT-40 | clients, people, relationships, cases, scenarios + shared triggers (updated_at, owner checks) |
 | 1 | FAT-18 | case_person_profiles (age_at_death), clone_case() |
 | 1b | FAT-19 | assumption_overrides |
-| 2 | FAT-20 | incomes, employment_details |
+| 2 | FAT-20 | incomes, employment_details, self_employment_details, save_income() |
 | 3a | FAT-21 | state_pensions, db_pensions, annuities |
 | 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details; profile columns (LSA, protection, MPAA) |
 | 3c | FAT-23 | cash_details |

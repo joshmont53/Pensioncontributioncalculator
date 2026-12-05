@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  ASSUMPTION_SCOPES, CASE_STATUSES, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema,
+  ASSUMPTION_SCOPES, CASE_STATUSES, CERTAINTIES, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES, IncomeSaveSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema,
   PersonCreateSchema, PersonUpdateSchema, RELATIONSHIP_TYPES, RelationshipCreateSchema,
   RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioUpdateSchema, SEXES, TAX_RESIDENCIES,
   taxYearLabel, taxYearOf,
@@ -58,6 +58,10 @@ describe('allowed values match the database check constraints', () => {
     ['status', CASE_STATUSES],
     ['relationship_type', RELATIONSHIP_TYPES],
     ['scope', ASSUMPTION_SCOPES],
+    ['income_type', INCOME_TYPES],
+    ['frequency', FREQUENCIES],
+    ['escalation_type', ESCALATION_TYPES],
+    ['certainty', CERTAINTIES],
   ])('%s', (column, values) => {
     expect(listFor(column)).toEqual([...values]);
   });
@@ -202,5 +206,42 @@ describe('scenarios', () => {
     expect(ScenarioCreateSchema.safeParse({ caseId: A, name: '' }).success).toBe(false);
     expect(ScenarioUpdateSchema.safeParse({ sortOrder: -1 }).success).toBe(false);
     expect(ScenarioUpdateSchema.safeParse({ sortOrder: 40000 }).success).toBe(false);
+  });
+});
+
+describe('incomes (FAT-20)', () => {
+  const salary = {
+    caseId: A, clientId: B, personId: C, incomeType: 'employment', amount: 60000, frequency: 'annual', escalationType: 'salary',
+  } as const;
+
+  it('fills the defaults and turns missing optional fields into null', () => {
+    expect(IncomeSaveSchema.parse({ ...salary, description: '  ', employment: { isDirector: true } })).toEqual({
+      ...salary, description: null, startTaxYear: null, endTaxYear: null, escalationRate: null, certainty: 'confirmed',
+      employment: { bonusAmount: 0, isDirector: true }, selfEmployment: null,
+    });
+  });
+
+  it.each([
+    [{ personId: null }, 'personId: Choose who receives this income'],
+    [{ amount: -1 }, 'amount: An amount can’t be negative'],
+    [{ startTaxYear: 2030, endTaxYear: 2029 }, 'endTaxYear: The last year can’t be before the first year'],
+    [{ frequency: 'one_off', startTaxYear: 2027, endTaxYear: 2028 }, 'endTaxYear: A one-off is received in a single tax year'],
+    [{ escalationType: 'fixed' }, 'escalationRate: Enter the yearly increase'],
+    [{ escalationRate: 0.03 }, 'escalationRate: A rate is only used for a fixed increase'],
+    [{ escalationType: 'fixed', escalationRate: 1.5 }, 'escalationRate: Rate must be 100% or less'],
+    [{ selfEmployment: { usesTradingAllowance: true } }, 'selfEmployment: Self-employment details are only for self-employment income'],
+    [{ incomeType: 'other_taxable', employment: { bonusAmount: 1 } }, 'employment: Employment details are only for employment income'],
+    [{ employment: { bonusAmount: -5 } }, 'employment.bonusAmount: A bonus can’t be negative'],
+  ])('rejects %o', (change, message) => {
+    expect(messages(IncomeSaveSchema.safeParse({ ...salary, ...change }))).toEqual([message]);
+  });
+
+  it('accepts rental income without a person (split by the property’s ownership)', () => {
+    expect(IncomeSaveSchema.safeParse({ ...salary, incomeType: 'rental', personId: null, escalationType: 'cpi' }).success).toBe(true);
+  });
+
+  it('accepts a one-off in a single year, and a fixed increase with its rate', () => {
+    expect(IncomeSaveSchema.safeParse({ ...salary, frequency: 'one_off', startTaxYear: 2027, endTaxYear: 2027 }).success).toBe(true);
+    expect(IncomeSaveSchema.safeParse({ ...salary, escalationType: 'fixed', escalationRate: -0.01 }).success).toBe(true);
   });
 });

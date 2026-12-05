@@ -450,3 +450,71 @@ describe('database errors', () => {
     expect((await rejection(repo.clients.list())).code).toBe('unknown');
   });
 });
+
+describe('incomes (FAT-20)', () => {
+  const INC = '40000000-0000-4000-a000-000000000001';
+  const incomeRow = {
+    id: INC, owner_id: OWNER, case_id: CASE, client_id: CLIENT, person_id: P1, income_type: 'employment', description: 'Salary',
+    amount: 60000, frequency: 'annual', start_tax_year: null, end_tax_year: null, escalation_type: 'salary', escalation_rate: null,
+    certainty: 'confirmed', created_at: TS, updated_at: TS,
+  };
+  const employmentRow = {
+    income_id: INC, owner_id: OWNER, income_type: 'employment', employment_basis: 'paye', bonus_amount: 5000, is_director: false, created_at: TS, updated_at: TS,
+  };
+  const input = {
+    caseId: CASE, clientId: CLIENT, personId: P1, incomeType: 'employment', description: 'Salary', amount: 60000,
+    frequency: 'annual', escalationType: 'salary', employment: { bonusAmount: 5000 },
+  } as const;
+
+  it('lists a case’s incomes with their details embedded', async () => {
+    const { repo, calls } = fakeDb(ok([{ ...incomeRow, employment_details: employmentRow, self_employment_details: null }]));
+    const [income] = await repo.incomes.listByCase(CASE);
+    expect(income.amount).toBe(60000);
+    expect(income.employment).toMatchObject({ bonusAmount: 5000, isDirector: false });
+    expect(income.selfEmployment).toBeNull();
+    expect(calls[0].chain[0]).toEqual(['select', ['*, employment_details(*), self_employment_details(*)']]);
+    expect(calls[0].chain[1]).toEqual(['eq', ['case_id', CASE]]);
+  });
+
+  it('reads details embedded as arrays, as PostgREST returns them', async () => {
+    const { repo } = fakeDb(ok([{ ...incomeRow, employment_details: [employmentRow], self_employment_details: [] }]));
+    const [income] = await repo.incomes.listByCase(CASE);
+    expect(income.employment?.bonusAmount).toBe(5000);
+    expect(income.selfEmployment).toBeNull();
+  });
+
+  it('saves the income and its details in one call to save_income', async () => {
+    const { repo, calls } = fakeDb(ok(incomeRow), ok({ ...incomeRow, employment_details: employmentRow, self_employment_details: null }));
+    const saved = await repo.incomes.save(null, input);
+    expect(saved.employment?.bonusAmount).toBe(5000);
+    expect(calls[0]).toEqual({
+      target: 'rpc:save_income',
+      chain: [['args', [{
+        p_id: null,
+        p_income: {
+          case_id: CASE, client_id: CLIENT, person_id: P1, income_type: 'employment', description: 'Salary', amount: 60000,
+          frequency: 'annual', start_tax_year: null, end_tax_year: null, escalation_type: 'salary', escalation_rate: null, certainty: 'confirmed',
+        },
+        p_details: { bonus_amount: 5000, is_director: false },
+      }]]],
+    });
+  });
+
+  it('sends no details when there are none', async () => {
+    const { repo, calls } = fakeDb(ok(incomeRow), ok({ ...incomeRow, employment_details: null, self_employment_details: null }));
+    await repo.incomes.save(INC, { ...input, employment: null });
+    expect(calls[0].chain[0][1][0]).toMatchObject({ p_id: INC });
+    expect(calls[0].chain[0][1][0]).not.toHaveProperty('p_details');
+  });
+
+  it('refuses invalid input without calling the database', async () => {
+    const { repo, calls } = fakeDb();
+    expect((await rejection(repo.incomes.save(null, { ...input, personId: null }))).code).toBe('validation');
+    expect(calls).toEqual([]);
+  });
+
+  it('reports a missing income on delete', async () => {
+    const { repo } = fakeDb(ok([]));
+    expect((await rejection(repo.incomes.delete(INC))).code).toBe('not_found');
+  });
+});

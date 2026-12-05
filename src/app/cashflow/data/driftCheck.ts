@@ -4,7 +4,7 @@
 // the schema, `pnpm typecheck:cashflow` fails on the line for that table.
 
 import type {
-  AgeAtDeathSet, AssumptionOverride, AssumptionOverrideCreate, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, Person, PersonCreate,
+  AgeAtDeathSet, EmploymentDetails, Income, IncomeSave, SelfEmploymentDetails, AssumptionOverride, AssumptionOverrideCreate, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, Person, PersonCreate,
   Relationship, RelationshipCreate, Scenario, ScenarioCreate,
 } from '@calc/core/cashflow';
 import type { Database } from './database.types';
@@ -35,6 +35,10 @@ export const driftCheck: {
   scenarios: [MatchesRow<Scenario, RowOf<'scenarios'>>, FitsInsert<ScenarioCreate, InsertOf<'scenarios'>>];
   case_person_profiles: [MatchesRow<CasePersonProfile, RowOf<'case_person_profiles'>>, FitsInsert<AgeAtDeathSet, InsertOf<'case_person_profiles'>>];
   assumption_overrides: [MatchesRow<AssumptionOverride, RowOf<'assumption_overrides'>>, FitsInsert<AssumptionOverrideCreate, InsertOf<'assumption_overrides'>>];
+  // incomes are written through save_income; its details go to the detail tables.
+  incomes: [MatchesRow<Income, RowOf<'incomes'>>, FitsInsert<Omit<IncomeSave, 'employment' | 'selfEmployment'>, InsertOf<'incomes'>>];
+  employment_details: [MatchesRow<EmploymentDetails, RowOf<'employment_details'>>, FitsInsert<NonNullable<IncomeSave['employment']>, InsertOf<'employment_details'>>];
+  self_employment_details: [MatchesRow<SelfEmploymentDetails, RowOf<'self_employment_details'>>, FitsInsert<NonNullable<IncomeSave['selfEmployment']>, InsertOf<'self_employment_details'>>];
 } = {
   clients: [true, true],
   people: [true, true],
@@ -43,4 +47,7 @@ export const driftCheck: {
   scenarios: [true, true],
   case_person_profiles: [true, true],
   assumption_overrides: [true, true],
+  incomes: [true, true],
+  employment_details: [true, true],
+  self_employment_details: [true, true],
 };
