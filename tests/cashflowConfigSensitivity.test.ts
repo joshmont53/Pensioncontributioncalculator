@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CONFIG_CONSUMERS, CONFIG_KEYS, CONFIG_REGISTRY, CONFIG_USAGE, ECONOMIC_KEYS, TAX_KEYS, TAX_TABLE, UPRATE_METHODS,
-  canHaveUpratingRule, checkConfigValue, resolveConfig,
+  canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -112,10 +112,11 @@ describe('economic assumptions move exactly the figures that rise with them', ()
     expect(moved.size).toBeGreaterThan(0);
   });
 
-  it('every economic assumption is either a driver here or planned for a later phase', () => {
+  it('every economic assumption is used now (drivers here are used by the tax tables) or planned for a later phase', () => {
     for (const key of ECONOMIC_KEYS) {
       const use = CONFIG_USAGE[key];
-      expect(key in DRIVES ? use.usedBy : use.planned, key).not.toHaveLength(0);
+      if (key in DRIVES) expect(use.usedBy, key).toContain('taxTableProjection');
+      expect(use.usedBy.length + use.planned.length, key).toBeGreaterThan(0);
     }
   });
 });
@@ -202,6 +203,16 @@ describe('uprating rules: every £ figure, every method, every level', () => {
 /** What each calculation produces from the settings; changing a setting it uses must change this. */
 const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
   taxTableProjection: (overrides) => resolve(overrides, LAST).years.map((y) => TAX_KEYS.map((k) => y.values[k])),
+  // every index-linked escalation's factors, 2026/27 to LAST
+  incomeEscalation: (overrides) => {
+    const rates = ratesFromConfig(resolve(overrides, LAST).years);
+    return (Object.keys(ESCALATION_RATE_KEYS) as (keyof typeof ESCALATION_RATE_KEYS)[]).map((t) =>
+      escalationFactors({ escalationType: t, escalationRate: null }, 2026, LAST, rates));
+  },
+  realTermsDeflator: (overrides) => {
+    const rates = ratesFromConfig(resolve(overrides, LAST).years);
+    return Array.from({ length: LAST - 2026 + 1 }, (_, i) => cpiDeflator(2026, 2026 + i, rates));
+  },
 };
 
 describe('which calculations use each setting', () => {

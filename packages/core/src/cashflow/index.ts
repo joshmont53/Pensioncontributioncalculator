@@ -26,5 +26,6 @@ export * from './timeline.js';
 export * from './taxTables/index.js';
 export * from './config/index.js';
 export * from './money.js';
+export * from './escalation.js';
 export * from './projection/types.js';
 export * from './projection/invariants.js';

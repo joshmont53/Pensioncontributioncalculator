@@ -10,10 +10,10 @@ Every value below can be overridden as an adviser default, for a case, or for a 
 
 | Key | Setting | Default | Basis | Allowed | Used by |
 |---|---|---|---|---|---|
-| `economic.cpi` | CPI inflation | 2% from 2026/27 | Bank of England inflation target | -20% to 20% | Tax table projection; planned: Phase 2: escalation |
-| `economic.rpi` | RPI inflation | 3% from 2026/27; same as CPI inflation from 2030/31 | About CPI + 1% until RPI’s method is aligned with CPIH from February 2030; the same as CPI from 2030/31 | -20% to 20% | Tax table projection; planned: Phase 2: escalation |
-| `economic.earnings` | Average earnings growth | 3.5% from 2026/27 | Long-run earnings growth assumption | -20% to 20% | Tax table projection; planned: Phase 2: escalation |
-| `economic.salaryGrowth` | Salary growth | 3.5% from 2026/27 | In line with average earnings growth | -20% to 20% | Phase 2: employment income |
+| `economic.cpi` | CPI inflation | 2% from 2026/27 | Bank of England inflation target | -20% to 20% | Tax table projection; Income escalation; Real terms |
+| `economic.rpi` | RPI inflation | 3% from 2026/27; same as CPI inflation from 2030/31 | About CPI + 1% until RPI’s method is aligned with CPIH from February 2030; the same as CPI from 2030/31 | -20% to 20% | Tax table projection; Income escalation |
+| `economic.earnings` | Average earnings growth | 3.5% from 2026/27 | Long-run earnings growth assumption | -20% to 20% | Tax table projection; Income escalation |
+| `economic.salaryGrowth` | Salary growth | 3.5% from 2026/27 | In line with average earnings growth | -20% to 20% | Income escalation |
 | `economic.investmentReturn` | Investment return (ISA, GIA) | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Phase 5: asset growth |
 | `economic.pensionReturn` | Pension fund return | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Phase 5: asset growth |
 | `economic.cashReturn` | Cash interest | 3% from 2026/27 | Adviser assumption | -20% to 20% | Phase 5: asset growth |

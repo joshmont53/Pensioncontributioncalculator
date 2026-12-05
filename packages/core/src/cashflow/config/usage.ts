@@ -9,6 +9,8 @@ import type { ConfigKey } from './registry.js';
 /** Calculations that read settings. Each needs a probe in the sensitivity tests. */
 export const CONFIG_CONSUMERS = {
   taxTableProjection: 'Tax table projection: later years uprated by CPI, RPI, earnings or the triple lock',
+  incomeEscalation: 'Income escalation: amounts rising with CPI, RPI, earnings or salary growth (FAT-55)',
+  realTermsDeflator: 'Real terms: nominal amounts shown in today’s money, deflated by CPI (FAT-55)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
 
@@ -20,11 +22,11 @@ export interface ConfigUse {
 }
 
 export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
-  'economic.cpi': { usedBy: ['taxTableProjection'], planned: ['Phase 2: escalation'] },
-  'economic.rpi': { usedBy: ['taxTableProjection'], planned: ['Phase 2: escalation'] },
-  'economic.earnings': { usedBy: ['taxTableProjection'], planned: ['Phase 2: escalation'] },
+  'economic.cpi': { usedBy: ['taxTableProjection', 'incomeEscalation', 'realTermsDeflator'], planned: [] },
+  'economic.rpi': { usedBy: ['taxTableProjection', 'incomeEscalation'], planned: [] },
+  'economic.earnings': { usedBy: ['taxTableProjection', 'incomeEscalation'], planned: [] },
   'economic.tripleLockMinimum': { usedBy: ['taxTableProjection'], planned: [] },
-  'economic.salaryGrowth': { usedBy: [], planned: ['Phase 2: employment income'] },
+  'economic.salaryGrowth': { usedBy: ['incomeEscalation'], planned: [] },
   'economic.investmentReturn': { usedBy: [], planned: ['Phase 5: asset growth'] },
   'economic.pensionReturn': { usedBy: [], planned: ['Phase 5: asset growth'] },
   'economic.cashReturn': { usedBy: [], planned: ['Phase 5: asset growth'] },
