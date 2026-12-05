@@ -122,6 +122,21 @@ describe('economic assumptions move exactly the figures that rise with them', ()
   });
 });
 
+describe('an override for one year changes no other year (FAT-147)', () => {
+  const ONE = 2033; // a projected year for every setting
+  // CPI, RPI, earnings and the triple lock minimum are left out on purpose: a
+  // one-year change in them is a real change in prices or pay, so the figures
+  // that rise with them stay changed afterwards (tested in the resolver tests).
+  it.each(CONFIG_KEYS.filter((k) => !(k in DRIVES)))('%s', (key) => {
+    const r = resolve([row('case', key, testValue(key, asNumber(at(base, ONE).values[key] ?? 0)), ONE, ONE)], LAST);
+    for (const [i, y] of r.years.entries()) {
+      if (y.year === ONE) continue;
+      // every setting, not just this one: nothing it feeds may move in another year either
+      for (const k of TAX_KEYS) expect(y.values[k], `${k} in ${y.year}`).toEqual(base.years[i].values[k]);
+    }
+  });
+});
+
 // ------------------------------------------------------------ uprating rules
 
 const RATE_IN_YEAR: Record<UprateMethod, number> = {

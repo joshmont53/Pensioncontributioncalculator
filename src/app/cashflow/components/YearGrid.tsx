@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import {
   CONFIG_REGISTRY, UPRATE_METHODS, UPRATE_METHOD_LABELS, canHaveUpratingRule, describeShippedUprating, taxYearLabel,
-  type AssumptionOverride, type ConfigKey, type ConfigValue, type UprateMethod,
+  type AssumptionOverride, type ConfigKey, type ConfigUnit, type ConfigValue, type UprateMethod,
 } from '@calc/core/cashflow';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -35,6 +35,9 @@ const KIND_CLASSES: Record<CellKind, string> = {
 };
 
 type Editing = { key: ConfigKey; year: number } | null;
+
+/** The following year as shown now, for "This year only" (FAT-147). undefined past the last row. */
+type NextYear = { year: number; value: ConfigValue; byRule: boolean } | undefined;
 
 /** Tax years as rows, settings as columns. Click a cell to set one year, fill forward, or reset. */
 export function YearGrid({ ctx, overrides, firstYear, reload }: Props) {
@@ -125,7 +128,7 @@ export function YearGrid({ ctx, overrides, firstYear, reload }: Props) {
               </tr>
             </thead>
             <tbody>
-              {years.map((y) => (
+              {years.map((y, i) => (
                 <tr key={y.year}>
                   <th scope="row" className="sticky left-0 z-10 bg-white px-4 py-1 text-left font-normal tabular-nums text-[#1a1a18] border-t border-black/5 whitespace-nowrap">
                     {taxYearLabel(y.year)}
@@ -137,6 +140,7 @@ export function YearGrid({ ctx, overrides, firstYear, reload }: Props) {
                         year={y.year}
                         state={cellState(y, key, ctx.level, overrides, ctx)}
                         value={y.values[key]}
+                        next={years[i + 1] && { year: years[i + 1].year, value: years[i + 1].values[key], byRule: years[i + 1].sources[key].kind === 'rule' }}
                         ctx={ctx}
                         open={editing?.key === key && editing.year === y.year}
                         onOpen={() => setEditing({ key, year: y.year })}
@@ -159,12 +163,13 @@ export function YearGrid({ ctx, overrides, firstYear, reload }: Props) {
 }
 
 function Cell({
-  settingKey, year, state, value, ctx, open, onOpen, onClose, onSaved,
+  settingKey, year, state, value, next, ctx, open, onOpen, onClose, onSaved,
 }: {
   settingKey: ConfigKey;
   year: number;
   state: CellState;
   value: ConfigValue;
+  next: NextYear;
   ctx: LevelContext;
   open: boolean;
   onOpen: () => void;
@@ -190,19 +195,20 @@ function Cell({
     <Popover open onOpenChange={(o) => !o && onClose()}>
       <PopoverAnchor asChild>{button}</PopoverAnchor>
       <PopoverContent className="w-96 max-h-[80vh] overflow-y-auto" align="end">
-        <CellEditor settingKey={settingKey} year={year} state={state} value={value} ctx={ctx} onSaved={onSaved} />
+        <CellEditor settingKey={settingKey} year={year} state={state} value={value} next={next} ctx={ctx} onSaved={onSaved} />
       </PopoverContent>
     </Popover>
   );
 }
 
 function CellEditor({
-  settingKey, year, state, value, ctx, onSaved,
+  settingKey, year, state, value, next, ctx, onSaved,
 }: {
   settingKey: ConfigKey;
   year: number;
   state: CellState;
   value: ConfigValue;
+  next: NextYear;
   ctx: LevelContext;
   onSaved: () => void;
 }) {
@@ -285,7 +291,7 @@ function CellEditor({
         <Input id={`${inputId}-note`} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       <p className="text-xs text-[#8a8a84]">
-        <strong>This year only</strong>: later years carry on from it (projected figures are uprated from this value).{' '}
+        <strong>This year only</strong>: {thisYearOnlyText(def.unit, next)}{' '}
         <strong>From this year onwards</strong>: the same value in every later year.
       </p>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
@@ -353,4 +359,11 @@ function CellEditor({
       )}
     </form>
   );
+}
+
+/** What "This year only" does to the following year: an override ends at its last year (FAT-147), unless a rule then rises from it. */
+function thisYearOnlyText(unit: ConfigUnit, next: NextYear): string {
+  if (!next) return 'later years go back to their usual figures.';
+  if (next.byRule) return `${taxYearLabel(next.year)} onwards rise from this value by the uprating rule.`;
+  return `from ${taxYearLabel(next.year)} it goes back to ${formatCell(next.value, unit)}.`;
 }

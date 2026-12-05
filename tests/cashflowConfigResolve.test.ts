@@ -88,9 +88,10 @@ describe('tax figures', () => {
     expect([2026, 2027, 2028].map((y) => val(r, 'incomeTax.personalAllowance', y))).toEqual([12570, 13000, 12570]);
     expect(src(r, 'incomeTax.personalAllowance', 2028)).toMatchObject({ kind: 'tax', provenance: { status: 'legislated' } });
   });
-  it('projected years carry on from an override (freeze extended to 2032/33)', () => {
+  it('an override ends at its last year: the freeze extended to 2032/33, then the usual path (FAT-147)', () => {
     const r = resolveConfig(forCase([o('case', 'incomeTax.personalAllowance', 12570, 2031, 2032)]));
-    expect([2030, 2031, 2032, 2033].map((y) => val(r, 'incomeTax.personalAllowance', y))).toEqual([12570, 12570, 12570, 12830]);
+    // usual path: £12,830 (2031/32), £13,090, then £13,090 × 1.02 = £13,351.80 → £13,360
+    expect([2030, 2031, 2032, 2033].map((y) => val(r, 'incomeTax.personalAllowance', y))).toEqual([12570, 12570, 12570, 13360]);
     // shipped: 12570 × 1.02 = 12821.4 → £12,830 from 2031/32
     expect(val(resolveConfig(forCase([])), 'incomeTax.personalAllowance', 2031)).toBe(12830);
   });
@@ -218,10 +219,10 @@ describe('uprating rules (FAT-145)', () => {
     expect(publishedYearsIn(isa, 2029, null)).toBeNull();
   });
 
-  it('a frozen rule stops uprating; a rule for a range then hands back to the shipped rule', () => {
+  it('a frozen rule stops uprating; a rule for a range then goes back to the usual path (FAT-147)', () => {
     expect(series(run([rule('case', pa, 'none', 2031)]), pa, 2030, 2033)).toEqual([12570, 12570, 12570, 12570]);
     const r = run([rule('case', pa, 'none', 2031, 2032)]);
-    expect(series(r, pa, 2031, 2034)).toEqual([12570, 12570, 12830, 13090]);
+    expect(series(r, pa, 2031, 2034)).toEqual([12570, 12570, 13360, 13630]); // as if never frozen: 13,360 × 1.02 = 13,627.20 → 13,630
   });
 
   it('within a level a value beats a rule; between levels the most specific level wins', () => {
@@ -284,5 +285,52 @@ describe('uprating rules (FAT-145)', () => {
     expect(err({ ...base, uprateBy: 'fixed', value: 0.3 })).toBe('Rate must be between -20% and 20% a year');
     expect(err({ ...base, uprateBy: 'cpi', value: 0.03 })).toBe('Only a fixed rule has a rate');
     expect(AssumptionOverrideClearSchema.parse({ scope: 'global', key: isa }).rules).toBe(false);
+  });
+});
+
+describe('overrides end at their last year (FAT-147)', () => {
+  const pa = 'incomeTax.personalAllowance';
+  const isa = 'isa.annualLimit';
+  const run = (rows: O[], extra: { scenarioId?: string } = {}) => resolveConfig(forCase(rows, extra));
+  const series = (r: ReturnType<typeof resolveConfig>, key: string, from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => val(r, key, from + i));
+
+  it('example: basic rate 21% for 2027/28 only, then 20% again', () => {
+    expect(series(run([o('case', 'incomeTax.basicRate', 0.21, 2027, 2027)]), 'incomeTax.basicRate', 2026, 2030)).toEqual([0.2, 0.21, 0.2, 0.2, 0.2]);
+  });
+
+  it('example: personal allowance £13,000 for 2031/32 only, then the usual path', () => {
+    const r = run([o('case', pa, 13000, 2031, 2031)]);
+    expect(series(r, pa, 2030, 2033)).toEqual([12570, 13000, 13090, 13360]);
+    // figures tied to it follow, year by year
+    expect(series(r, 'ni.primaryThreshold', 2031, 2032)).toEqual([13000, 13090]);
+  });
+
+  it('“from this year onwards” is unchanged: it lasts', () => {
+    expect(series(run([o('case', pa, 13000, 2031, null)]), pa, 2031, 2033)).toEqual([13000, 13000, 13000]);
+  });
+
+  it('example: a scenario override ending inside a case override goes back to the case figure', () => {
+    const rows = [o('case', pa, 14000, 2031, 2035), o('scenario', pa, 15000, 2032, 2032)];
+    expect(series(run(rows, { scenarioId: S1 }), pa, 2031, 2034)).toEqual([14000, 15000, 14000, 14000]);
+    // after the case override ends (2035/36), the usual path, as if neither had been set
+    expect(series(run(rows, { scenarioId: S1 }), pa, 2036, 2040)).toEqual(series(run([]), pa, 2036, 2040));
+  });
+
+  it('example: a rule with an end year stops at it', () => {
+    const r = run([rule('case', isa, 'fixed', 2028, 2029, 0.1)]);
+    expect(series(r, isa, 2027, 2031)).toEqual([20000, 22000, 24200, 20000, 20000]);
+  });
+
+  it('a rule still rises from the actual previous figure, even one set for a single year at another level', () => {
+    const r = run([rule('case', isa, 'fixed', 2028, null, 0.1), o('scenario', isa, 30000, 2030, 2030)], { scenarioId: S1 });
+    expect(series(r, isa, 2029, 2031)).toEqual([24200, 30000, 33000]);
+  });
+
+  it('a one-year CPI change still lasts in figures that rise with CPI', () => {
+    const r = run([o('case', 'economic.cpi', 0.1, 2031, 2031)]);
+    // £12,570 × 1.10 = £13,827 → £13,830; then × 1.02 = £14,106.60 → £14,110
+    expect(series(r, pa, 2031, 2032)).toEqual([13830, 14110]);
+    expect(val(r, 'economic.cpi', 2032)).toBe(0.02);
   });
 });

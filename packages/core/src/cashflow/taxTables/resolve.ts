@@ -23,6 +23,13 @@ export interface ProjectionAssumptions {
  */
 export type PinnedValue = (key: TaxKey, year: number) => TaxValue | { rate: number; round: TaxRounding } | undefined;
 
+/**
+ * The figure a projected year rises from, instead of last year's (FAT-147:
+ * last year's figure as it would have been without overrides that have
+ * ended). undefined = last year's figure.
+ */
+export type ProjectFrom = (key: TaxKey, year: number) => TaxValue | undefined;
+
 /** The rate an index or rule uses in a year; the triple lock is the highest of CPI, earnings and its minimum. */
 export function indexRate(by: IndexBy, assumptions: ProjectionAssumptions, year: number): number {
   if (by !== 'tripleLock') return rateFor(assumptions[by], year);
@@ -86,6 +93,7 @@ export function resolveTaxYears(
   toYear: number,
   assumptions: ProjectionAssumptions = DEFAULT_PROJECTION_ASSUMPTIONS,
   pinned?: PinnedValue,
+  projectFrom?: ProjectFrom,
 ): ResolvedTaxYear[] {
   if (!Number.isInteger(toYear) || toYear < FIRST_TAX_YEAR) {
     throw new Error(`Tax tables start in ${FIRST_TAX_YEAR}; got ${toYear}`);
@@ -106,7 +114,7 @@ export function resolveTaxYears(
         pin = prev === undefined ? undefined : typeof last === 'number' ? roundTax(last * (1 + pin.rate), pin.round) : last;
       }
       if (pin !== undefined) {
-        // later projected years carry on from this value
+        // later projected years carry on from this value while the override runs (after it, see ProjectFrom)
         values[key] = pin;
         provenance[key] = { status: 'pinned' };
         continue;
@@ -118,7 +126,8 @@ export function resolveTaxYears(
         continue;
       }
       const projection = d.projection;
-      const last = prev!.values[key];
+      const from = projectFrom?.(key, year);
+      const last = from === undefined ? prev!.values[key] : from;
       if (projection.kind === 'sum') {
         sums.push(key); // needs this year's values of the keys it sums
       } else if (projection.kind === 'flat' || typeof last !== 'number') {

@@ -3,9 +3,17 @@
 // (global override) > shipped tax tables and economic defaults.
 //
 // Overrides at one level can't overlap in years (database exclusion
-// constraint), so at most one per level applies to a year. Overridden values
-// feed the year-by-year chain: projected tax figures carry on from them, sums
-// follow their parts, and CPI/RPI/earnings overrides drive uprating.
+// constraint), so at most one per level applies to a year. While an override
+// runs, later projected figures carry on from it; sums follow their parts; and
+// CPI/RPI/earnings overrides drive uprating.
+//
+// An override ends at its last year (FAT-147): afterwards a figure goes back
+// to what it would have been without it ("2027/28 only" means only that
+// year). A year an override doesn't cover is projected from last year's figure
+// as it would have been without the overrides that have ended. Uprating rules
+// still rise from the actual previous figure, so "£25,000 in 2028/29, then 3%
+// a year" works. Economic assumptions aren't affected: a one-year CPI change
+// still moves every figure that rises with CPI afterwards.
 //
 // Uprating rules (FAT-145) are overrides with uprateBy set: from their first
 // year, a £ figure rises from last year's by the rule. Precedence is by level
@@ -14,7 +22,7 @@
 import type { AssumptionOverride } from '../schemas/assumptionOverrides.js';
 import { SOURCES } from '../taxTables/sources.js';
 import { FIRST_TAX_YEAR, TAX_TABLE, type TaxKey, type TaxValue } from '../taxTables/data.js';
-import { indexRate, resolveTaxYears, type Provenance, type ProjectionAssumptions } from '../taxTables/resolve.js';
+import { indexRate, resolveTaxYears, type PinnedValue, type Provenance, type ProjectionAssumptions, type ResolvedTaxYear } from '../taxTables/resolve.js';
 import { taxYearLabel } from '../taxYear.js';
 import { ECONOMIC_ASSUMPTIONS, ECONOMIC_KEYS, economicDefault, type EconomicKey } from './economic.js';
 import { CONFIG_REGISTRY, configKeyDef, type ConfigKey } from './registry.js';
@@ -82,6 +90,8 @@ export function resolveConfig(input: ResolveConfigInput): ResolvedConfig {
   // The rows that apply, by key and level.
   const ignored: IgnoredOverride[] = [];
   const byKey = new Map<string, Map<OverrideLevel, OverrideRow[]>>();
+  /** Tax figure overrides with a last year, for FAT-147. */
+  const ending: OverrideRow[] = [];
   for (const o of input.overrides) {
     const applies =
       o.scope === 'global' ||
@@ -96,13 +106,14 @@ export function resolveConfig(input: ResolveConfigInput): ResolvedConfig {
     const perLevel = byKey.get(o.key) ?? new Map<OverrideLevel, OverrideRow[]>();
     perLevel.set(o.scope, [...(perLevel.get(o.scope) ?? []), o]);
     byKey.set(o.key, perLevel);
+    if (o.toTaxYear != null && o.key in TAX_TABLE) ending.push(o);
   }
 
-  const overrideFor = (key: string, year: number): OverrideRow | undefined => {
+  const overrideFor = (key: string, year: number, active: (o: OverrideRow) => boolean = () => true): OverrideRow | undefined => {
     const perLevel = byKey.get(key);
     if (!perLevel) return undefined;
     for (const level of PRIORITY) {
-      const rows = perLevel.get(level)?.filter((o) => covers(o, year)) ?? [];
+      const rows = perLevel.get(level)?.filter((o) => covers(o, year) && active(o)) ?? [];
       const hit = rows.find((o) => o.uprateBy == null) ?? rows[0];
       if (hit) return hit;
     }
@@ -130,11 +141,28 @@ export function resolveConfig(input: ResolveConfigInput): ResolvedConfig {
   const asValue = (key: string, n: number): TaxValue => (configKeyDef(key)?.unit === 'flag' ? n === 1 : n);
   const ruleRate = (o: OverrideRow, year: number): number =>
     o.uprateBy === 'none' ? 0 : o.uprateBy === 'fixed' ? o.value : indexRate(o.uprateBy!, assumptions, year);
-  const tax = resolveTaxYears(toYear, assumptions, (key: TaxKey, year) => {
-    const hit = overrideFor(key, year);
+  const pinnedBy = (active?: (o: OverrideRow) => boolean): PinnedValue => (key, year) => {
+    const hit = overrideFor(key, year, active);
     if (!hit) return undefined;
     return hit.uprateBy ? { rate: ruleRate(hit, year), round: ruleRounding(key) } : asValue(key, hit.value);
-  });
+  };
+
+  // FAT-147: the figures as they would be without the overrides that have
+  // ended before a year. The ended set only grows, so it's identified by its size.
+  const shadows = new Map<number, ResolvedTaxYear[]>();
+  const withoutEnded = (year: number): ResolvedTaxYear[] | undefined => {
+    const count = ending.filter((o) => o.toTaxYear! < year).length;
+    if (count === 0) return undefined;
+    let chain = shadows.get(count);
+    if (!chain) {
+      chain = resolveTaxYears(toYear, assumptions, pinnedBy((o) => o.toTaxYear == null || o.toTaxYear >= year));
+      shadows.set(count, chain);
+    }
+    return chain;
+  };
+  const projectFrom = (key: TaxKey, year: number) => withoutEnded(year)?.[year - 1 - FIRST_TAX_YEAR]?.values[key];
+
+  const tax = resolveTaxYears(toYear, assumptions, pinnedBy(), projectFrom);
 
   const years: YearConfig[] = [];
   for (const t of tax) {

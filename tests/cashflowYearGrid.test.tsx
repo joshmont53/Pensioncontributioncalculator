@@ -95,16 +95,31 @@ describe('year-by-year grid', () => {
     expect(cell('CPI inflation', '2028/29').getAttribute('data-kind')).toBe('default');
   });
 
-  it('example: PA unfrozen from 2031/32 at £13,000, then CPI', async () => {
+  it('example: PA £13,000 for 2031/32 only, then back to the usual path (FAT-147)', async () => {
     await openGrid();
     fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'Income tax' } });
     edit('Personal allowance', '2031/32', '13000');
-    expect(editor().getByText(/later years carry on from it/)).toBeTruthy();
+    expect(editor().getByText(/from 2032\/33 it goes back to £13,090/)).toBeTruthy();
     fireEvent.click(editor().getByRole('button', { name: 'This year only' }));
     await waitFor(() => expect(cell('Personal allowance', '2031/32').textContent).toBe('£13,000'));
-    expect(cell('Personal allowance', '2032/33').textContent).toBe('£13,260'); // × 1.02, up to £10
-    expect(cell('Personal allowance', '2033/34').textContent).toBe('£13,530');
+    expect(cell('Personal allowance', '2032/33').textContent).toBe('£13,090'); // the usual £12,830 × 1.02, up to £10
     expect(cell('Personal allowance', '2032/33').getAttribute('title')).toBe('Projected: CPI');
+  });
+
+  it('example: PA unfrozen from 2031/32 at £13,000, then CPI: a value for the year plus a rule from the next', async () => {
+    await openGrid();
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'Income tax' } });
+    edit('Personal allowance', '2031/32', '13000');
+    fireEvent.click(editor().getByRole('button', { name: 'This year only' }));
+    await waitFor(() => expect(cell('Personal allowance', '2031/32').textContent).toBe('£13,000'));
+    fireEvent.click(cell('Personal allowance', '2032/33'));
+    fireEvent.change(editor().getByLabelText('Rises with'), { target: { value: 'cpi' } });
+    fireEvent.click(editor().getByRole('button', { name: 'Apply from this year onwards' }));
+    await waitFor(() => expect(cell('Personal allowance', '2032/33').textContent).toBe('£13,260')); // £13,000 × 1.02, up to £10
+    expect(cell('Personal allowance', '2033/34').textContent).toBe('£13,530');
+    // the editor for the year before now says later years rise from it
+    fireEvent.click(cell('Personal allowance', '2031/32'));
+    expect(editor().getByText(/2032\/33 onwards rise from this value by the uprating rule/)).toBeTruthy();
   });
 
   it('fill forward from a year', async () => {
@@ -202,7 +217,9 @@ describe('uprating rules in the grid (FAT-145)', () => {
     show('ISAs');
     fireEvent.click(cell('ISA subscription limit', '2030/31'));
     fireEvent.click(editor().getByRole('button', { name: 'Remove rule from this year onwards' }));
-    await waitFor(() => expect(cell('ISA subscription limit', '2031/32').textContent).toBe('£20,808'));
+    // the rule now ends in 2029/30, so from 2030/31 the limit is back to its usual £20,000 (FAT-147)
+    await waitFor(() => expect(cell('ISA subscription limit', '2031/32').textContent).toBe('£20,000'));
+    expect(cell('ISA subscription limit', '2029/30').textContent).toBe('£20,808'); // the rule's last year: £20,400 × 1.02
     expect(fake.repo.overrides.clear).toHaveBeenCalledWith(expect.objectContaining({ key: 'isa.annualLimit', fromTaxYear: 2030, toTaxYear: null, rules: true }));
 
     fireEvent.click(screen.getByRole('button', { name: 'This scenario' }));
