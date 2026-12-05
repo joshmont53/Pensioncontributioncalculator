@@ -15,6 +15,7 @@ import {
   type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
   type Relationship, type RelationshipCreate, type RelationshipUpdate, type Scenario,
   type ScenarioCreate, type ScenarioDuplicate, type ScenarioUpdate,
+  IncomeSaveSchema, type IncomeSave, type IncomeWithDetails,
 } from '@calc/core/cashflow';
 import { RepositoryError, toRepositoryError } from '../../src/app/cashflow/data/errors';
 import type { CashFlowRepository } from '../../src/app/cashflow/data/repository';
@@ -75,6 +76,31 @@ export function makeOverride(over: Partial<AssumptionOverride> & Pick<Assumption
   };
 }
 
+/** An income; pass employment / selfEmployment details as partial overrides (null = none saved). */
+export function makeIncome(
+  c: Pick<Case, 'id' | 'clientId'>,
+  personId: string | null,
+  over: Partial<Omit<IncomeWithDetails, 'employment' | 'selfEmployment'>> & {
+    employment?: Partial<NonNullable<IncomeWithDetails['employment']>> | null;
+    selfEmployment?: Partial<NonNullable<IncomeWithDetails['selfEmployment']>> | null;
+  } = {},
+): IncomeWithDetails {
+  const t = tick();
+  const { employment, selfEmployment, ...rest } = over;
+  const id = rest.id ?? newId();
+  return {
+    ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, incomeType: 'employment', description: null, amount: 50_000,
+    frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'salary', escalationRate: null, certainty: 'confirmed',
+    updatedAt: t, ...rest, id, createdAt: rest.createdAt ?? t,
+    employment: employment
+      ? { incomeId: id, ownerId: OWNER, incomeType: 'employment', employmentBasis: 'paye', bonusAmount: 0, isDirector: false, createdAt: t, updatedAt: t, ...employment }
+      : null,
+    selfEmployment: selfEmployment
+      ? { incomeId: id, ownerId: OWNER, incomeType: 'self_employment', usesTradingAllowance: false, createdAt: t, updatedAt: t, ...selfEmployment }
+      : null,
+  };
+}
+
 type Target = Pick<AssumptionOverride, 'scope' | 'caseId' | 'scenarioId' | 'key' | 'fromTaxYear' | 'toTaxYear'>;
 const isRule = (o: Pick<AssumptionOverride, 'uprateBy'>) => o.uprateBy != null;
 
@@ -128,6 +154,7 @@ export interface FakeData {
   scenarios?: Scenario[];
   profiles?: CasePersonProfile[];
   overrides?: AssumptionOverride[];
+  incomes?: IncomeWithDetails[];
 }
 
 function check<T>(schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } }, v: unknown): T {
@@ -145,6 +172,7 @@ export function fakeRepository(initial: FakeData = {}) {
     scenarios: [...(initial.scenarios ?? [])],
     profiles: [...(initial.profiles ?? [])],
     overrides: [...(initial.overrides ?? [])],
+    incomes: [...(initial.incomes ?? [])],
   };
 
   const findClient = (id: string) => {
@@ -313,6 +341,26 @@ export function fakeRepository(initial: FakeData = {}) {
         const p = makeProfile({ id: v.caseId, clientId: v.clientId }, v.personId, { ageAtDeath: v.ageAtDeath });
         db.profiles.push(p);
         return { ...p };
+      }),
+    },
+    incomes: {
+      listByCase: vi.fn(async (caseId: string) => db.incomes.filter((i) => i.caseId === caseId).map((i) => structuredClone(i))),
+      /** Like save_income: the whole record and its details are replaced; details of another type are dropped. */
+      save: vi.fn(async (id: string | null, input: IncomeSave) => {
+        const { employment, selfEmployment, ...v } = check(IncomeSaveSchema, input);
+        const old = id ? db.incomes.find((i) => i.id === id) : undefined;
+        if (id && !old) throw new RepositoryError('not_found', 'Record not found.');
+        const row = makeIncome({ id: v.caseId, clientId: v.clientId }, v.personId, {
+          ...v, id: old?.id, createdAt: old?.createdAt, employment, selfEmployment,
+        });
+        if (old) db.incomes.splice(db.incomes.indexOf(old), 1, row);
+        else db.incomes.push(row);
+        return structuredClone(row);
+      }),
+      delete: vi.fn(async (id: string) => {
+        const i = db.incomes.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.incomes.splice(i, 1);
       }),
     },
     overrides: {

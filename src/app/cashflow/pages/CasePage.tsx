@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { CaseSchema, taxYearLabel, type Case, type Client, type Scenario } from '@calc/core/cashflow';
+import { CaseSchema, taxYearLabel, type Case, type Client, type IncomeWithDetails, type Person, type Scenario } from '@calc/core/cashflow';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { casePath } from '../cases';
@@ -8,6 +8,7 @@ import { clientPath } from '../clients';
 import { CaseFormDialog, type CaseFormMode } from '../components/CaseFormDialog';
 import { CashFlowLayout, LoadStatus } from '../components/CashFlowLayout';
 import { ConfirmDialog } from '../components/form';
+import { IncomesSection } from '../components/IncomesSection';
 import { ScenariosSection } from '../components/ScenariosSection';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
@@ -21,11 +22,14 @@ interface CasePageData {
   client: Client | null;
   scenarios: Scenario[];
   source: Case | null;
+  /** The household, archived included. */
+  people: Person[];
+  incomes: IncomeWithDetails[];
 }
 
-const EMPTY: CasePageData = { caseRecord: null, client: null, scenarios: [], source: null };
+const EMPTY: CasePageData = { caseRecord: null, client: null, scenarios: [], source: null, people: [], incomes: [] };
 
-/** /cash-flow/cases/:caseId: one case with its scenarios. Each scenario opens its timeline (ScenarioPage). */
+/** /cash-flow/cases/:caseId: one case with its scenarios and facts (income). Each scenario opens its timeline (ScenarioPage). */
 export default function CasePage() {
   const { caseId = '' } = useParams();
   const repo = useRepository();
@@ -38,12 +42,14 @@ export default function CasePage() {
     if (!CaseSchema.shape.id.safeParse(caseId).success) return EMPTY;
     const caseRecord = await repo.cases.get(caseId);
     if (!caseRecord) return EMPTY;
-    const [client, scenarios, source] = await Promise.all([
+    const [client, scenarios, source, people, incomes] = await Promise.all([
       repo.clients.get(caseRecord.clientId),
       repo.scenarios.listByCase(caseId, { includeArchived: true }),
       caseRecord.clonedFromCaseId ? repo.cases.get(caseRecord.clonedFromCaseId) : Promise.resolve(null),
+      repo.people.listByClient(caseRecord.clientId, { includeArchived: true }),
+      repo.incomes.listByCase(caseId),
     ]);
-    return { caseRecord, client, scenarios, source };
+    return { caseRecord, client, scenarios, source, people, incomes };
   }, [repo, caseId]);
 
   const data = state.status === 'ready' ? state.data : EMPTY;
@@ -142,6 +148,15 @@ export default function CasePage() {
       <ScenariosSection caseId={c.id} scenarios={data.scenarios} reload={state.reload} />
 
       <p className="text-sm text-[#8a8a84] mb-6">Open a scenario to see its timeline and life expectancy.</p>
+
+      <IncomesSection
+        caseId={c.id}
+        clientId={c.clientId}
+        caseStartTaxYear={c.startTaxYear}
+        people={data.people}
+        incomes={data.incomes}
+        reload={state.reload}
+      />
 
       <CaseFormDialog
         open={dialog !== null}

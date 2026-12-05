@@ -14,6 +14,19 @@ export function formatDate(value: string | null | undefined): string {
   return Number.isNaN(d.getTime()) ? '—' : dateFormat.format(d);
 }
 
+const pounds = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 });
+const poundsAndPence = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** 55000 → "£55,000"; 1234.5 → "£1,234.50" (pence shown only when there are some). */
+export function formatMoney(value: number): string {
+  return (Number.isInteger(value) ? pounds : poundsAndPence).format(value);
+}
+
+/** 0.035 → "3.5%". */
+export function formatRate(value: number): string {
+  return `${Number((value * 100).toFixed(4))}%`;
+}
+
 /** "civil_partner" → "civil partner". */
 export function humanise(code: string): string {
   return code.replace(/_/g, ' ');

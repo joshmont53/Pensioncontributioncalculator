@@ -1,4 +1,6 @@
-import type { CaseStatus, HouseholdRole, RelationshipType, Sex, TaxResidency } from '@calc/core/cashflow';
+import type {
+  CaseStatus, Certainty, EscalationType, Frequency, HouseholdRole, IncomeType, RelationshipType, Sex, TaxResidency,
+} from '@calc/core/cashflow';
 
 // Display text for stored codes (cash flow screens).
 
@@ -51,3 +53,57 @@ export const ROLE_LABELS: Record<HouseholdRole, string> = {
 };
 
 export const CASE_STATUS_LABELS: Record<CaseStatus, string> = { draft: 'Draft', active: 'Active', archived: 'Archived' };
+
+export const INCOME_TYPE_LABELS: Record<IncomeType, string> = {
+  employment: 'Employment (PAYE)',
+  self_employment: 'Self-employment',
+  partnership: 'Partnership share',
+  company_dividend: 'Company dividends',
+  rental: 'Rental income',
+  other_taxable: 'Other taxable income',
+  other_tax_free: 'Other tax-free income',
+  gift_received: 'Gift received',
+  inheritance_received: 'Inheritance received',
+};
+
+/** Help under the amount, by type. */
+export const INCOME_TYPE_NOTES: Partial<Record<IncomeType, string>> = {
+  employment: 'Gross salary before tax and NI. Enter any bonus separately below.',
+  self_employment: 'Taxable profit, after allowable expenses.',
+  partnership: 'Their share of the partnership’s taxable profit.',
+  company_dividend: 'Dividends from their own company. Stored now; dividend tax is added in a later phase (Phase 3d).',
+  other_tax_free: 'Not taxed, and not counted towards any allowance.',
+  gift_received: 'Not taxed for the recipient.',
+  inheritance_received: 'Received after any inheritance tax; not taxed for the recipient.',
+};
+
+/** Dropdown text. */
+export const FREQUENCY_LABELS: Record<Frequency, string> = {
+  weekly: 'Weekly',
+  monthly: 'Monthly',
+  quarterly: 'Quarterly',
+  semi_annual: 'Every six months',
+  annual: 'Yearly',
+  one_off: 'One-off',
+};
+
+/** "£1,000 a month". */
+export const PER_FREQUENCY: Record<Frequency, string> = {
+  weekly: 'a week',
+  monthly: 'a month',
+  quarterly: 'a quarter',
+  semi_annual: 'every six months',
+  annual: 'a year',
+  one_off: 'one-off',
+};
+
+export const ESCALATION_LABELS: Record<EscalationType, string> = {
+  none: 'No increase',
+  cpi: 'CPI',
+  rpi: 'RPI',
+  earnings: 'Average earnings growth',
+  salary: 'Salary growth',
+  fixed: 'A fixed % a year',
+};
+
+export const CERTAINTY_LABELS: Record<Certainty, string> = { confirmed: 'Confirmed', expected: 'Expected', possible: 'Possible' };
