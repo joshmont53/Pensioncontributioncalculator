@@ -31,3 +31,4 @@ export * from './escalation.js';
 export * from './tax/index.js';
 export * from './projection/types.js';
 export * from './projection/invariants.js';
+export * from './projection/project.js';

@@ -6,6 +6,9 @@
 //
 // All amounts are £ for the tax year, at full precision (rounded for display).
 
+import type { IncomeTaxResult } from '../tax/incomeTax.js';
+import type { NationalInsuranceResult } from '../tax/nationalInsurance.js';
+
 export interface PersonYear {
   personId: string;
   /** Age on 6 April of the tax year; null if no date of birth. */
@@ -16,6 +19,14 @@ export interface PersonYear {
   /** Income tax + NI + student loan repayments. */
   tax: number;
   netIncome: number;
+  /** How the tax was worked out (people with income; FAT-61's tax-band visual reads this). */
+  taxDetail?: PersonTaxDetail;
+}
+
+export interface PersonTaxDetail {
+  /** Income tax on non-savings income. */
+  incomeTax: IncomeTaxResult;
+  nationalInsurance: NationalInsuranceResult;
 }
 
 /** One asset (cash, ISA, GIA, pension, property, ...) for one year. */
@@ -92,4 +103,6 @@ export interface ProjectionYear {
 
 export interface Projection {
   years: ProjectionYear[];
+  /** About the whole projection: data left out, settings that couldn't be used. */
+  warnings: string[];
 }

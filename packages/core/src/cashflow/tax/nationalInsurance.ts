@@ -60,7 +60,8 @@ export interface NationalInsuranceInput {
   employmentEarnings: readonly number[];
   /** Trading profits after the trading allowance, plus partnership profit shares. */
   class4Profits: number;
-  statePensionAge: StatePensionAge;
+  /** Null when unknown (no date of birth): charged as if under State Pension age all year. */
+  statePensionAge: StatePensionAge | null;
 }
 
 export interface Class1Job {
@@ -136,7 +137,8 @@ const dateMs = (iso: string) => {
 };
 
 /** Share of the tax year before State Pension age is reached. */
-export function shareOfYearBeforeStatePensionAge(year: number, spa: StatePensionAge): number {
+export function shareOfYearBeforeStatePensionAge(year: number, spa: StatePensionAge | null): number {
+  if (spa === null) return 1;
   if (spa.date === null) {
     if (startOf(year) < dateMs(STATE_PENSION_AGE_ALL_REACHED_BY)) throw new Error(`State Pension age for people born before 6 October 1954 isn’t worked out, so ${taxYearLabel(year)} can’t be`);
     return 0;
@@ -222,7 +224,7 @@ export function nationalInsurance(input: NationalInsuranceInput, s: NationalInsu
   const notes: string[] = [];
   if (employed) notes.push(ANNUAL_BASIS_NOTE);
   if (share > 0 && share < 1 && (employed || profits > 0)) {
-    notes.push(statePensionAgeNote(input.statePensionAge.date!, input.taxYear, employed, profits > 0));
+    notes.push(statePensionAgeNote(input.statePensionAge!.date!, input.taxYear, employed, profits > 0));
   }
   return { class1: c1, class4: c4, total: c1.total + c4.total, notes };
 }

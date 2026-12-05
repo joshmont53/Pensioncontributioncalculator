@@ -1,0 +1,307 @@
+// The projection engine (FAT-54): project(caseFacts, scenario, settings).
+//
+// Pure: the same input always gives the same output, nothing is read from
+// outside (no clock, no database) and the input isn't changed. Everything
+// numeric comes from the resolved settings for the case and scenario.
+//
+// Years run from the case's first tax year to the last client's final year
+// (the timeline, FAT-48). Each year, in order:
+//   1. opening   each client's cash reserve opens at last year's closing
+//   2. growth    nil until Phase 5 (asset growth)
+//   3. flows     incomes, annualised and escalated (FAT-55)
+//   4. tax       income tax (FAT-57) and National Insurance (FAT-58), per person
+//   5. surplus   net income less outgoings (none until Phase 4) goes into the
+//                person's cash reserve; a shortfall comes out of it, and what
+//                it can't cover is shown as unfunded
+//   6. closing   and, in a client's final year, their reserve passes to the
+//                surviving client (estate rules and IHT from Phase 8)
+// Every figure gets an audit line saying where it came from.
+//
+// A client's final year (the tax year they reach their age at death) is
+// modelled as a full year.
+
+import { resolveConfig, type OverrideRow } from '../config/resolve.js';
+import { escalationFactor, incomeInYear, ratesFromConfig, type RateLookup } from '../escalation.js';
+import { onsAgeAtDeath } from '../lifeExpectancy/index.js';
+import { formatMoney } from '../money.js';
+import type { Case } from '../schemas/cases.js';
+import type { EmploymentDetails, IncomeType, IncomeWithDetails, SelfEmploymentDetails } from '../schemas/incomes.js';
+import type { Person } from '../schemas/people.js';
+import type { CasePersonProfile } from '../schemas/profiles.js';
+import type { Scenario } from '../schemas/scenarios.js';
+import { longDate, statePensionAge, type StatePensionAge } from '../statePension/index.js';
+import { incomeTax, incomeTaxSettings, type IncomeTaxResult } from '../tax/incomeTax.js';
+import { nationalInsurance, nationalInsuranceSettings } from '../tax/nationalInsurance.js';
+import { settingNumber } from '../tax/settings.js';
+import { tradingProfit } from '../tax/tradingAllowance.js';
+import { taxYearLabel, taxYearOf } from '../taxYear.js';
+import { buildTimeline, type Timeline } from '../timeline.js';
+import type { AssetYear, AuditLine, PersonYear, Projection, ProjectionYear } from './types.js';
+
+export type ProjectPerson = Pick<Person, 'id' | 'firstName' | 'lastName' | 'dateOfBirth' | 'sex' | 'taxResidency' | 'isClient' | 'dateOfDeath' | 'archivedAt'>;
+
+export type ProjectIncome = Pick<
+  IncomeWithDetails,
+  'id' | 'personId' | 'incomeType' | 'description' | 'amount' | 'frequency' | 'startTaxYear' | 'endTaxYear' | 'escalationType' | 'escalationRate'
+> & {
+  employment: Pick<EmploymentDetails, 'bonusAmount'> | null;
+  selfEmployment: Pick<SelfEmploymentDetails, 'usesTradingAllowance'> | null;
+};
+
+/** The case's facts, as the repository loads them. */
+export interface CaseFacts {
+  caseRecord: Pick<Case, 'id' | 'startTaxYear' | 'valuationDate'>;
+  people: readonly ProjectPerson[];
+  profiles: readonly Pick<CasePersonProfile, 'personId' | 'ageAtDeath'>[];
+  incomes: readonly ProjectIncome[];
+}
+
+/** The scenario's decisions. Only its identity so far (for its settings); events and strategies come in later phases. */
+export type ScenarioDecisions = Pick<Scenario, 'id' | 'caseId'>;
+
+export interface ProjectionSettings {
+  /** Every settings override the case can see (adviser, case and its scenarios); the engine picks the ones for this scenario. */
+  overrides: readonly OverrideRow[];
+}
+
+/** The id of a client's cash reserve in the projection's assets. */
+export const cashReserveId = (personId: string) => `cash-reserve:${personId}`;
+
+/** 0.045 → "4.5%". */
+const percent = (rate: number) => `${Number((rate * 100).toFixed(2))}%`; // not-config: rate as a percentage, to 2 decimal places
+
+const fullName = (p: ProjectPerson) => [p.firstName, p.lastName].filter(Boolean).join(' ');
+
+const FREQUENCY_WORDS: Record<ProjectIncome['frequency'], string> = {
+  weekly: 'a week', monthly: 'a month', quarterly: 'a quarter', semi_annual: 'every six months', annual: 'a year', one_off: 'one-off',
+};
+const ESCALATION_WORDS: Record<ProjectIncome['escalationType'], string> = {
+  none: 'level', cpi: 'rising with CPI', rpi: 'rising with RPI', earnings: 'rising with average earnings', salary: 'rising with salary growth', fixed: 'rising at a fixed rate',
+};
+const INCOME_WORDS: Record<IncomeType, string> = {
+  employment: 'Employment', self_employment: 'Self-employment', partnership: 'Partnership share', company_dividend: 'Company dividends',
+  rental: 'Rental income', other_taxable: 'Other taxable income', other_tax_free: 'Tax-free income', gift_received: 'Gift received',
+  inheritance_received: 'Inheritance received',
+};
+/** Taxed as non-savings income now. Company dividends wait for Phase 3d, rent for Phase 3e. */
+const NON_SAVINGS: readonly IncomeType[] = ['employment', 'self_employment', 'partnership', 'other_taxable'];
+
+export const DIVIDENDS_NOT_TAXED_NOTE = 'Company dividends are included in income but not yet taxed: dividend tax comes in Phase 3d.';
+
+interface PersonPlan {
+  person: ProjectPerson;
+  ageAtDeath: { age: number; source: 'adviser' | 'ons' } | null;
+  spa: StatePensionAge | null;
+  incomes: ProjectIncome[];
+}
+
+function bandsText(r: IncomeTaxResult): string {
+  const used = r.bands.filter((b) => b.amount > 0).map((b) => `${formatMoney(b.amount)} at ${percent(b.rate)}`);
+  const allowance = r.personalAllowanceLost > 0
+    ? `Personal allowance ${formatMoney(r.personalAllowance)} (${formatMoney(r.personalAllowanceLost)} lost to the taper)`
+    : `Personal allowance ${formatMoney(r.personalAllowance)}`;
+  return used.length ? `${allowance}; ${used.join(', ')}` : `${allowance}; nothing taxable`;
+}
+
+function incomeText(i: ProjectIncome, year: number, base: number, rates: RateLookup): string {
+  const factor = escalationFactor(i, base, year, rates);
+  const how = i.escalationType === 'fixed' ? `rising ${percent(i.escalationRate!)} a year` : ESCALATION_WORDS[i.escalationType];
+  const bonus = i.employment && i.employment.bonusAmount > 0 ? ` plus a ${formatMoney(i.employment.bonusAmount)} bonus` : '';
+  const escalated = year > base && i.escalationType !== 'none' ? `, × ${factor.toFixed(4)} since ${taxYearLabel(base)}` : ''; // not-config: decimal places shown
+  return `${formatMoney(i.amount)} ${FREQUENCY_WORDS[i.frequency]}${bonus} in ${taxYearLabel(base)} money, ${how}${escalated}`;
+}
+
+/** Plans each living person: life expectancy, State Pension age and incomes. Data that can't be projected becomes a warning. */
+function plan(facts: CaseFacts, warnings: string[]): PersonPlan[] {
+  const c = facts.caseRecord;
+  // living people, clients first (as on the client page)
+  const living = facts.people.filter((p) => !p.archivedAt && !p.dateOfDeath).sort((a, b) => Number(b.isClient) - Number(a.isClient));
+  const plans = living.map((person): PersonPlan => {
+    const override = facts.profiles.find((pr) => pr.personId === person.id)?.ageAtDeath ?? null;
+    const ons = person.dateOfBirth && person.sex ? onsAgeAtDeath(person.dateOfBirth, person.sex, c.valuationDate) : null;
+    const ageAtDeath = !person.dateOfBirth ? null : override != null ? { age: override, source: 'adviser' as const } : ons ? { age: ons.ageAtDeath, source: 'ons' as const } : null;
+    return { person, ageAtDeath, spa: person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null, incomes: [] };
+  });
+
+  const byId = new Map(plans.map((p) => [p.person.id, p]));
+  for (const income of facts.incomes) {
+    const label = income.description ? `“${income.description}”` : INCOME_WORDS[income.incomeType].toLowerCase();
+    const owner = income.personId ? byId.get(income.personId) : undefined;
+    if (income.incomeType === 'rental') {
+      warnings.push(`Rental income (${label}) needs a property, which comes in Phase 3e, so it isn’t projected yet.`);
+    } else if (!owner) {
+      warnings.push(`An income (${label}) belongs to someone who has died or been archived, so it isn’t projected.`);
+    } else if (!owner.person.isClient) {
+      warnings.push(`An income (${label}) belongs to ${fullName(owner.person)}, who isn’t a client, so it isn’t projected.`);
+    } else {
+      owner.incomes.push(income);
+    }
+  }
+
+  for (const p of plans.filter((x) => x.person.isClient)) {
+    if (!p.person.dateOfBirth) {
+      warnings.push(`${fullName(p.person)} has no date of birth, so their life expectancy and State Pension age aren’t known: they are modelled to the end of the projection and National Insurance is charged every year.`);
+    } else if (!p.ageAtDeath) {
+      warnings.push(`${fullName(p.person)} has no sex recorded and no age at death set, so their life expectancy isn’t known: they are modelled to the end of the projection.`);
+    }
+  }
+  return plans;
+}
+
+/** One person's incomes and tax for a year. */
+function personYear(p: PersonPlan, year: number, age: number | null, base: number, rates: RateLookup, cfg: Parameters<typeof incomeTaxSettings>[0], lines: AuditLine[]): PersonYear {
+  const personId = p.person.id;
+  const amounts = p.incomes
+    .map((income) => ({ income, total: incomeInYear(income, year, base, rates).total }))
+    .filter((a) => a.total > 0);
+  if (amounts.length === 0) return { personId, age, alive: true, grossIncome: 0, tax: 0, netIncome: 0 };
+
+  for (const { income, total } of amounts) {
+    lines.push({
+      id: `${year}:income:${income.id}`, category: 'income', personId, amount: total,
+      label: `${INCOME_WORDS[income.incomeType]}${income.description ? `: ${income.description}` : ''}`,
+      explanation: incomeText(income, year, base, rates),
+    });
+  }
+  const sum = (types: readonly IncomeType[]) => amounts.filter((a) => types.includes(a.income.incomeType)).reduce((t, a) => t + a.total, 0);
+  const employment = amounts.filter((a) => a.income.incomeType === 'employment').map((a) => a.total);
+  const trading = tradingProfit(
+    amounts.filter((a) => a.income.incomeType === 'self_employment').map((a) => ({ amount: a.total, usesTradingAllowance: a.income.selfEmployment?.usesTradingAllowance ?? false })),
+    settingNumber(cfg, 'trading.tradingAllowance'),
+  );
+  const partnership = sum(['partnership']);
+  const nonSavingsIncome = employment.reduce((t, e) => t + e, 0) + trading.profit + partnership + sum(['other_taxable']);
+  const grossIncome = amounts.reduce((t, a) => t + a.total, 0);
+
+  const it = incomeTax({ nonSavingsIncome, taxResidency: p.person.taxResidency }, incomeTaxSettings(cfg));
+  const ni = nationalInsurance({ taxYear: year, employmentEarnings: employment, class4Profits: trading.profit + partnership, statePensionAge: p.spa }, nationalInsuranceSettings(cfg));
+  const tax = it.tax + ni.total;
+
+  if (trading.allowanceUsed > 0) {
+    lines.push({ id: `${year}:note:${personId}:trading-allowance`, category: 'note', personId, amount: trading.allowanceUsed, label: 'Trading allowance', explanation: `Taken off self-employment receipts marked “no expenses claimed”, leaving taxable profit of ${formatMoney(trading.profit)}.` });
+  }
+  lines.push({ id: `${year}:tax:${personId}:income-tax`, category: 'tax', personId, amount: it.tax, label: 'Income tax', explanation: `On ${formatMoney(nonSavingsIncome)} of taxable income. ${bandsText(it)}.` });
+  if (ni.class1.total > 0) {
+    const jobs = ni.class1.jobs.length;
+    lines.push({
+      id: `${year}:tax:${personId}:ni-class1`, category: 'tax', personId, amount: ni.class1.total, label: 'National Insurance (employee, Class 1)',
+      explanation: `On ${jobs === 1 ? 'one job' : `${jobs} jobs`}${ni.class1.annualMaximumReduction > 0 ? `, reduced by ${formatMoney(ni.class1.annualMaximumReduction)} to the annual maximum for more than one job` : ''}.`,
+    });
+  }
+  if (ni.class4.total > 0) {
+    lines.push({
+      id: `${year}:tax:${personId}:ni-class4`, category: 'tax', personId, amount: ni.class4.total, label: 'National Insurance (self-employed, Class 4)',
+      explanation: `On profits of ${formatMoney(ni.class4.profits)}${ni.class4.annualMaximumReduction > 0 ? `, reduced by ${formatMoney(ni.class4.annualMaximumReduction)} because Class 1 was paid too (annual maximum)` : ''}.`,
+    });
+  }
+  const notes = [...it.warnings, ...trading.warnings, ...ni.notes, ...(sum(['company_dividend']) > 0 ? [DIVIDENDS_NOT_TAXED_NOTE] : [])];
+  notes.forEach((text, k) => lines.push({ id: `${year}:note:${personId}:${k}`, category: 'note', personId, amount: 0, label: 'Note', explanation: text }));
+
+  return { personId, age, alive: true, grossIncome, tax, netIncome: grossIncome - tax, taxDetail: { incomeTax: it, nationalInsurance: ni } };
+}
+
+/** Projects a case under one scenario, year by year. */
+export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings: ProjectionSettings): Projection {
+  const c = facts.caseRecord;
+  if (scenario.caseId !== c.id) throw new Error('The scenario belongs to a different case');
+  const base = c.startTaxYear;
+  const warnings: string[] = [];
+  const plans = plan(facts, warnings);
+  const clients = plans.filter((p) => p.person.isClient);
+
+  const timeline: Timeline = buildTimeline(base, plans.map((p) => ({
+    id: p.person.id, dateOfBirth: p.person.dateOfBirth, isClient: p.person.isClient, ageAtDeath: p.ageAtDeath?.age ?? null,
+  })));
+  if (clients.length > 0 && Object.keys(timeline.finalYear).length === 0) {
+    warnings.push(`No client has a known life expectancy, so only ${taxYearLabel(base)} is projected.`);
+  }
+  const end = timeline.years[timeline.years.length - 1].taxYear;
+  const resolved = resolveConfig({ fromYear: base, toYear: end, overrides: settings.overrides, caseId: c.id, scenarioId: scenario.id });
+  for (const i of resolved.ignored) warnings.push(`A settings override for ${i.key} isn’t used: ${i.reason}.`);
+  const rates = ratesFromConfig(resolved.years);
+
+  /** Closing balance of each cash reserve, by asset id. */
+  const reserves = new Map<string, number>();
+  const isAlive = (p: PersonPlan, year: number) => {
+    const last = timeline.finalYear[p.person.id];
+    if (last !== undefined && year > last) return false;
+    return !p.person.dateOfBirth || p.person.dateOfBirth <= `${year + 1}-04-05`; // born by the end of the tax year
+  };
+
+  const years: ProjectionYear[] = timeline.years.map((ty) => {
+    const year = ty.taxYear;
+    const cfg = resolved.years[year - base];
+    const lines: AuditLine[] = [];
+
+    // events
+    for (const p of plans) {
+      if (p.spa?.date && taxYearOf(p.spa.date) === year && isAlive(p, year)) {
+        lines.push({ id: `${year}:event:${p.person.id}:spa`, category: 'event', personId: p.person.id, amount: 0, label: 'Reaches State Pension age', explanation: `${fullName(p.person)} reaches State Pension age (${p.spa.description}) on ${longDate(p.spa.date)}.` });
+      }
+      if (timeline.finalYear[p.person.id] === year && p.ageAtDeath) {
+        lines.push({
+          id: `${year}:event:${p.person.id}:final-year`, category: 'event', personId: p.person.id, amount: 0, label: 'Final modelled year',
+          explanation: `${fullName(p.person)} reaches ${p.ageAtDeath.age}, the age at death used (${p.ageAtDeath.source === 'adviser' ? 'set by the adviser' : 'ONS cohort life expectancy'}).`,
+        });
+      }
+    }
+
+    // flows and tax
+    const people: PersonYear[] = plans.map((p) => isAlive(p, year)
+      ? personYear(p, year, ty.ages[p.person.id], base, rates, cfg, lines)
+      : { personId: p.person.id, age: null, alive: false, grossIncome: 0, tax: 0, netIncome: 0 });
+
+    // surplus or shortfall, into or out of each living client's cash reserve
+    let unfundedShortfall = 0;
+    const assets: AssetYear[] = [];
+    for (const p of clients) {
+      if (!isAlive(p, year)) continue;
+      const py = people.find((x) => x.personId === p.person.id)!;
+      const assetId = cashReserveId(p.person.id);
+      const opening = reserves.get(assetId) ?? 0;
+      const outgoings = 0; // spending arrives in Phase 4
+      const net = py.netIncome - outgoings;
+      const contributions = Math.max(0, net);
+      const withdrawals = Math.min(opening, Math.max(0, -net));
+      unfundedShortfall += Math.max(0, -net) - withdrawals;
+      assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: 0, transfersOut: 0, closing: opening + contributions - withdrawals });
+      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: 'Income left after tax, saved in the cash reserve.' });
+      if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
+    }
+
+    // a client's final year: their reserve passes to the surviving client
+    for (const p of clients) {
+      if (timeline.finalYear[p.person.id] !== year || year === end) continue;
+      const survivor = clients.find((o) => o !== p && isAlive(o, year + 1));
+      const from = assets.find((a) => a.assetId === cashReserveId(p.person.id));
+      const to = survivor && assets.find((a) => a.assetId === cashReserveId(survivor.person.id));
+      if (!from || !to || from.closing <= 0) continue;
+      const amount = from.closing;
+      from.transfersOut += amount;
+      from.closing -= amount;
+      to.transfersIn += amount;
+      to.closing += amount;
+      lines.push({
+        id: `${year}:asset:${from.assetId}:to-survivor`, category: 'asset', personId: p.person.id, assetId: from.assetId, amount,
+        label: `Cash reserve passes to ${fullName(survivor!.person)}`, explanation: 'On death the reserve passes to the surviving client. Estate rules and inheritance tax come in Phase 8.',
+      });
+    }
+    for (const a of assets) reserves.set(a.assetId, a.closing);
+
+    const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((t, x) => t + f(x), 0);
+    return {
+      year, people, assets, liabilities: [], lines,
+      household: {
+        externalIncome: sum(people, (p) => p.grossIncome),
+        tax: sum(people, (p) => p.tax),
+        outgoings: 0,
+        assetContributions: sum(assets, (a) => a.contributions),
+        assetWithdrawals: sum(assets, (a) => a.withdrawals),
+        newBorrowing: 0,
+        unfundedShortfall,
+      },
+    };
+  });
+
+  return { years, warnings };
+}

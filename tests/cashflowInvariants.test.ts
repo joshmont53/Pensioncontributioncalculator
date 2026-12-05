@@ -91,7 +91,7 @@ function validProjection(seed: number): Projection {
     assetsClosing = assets.map((a) => a.closing);
     liabilitiesClosing = liabilities.map((l) => l.closing);
   }
-  return { years };
+  return { years, warnings: [] };
 }
 
 type Mutation = { name: string; expect: string; apply: (p: Projection, r: ReturnType<typeof rng>) => boolean };
@@ -213,7 +213,7 @@ describe('invariant checker: messages', () => {
   });
 
   it('an empty projection is a violation', () => {
-    expect(checkInvariants({ years: [] }).map((v) => v.invariant)).toEqual(['years-continuous']);
+    expect(checkInvariants({ years: [], warnings: [] }).map((v) => v.invariant)).toEqual(['years-continuous']);
   });
 });
 
