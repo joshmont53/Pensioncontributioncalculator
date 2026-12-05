@@ -4,6 +4,7 @@
 
 import { z } from 'zod';
 import { computeTax, DEFAULT_CONFIG } from '@calc/core';
+import { incomeTax, incomeTaxSettings, resolveYearConfig, TAX_RESIDENCIES } from '@calc/core/cashflow';
 import type { GoldenCalculator } from './harness';
 
 function configFor(taxYear: number) {
@@ -19,7 +20,33 @@ const ComputeTaxInput = z.object({
   dividendIncome: z.number().min(0).default(0),
 });
 
+const CashFlowIncomeTaxInput = z.object({
+  /** Taxable non-savings income, £ a year. */
+  nonSavingsIncome: z.number().min(0),
+  /** Defaults to the non-savings income. */
+  adjustedNetIncome: z.number().optional(),
+  taxResidency: z.enum(TAX_RESIDENCIES).default('ruk'),
+});
+
 export const CALCULATORS: Record<string, GoldenCalculator> = {
+  /** Cash flow income tax (FAT-57), with the year's shipped settings from the multi-year tables. */
+  'incomeTax.cashflow': (input, taxYear) => {
+    const v = CashFlowIncomeTaxInput.parse(input);
+    const r = incomeTax(v, incomeTaxSettings(resolveYearConfig(taxYear, { overrides: [] })));
+    const band = (name: string) => r.bands.find((b) => b.band === name)!;
+    return {
+      personalAllowance: r.personalAllowance,
+      taxableIncome: r.taxableIncome,
+      basicRateAmount: band('basic').amount,
+      basicRateTax: band('basic').tax,
+      higherRateAmount: band('higher').amount,
+      higherRateTax: band('higher').tax,
+      additionalRateAmount: band('additional').amount,
+      additionalRateTax: band('additional').tax,
+      totalTax: r.tax,
+    };
+  },
+
   /** Existing income tax engine (packages/core/src/taxEngine.ts). */
   'incomeTax.computeTax': (input, taxYear) => {
     const { nonDividendIncome, dividendIncome } = ComputeTaxInput.parse(input);

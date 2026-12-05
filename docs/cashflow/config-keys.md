@@ -31,13 +31,13 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `incomeTax.personalAllowance` | Personal allowance | £ a year | £0 to £100,000,000 | yes | Phase 2: income tax |
-| `incomeTax.basicRateLimit` | Basic rate band (above the personal allowance) | £ a year | £0 to £100,000,000 | yes | Phase 2: income tax |
-| `incomeTax.additionalRateThreshold` | Additional rate threshold (taxable income) | £ a year | £0 to £100,000,000 | yes | Phase 2: income tax |
-| `incomeTax.personalAllowanceIncomeLimit` | Personal allowance taper starts (adjusted net income) | £ a year | £0 to £100,000,000 | yes | Phase 2: income tax |
-| `incomeTax.basicRate` | Basic rate | rate | 0% to 100% |  | Phase 2: income tax |
-| `incomeTax.higherRate` | Higher rate | rate | 0% to 100% |  | Phase 2: income tax |
-| `incomeTax.additionalRate` | Additional rate | rate | 0% to 100% |  | Phase 2: income tax |
+| `incomeTax.personalAllowance` | Personal allowance | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
+| `incomeTax.basicRateLimit` | Basic rate band (above the personal allowance) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
+| `incomeTax.additionalRateThreshold` | Additional rate threshold (taxable income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
+| `incomeTax.personalAllowanceIncomeLimit` | Personal allowance taper starts (adjusted net income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
+| `incomeTax.basicRate` | Basic rate | rate | 0% to 100% |  | Income tax on non-savings income |
+| `incomeTax.higherRate` | Higher rate | rate | 0% to 100% |  | Income tax on non-savings income |
+| `incomeTax.additionalRate` | Additional rate | rate | 0% to 100% |  | Income tax on non-savings income |
 | `incomeTax.marriageAllowance` | Marriage allowance (transferable) | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
 | `incomeTax.blindPersonsAllowance` | Blind person's allowance | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
 
@@ -77,7 +77,7 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `trading.tradingAllowance` | Trading allowance | £ a year | £0 to £100,000,000 | yes | Phase 2: self-employment |
+| `trading.tradingAllowance` | Trading allowance | £ a year | £0 to £100,000,000 | yes | Taxable trading profit |
 
 ### National Insurance
 

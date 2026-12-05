@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CONFIG_CONSUMERS, CONFIG_KEYS, CONFIG_REGISTRY, CONFIG_USAGE, ECONOMIC_KEYS, TAX_KEYS, TAX_TABLE, UPRATE_METHODS,
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
+  incomeTax, incomeTaxSettings, settingNumber, tradingProfit,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -213,6 +214,13 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     const rates = ratesFromConfig(resolve(overrides, LAST).years);
     return Array.from({ length: LAST - 2026 + 1 }, (_, i) => cpiDeflator(2026, 2026 + i, rates));
   },
+  // incomes either side of every threshold, every year
+  incomeTax: (overrides) =>
+    resolve(overrides, LAST).years.map((y) =>
+      [5_000, 20_000, 60_000, 110_000, 130_000, 200_000].map((income) => incomeTax({ nonSavingsIncome: income }, incomeTaxSettings(y)).tax)),
+  tradingProfit: (overrides) =>
+    resolve(overrides, LAST).years.map((y) =>
+      [500, 2_500, 10_000].map((amount) => tradingProfit([{ amount, usesTradingAllowance: true }], settingNumber(y, 'trading.tradingAllowance')).profit)),
 };
 
 describe('which calculations use each setting', () => {
