@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import { project } from '@calc/core/cashflow';
-import { chartRows } from '../src/app/cashflow/projection';
+import { cashReserveId, deathTaxYear, project, statePensionAge, taxYearOf } from '@calc/core/cashflow';
+import { chartRows, lifeEvents, yearSummary } from '../src/app/cashflow/projection';
 import { formatPounds } from '../src/app/format';
 import { makeCase, makeClient, makeIncome, makePerson, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
-import { currentPath, renderCashFlow } from './cashflow/renderCashFlow';
+import { currentPath, currentSearch, renderCashFlow } from './cashflow/renderCashFlow';
 
 // FAT-59: the cash flow chart. Its figures must be the engine's, and the
 // "today's money" toggle must divide by the engine's CPI index.
@@ -68,6 +68,64 @@ describe('chart rows', () => {
   });
 });
 
+describe('a year’s summary (key figures and the selected year)', () => {
+  const p = engine();
+  const reserves = (y: (typeof p.years)[number]) =>
+    y.assets.filter((a) => a.assetId === cashReserveId(ann.id) || a.assetId === cashReserveId(bob.id)).reduce((t, a) => t + a.closing, 0);
+
+  it('is the engine’s figures for every year, in either money', () => {
+    for (const basis of ['nominal', 'real'] as const) {
+      p.years.forEach((y) => {
+        const k = basis === 'real' ? y.cpiIndex : 1;
+        const s = yearSummary(y, [ann, bob], basis);
+        expect(s.gross).toBeCloseTo(y.household.externalIncome / k, 8);
+        expect(s.tax).toBeCloseTo(y.household.tax / k, 8);
+        expect(s.net).toBeCloseTo(y.people.reduce((t, x) => t + x.netIncome, 0) / k, 8);
+        expect(s.saved).toBeCloseTo(y.household.assetContributions / k, 8);
+        expect(s.drawn).toBeCloseTo(y.household.assetWithdrawals / k, 8);
+        expect(s.unfunded).toBeCloseTo(y.household.unfundedShortfall / k, 8);
+        expect(s.reserves).toBeCloseTo(reserves(y) / k, 8);
+        if (y.household.externalIncome > 0) expect(s.taxRate).toBeCloseTo(y.household.tax / y.household.externalIncome, 10);
+        else expect(s.taxRate).toBeNull();
+      });
+    }
+  });
+
+  it('2026/27 by hand: £78,000 gross, £15,728.60 tax and NI (20.2%), all of the net saved', () => {
+    const s = yearSummary(p.years[0], [ann, bob], 'nominal');
+    expect(s).toMatchObject({ label: '2026/27', ages: 'Ann 45, Bob 48', gross: 78_000 });
+    expect(s.tax).toBeCloseTo(11_432 + 3_210.6 + 1_086, 6);
+    expect(s.taxRate).toBeCloseTo(15_728.6 / 78_000, 10);
+    expect(s.saved).toBeCloseTo(78_000 - 15_728.6, 6); // no spending until Phase 4
+    expect(s.drawn).toBe(0);
+  });
+
+  it('has no tax rate in a year with no income', () => {
+    const y = { ...p.years[0], people: p.years[0].people.map((x) => ({ ...x, grossIncome: 0, tax: 0, netIncome: 0 })) };
+    expect(yearSummary(y, [ann, bob], 'nominal').taxRate).toBeNull();
+  });
+});
+
+describe('life events under the chart', () => {
+  const last = deathTaxYear(ann.dateOfBirth!, 90);
+
+  it('marks each client’s State Pension age and final year, in order', () => {
+    const events = lifeEvents([{ person: ann, ageAtDeath: 90 }, { person: bob, ageAtDeath: 85 }], 2026, last);
+    expect(events.map((e) => [e.year, e.text])).toEqual([
+      [taxYearOf(statePensionAge(bob.dateOfBirth!).date!), 'Bob’s State Pension age'],
+      [2048, 'Ann’s State Pension age'], // 68 on 15 June 2048
+      [2062, 'Bob’s final year'], // 85 on 10 January 2063
+      [last, 'Ann’s final year'],
+    ]);
+  });
+
+  it('leaves out a State Pension age after the final year, and anything outside the projection', () => {
+    expect(lifeEvents([{ person: ann, ageAtDeath: 66 }], 2026, 2070).map((e) => e.kind)).toEqual(['finalYear']);
+    expect(lifeEvents([{ person: ann, ageAtDeath: 90 }], 2050, 2060)).toEqual([]);
+    expect(lifeEvents([{ person: { ...ann, dateOfBirth: null }, ageAtDeath: 90 }], 2026, 2070)).toEqual([]);
+  });
+});
+
 describe('the chart on the scenario screen', () => {
   const open = async () => {
     renderCashFlow(`/cash-flow/cases/${model.id}/scenarios/${base.id}`, data());
@@ -100,19 +158,69 @@ describe('the chart on the scenario screen', () => {
     expect(row('2026/27').getAllByRole('cell')[1].textContent).toBe('£78,000');
   });
 
-  it('selecting a year opens its drill-down, keeping today’s money', async () => {
+  /** A figure's value and note in a key-figure tile or the year panel. */
+  const figure = (scope: ReturnType<typeof within>, label: string) =>
+    within(scope.getByText(label).parentElement!).queryAllByText(/./).slice(1).map((e) => e.textContent);
+
+  it('heads the screen with the first year’s figures from the engine', async () => {
+    await open();
+    const tiles = within(screen.getByRole('region', { name: 'Key figures' }));
+    const y = engine().years[0];
+    expect(figure(tiles, 'Household income, 2026/27')[0]).toBe(formatPounds(y.household.externalIncome));
+    expect(figure(tiles, 'Tax and NI')).toEqual([formatPounds(y.household.tax), '20.2% of income']);
+    expect(figure(tiles, 'Net income')[0]).toBe(formatPounds(y.household.externalIncome - y.household.tax));
+    expect(tiles.getByText('Arrives with assets in Phase 3')).toBeTruthy();
+  });
+
+  it('shows the first year under the chart until another is selected', async () => {
+    await open();
+    const panel = within(screen.getByRole('region', { name: 'Selected year 2026/27' }));
+    expect(panel.getByText('Ann 45, Bob 48')).toBeTruthy();
+    expect((panel.getByRole('button', { name: 'Previous year' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(panel.getByText('Surplus saved to cash reserves')).toBeTruthy();
+  });
+
+  it('selecting a year shows it under the chart in today’s money, steps through years, and opens the full drill-down', async () => {
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Today’s money' }));
     showTable();
     fireEvent.click(screen.getByRole('button', { name: '2030/31' }));
+    expect(currentSearch()).toBe('?money=real&year=2030');
+    const y = engine().years.find((x) => x.year === 2030)!;
+    const reserves = y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.closing, 0);
+    let panel = within(screen.getByRole('region', { name: 'Selected year 2030/31' }));
+    expect(panel.getByText('Ann 49, Bob 52')).toBeTruthy();
+    expect(figure(panel, 'Money in')[0]).toBe(formatPounds(y.household.externalIncome / y.cpiIndex));
+    expect(figure(panel, 'Tax and NI')[0]).toBe(formatPounds(y.household.tax / y.cpiIndex));
+    expect(figure(panel, 'Cash reserves at year end')).toEqual([
+      formatPounds(reserves / y.cpiIndex), `${formatPounds(y.household.assetContributions / y.cpiIndex)} saved this year`,
+    ]);
+
+    fireEvent.click(panel.getByRole('button', { name: 'Next year' }));
+    expect(currentSearch()).toBe('?money=real&year=2031');
+    panel = within(screen.getByRole('region', { name: 'Selected year 2031/32' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Full drill-down' }));
     await screen.findByRole('tablist', { name: 'Year detail' });
-    expect(currentPath()).toBe(`/cash-flow/cases/${model.id}/scenarios/${base.id}/years/2030`);
+    expect(currentPath()).toBe(`/cash-flow/cases/${model.id}/scenarios/${base.id}/years/2031`);
     expect(screen.getByText(/Today’s money \(inflation-adjusted/)).toBeTruthy();
   });
 
-  it('lists what was left out', async () => {
+  it('shows clients’ ages under the chart, with what the projection assumes', async () => {
     await open();
-    expect(within(screen.getByRole('region', { name: 'Projection warnings' })).getByText(/Rental income \(“Flat”\) needs a property/)).toBeTruthy();
+    const people = within(screen.getByRole('list', { name: 'People' })).getAllByRole('listitem').map((li) => li.textContent);
+    expect(people).toEqual([
+      'Ann Smith (A) · to age 90 · final year 2070/71',
+      'Bob Smith (B) · to age 85 · final year 2062/63',
+    ]);
+    const events = within(screen.getByRole('list', { name: 'Life events' })).getAllByRole('listitem').map((li) => li.textContent);
+    expect(events).toContain('Ann’s State Pension age: 2048/49');
+  });
+
+  it('lists what was left out, folded away under a count', async () => {
+    await open();
+    const tray = within(screen.getByRole('region', { name: 'Projection warnings' }));
+    expect(tray.getByText(/Rental income \(“Flat”\) needs a property/)).toBeTruthy();
+    expect(tray.getByText(/^1 thing worth checking/)).toBeTruthy();
   });
 
   it('an empty case still has a chart, with no warnings', async () => {

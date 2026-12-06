@@ -69,17 +69,36 @@ describe('what the drill-down shows, from the engine', () => {
 });
 
 describe('the drill-down screen', () => {
-  it('is reached by a year in the chart’s table, and goes back with that year highlighted', async () => {
+  it('is reached from the selected year under the chart, and goes back with that year still selected', async () => {
     renderCashFlow(`/cash-flow/cases/${model.id}/scenarios/${base.id}`, data());
     await screen.findByRole('heading', { name: 'Cash flow' });
     fireEvent.click(screen.getByRole('button', { name: 'Show figures as a table' }));
     fireEvent.click(screen.getByRole('button', { name: '2030/31' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Selected year 2030/31' })).getByRole('button', { name: 'Full drill-down' }));
     await screen.findByRole('tablist', { name: 'Year detail' });
     expect(currentPath()).toBe(yearAt(2030));
     expect(screen.getByRole('heading', { name: '2030/31' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Back to cash flow' }));
-    await screen.findByRole('heading', { name: 'Cash flow' });
+    await screen.findByRole('region', { name: 'Selected year 2030/31' });
     expect(currentPath()).toBe(`/cash-flow/cases/${model.id}/scenarios/${base.id}`);
+    expect(currentSearch()).toBe('?year=2030');
+  });
+
+  it('steps to the previous and next year beside the title, as far as the projection goes', async () => {
+    await open(2026, '?money=real');
+    expect((screen.getByRole('button', { name: 'Previous year' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Next year' }));
+    await screen.findByRole('heading', { name: '2027/28' });
+    expect(currentPath()).toBe(yearAt(2027));
+    expect(currentSearch()).toBe('?money=real');
+    fireEvent.click(screen.getByRole('button', { name: 'Previous year' }));
+    await screen.findByRole('heading', { name: '2026/27' });
+
+    cleanup();
+    const last = engine().years.at(-1)!.year;
+    await open(last);
+    expect((screen.getByRole('button', { name: 'Next year' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Previous year' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('heads the page with the year, household, scenario and ages', async () => {

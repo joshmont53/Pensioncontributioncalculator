@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { deathTaxYear, onsAgeAtDeath, taxYearLabel } from '@calc/core/cashflow';
 import { makeCase, makeClient, makePerson, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
 import { currentPath, renderCashFlow } from './cashflow/renderCashFlow';
 
-// FAT-48: the scenario screen's year axis and the life expectancy panel.
+// FAT-48: the scenario screen's year axis and life expectancy (laid out as in FAT-154).
 
 afterEach(cleanup);
+beforeAll(() => {
+  // jsdom has no ResizeObserver; recharts' ResponsiveContainer needs one
+  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+});
 
 const household = makeClient({ name: 'Smith household' });
 const ann = makePerson(household.id, { firstName: 'Ann', lastName: 'Smith', isClient: true, sex: 'female', dateOfBirth: '1965-04-06' });
@@ -25,16 +29,32 @@ const annOns = onsAgeAtDeath(ann.dateOfBirth!, 'female', model.valuationDate)!.a
 const bobOns = onsAgeAtDeath(bob.dateOfBirth!, 'male', model.valuationDate)!.ageAtDeath;
 
 const at = (scenarioId = base.id) => `/cash-flow/cases/${model.id}/scenarios/${scenarioId}`;
-const table = () => within(screen.getByRole('table', { name: 'Timeline' }));
-const yearRows = () => table().getAllByRole('row').slice(1);
-const lastYear = () => within(yearRows().at(-1)!).getAllByRole('cell')[0].textContent;
-const yearRow = (y: number) => within(table().getByRole('row', { name: new RegExp(`^${taxYearLabel(y).replace('/', '\\/')}`) }));
+
+// The main screen (FAT-154): the chart's figures table has a row per projected year, with the
+// clients' ages; the life events sit under the chart. Life expectancy is edited in Settings and
+// in the People panel.
+function figuresTable() {
+  if (!screen.queryByRole('table', { name: 'Cash flow figures', hidden: true })) {
+    fireEvent.click(screen.getByRole('button', { name: 'Show figures as a table', hidden: true }));
+  }
+  return within(screen.getByRole('table', { name: 'Cash flow figures', hidden: true }));
+}
+const yearRows = () => figuresTable().getAllByRole('row', { hidden: true }).slice(1);
+const yearOf = (row: HTMLElement) => within(row).getByRole('rowheader', { hidden: true }).textContent;
+const lastYear = () => yearOf(yearRows().at(-1)!);
+const agesIn = (y: number) => within(yearRows().find((r) => yearOf(r) === taxYearLabel(y))!).getAllByRole('cell', { hidden: true })[0].textContent;
+const events = () => within(screen.getByRole('list', { name: 'Life events', hidden: true })).getAllByRole('listitem', { hidden: true }).map((li) => li.textContent);
 const panel = () => within(screen.getByRole('region', { name: 'Life expectancy' }));
 const personRow = (name: string) => within(panel().getByRole('listitem', { name }));
 
 async function open(d: FakeData = data(), scenarioId = base.id) {
   const fake = renderCashFlow(at(scenarioId), d);
-  await screen.findByRole('table', { name: 'Timeline' });
+  await screen.findByRole('region', { name: 'Cash flow' });
+  return fake;
+}
+async function openSettings(d: FakeData = data()) {
+  const fake = renderCashFlow(`${at()}/assumptions`, d);
+  await screen.findByRole('region', { name: 'Life expectancy' });
   return fake;
 }
 
@@ -50,21 +70,36 @@ describe('scenario timeline', () => {
   it('runs from the first tax year to the last client’s final year, with ages on 6 April', async () => {
     await open();
     const end = Math.max(deathTaxYear(ann.dateOfBirth!, annOns), deathTaxYear(bob.dateOfBirth!, bobOns));
-    expect(within(yearRows()[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['2026/27', '61', '63', '24', '']);
+    expect(yearOf(yearRows()[0])).toBe('2026/27');
+    expect(agesIn(2026)).toBe('Ann 61, Bob 63'); // clients only
     expect(lastYear()).toBe(taxYearLabel(end));
     expect(yearRows()).toHaveLength(end - 2026 + 1);
-    expect(table().getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Tax year', 'Ann', 'Bob', 'Kit', 'Notes']);
   });
 
-  it('marks each client’s final year and shows no age after it', async () => {
+  it('marks each client’s final year and State Pension age under the chart, and shows no age after death', async () => {
     await open();
     const bobEnd = deathTaxYear(bob.dateOfBirth!, bobOns);
-    expect(yearRow(bobEnd).getByText('Bob’s final year')).toBeTruthy();
-    expect(yearRow(bobEnd + 1).getAllByRole('cell')[2].textContent).toBe('–');
+    const annEnd = deathTaxYear(ann.dateOfBirth!, annOns);
+    expect(events()).toEqual(expect.arrayContaining([
+      `Bob’s final year: ${taxYearLabel(bobEnd)}`,
+      `Ann’s final year: ${taxYearLabel(annEnd)}`,
+      'Ann’s State Pension age: 2032/33', // 67 on 6 Apr 2032
+      'Bob’s State Pension age: 2029/30', // 67 on 1 Oct 2029
+    ]));
+    expect(agesIn(bobEnd + 1)).not.toMatch(/Bob/);
+    // the people line under the chart says what the projection assumes
+    const people = within(screen.getByRole('list', { name: 'People' }));
+    expect(people.getByText(new RegExp(`Bob Smith \\(B\\) · to age ${bobOns} \\(ONS\\) · final year ${taxYearLabel(bobEnd).replace('/', '\\/')}`))).toBeTruthy();
   });
 
-  it('shows the ONS default for each client, with its source', async () => {
+  it('leaves the life expectancy panel and the timeline table off the main screen', async () => {
     await open();
+    expect(screen.queryByRole('region', { name: 'Life expectancy' })).toBeNull();
+    expect(screen.queryByRole('table', { name: 'Timeline' })).toBeNull();
+  });
+
+  it('Settings shows the ONS default for each client, with its source', async () => {
+    await openSettings();
     expect(personRow('Ann').getByText(`ONS: age ${annOns}`)).toBeTruthy();
     expect(personRow('Bob').getByText(`ONS: age ${bobOns}`)).toBeTruthy();
     expect(panel().queryByRole('listitem', { name: 'Kit' })).toBeNull(); // only clients
@@ -72,29 +107,42 @@ describe('scenario timeline', () => {
     expect(panel().getByText(/2024-based/)).toBeTruthy();
   });
 
-  it('an override saves for the case and moves the axis straight away; "Use ONS default" clears it', async () => {
-    const fake = await open();
-    fireEvent.change(screen.getByLabelText('Age at death for Ann'), { target: { value: '99' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save age at death for Ann' }));
+  it('an override saved in the People panel moves the chart straight away; "Use ONS default" clears it', async () => {
+    const fake = renderCashFlow(`${at()}?panel=people`, data());
+    const people = within(await screen.findByRole('dialog', { name: 'People' }));
+    fireEvent.click(people.getByRole('button', { name: 'Edit Ann Smith' }));
+    fireEvent.change(people.getByLabelText('Age at death for Ann'), { target: { value: '99' } });
+    fireEvent.click(people.getByRole('button', { name: 'Save age at death for Ann' }));
     await waitFor(() => expect(lastYear()).toBe(taxYearLabel(2064))); // turns 99 on 6 Apr 2064
     expect(fake.repo.profiles.setAgeAtDeath).toHaveBeenCalledWith({ caseId: model.id, clientId: household.id, personId: ann.id, ageAtDeath: 99 });
-    expect(personRow('Ann').getByText('Override: age 99')).toBeTruthy();
+    await waitFor(() => expect(people.getByText('99 (set by you)')).toBeTruthy());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Use ONS default for Ann' }));
+    fireEvent.click(people.getByRole('button', { name: 'Use ONS default for Ann' }));
     await waitFor(() => expect(fake.repo.profiles.setAgeAtDeath).toHaveBeenLastCalledWith(expect.objectContaining({ personId: ann.id, ageAtDeath: null })));
-    await waitFor(() => expect(personRow('Ann').queryByText('Override: age 99')).toBeNull());
-    expect((screen.getByLabelText('Age at death for Ann') as HTMLInputElement).value).toBe('');
+    await waitFor(() => expect(people.getByText(`${annOns} (ONS)`)).toBeTruthy());
+    expect((people.getByLabelText('Age at death for Ann') as HTMLInputElement).value).toBe('');
+  });
+
+  it('an override saves in Settings too', async () => {
+    const fake = await openSettings();
+    fireEvent.change(screen.getByLabelText('Age at death for Ann'), { target: { value: '99' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save age at death for Ann' }));
+    await waitFor(() => expect(personRow('Ann').getByText('Override: age 99')).toBeTruthy());
+    expect(fake.repo.profiles.setAgeAtDeath).toHaveBeenCalledWith({ caseId: model.id, clientId: household.id, personId: ann.id, ageAtDeath: 99 });
   });
 
   it('loads a saved override', async () => {
-    await open(data({ profiles: [makeProfile(model, bob.id, { ageAtDeath: 100 })] }));
+    const d = data({ profiles: [makeProfile(model, bob.id, { ageAtDeath: 100 })] });
+    await open(d);
+    expect(lastYear()).toBe(taxYearLabel(2062)); // turns 100 on 1 Oct 2062
+    cleanup();
+    await openSettings(d);
     expect(personRow('Bob').getByText('Override: age 100')).toBeTruthy();
     expect((screen.getByLabelText('Age at death for Bob') as HTMLInputElement).value).toBe('100');
-    expect(lastYear()).toBe(taxYearLabel(2062)); // turns 100 on 1 Oct 2062
   });
 
   it('refuses an age before the first projected year or over 125', async () => {
-    const fake = await open();
+    const fake = await openSettings();
     fireEvent.change(screen.getByLabelText('Age at death for Ann'), { target: { value: '60' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save age at death for Ann' }));
     expect(await personRow('Ann').findByText('Ann reaches 61 in 2026/27, so the age must be at least 61.')).toBeTruthy();
@@ -105,7 +153,7 @@ describe('scenario timeline', () => {
   });
 
   it('asks for a date of birth and sex when they are missing', async () => {
-    await open(data({ people: [{ ...ann, sex: null }, { ...bob, dateOfBirth: null }] }));
+    await openSettings(data({ people: [{ ...ann, sex: null }, { ...bob, dateOfBirth: null }] }));
     expect(personRow('Ann').getByText('Add Ann’s sex to see the ONS figure.')).toBeTruthy();
     expect(personRow('Bob').getByText('Add Bob’s date of birth to work out ages and life expectancy.')).toBeTruthy();
     expect((screen.getByLabelText('Age at death for Bob') as HTMLInputElement).disabled).toBe(true);

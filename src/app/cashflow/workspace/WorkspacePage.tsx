@@ -1,17 +1,16 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
-  CaseSchema, ClientSchema, taxYearLabel,
+  CaseSchema, ClientSchema, deathTaxYear, taxYearLabel,
   type AssumptionOverride, type Case, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario,
 } from '@calc/core/cashflow';
 import { Badge, cardClass, ErrorState, LoadingState, Notice, SegmentedControl, SlideOver } from '../../kit';
 import { casePath } from '../cases';
 import { clientPeoplePath } from '../clients';
 import { currentCase } from '../clientsTable';
-import { CashFlowChart } from '../components/CashFlowChart';
+import { CashFlowChart, type AgeRow } from '../components/CashFlowChart';
 import { LifeExpectancyPanel } from '../components/LifeExpectancyPanel';
 import { SettingsPanel } from '../components/SettingsPanel';
-import { TimelineTable } from '../components/TimelineTable';
 import { YearDrillDown } from '../components/YearDrillDown';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
@@ -19,13 +18,14 @@ import { formatDate } from '../../format';
 import { useLoad } from '../hooks/useLoad';
 import { useMarkClientOpened } from '../hooks/useMarkClientOpened';
 import { CASE_STATUS_LABELS } from '../labels';
-import { caseTimeline, lifeExpectancies, livingPeople } from '../lifeExpectancy';
-import { chartRows, scenarioProjection, type Basis } from '../projection';
+import { lifeExpectancies, livingPeople } from '../lifeExpectancy';
+import { chartRows, lifeEvents, scenarioProjection, yearSummary, type Basis } from '../projection';
 import { scenarioPath, sectionPath, yearPath } from '../scenarios';
 import { assumptionsPath, firstSettingsYear, LEVEL_LABELS } from '../settings';
 import { IncomePanel } from './IncomePanel';
 import { NewTabIcon } from './icons';
 import { PeoplePanel } from './PeoplePanel';
+import { KeyFigures, WarningsTray, YearPanel } from './ScenarioOverview';
 import { FACT_SECTIONS, isFactSection, openingScenario, type FactSection, type PageSection } from './sections';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 
@@ -206,11 +206,14 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     if (view === 'year') {
       const selectedYear = asYear(yearParam);
       const year = projected?.projection?.years.find((y) => y.year === selectedYear);
-      const backToChart = (y: number) => `${scenarioPath(c.id, scenario.id)}?${new URLSearchParams({ ...(basis === 'real' ? { money: 'real' } : {}), seen: String(y) })}`;
+      const years = projected?.projection?.years ?? [];
+      const backToChart = (y: number) => `${scenarioPath(c.id, scenario.id)}?${new URLSearchParams({ ...(basis === 'real' ? { money: 'real' } : {}), year: String(y) })}`;
       return year ? (
         <YearDrillDown
           year={year} people={living} incomes={data.incomes} householdName={client.name} scenarioName={scenario.name}
           basis={basis} onBasisChange={setBasis} firstYear={c.startTaxYear} onBack={() => navigate(backToChart(year.year))}
+          hasPrevious={years[0]?.year < year.year} hasNext={years[years.length - 1]?.year > year.year}
+          onStep={(by) => navigate(yearPath(c.id, scenario.id, year.year + by) + keepMoney, { replace: true })}
         />
       ) : (
         <div className={`${cardClass} p-8 text-sm`}>
@@ -221,7 +224,13 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       );
     }
 
-    const header = <ScenarioHeader caseRecord={c} scenario={scenario} scenarios={data.scenarios} cases={data.cases} expectancies={expectancies} title={view === 'assumptions' ? 'Settings and assumptions' : undefined} />;
+    const money = <SegmentedControl label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Money of each year' }, { value: 'real', label: 'Today’s money' }]} />;
+    const header = (
+      <ScenarioHeader
+        caseRecord={c} scenario={scenario} scenarios={data.scenarios} cases={data.cases} expectancies={expectancies}
+        title={view === 'assumptions' ? 'Settings and assumptions' : undefined} actions={view === 'timeline' ? money : undefined}
+      />
+    );
 
     if (view === 'assumptions') {
       return (
@@ -247,29 +256,44 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       );
     }
 
-    const timeline = caseTimeline(c.startTaxYear, expectancies);
+    const p = projected?.projection;
+    const years = p?.years ?? [];
+    const firstYear = years[0]?.year ?? c.startTaxYear;
+    const lastYear = years[years.length - 1]?.year ?? c.startTaxYear;
+    // the year picked on the chart (?year=), else the first projected year
+    const picked = asYear(search.get('year'));
+    const selected = years.find((y) => y.year === picked) ?? years[0];
+    const selectYear = (y: number) => update((s) => s.set('year', String(y)));
+    const clientsLE = expectancies.filter((e) => e.person.isClient && e.person.dateOfBirth);
+    const ageRows: AgeRow[] = clientsLE.map((e) => ({
+      personId: e.person.id,
+      name: `${e.person.firstName} ${e.person.lastName}`.trim(),
+      ages: years.map((y) => y.people.find((py) => py.personId === e.person.id && py.alive)?.age ?? null),
+      note: e.ageAtDeath != null
+        ? `to age ${e.ageAtDeath}${e.override == null ? ' (ONS)' : ''} · final year ${taxYearLabel(deathTaxYear(e.person.dateOfBirth!, e.ageAtDeath))}`
+        : 'no age at death',
+    }));
+    const events = lifeEvents(clientsLE.map((e) => ({ person: e.person, ageAtDeath: e.ageAtDeath })), firstYear, lastYear);
     return (
       <>
         {header}
         {projected?.error && <ErrorState className="mb-6" title="The projection couldn’t be worked out" message={projected.error} />}
-        {projected?.projection && projected.projection.warnings.length > 0 && (
-          <section aria-label="Projection warnings" className="mb-6">
-            <Notice>
-              <h2 className="mb-1 font-medium">Left out or assumed</h2>
-              <ul className="list-disc space-y-1 pl-5">
-                {projected.projection.warnings.map((w) => <li key={w}>{w}</li>)}
-              </ul>
-            </Notice>
-          </section>
-        )}
+        {years.length > 0 && <KeyFigures first={yearSummary(years[0], active, basis)} basis={basis} />}
+        {p && <WarningsTray warnings={p.warnings} />}
         {projected?.rows && (
           <CashFlowChart
-            rows={projected.rows} firstYear={c.startTaxYear} selectedYear={asYear(search.get('seen'))} basis={basis} onBasisChange={setBasis}
-            onSelectYear={(y) => navigate(yearPath(c.id, scenario.id, y) + keepMoney)}
+            rows={projected.rows} firstYear={c.startTaxYear} selectedYear={selected?.year ?? null} basis={basis}
+            onSelectYear={selectYear} ageRows={ageRows} events={events}
           />
         )}
-        {lifeExpectancy}
-        <TimelineTable timeline={timeline} people={living.filter((p) => p.dateOfBirth)} />
+        {selected && (
+          <YearPanel
+            year={yearSummary(selected, active, basis)}
+            hasPrevious={selected.year > firstYear} hasNext={selected.year < lastYear}
+            onStep={(by) => selectYear(selected.year + by)}
+            onOpen={() => navigate(yearPath(c.id, scenario.id, selected.year) + keepMoney)}
+          />
+        )}
       </>
     );
   })();
@@ -368,8 +392,8 @@ const namedBase = (s: Scenario) => s.name.trim().toLowerCase() === 'base';
 
 /** "Base · Model 2026 · 2026/27 to 2070/71 · Ann to 90, Bob to 85". */
 function ScenarioHeader({
-  caseRecord: c, scenario, scenarios, cases, expectancies, title,
-}: { caseRecord: Case; scenario: Scenario; scenarios: Scenario[]; cases: Case[]; expectancies: ReturnType<typeof lifeExpectancies>; title?: string }) {
+  caseRecord: c, scenario, scenarios, cases, expectancies, title, actions,
+}: { caseRecord: Case; scenario: Scenario; scenarios: Scenario[]; cases: Case[]; expectancies: ReturnType<typeof lifeExpectancies>; title?: string; actions?: ReactNode }) {
   const copiedFrom = scenario.clonedFromScenarioId ? scenarios.find((x) => x.id === scenario.clonedFromScenarioId) : undefined;
   const clients = expectancies.filter((e) => e.person.isClient && e.ageAtDeath != null);
   const source = c.clonedFromCaseId ? cases.find((x) => x.id === c.clonedFromCaseId) : undefined;
@@ -385,6 +409,7 @@ function ScenarioHeader({
         <h1 className="text-2xl font-semibold tracking-tight text-ink">{title ?? scenario.name}</h1>
         {!title && scenario.isBase && !namedBase(scenario) && <Badge tone="brand">Base</Badge>}
         {scenario.archivedAt && <Badge tone="outline">Archived scenario</Badge>}
+        {actions && <div className="ml-auto">{actions}</div>}
       </div>
       <p className="mt-1 text-sm text-ink-muted">
         {title ? `${scenario.name} · ` : ''}{parts.join(' · ')}

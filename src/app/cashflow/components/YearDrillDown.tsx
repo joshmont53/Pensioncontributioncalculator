@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ArrowLeft, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { taxYearLabel, type IncomeWithDetails, type Person, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
 import { agesText, incomeSourceRows, nonSavingsText, type IncomeSourceRow } from '../drilldown';
 import { formatPounds, formatRate } from '../../format';
@@ -85,9 +85,13 @@ interface Props {
   onBasisChange: (basis: Basis) => void;
   firstYear: number;
   onBack: () => void;
+  /** Previous and next projected years, beside the title (FAT-154). */
+  hasPrevious?: boolean;
+  hasNext?: boolean;
+  onStep?: (by: -1 | 1) => void;
 }
 
-export function YearDrillDown({ year, people, incomes, householdName, scenarioName, basis, onBasisChange, firstYear, onBack }: Props) {
+export function YearDrillDown({ year, people, incomes, householdName, scenarioName, basis, onBasisChange, firstYear, onBack, hasPrevious, hasNext, onStep }: Props) {
   const [tab, setTab] = useState<Tab>('summary');
   const k = basis === 'real' ? year.cpiIndex : 1;
   const money = (v: number) => formatPounds(v / k);
@@ -108,7 +112,15 @@ export function YearDrillDown({ year, people, incomes, householdName, scenarioNa
           <ArrowLeft className="size-3.5" aria-hidden /> Back to cash flow
         </Button>
         <div>
-          <h1 className="text-lg font-medium" style={{ color: TX.pri }}>{taxYearLabel(year.year)}</h1>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-lg font-medium" style={{ color: TX.pri }}>{taxYearLabel(year.year)}</h1>
+            {onStep && (
+              <>
+                <Button variant="ghost" size="sm" aria-label="Previous year" disabled={!hasPrevious} onClick={() => onStep(-1)}><ChevronLeft className="size-4" aria-hidden /></Button>
+                <Button variant="ghost" size="sm" aria-label="Next year" disabled={!hasNext} onClick={() => onStep(1)}><ChevronRight className="size-4" aria-hidden /></Button>
+              </>
+            )}
+          </div>
           <p className="mt-px text-xs" style={{ color: TX.sec }}>{[householdName, scenarioName, ages].filter(Boolean).join(' · ')}</p>
           {basis === 'real' && (
             <p className="mt-1"><span className="rounded-full border-[0.5px] border-brand-line bg-brand-soft px-2.5 py-0.5 text-[11px] text-brand">▼ Today’s money (inflation-adjusted to {taxYearLabel(firstYear)} prices)</span></p>

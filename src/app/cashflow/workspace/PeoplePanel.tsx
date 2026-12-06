@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ageOn, householdRoles, statePensionAge, type Case, type CasePersonProfile, type Person, type Relationship } from '@calc/core/cashflow';
+import { ageOn, deathTaxYear, householdRoles, statePensionAge, taxYearLabel, type Case, type CasePersonProfile, type Person, type Relationship } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError, Label, Switch } from '../../kit';
 import { fullName } from '../clients';
+import { AgeAtDeathForm } from '../components/LifeExpectancyPanel';
 import { PersonForm } from '../components/PersonForm';
 import { RelationshipsSection } from '../components/RelationshipsSection';
 import { toRepositoryError } from '../data/errors';
@@ -43,6 +44,16 @@ export function PeoplePanel({ clientId, people, relationships, caseRecord, profi
     } catch (e) {
       setActionError(toRepositoryError(e).message);
     }
+  }
+
+  async function saveAgeAtDeath(personId: string, ageAtDeath: number | null) {
+    if (!caseRecord) return;
+    try {
+      await repo.profiles.setAgeAtDeath({ caseId: caseRecord.id, clientId: caseRecord.clientId, personId, ageAtDeath });
+    } catch (err) {
+      throw toRepositoryError(err);
+    }
+    reload();
   }
 
   async function save(person: Person | undefined, values: Parameters<typeof repo.people.create>[0]) {
@@ -106,22 +117,28 @@ export function PeoplePanel({ clientId, people, relationships, caseRecord, profi
                 </span>
               </button>
               {isOpen && (
-                <PersonForm
-                  clientId={clientId}
-                  people={people}
-                  person={p}
-                  onSave={(v) => save(p, v)}
-                  onDone={() => setOpen(null)}
-                  extra={
-                    p.archivedAt ? (
-                      <Button type="button" size="sm" variant="secondary" onClick={() => act(() => repo.people.restore(p.id))} aria-label={`Restore ${name}`}>Restore</Button>
-                    ) : (
-                      <Button type="button" size="sm" variant="secondary" onClick={() => setArchiving(p)} aria-label={`Archive ${name}`}>Archive</Button>
-                    )
-                  }
-                >
-                  {p.isClient && caseRecord && <InThisCase person={p} e={e} caseName={caseRecord.name} />}
-                </PersonForm>
+                <>
+                  <PersonForm
+                    clientId={clientId}
+                    people={people}
+                    person={p}
+                    onSave={(v) => save(p, v)}
+                    onDone={() => setOpen(null)}
+                    extra={
+                      p.archivedAt ? (
+                        <Button type="button" size="sm" variant="secondary" onClick={() => act(() => repo.people.restore(p.id))} aria-label={`Restore ${name}`}>Restore</Button>
+                      ) : (
+                        <Button type="button" size="sm" variant="secondary" onClick={() => setArchiving(p)} aria-label={`Archive ${name}`}>Archive</Button>
+                      )
+                    }
+                  />
+                  {/* outside the person's form: it has a form of its own */}
+                  {p.isClient && caseRecord && e && !p.archivedAt && (
+                    <div className="px-4 pb-4">
+                      <InThisCase key={`${p.id}:${e.override ?? ''}`} person={p} e={e} caseRecord={caseRecord} onSave={saveAgeAtDeath} />
+                    </div>
+                  )}
+                </>
               )}
             </li>
           );
@@ -155,22 +172,33 @@ function personMeta(p: Person, today: string, e: LifeExpectancy | undefined): st
 }
 
 /** A client's figures in the open case. Age at death is changed under Life expectancy. */
-function InThisCase({ person, e, caseName }: { person: Person; e: LifeExpectancy | undefined; caseName: string }) {
+function InThisCase({ person, e, caseRecord, onSave }: {
+  person: Person; e: LifeExpectancy; caseRecord: Case; onSave: (personId: string, ageAtDeath: number | null) => Promise<void>;
+}) {
   const spa = person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null;
   return (
-    <section aria-label={`${person.firstName} in ${caseName}`} className="rounded-lg bg-surface-muted px-4 py-3 text-sm">
-      <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">In {caseName}</h3>
+    <section aria-label={`${person.firstName} in ${caseRecord.name}`} className="rounded-lg bg-surface-muted px-4 py-3 text-sm">
+      <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">In {caseRecord.name}</h3>
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
         <dt className="text-ink-2">State Pension age</dt>
         <dd className="text-right text-ink tabular-nums">{spa ? (spa.date ? `${spa.description}, on ${formatDate(spa.date)}` : spa.description) : 'Needs a date of birth'}</dd>
         <dt className="text-ink-2">ONS life expectancy</dt>
-        <dd className="text-right text-ink tabular-nums">{e?.ons ? `to age ${e.ons.ageAtDeath}` : 'Needs date of birth and sex'}</dd>
+        <dd className="text-right text-ink tabular-nums">{e.ons ? `to age ${e.ons.ageAtDeath}` : 'Needs date of birth and sex'}</dd>
         <dt className="text-ink-2">Age at death used</dt>
         <dd className="text-right text-ink tabular-nums">
-          {e?.ageAtDeath != null ? `${e.ageAtDeath}${e.override != null ? ' (set by you)' : ' (ONS)'}` : '—'}
+          {e.ageAtDeath != null ? `${e.ageAtDeath}${e.override != null ? ' (set by you)' : ' (ONS)'}` : '—'}
         </dd>
+        {e.ageAtDeath != null && person.dateOfBirth && (
+          <>
+            <dt className="text-ink-2">Final year modelled</dt>
+            <dd className="text-right text-ink tabular-nums">{taxYearLabel(deathTaxYear(person.dateOfBirth, e.ageAtDeath))}</dd>
+          </>
+        )}
       </dl>
-      <p className="mt-2 text-xs text-ink-muted">Change the age at death under Life expectancy, below the chart.</p>
+      <div className="mt-3 border-t border-line pt-3">
+        <AgeAtDeathForm e={e} startTaxYear={caseRecord.startTaxYear} onSave={onSave} idPrefix="people-age-at-death" />
+      </div>
+      <p className="mt-2 text-xs text-ink-muted">Applies to every scenario in {caseRecord.name}.</p>
     </section>
   );
 }

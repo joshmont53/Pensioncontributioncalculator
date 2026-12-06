@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { taxYearLabel } from '@calc/core/cashflow';
 import { Button, cardClass, color, DataTable, SegmentedControl, Td, Th, Tr } from '../../kit';
 import { formatPounds, formatPoundsShort } from '../../format';
-import type { Basis, ChartRow } from '../projection';
+import type { Basis, ChartRow, LifeEvent } from '../projection';
 
 // Colours checked with the dataviz palette validator (lightness, chroma, colour-blind separation).
 // Orange is under 3:1 against white, so every figure is also in the tooltip and the table.
@@ -12,6 +12,23 @@ const TAX_COLOR = color.seriesTax;
 const AXIS_TEXT = color.inkMuted;
 const SELECTED_TEXT = color.ink;
 
+// The plot area's insets inside the chart (the y-axis on the left, margin on the right),
+// so the age rows and life events under it line up with the bars.
+const PLOT_LEFT = 56;
+const PLOT_RIGHT = 28;
+
+/** Client colours for the age rows, by order (as in the prototype). */
+const PERSON_INK = ['#185FA5', '#3B6D11'];
+
+/** One client's age in each projected year (null once they've died), for the rows under the axis. */
+export interface AgeRow {
+  personId: string;
+  name: string;
+  ages: (number | null)[];
+  /** "to age 95 · final year 2075/76" */
+  note: string;
+}
+
 interface Props {
   /** Rows for each basis, so the toggle doesn't re-run the engine. */
   rows: Record<Basis, ChartRow[]>;
@@ -19,7 +36,24 @@ interface Props {
   selectedYear: number | null;
   onSelectYear: (year: number) => void;
   basis: Basis;
-  onBasisChange: (basis: Basis) => void;
+  /** Shown here only if given; the workspace puts the toggle in its header. */
+  onBasisChange?: (basis: Basis) => void;
+  ageRows?: AgeRow[];
+  events?: LifeEvent[];
+}
+
+/** Width of an element, kept up to date (a fallback where ResizeObserver never reports, as in tests). */
+function useWidth<T extends HTMLElement>(fallback: number) {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(fallback);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([e]) => e.contentRect.width > 0 && setWidth(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width] as const;
 }
 
 
@@ -38,29 +72,32 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: { paylo
         <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: NET_COLOR }} />Net income</dt>
         <dd className="text-right tabular-nums">{formatPounds(r.net)}</dd>
       </dl>
-      <p className="mt-1 text-ink-muted">Click to see the year in detail</p>
+      <p className="mt-1 text-ink-muted">Click to show this year below</p>
     </div>
   );
 }
 
-/** Tax year on the first line, clients' ages under it. */
-function YearTick({ x, y, payload, rows, selectedYear }: { x?: number; y?: number; payload?: { value: string }; rows: ChartRow[]; selectedYear: number | null }) {
+/** Tax year on the first line, clients' ages under it (unless the age rows below the chart show them). */
+function YearTick({ x, y, payload, rows, selectedYear, showAges }: { x?: number; y?: number; payload?: { value: string }; rows: ChartRow[]; selectedYear: number | null; showAges: boolean }) {
   const row = rows.find((r) => r.label === payload?.value);
   const selected = row != null && row.year === selectedYear;
   return (
     <g transform={`translate(${x},${y})`}>
       <text dy={12} textAnchor="middle" fontSize={11} fill={selected ? SELECTED_TEXT : AXIS_TEXT} fontWeight={selected ? 600 : 400}>{payload?.value}</text>
-      {row?.agesShort && <text dy={26} textAnchor="middle" fontSize={10} fill={AXIS_TEXT}>{row.agesShort}</text>}
+      {showAges && row?.agesShort && <text dy={26} textAnchor="middle" fontSize={10} fill={AXIS_TEXT}>{row.agesShort}</text>}
     </g>
   );
 }
 
-/** Net income and tax per tax year (FAT-59). Bars open the year drill-down. */
-export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, basis, onBasisChange: setBasis }: Props) {
+/** Net income and tax per tax year (FAT-59). Clicking a bar selects its year (FAT-154). */
+export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, basis, onBasisChange: setBasis, ageRows = [], events = [] }: Props) {
   const [showTable, setShowTable] = useState(false);
+  const [frameRef, frameWidth] = useWidth<HTMLDivElement>(1000);
+  const plotWidth = Math.max(1, frameWidth - PLOT_LEFT - PLOT_RIGHT);
   const data = rows[basis];
-  // about a dozen labelled years, however long the projection
-  const interval = Math.max(0, Math.ceil(data.length / 12) - 1);
+  // about a dozen labelled years, however long the projection, and fewer where a label (about 56px) wouldn't fit
+  const labels = Math.max(2, Math.min(12, Math.floor(plotWidth / 56)));
+  const interval = Math.max(0, Math.ceil(data.length / labels) - 1);
   const select = (row: ChartRow | undefined) => row && onSelectYear(row.year);
   const selectedLabel = data.find((r) => r.year === selectedYear)?.label;
 
@@ -75,7 +112,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
               : `In today’s money: each year’s figures divided by CPI inflation since ${taxYearLabel(firstYear)}.`}
           </p>
         </div>
-        <SegmentedControl label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Money of each year' }, { value: 'real', label: 'Today’s money' }]} />
+        {setBasis && <SegmentedControl label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Money of each year' }, { value: 'real', label: 'Today’s money' }]} />}
       </div>
 
       <ul aria-label="Key" className="mb-2 flex flex-wrap gap-4 text-xs text-ink-2">
@@ -84,13 +121,13 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
         <li className="text-ink-muted">Spending (outgoings) is added in Phase 4</li>
       </ul>
 
-      <div aria-hidden className="h-[320px]">
+      <div ref={frameRef} aria-hidden className="h-[320px]">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 8, right: 28, bottom: 16, left: 0 }} barCategoryGap={1}>
+          <BarChart data={data} margin={{ top: 8, right: PLOT_RIGHT, bottom: ageRows.length ? 0 : 16, left: 0 }} barCategoryGap={1}>
             <CartesianGrid vertical={false} stroke="rgba(0,0,0,0.06)" />
-            <XAxis dataKey="label" interval={interval} tickLine={false} axisLine={{ stroke: 'rgba(0,0,0,0.1)' }} height={36}
-              tick={(props: object) => <YearTick {...props} rows={data} selectedYear={selectedYear} />} />
-            <YAxis tickFormatter={formatPoundsShort} tick={{ fontSize: 11, fill: AXIS_TEXT }} axisLine={false} tickLine={false} width={56} />
+            <XAxis dataKey="label" interval={interval} tickLine={false} axisLine={{ stroke: 'rgba(0,0,0,0.1)' }} height={ageRows.length ? 22 : 36}
+              tick={(props: object) => <YearTick {...props} rows={data} selectedYear={selectedYear} showAges={ageRows.length === 0} />} />
+            <YAxis tickFormatter={formatPoundsShort} tick={{ fontSize: 11, fill: AXIS_TEXT }} axisLine={false} tickLine={false} width={PLOT_LEFT} />
             {selectedLabel && <ReferenceArea x1={selectedLabel} x2={selectedLabel} fill="rgba(0,0,0,0.07)" ifOverflow="extendDomain" />}
             <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
             <Bar dataKey="net" name="Net income" stackId="cash" fill={NET_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
@@ -101,7 +138,10 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
         </ResponsiveContainer>
       </div>
 
-      <div className="mt-2">
+      {ageRows.length > 0 && <AgeRows rows={ageRows} years={data.map((r) => r.year)} plotWidth={plotWidth} />}
+      {events.length > 0 && <EventStrip events={events} firstYear={data[0]?.year ?? firstYear} count={data.length} plotWidth={plotWidth} />}
+
+      <div className="mt-3">
         <Button size="sm" variant="secondary" aria-expanded={showTable} onClick={() => setShowTable(!showTable)}>
           {showTable ? 'Hide figures' : 'Show figures as a table'}
         </Button>
@@ -133,5 +173,70 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
         </DataTable>
       )}
     </section>
+  );
+}
+
+/**
+ * Each client's age under every bar, one row per client (as in the prototype), with what the
+ * projection assumes about them. Labels thin out when the bars are too narrow to fit them all.
+ */
+function AgeRows({ rows, years, plotWidth }: { rows: AgeRow[]; years: number[]; plotWidth: number }) {
+  const cell = plotWidth / Math.max(1, years.length);
+  const step = Math.max(1, Math.ceil(22 / cell));
+  return (
+    <div className="mt-1 space-y-0.5">
+      <ul aria-label="Ages" className="space-y-0.5">
+        {rows.map((r, n) => (
+          <li key={r.personId} className="flex items-center text-[10px] tabular-nums" style={{ color: PERSON_INK[n % PERSON_INK.length] }}>
+            <span className="truncate pr-2 text-right font-medium" style={{ width: PLOT_LEFT }}>{r.name.charAt(0)}</span>
+            <span className="grid min-w-0 flex-1" style={{ gridTemplateColumns: `repeat(${years.length}, minmax(0, 1fr))`, marginRight: PLOT_RIGHT }}>
+              {r.ages.map((a, i) => (
+                <span key={years[i]} className="text-center" aria-hidden={i % step !== 0}>{i % step === 0 && a != null ? a : ''}</span>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <ul aria-label="People" className="flex flex-wrap gap-x-5 gap-y-1 pt-2 text-xs text-ink-2" style={{ paddingLeft: PLOT_LEFT }}>
+        {rows.map((r, n) => (
+          <li key={r.personId} className="flex items-center gap-1.5">
+            <span aria-hidden className="inline-block size-2 rounded-full" style={{ background: PERSON_INK[n % PERSON_INK.length] }} />
+            {r.name} ({r.name.charAt(0)}) · {r.note}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** State Pension ages and final years marked under the years they fall in. Labels that would collide drop to the next row. */
+function EventStrip({ events, firstYear, count, plotWidth }: { events: LifeEvent[]; firstYear: number; count: number; plotWidth: number }) {
+  const cell = plotWidth / Math.max(1, count);
+  const rows: [number, number][][] = [];
+  const placed = events.map((e) => {
+    const x = (e.year - firstYear + 0.5) * cell;
+    const width = 16 + e.text.length * 5.6; // dot, gap and an 11px label; an estimate is enough to avoid overlaps
+    // near the right-hand end the label goes to the left of its dot, so it stays inside the card
+    const flip = x + width > plotWidth + PLOT_RIGHT;
+    const span: [number, number] = flip ? [x - width, x + 5] : [x - 5, x + width];
+    let row = rows.findIndex((r) => r.every(([a, b]) => span[1] + 6 < a || span[0] > b + 6));
+    if (row === -1) row = rows.push([]) - 1;
+    rows[row].push(span);
+    return { e, x, row, flip };
+  });
+  return (
+    <div className="mt-3 border-t border-dashed border-line" style={{ marginLeft: PLOT_LEFT, marginRight: PLOT_RIGHT }}>
+      <ul aria-label="Life events" className="relative" style={{ height: 8 + rows.length * 18 }}>
+        {placed.map(({ e, x, row, flip }) => (
+          <li key={`${e.personId}:${e.kind}`}
+            className={`absolute flex items-center gap-1.5 whitespace-nowrap text-[11px] text-ink-2 ${flip ? 'flex-row-reverse' : ''}`}
+            style={{ top: 6 + row * 18, ...(flip ? { right: plotWidth - x - 5 } : { left: x - 5 }) }}>
+            <span aria-hidden className={`inline-block size-[9px] rounded-full border-2 ${e.kind === 'finalYear' ? 'border-ink-muted bg-surface' : 'border-brand bg-surface'}`} />
+            {e.text}
+            <span className="sr-only">: {taxYearLabel(e.year)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

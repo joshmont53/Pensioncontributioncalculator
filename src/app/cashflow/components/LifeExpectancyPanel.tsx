@@ -39,29 +39,6 @@ export function LifeExpectancyPanel({ startTaxYear, expectancies, onSave }: Prop
 function PersonRow({ e, startTaxYear, onSave }: { e: LifeExpectancy; startTaxYear: number; onSave: Props['onSave'] }) {
   const { person, ons, override } = e;
   const name = person.firstName;
-  const [text, setText] = useState(override == null ? '' : String(override));
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const inputId = `age-at-death-${person.id}`;
-
-  async function save(value: number | null) {
-    setError(null);
-    setSaving(true);
-    try {
-      await onSave(person.id, value);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save.');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  function submit() {
-    const r = parseAgeAtDeath(text, e, startTaxYear);
-    if ('error' in r) setError(r.error);
-    else void save(r.age);
-  }
-
   const missing = !person.dateOfBirth
     ? `Add ${name}’s date of birth to work out ages and life expectancy.`
     : !person.sex
@@ -93,43 +70,79 @@ function PersonRow({ e, startTaxYear, onSave }: { e: LifeExpectancy; startTaxYea
           <p className="text-warn">This is before the first projected year. Enter {e.minAge} or more.</p>
         )}
       </div>
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(ev) => {
-          ev.preventDefault();
-          submit();
-        }}
-      >
-        <div className="space-y-1">
-          <Label htmlFor={inputId} className="text-xs text-ink-muted">
-            Age at death for {name}
-          </Label>
-          <Input
-            id={inputId}
-            inputMode="numeric"
-            className="w-24"
-            placeholder={ons ? String(ons.ageAtDeath) : undefined}
-            value={text}
-            disabled={!person.dateOfBirth || saving}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? `${inputId}-error` : undefined}
-            onChange={(ev) => setText(ev.target.value)}
-          />
-        </div>
-        <Button type="submit" size="sm" disabled={!person.dateOfBirth || saving} aria-label={`Save age at death for ${name}`}>
-          Save
-        </Button>
-        {override != null && (
-          <Button type="button" variant="secondary" size="sm" disabled={saving} onClick={() => void save(null)} aria-label={`Use ONS default for ${name}`}>
-            Use ONS default
-          </Button>
-        )}
-        {error && (
-          <p id={`${inputId}-error`} className="basis-full text-sm text-danger">
-            {error}
-          </p>
-        )}
-      </form>
+      <AgeAtDeathForm e={e} startTaxYear={startTaxYear} onSave={onSave} />
     </li>
+  );
+}
+
+/**
+ * The age-at-death box: Save checks it as the engine would (`parseAgeAtDeath`), and "Use ONS default"
+ * clears the override. Used here and in the People panel (FAT-154). Key it on the saved value so it
+ * resets after a save.
+ */
+export function AgeAtDeathForm({ e, startTaxYear, onSave, idPrefix = 'age-at-death' }: { e: LifeExpectancy; startTaxYear: number; onSave: Props['onSave']; idPrefix?: string }) {
+  const { person, ons, override } = e;
+  const name = person.firstName;
+  const [text, setText] = useState(override == null ? '' : String(override));
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const inputId = `${idPrefix}-${person.id}`;
+
+  async function save(value: number | null) {
+    setError(null);
+    setSaving(true);
+    try {
+      await onSave(person.id, value);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function submit() {
+    const r = parseAgeAtDeath(text, e, startTaxYear);
+    if ('error' in r) setError(r.error);
+    else void save(r.age);
+  }
+
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        submit();
+      }}
+    >
+      <div className="space-y-1">
+        <Label htmlFor={inputId} className="text-xs text-ink-muted">
+          Age at death for {name}
+        </Label>
+        <Input
+          id={inputId}
+          inputMode="numeric"
+          className="w-24"
+          placeholder={ons ? String(ons.ageAtDeath) : undefined}
+          value={text}
+          disabled={!person.dateOfBirth || saving}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${inputId}-error` : undefined}
+          onChange={(ev) => setText(ev.target.value)}
+        />
+      </div>
+      <Button type="submit" size="sm" disabled={!person.dateOfBirth || saving} aria-label={`Save age at death for ${name}`}>
+        Save
+      </Button>
+      {override != null && (
+        <Button type="button" variant="secondary" size="sm" disabled={saving} onClick={() => void save(null)} aria-label={`Use ONS default for ${name}`}>
+          Use ONS default
+        </Button>
+      )}
+      {error && (
+        <p id={`${inputId}-error`} className="basis-full text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }

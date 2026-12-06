@@ -3,8 +3,8 @@
 // Vite can hot-reload the screens.
 
 import {
-  ageAtDeath, buildTimeline, minAgeAtDeath, onsAgeAtDeath, taxYearLabel,
-  type Case, type CasePersonProfile, type OnsAgeAtDeath, type Person, type Timeline,
+  ageAtDeath, minAgeAtDeath, onsAgeAtDeath, taxYearLabel,
+  type Case, type CasePersonProfile, type OnsAgeAtDeath, type Person,
 } from '@calc/core/cashflow';
 
 export interface LifeExpectancy {
@@ -34,13 +34,6 @@ export function lifeExpectancies(people: Person[], profiles: CasePersonProfile[]
       minAge: person.dateOfBirth ? minAgeAtDeath(person.dateOfBirth, c.startTaxYear) : null,
     };
   });
-}
-
-export function caseTimeline(startTaxYear: number, expectancies: LifeExpectancy[]): Timeline {
-  return buildTimeline(
-    startTaxYear,
-    expectancies.map((e) => ({ id: e.person.id, dateOfBirth: e.person.dateOfBirth, isClient: e.person.isClient, ageAtDeath: e.ageAtDeath })),
-  );
 }
 
 /** Checks an override typed into the panel. Returns the age, or an error message. */

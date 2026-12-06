@@ -86,6 +86,32 @@ The engine gets the household exactly as before: people who aren't archived,
 clients first. Moving to another client or case keeps the page mounted, so
 data loaded for the previous address is never used (`loadKey`).
 
+## The scenario's main screen (FAT-154)
+
+Laid out as in the prototype: the chart leads, with no life expectancy panel
+or timeline table under it.
+
+- **Header**: the scenario, its case and the Money toggle (`?money=real`).
+- **Key figures**: household income, tax and NI (with its share of income) and
+  net income for the first projected year; net worth arrives with assets.
+- **Warnings**: what the engine left out or assumed, folded under a count.
+- **Chart**: each client's age under every bar (a row per client, thinned on
+  narrow screens), a line per client with their age at death and final year,
+  and State Pension ages and final years marked along the bottom.
+- **Selected year**: clicking a bar (or a year in the figures table) selects it
+  (`?year=2030`) and shows its money in, tax and NI, and cash reserves at the
+  year end, with previous and next. *Full drill-down* opens `/years/:year`;
+  the drill-down has previous and next beside its title, and *Back* returns
+  with the year still selected.
+
+Every figure comes from `yearSummary` and `chartRows` (`projection.ts`),
+straight from the engine: today's money divides by the year's CPI index, and
+nothing is rounded until it's shown.
+
+Age at death is changed in the People panel ("In Model 2026", under each
+client's details) or in Settings and assumptions. Both use the same box
+(`AgeAtDeathForm`) and checks (`parseAgeAtDeath`).
+
 ## Numbers
 
 `src/app/format.ts` is the one place that turns numbers, money and dates into
