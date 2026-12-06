@@ -58,6 +58,34 @@ case or a scenario records it through `useMarkClientOpened`. The page loads
 everything in five reads (`listAll` on people, cases and scenarios), not one
 per household.
 
+## The client workspace (FAT-153)
+
+One screen per client (`src/app/cashflow/workspace`). It replaced the separate
+client, case and scenario pages; their addresses still work:
+
+| Address | Shows |
+|---|---|
+| `/cash-flow/clients/:id` | the current case's base scenario; a client with no case stays here |
+| `/cash-flow/cases/:id` | that case's base scenario |
+| `/cash-flow/cases/:id/scenarios/:id` | the scenario's chart (`/assumptions`, `/years/:year` as before) |
+| `…/scenarios/:id/people`, `…/income` | a fact section on a page of its own ("open in a new tab") |
+| `/cash-flow/clients/:id/people` | People, for a client with no case yet |
+
+The left sidebar has the household (its menu edits, archives and restores it),
+the case switcher (switch, new, edit, clone, archive, restore), the case's
+scenarios (each with a menu: rename, duplicate, make base, archive, restore),
+the fact sections and Settings. It collapses; the choice is remembered in the
+browser. Below `lg` it sits above the main area.
+
+`?panel=people` (or `income`, …) opens a section in the slide-over, so the
+chart stays in view and updates when a change is saved. People and Income
+edit in place: a row opens into its form. Sections for later phases open a
+placeholder naming the phase (`workspace/sections.ts`).
+
+The engine gets the household exactly as before: people who aren't archived,
+clients first. Moving to another client or case keeps the page mounted, so
+data loaded for the previous address is never used (`loadKey`).
+
 ## Numbers
 
 `src/app/format.ts` is the one place that turns numbers, money and dates into

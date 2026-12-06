@@ -5,7 +5,7 @@ import { RepositoryError } from '../src/app/cashflow/data/errors';
 import { fakeRepository, makeClient, makePerson, makeRelationship, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
 
-// FAT-45: people and relationships on the client page.
+// FAT-45: people and relationships, now in the workspace's People section (FAT-153), opened here on its own page.
 
 beforeEach(() => {
   // Ages are worked out from today: pin it (only Date, so async waits still work).
@@ -18,11 +18,13 @@ afterEach(() => {
 });
 
 const household = makeClient({ name: 'Smith household' });
-const at = `/cash-flow/clients/${household.id}`;
+const at = `/cash-flow/clients/${household.id}/people`;
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const card = (name: string) => screen.getByRole('listitem', { name });
 const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const dialog = () => screen.getByRole('dialog');
+/** The inline form open under a row, e.g. "Add person" or "Edit Cat Smith". */
+const form = (name: string) => screen.getByRole('form', { name });
 
 function open(data: FakeData = {}) {
   const fake = fakeRepository({ clients: [{ ...household }], ...data });
@@ -37,8 +39,8 @@ async function addPerson(f: { first: string; last?: string; client?: boolean; do
   if (f.last) set('Last name (optional)', f.last);
   if (f.dob) set(/^Date of birth/, f.dob);
   if (f.sex) set(/^Sex/, f.sex);
-  fireEvent.click(within(dialog()).getByRole('button', { name: 'Add person' }));
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  fireEvent.click(within(form('Add person')).getByRole('button', { name: 'Add person' }));
+  await waitFor(() => expect(screen.queryByRole('form', { name: 'Add person' })).toBeNull());
 }
 
 async function addRelationship(person: string, type: string, related: string) {
@@ -51,7 +53,7 @@ async function addRelationship(person: string, type: string, related: string) {
 }
 
 describe('people', () => {
-  it('shows each person with roles worked out from the data, age today, and tax residency', async () => {
+  it('shows each person with roles worked out from the data and age today; the form has the rest', async () => {
     const ann = makePerson(household.id, { firstName: 'Ann', lastName: 'Smith', isClient: true, dateOfBirth: '1965-12-05', sex: 'female' });
     const cat = makePerson(household.id, { firstName: 'Cat', lastName: 'Smith', dateOfBirth: '1995-02-01', taxResidency: 'scotland' });
     const gus = makePerson(household.id, { firstName: 'Gus', dateOfBirth: '1930-01-01', dateOfDeath: '2020-03-03', sex: 'male' });
@@ -59,20 +61,21 @@ describe('people', () => {
 
     const a = await screen.findByRole('listitem', { name: 'Ann Smith' });
     expect(within(a).getByText('Client')).toBeTruthy();
-    expect(within(a).getByText('5 Dec 1965 (age 60)')).toBeTruthy(); // birthday is tomorrow
-    expect(within(a).getByText('Female')).toBeTruthy();
-    expect(within(a).getByText('England or Northern Ireland')).toBeTruthy();
+    expect(within(a).getByText('60 · born 5 Dec 1965')).toBeTruthy(); // birthday is tomorrow; no case, so no age at death
 
     const c = card('Cat Smith');
     expect(within(c).getByText('Child')).toBeTruthy();
-    expect(within(c).getByText('Scotland')).toBeTruthy();
-    expect(within(c).getAllByText('Not recorded')).toHaveLength(1); // sex
+    expect(within(c).getByText('31 · born 1 Feb 1995 · not modelled')).toBeTruthy();
 
     const g = card('Gus');
     expect(within(g).getByText('Contact')).toBeTruthy();
     expect(within(g).getByText('Deceased')).toBeTruthy();
-    expect(within(g).getByText('1 Jan 1930')).toBeTruthy(); // no age for someone who has died
-    expect(within(g).getByText('3 Mar 2020')).toBeTruthy();
+    expect(within(g).getByText('Died 3 Mar 2020')).toBeTruthy(); // no age for someone who has died
+
+    fireEvent.click(within(c).getByRole('button', { name: 'Edit Cat Smith' }));
+    const f = within(form('Edit Cat Smith'));
+    expect((f.getByLabelText('Income tax residency') as HTMLSelectElement).value).toBe('scotland');
+    expect((f.getByLabelText('Sex (optional)') as HTMLSelectElement).value).toBe('');
   });
 
   it('a client needs a date of birth and sex; others do not', async () => {
@@ -82,7 +85,7 @@ describe('people', () => {
     fireEvent.click(screen.getByLabelText('Client (modelled in the cash flow)'));
     expect(screen.getByLabelText('Date of birth')).toBeTruthy();
     set('First name', 'Ann');
-    fireEvent.click(within(dialog()).getByRole('button', { name: 'Add person' }));
+    fireEvent.click(within(form('Add person')).getByRole('button', { name: 'Add person' }));
     expect(await screen.findByText('A client needs a date of birth')).toBeTruthy();
     expect(screen.getByText(/A client needs a sex/)).toBeTruthy();
     expect(fake.repo.people.create).not.toHaveBeenCalled();
@@ -142,7 +145,7 @@ describe('people', () => {
     set('First name', 'Third');
     set('Date of birth', '1980-01-01');
     set('Sex', 'male');
-    fireEvent.click(within(dialog()).getByRole('button', { name: 'Add person' }));
+    fireEvent.click(within(form('Add person')).getByRole('button', { name: 'Add person' }));
     expect(await screen.findByText('A household can have at most 2 clients. Untick "Client" on someone else first.')).toBeTruthy();
     expect(fake.repo.people.create).not.toHaveBeenCalled();
   });
@@ -161,7 +164,7 @@ describe('people', () => {
     expect((screen.getByLabelText('First name') as HTMLInputElement).value).toBe('Cat');
     set('First name', 'Catherine');
     set('Date of birth (optional)', '1995-02-01');
-    fireEvent.click(within(dialog()).getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(within(form('Edit Cat Smith')).getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByRole('listitem', { name: 'Catherine Smith' })).toBeTruthy();
     const [id, patch] = fake.repo.people.update.mock.calls[0];
     expect(id).toBe(cat.id);
@@ -174,29 +177,30 @@ describe('people', () => {
     const eve = makePerson(household.id, { firstName: 'Eve' });
     const fake = open({ people: [ann, eve], relationships: [makeRelationship(household.id, eve.id, ann.id, { relationshipType: 'executor' })] });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Archive Eve' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Eve' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Archive Eve' }));
     fireEvent.click(screen.getByRole('button', { name: 'Archive person' }));
     await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Eve' })).toBeNull());
     expect(screen.getByText('Eve (archived) is the executor of Ann')).toBeTruthy();
     expect(fake.db.relationships).toHaveLength(1);
 
     fireEvent.click(screen.getByLabelText('Show archived (1)'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Eve' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Restore Eve' }));
     expect(await screen.findByText('Eve is the executor of Ann')).toBeTruthy();
     expect(fake.db.people.find((p) => p.id === eve.id)?.archivedAt).toBeNull();
   });
 
-  it('shows a database refusal next to the section', async () => {
+  it('shows a database refusal at the top of the section', async () => {
     const bob = makePerson(household.id, { firstName: 'Bob', isClient: true, dateOfBirth: '1963-11-20', sex: 'male', archivedAt: '2026-01-01T00:00:00Z' });
     const fake = open({ people: [bob] });
     fake.repo.people.restore.mockRejectedValueOnce(
       new RepositoryError('constraint', 'A household can have at most two clients. Untick "Client" on someone else first.'),
     );
     fireEvent.click(await screen.findByLabelText('Show archived (1)'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Bob' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Restore Bob' }));
-    const section = screen.getByRole('region', { name: 'People' });
-    expect(await within(section).findByRole('alert')).toBeTruthy();
-    expect(within(section).getByText(/at most two clients/)).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toMatch(/at most two clients/);
   });
 });
 

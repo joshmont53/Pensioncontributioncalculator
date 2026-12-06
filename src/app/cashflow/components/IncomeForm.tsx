@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   CERTAINTIES, DEFAULT_ESCALATION, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES_ENTERABLE, IncomeSaveSchema, taxYearLabel,
   type Certainty, type EscalationType, type Frequency, type IncomeSave, type IncomeType, type IncomeWithDetails, type Person,
 } from '@calc/core/cashflow';
-import { Button, Field, Input, Label, NativeSelect, Switch, FormDialog } from '../../kit';
+import { Field, InlineForm, Input, Label, NativeSelect, Switch } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
 import { invalid } from '../formHelpers';
@@ -84,8 +84,6 @@ function toErrors(issues: { path: PropertyKey[]; message: string }[]): Errors {
 }
 
 interface Props {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
   caseId: string;
   clientId: string;
   /** The case's first projected tax year. */
@@ -94,26 +92,22 @@ interface Props {
   recipients: Person[];
   /** Present when editing. */
   income?: IncomeWithDetails;
-  /** Saves; throw to show the error and keep the dialog open. */
+  /** Saves; throw to show the error and keep the form open. */
   onSave: (values: IncomeSave) => Promise<void>;
+  /** Called after a successful save, and on Cancel. */
+  onDone: () => void;
+  /** Names the form for screen readers. */
+  label: string;
+  /** Extra actions on the right, e.g. Delete. */
+  extra?: ReactNode;
 }
 
-/** Add or edit an income. Same rules as save_income and the database constraints. */
-export function IncomeFormDialog({ open, onOpenChange, caseId, clientId, caseStartTaxYear, recipients, income, onSave }: Props) {
+/** Add or edit an income, in place in the Income panel. Same rules as save_income and the database constraints. */
+export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, income, onSave, onDone, label, extra }: Props) {
   const [fields, setFields] = useState<Fields>(() => fromIncome(income, recipients));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      setFields(fromIncome(income, recipients));
-      setErrors({});
-      setError(null);
-    }
-    // recipients is rebuilt on every render of the section; the dialog only resets when it opens
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, income]);
 
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setFields((f) => ({ ...f, [k]: v }));
   const text = (k: keyof Fields) => (e: { target: { value: string } }) => set(k, e.target.value as never);
@@ -136,7 +130,7 @@ export function IncomeFormDialog({ open, onOpenChange, caseId, clientId, caseSta
     setSaving(true);
     try {
       await onSave(values);
-      onOpenChange(false);
+      onDone();
     } catch (err) {
       setError(toRepositoryError(err).message);
     } finally {
@@ -154,24 +148,7 @@ export function IncomeFormDialog({ open, onOpenChange, caseId, clientId, caseSta
   const firstYear = taxYearLabel(caseStartTaxYear);
 
   return (
-    <FormDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      wide
-      title={income ? 'Edit income' : 'Add income'}
-      description="Earnings and other income this case starts with. Amounts are in today’s money, as at the valuation date."
-      onSubmit={submit}
-      footer={
-        <>
-          <Button type="button" variant="secondary" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={saving}>
-            {saving ? 'Saving…' : income ? 'Save changes' : 'Add income'}
-          </Button>
-        </>
-      }
-    >
+    <InlineForm label={label} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={income ? 'Save changes' : 'Add income'} extra={extra}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="income-person" label="Received by" error={errors.personId}>
           <NativeSelect id="income-person" value={fields.personId} onChange={text('personId')} {...invalid('income-person', errors.personId)}>
@@ -301,6 +278,6 @@ export function IncomeFormDialog({ open, onOpenChange, caseId, clientId, caseSta
           {error}
         </p>
       )}
-    </FormDialog>
+    </InlineForm>
   );
 }

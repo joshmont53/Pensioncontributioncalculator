@@ -4,6 +4,8 @@ import type { Client, Person } from '@calc/core/cashflow';
 // can hot-reload them).
 
 export const clientPath = (id: string) => `/cash-flow/clients/${id}`;
+/** The household's people on a page of their own, for a client with no case yet (FAT-153). */
+export const clientPeoplePath = (id: string) => `${clientPath(id)}/people`;
 
 export const fullName = (p: Pick<Person, 'firstName' | 'lastName'>) => [p.firstName, p.lastName].filter(Boolean).join(' ');
 

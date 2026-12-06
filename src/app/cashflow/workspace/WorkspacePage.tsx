@@ -1,0 +1,398 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
+import {
+  CaseSchema, ClientSchema, taxYearLabel,
+  type AssumptionOverride, type Case, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario,
+} from '@calc/core/cashflow';
+import { Badge, cardClass, ErrorState, LoadingState, Notice, SegmentedControl, SlideOver } from '../../kit';
+import { casePath } from '../cases';
+import { clientPeoplePath } from '../clients';
+import { currentCase } from '../clientsTable';
+import { CashFlowChart } from '../components/CashFlowChart';
+import { LifeExpectancyPanel } from '../components/LifeExpectancyPanel';
+import { SettingsPanel } from '../components/SettingsPanel';
+import { TimelineTable } from '../components/TimelineTable';
+import { YearDrillDown } from '../components/YearDrillDown';
+import { toRepositoryError } from '../data/errors';
+import { useRepository } from '../data/RepositoryProvider';
+import { formatDate } from '../../format';
+import { useLoad } from '../hooks/useLoad';
+import { useMarkClientOpened } from '../hooks/useMarkClientOpened';
+import { CASE_STATUS_LABELS } from '../labels';
+import { caseTimeline, lifeExpectancies, livingPeople } from '../lifeExpectancy';
+import { chartRows, scenarioProjection, type Basis } from '../projection';
+import { scenarioPath, sectionPath, yearPath } from '../scenarios';
+import { assumptionsPath, firstSettingsYear, LEVEL_LABELS } from '../settings';
+import { IncomePanel } from './IncomePanel';
+import { NewTabIcon } from './icons';
+import { PeoplePanel } from './PeoplePanel';
+import { FACT_SECTIONS, isFactSection, openingScenario, type FactSection, type PageSection } from './sections';
+import { WorkspaceSidebar } from './WorkspaceSidebar';
+
+export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income';
+
+interface WorkspaceData {
+  /** The address the data was loaded for (see `loadKey`). */
+  key: string;
+  client: Client | null;
+  /** Everyone in the household, archived included. */
+  people: Person[];
+  relationships: Relationship[];
+  /** All the client's cases, archived included. */
+  cases: Case[];
+  caseRecord: Case | null;
+  scenarios: Scenario[];
+  profiles: CasePersonProfile[];
+  overrides: AssumptionOverride[];
+  incomes: IncomeWithDetails[];
+}
+
+const EMPTY: WorkspaceData = { key: '', client: null, people: [], relationships: [], cases: [], caseRecord: null, scenarios: [], profiles: [], overrides: [], incomes: [] };
+
+/**
+ * The client workspace (FAT-153), which replaced the separate client, case and scenario pages.
+ *   /cash-flow/clients/:clientId           → the current case's base scenario; a client with no case stays here
+ *   /cash-flow/clients/:clientId/people    → People on a page of its own (no case yet)
+ *   /cash-flow/cases/:caseId               → the case's base scenario
+ *   /cash-flow/cases/:caseId/scenarios/:scenarioId[/assumptions|/years/:year|/people|/income]
+ * ?panel=people|income|… opens a fact section in the slide-over; ?money=real shows today's money.
+ */
+export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceView }) {
+  const { clientId: clientParam, caseId = '', scenarioId = '', year: yearParam } = useParams();
+  const repo = useRepository();
+  const navigate = useNavigate();
+  const [search, setSearch] = useSearchParams();
+  const [level, setLevel] = useState<'case' | 'scenario'>('case');
+
+  const basis: Basis = search.get('money') === 'real' ? 'real' : 'nominal';
+  const keepMoney = basis === 'real' ? '?money=real' : '';
+  const panelParam = search.get('panel');
+  const panel = isFactSection(panelParam) ? panelParam : null;
+  const update = (fn: (s: URLSearchParams) => void) => {
+    const next = new URLSearchParams(search);
+    fn(next);
+    setSearch(next, { replace: true });
+  };
+  const setBasis = (b: Basis) => update((s) => (b === 'real' ? s.set('money', 'real') : s.delete('money')));
+  const openSection = (p: FactSection | null) => update((s) => (p ? s.set('panel', p) : s.delete('panel')));
+  const asYear = (v: string | null | undefined) => (v != null && /^\d{4}$/.test(v) ? Number(v) : null);
+
+  // Moving to another client or case keeps this page mounted, and useLoad keeps the old data on screen while it
+  // reloads; data loaded for another address must not be used (it would redirect back to the old case).
+  const loadKey = `${clientParam ?? ''}|${caseId}`;
+  const state = useLoad<WorkspaceData>(async () => {
+    const found = await load();
+    return { ...found, key: loadKey };
+  }, [repo, clientParam, caseId]);
+
+  async function load(): Promise<WorkspaceData> {
+    let caseRecord: Case | null = null;
+    let clientId = clientParam ?? '';
+    if (clientParam === undefined) {
+      if (!CaseSchema.shape.id.safeParse(caseId).success) return EMPTY;
+      caseRecord = await repo.cases.get(caseId);
+      if (!caseRecord) return EMPTY;
+      clientId = caseRecord.clientId;
+    }
+    // a malformed id can't match; don't send it to the database
+    if (!ClientSchema.shape.id.safeParse(clientId).success) return EMPTY;
+    const [client, people, relationships, cases] = await Promise.all([
+      repo.clients.get(clientId),
+      repo.people.listByClient(clientId, { includeArchived: true }),
+      repo.relationships.listByClient(clientId),
+      repo.cases.listByClient(clientId, { includeArchived: true }),
+    ]);
+    if (!client) return EMPTY;
+    if (!caseRecord) return { ...EMPTY, client, people, relationships, cases };
+    const [scenarios, profiles, overrides, incomes] = await Promise.all([
+      repo.scenarios.listByCase(caseRecord.id, { includeArchived: true }),
+      repo.profiles.listByCase(caseRecord.id),
+      repo.overrides.listForCase(caseRecord.id),
+      repo.incomes.listByCase(caseRecord.id),
+    ]);
+    return { key: '', client, people, relationships, cases, caseRecord, scenarios, profiles, overrides, incomes };
+  }
+
+  const fresh = state.status === 'ready' && state.data.key === loadKey;
+  const data = fresh ? state.data : EMPTY;
+  const { client, caseRecord: c } = data;
+  useMarkClientOpened(client?.id);
+  const scenario = data.scenarios.find((s) => s.id === scenarioId) ?? null;
+  // The engine gets the household as before: people not archived, clients first, oldest first.
+  const active = useMemo(() => data.people.filter((p) => !p.archivedAt), [data.people]);
+
+  const projected = useMemo(() => {
+    if (!c || !scenario) return null;
+    try {
+      const p = scenarioProjection({ caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, overrides: data.overrides });
+      return { projection: p, rows: { nominal: chartRows(p, active, 'nominal'), real: chartRows(p, active, 'real') }, error: null };
+    } catch (e) {
+      return { projection: null, rows: null, error: e instanceof Error ? e.message : String(e) };
+    }
+  }, [c, scenario, active, data]);
+
+  if (state.status === 'loading' || (state.status === 'ready' && !fresh)) return <Frame><LoadingState /></Frame>;
+  if (state.status === 'error') return <Frame><ErrorState message={state.error.message} onRetry={state.reload} /></Frame>;
+  if (!client) {
+    return (
+      <Frame>
+        <NotFound what={clientParam !== undefined ? 'Client' : 'Case'} />
+      </Frame>
+    );
+  }
+
+  // Where each address leads.
+  if (!c && view === 'timeline') {
+    const cur = currentCase(data.cases);
+    if (cur) return <Navigate to={casePath(cur.id)} replace />;
+  }
+  if (c && !scenarioId) {
+    const opening = openingScenario(data.scenarios);
+    if (opening) return <Navigate to={scenarioPath(c.id, opening.id)} replace />;
+  }
+
+  const sectionHref = (s: PageSection) =>
+    c && scenario ? sectionPath(c.id, scenario.id, s) : s === 'people' ? clientPeoplePath(client.id) : null;
+  // a scenario in the sidebar always opens its chart; Settings is its own link
+  const scenarioHref = (s: Scenario) => (c ? scenarioPath(c.id, s.id) + keepMoney : '');
+
+  const sidebar = (
+    <WorkspaceSidebar
+      client={client}
+      people={data.people}
+      cases={data.cases}
+      caseRecord={c}
+      scenarios={data.scenarios}
+      scenarioId={scenario?.id ?? null}
+      incomeCount={data.incomes.length}
+      panel={panel}
+      onOpenSection={openSection}
+      sectionHref={sectionHref}
+      scenarioHref={scenarioHref}
+      settingsHref={c && scenario ? assumptionsPath(c.id, scenario.id) + keepMoney : null}
+      settingsCurrent={view === 'assumptions'}
+      reload={state.reload}
+    />
+  );
+
+  const peoplePanel = (
+    <PeoplePanel clientId={client.id} people={data.people} relationships={data.relationships} caseRecord={c} profiles={data.profiles} reload={state.reload} />
+  );
+  const incomePanel = c && (
+    <IncomePanel caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} people={data.people} incomes={data.incomes} reload={state.reload} />
+  );
+
+  const main = (() => {
+    if (view === 'people') return <SectionPage title="People" description={`Everyone in the ${client.name}. Clients are modelled in the cash flow.`}>{peoplePanel}</SectionPage>;
+    if (!c) return <NoCase name={client.name} />;
+    if (!scenario) return <NotFound what="Scenario" back={{ to: casePath(c.id), label: `Back to ${c.name}` }} />;
+    if (view === 'income') return <SectionPage title="Income" description={`${c.name}: earnings and other income. The chart updates when you save.`}>{incomePanel}</SectionPage>;
+
+    const living = livingPeople(active);
+    const expectancies = lifeExpectancies(living, data.profiles, c);
+
+    async function saveAgeAtDeath(personId: string, ageAtDeath: number | null) {
+      try {
+        await repo.profiles.setAgeAtDeath({ caseId: c!.id, clientId: c!.clientId, personId, ageAtDeath });
+      } catch (e) {
+        throw toRepositoryError(e);
+      }
+      state.reload();
+    }
+    const lifeExpectancy = (
+      <LifeExpectancyPanel startTaxYear={c.startTaxYear} expectancies={expectancies.filter((e) => e.person.isClient)} onSave={saveAgeAtDeath} />
+    );
+
+    if (view === 'year') {
+      const selectedYear = asYear(yearParam);
+      const year = projected?.projection?.years.find((y) => y.year === selectedYear);
+      const backToChart = (y: number) => `${scenarioPath(c.id, scenario.id)}?${new URLSearchParams({ ...(basis === 'real' ? { money: 'real' } : {}), seen: String(y) })}`;
+      return year ? (
+        <YearDrillDown
+          year={year} people={living} incomes={data.incomes} householdName={client.name} scenarioName={scenario.name}
+          basis={basis} onBasisChange={setBasis} firstYear={c.startTaxYear} onBack={() => navigate(backToChart(year.year))}
+        />
+      ) : (
+        <div className={`${cardClass} p-8 text-sm`}>
+          <p className="mb-2 font-medium text-ink">{projected?.error ? 'The projection couldn’t be worked out' : 'This year isn’t in the projection'}</p>
+          <p className="mb-4 text-ink-muted">{projected?.error ?? 'The projection may have changed (for example a new age at death), or the link is wrong.'}</p>
+          <Link to={scenarioPath(c.id, scenario.id) + keepMoney} className="underline underline-offset-4">Back to {scenario.name}</Link>
+        </div>
+      );
+    }
+
+    const header = <ScenarioHeader caseRecord={c} scenario={scenario} scenarios={data.scenarios} cases={data.cases} expectancies={expectancies} title={view === 'assumptions' ? 'Settings and assumptions' : undefined} />;
+
+    if (view === 'assumptions') {
+      return (
+        <>
+          {header}
+          <div className={`${cardClass} mb-6 space-y-3 p-6`}>
+            <SegmentedControl label="Level" value={level} onChange={setLevel} options={(['case', 'scenario'] as const).map((l) => ({ value: l, label: LEVEL_LABELS[l] }))} />
+            <p className="text-sm text-ink-muted">
+              {level === 'case'
+                ? `Changes here apply to every scenario in ${c.name}, unless a scenario overrides them.`
+                : `Changes here apply only in ${scenario.name}. Anything not overridden comes from the case, your adviser defaults or the shipped figures.`}
+            </p>
+          </div>
+          {lifeExpectancy}
+          <SettingsPanel
+            ctx={{ level, caseId: c.id, scenarioId: scenario.id }}
+            overrides={data.overrides}
+            firstYear={firstSettingsYear(c.startTaxYear)}
+            levelText={level === 'case' ? `This case: applies to every scenario in ${c.name}.` : `This scenario: applies only in ${scenario.name}.`}
+            reload={state.reload}
+          />
+        </>
+      );
+    }
+
+    const timeline = caseTimeline(c.startTaxYear, expectancies);
+    return (
+      <>
+        {header}
+        {projected?.error && <ErrorState className="mb-6" title="The projection couldn’t be worked out" message={projected.error} />}
+        {projected?.projection && projected.projection.warnings.length > 0 && (
+          <section aria-label="Projection warnings" className="mb-6">
+            <Notice>
+              <h2 className="mb-1 font-medium">Left out or assumed</h2>
+              <ul className="list-disc space-y-1 pl-5">
+                {projected.projection.warnings.map((w) => <li key={w}>{w}</li>)}
+              </ul>
+            </Notice>
+          </section>
+        )}
+        {projected?.rows && (
+          <CashFlowChart
+            rows={projected.rows} firstYear={c.startTaxYear} selectedYear={asYear(search.get('seen'))} basis={basis} onBasisChange={setBasis}
+            onSelectYear={(y) => navigate(yearPath(c.id, scenario.id, y) + keepMoney)}
+          />
+        )}
+        {lifeExpectancy}
+        <TimelineTable timeline={timeline} people={living.filter((p) => p.dateOfBirth)} />
+      </>
+    );
+  })();
+
+  const section = FACT_SECTIONS.find((s) => s.key === panel);
+  const panelHref = panel === 'people' || panel === 'income' ? sectionHref(panel) : null;
+
+  return (
+    <div className="flex min-h-full flex-col bg-surface font-app text-ink lg:flex-row">
+      {sidebar}
+      <main className="min-w-0 flex-1 px-6 py-6 md:px-8">
+        {client.archivedAt && (
+          <Notice role="status" className="mb-4">
+            This client was archived on {formatDate(client.archivedAt)}. Restore it from the household menu to show it in the client list again.
+          </Notice>
+        )}
+        {c?.archivedAt && (
+          <Notice role="status" className="mb-4">
+            {c.name} was archived on {formatDate(c.archivedAt)}. Restore it from the case menu to list it with the client’s cases again.
+          </Notice>
+        )}
+        {main}
+      </main>
+
+      <SlideOver
+        open={section !== undefined}
+        onOpenChange={(o) => !o && openSection(null)}
+        title={section?.label ?? ''}
+        description={panelDescription(panel, client.name)}
+        actions={panelHref && (
+          <a href={panelHref} target="_blank" rel="noreferrer" aria-label="Open in a new tab" className="flex size-8 items-center justify-center rounded-lg border border-line text-ink-2 hover:bg-surface-muted">
+            <NewTabIcon />
+          </a>
+        )}
+      >
+        {panel === 'people' && peoplePanel}
+        {panel === 'income' && (incomePanel || <p className="text-sm text-ink-muted">Add a case first: income belongs to a case.</p>)}
+        {section?.later && (
+          <div className="space-y-2 text-sm">
+            <p className="font-medium text-ink">{section.later.when === 'Not scheduled yet' ? 'Not scheduled yet' : `Arrives in ${section.later.when}`}</p>
+            <p className="text-ink-muted">{section.later.what}</p>
+          </div>
+        )}
+      </SlideOver>
+    </div>
+  );
+}
+
+function panelDescription(panel: FactSection | null, household: string): string | undefined {
+  if (panel === 'people') return `Everyone in the ${household}. Clients are modelled in the cash flow.`;
+  if (panel === 'income') return 'The chart updates when you save.';
+  return undefined;
+}
+
+/** Page frame while loading, or when nothing was found. */
+function Frame({ children }: { children: ReactNode }) {
+  return <div className="min-h-full bg-surface px-6 py-8 font-app text-ink md:px-10"><div className="mx-auto max-w-5xl">{children}</div></div>;
+}
+
+function NotFound({ what, back = { to: '/cash-flow', label: 'Back to clients' } }: { what: string; back?: { to: string; label: string } }) {
+  return (
+    <div className={`${cardClass} p-8 text-sm`}>
+      <p className="mb-2 font-medium text-ink">{what} not found</p>
+      <p className="mb-4 text-ink-muted">It may have been removed, or the link is wrong.</p>
+      <Link to={back.to} className="underline underline-offset-4">{back.label}</Link>
+    </div>
+  );
+}
+
+function NoCase({ name }: { name: string }) {
+  return (
+    <div className={`${cardClass} max-w-2xl p-8 text-sm`}>
+      <h1 className="mb-2 text-xl font-semibold text-ink">{name}</h1>
+      <p className="mb-1 text-ink">No case yet.</p>
+      <p className="text-ink-muted">
+        A case is a dated fact-find, e.g. “Model 2026”. Add the household’s people first, then choose <span className="text-ink">New case</span> from the case menu in the sidebar.
+      </p>
+    </div>
+  );
+}
+
+/** A fact section on a page of its own (opened in a new tab). */
+function SectionPage({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  const id = `section-${title.toLowerCase()}`;
+  return (
+    <section aria-labelledby={id} className="max-w-3xl">
+      <h1 id={id} className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+      <p className="mt-1 mb-6 text-sm text-ink-muted">{description}</p>
+      {children}
+    </section>
+  );
+}
+
+/** A scenario called "Base" needn't be marked as the base too. */
+const namedBase = (s: Scenario) => s.name.trim().toLowerCase() === 'base';
+
+/** "Base · Model 2026 · 2026/27 to 2070/71 · Ann to 90, Bob to 85". */
+function ScenarioHeader({
+  caseRecord: c, scenario, scenarios, cases, expectancies, title,
+}: { caseRecord: Case; scenario: Scenario; scenarios: Scenario[]; cases: Case[]; expectancies: ReturnType<typeof lifeExpectancies>; title?: string }) {
+  const copiedFrom = scenario.clonedFromScenarioId ? scenarios.find((x) => x.id === scenario.clonedFromScenarioId) : undefined;
+  const clients = expectancies.filter((e) => e.person.isClient && e.ageAtDeath != null);
+  const source = c.clonedFromCaseId ? cases.find((x) => x.id === c.clonedFromCaseId) : undefined;
+  const parts = [
+    `${c.name} (${CASE_STATUS_LABELS[c.status]})`,
+    `valued ${formatDate(c.valuationDate)}`,
+    `from ${taxYearLabel(c.startTaxYear)}`,
+    clients.length ? clients.map((e) => `${e.person.firstName} to ${e.ageAtDeath}`).join(', ') : null,
+  ].filter(Boolean);
+  return (
+    <div className="mb-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">{title ?? scenario.name}</h1>
+        {!title && scenario.isBase && !namedBase(scenario) && <Badge tone="brand">Base</Badge>}
+        {scenario.archivedAt && <Badge tone="outline">Archived scenario</Badge>}
+      </div>
+      <p className="mt-1 text-sm text-ink-muted">
+        {title ? `${scenario.name} · ` : ''}{parts.join(' · ')}
+        {source && <> · cloned from <Link to={casePath(source.id)} className="text-ink underline underline-offset-4">{source.name}</Link></>}
+      </p>
+      {!title && scenario.description && <p className="mt-2 text-sm text-ink">{scenario.description}</p>}
+      {!title && copiedFrom && <p className="mt-1 text-xs text-ink-muted">Copied from {copiedFrom.name}</p>}
+    </div>
+  );
+}
+

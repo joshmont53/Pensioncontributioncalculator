@@ -1,11 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   clientLimitIssue, PersonCreateSchema, SEXES, TAX_RESIDENCIES,
   type Person, type PersonCreate, type Sex, type TaxResidency,
 } from '@calc/core/cashflow';
-import { Button, Field, Input, Label, NativeSelect, Switch, Textarea, FormDialog } from '../../kit';
+import { Field, InlineForm, Input, Label, NativeSelect, Switch, Textarea } from '../../kit';
 import { toRepositoryError } from '../data/errors';
 import { fieldErrors, invalid } from '../formHelpers';
+import { fullName } from '../clients';
 import { SEX_LABELS, TAX_RESIDENCY_LABELS, TAX_RESIDENCY_NOTES } from '../labels';
 
 type Fields = {
@@ -44,31 +45,28 @@ const toValues = (f: Fields) => ({
 });
 
 interface Props {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
   clientId: string;
   /** Everyone in the household (for the two-client limit). */
   people: Person[];
   /** Present when editing. */
   person?: Person;
-  /** Saves; throw to show the error and keep the dialog open. */
+  /** Saves; throw to show the error and keep the form open. */
   onSave: (values: PersonCreate) => Promise<void>;
+  /** Called after a successful save, and on Cancel. */
+  onDone: () => void;
+  /** Extra actions on the right, e.g. Archive. */
+  extra?: ReactNode;
+  /** Shown above Save, e.g. the person's figures in this case. */
+  children?: ReactNode;
 }
 
-/** Add or edit a person. Same rules as the database: a client needs DOB and sex; at most two clients. */
-export function PersonFormDialog({ open, onOpenChange, clientId, people, person, onSave }: Props) {
+/** Add or edit a person, in place in the People panel. Same rules as the database: a client needs DOB and sex; at most two clients. */
+export function PersonForm({ clientId, people, person, onSave, onDone, extra, children }: Props) {
   const [fields, setFields] = useState<Fields>(fromPerson(person));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (open) {
-      setFields(fromPerson(person));
-      setErrors({});
-      setError(null);
-    }
-  }, [open, person]);
 
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setFields((f) => ({ ...f, [k]: v }));
   const text = (k: keyof Fields) => (e: { target: { value: string } }) => set(k, e.target.value as never);
@@ -87,7 +85,7 @@ export function PersonFormDialog({ open, onOpenChange, clientId, people, person,
     setSaving(true);
     try {
       await onSave(values);
-      onOpenChange(false);
+      onDone();
     } catch (err) {
       setError(toRepositoryError(err).message);
     } finally {
@@ -99,23 +97,13 @@ export function PersonFormDialog({ open, onOpenChange, clientId, people, person,
   const residencyNote = TAX_RESIDENCY_NOTES[fields.taxResidency];
 
   return (
-    <FormDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      wide
-      title={<>{person ? `Edit ${person.firstName}` : 'Add person'}</>}
-      description="Clients, children, beneficiaries and other contacts in this household."
+    <InlineForm
+      label={person ? `Edit ${fullName(person)}` : 'Add person'}
       onSubmit={submit}
-      footer={
-        <>
-          <Button type="button" variant="secondary" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={saving}>
-            {saving ? 'Saving…' : person ? 'Save changes' : 'Add person'}
-          </Button>
-        </>
-      }
+      onCancel={onDone}
+      saving={saving}
+      submitLabel={person ? 'Save changes' : 'Add person'}
+      extra={extra}
     >
       <div className="flex items-start gap-3 rounded-lg border border-line p-3">
         <Switch id="person-is-client" checked={fields.isClient} onCheckedChange={(v) => set('isClient', v)} {...invalid('person-is-client', errors.isClient)} />
@@ -170,11 +158,13 @@ export function PersonFormDialog({ open, onOpenChange, clientId, people, person,
         <Textarea id="person-notes" value={fields.notes} onChange={text('notes')} rows={2} />
       </Field>
 
+      {children}
+
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}
-    </FormDialog>
+    </InlineForm>
   );
 }

@@ -3,12 +3,10 @@ import { AuthProvider } from './auth/AuthProvider';
 import { RequireAuth } from './auth/RequireAuth';
 import { CASH_FLOW_HOME } from './auth/safeNext';
 import { RepositoryProvider } from './data/RepositoryProvider';
-import CasePage from './pages/CasePage';
 import CashFlowLoginPage from './pages/CashFlowLoginPage';
 import ClientListPage from './pages/ClientListPage';
-import ClientPage from './pages/ClientPage';
-import ScenarioPage from './pages/ScenarioPage';
 import SettingsPage from './pages/SettingsPage';
+import WorkspacePage from './workspace/WorkspacePage';
 
 /** Routes under /cash-flow/*. Everything except login needs a signed-in user. */
 export function CashFlowRoutes() {
@@ -17,11 +15,15 @@ export function CashFlowRoutes() {
       <Route path="login" element={<CashFlowLoginPage />} />
       <Route element={<RequireAuth />}>
         <Route index element={<ClientListPage />} />
-        <Route path="clients/:clientId" element={<ClientPage />} />
-        <Route path="cases/:caseId" element={<CasePage />} />
-        <Route path="cases/:caseId/scenarios/:scenarioId" element={<ScenarioPage view="timeline" />} />
-        <Route path="cases/:caseId/scenarios/:scenarioId/assumptions" element={<ScenarioPage view="assumptions" />} />
-        <Route path="cases/:caseId/scenarios/:scenarioId/years/:year" element={<ScenarioPage view="year" />} />
+        {/* the client workspace (FAT-153): see WorkspacePage for what each address shows */}
+        <Route path="clients/:clientId" element={<WorkspacePage />} />
+        <Route path="clients/:clientId/people" element={<WorkspacePage view="people" />} />
+        <Route path="cases/:caseId" element={<WorkspacePage />} />
+        <Route path="cases/:caseId/scenarios/:scenarioId" element={<WorkspacePage view="timeline" />} />
+        <Route path="cases/:caseId/scenarios/:scenarioId/assumptions" element={<WorkspacePage view="assumptions" />} />
+        <Route path="cases/:caseId/scenarios/:scenarioId/years/:year" element={<WorkspacePage view="year" />} />
+        <Route path="cases/:caseId/scenarios/:scenarioId/people" element={<WorkspacePage view="people" />} />
+        <Route path="cases/:caseId/scenarios/:scenarioId/income" element={<WorkspacePage view="income" />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to={CASH_FLOW_HOME} replace />} />

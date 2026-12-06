@@ -6,7 +6,7 @@ import { RepositoryError } from '../src/app/cashflow/data/errors';
 import { fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeScenario, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
 
-// FAT-56 (Phase 2, FAT-20): the Income section on the case page.
+// FAT-56 (Phase 2, FAT-20): the Income section, now in the workspace (FAT-153), opened here on its own page.
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -31,14 +31,15 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
   scenarios: [{ ...base }],
   ...over,
 });
-const caseAt = `/cash-flow/cases/${model.id}`;
+const caseAt = `/cash-flow/cases/${model.id}/scenarios/${base.id}/income`;
 const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const value = (label: string | RegExp) => (screen.getByLabelText(label) as HTMLInputElement | HTMLSelectElement).value;
 const selectedText = (label: string | RegExp) => {
   const el = screen.getByLabelText(label) as HTMLSelectElement;
   return el.options[el.selectedIndex].textContent;
 };
-const dialog = () => screen.getByRole('dialog');
+/** The one inline form that's open (adding, or editing an income). */
+const dialog = () => screen.getByRole('form');
 const section = () => screen.findByRole('region', { name: 'Income' });
 async function openAdd() {
   fireEvent.click(within(await section()).getByRole('button', { name: 'Add income' }));
@@ -81,7 +82,7 @@ describe('the income list', () => {
   it('says to add clients first when the household has none', async () => {
     renderCashFlow(caseAt, data({ people: [{ ...kid }] }));
     const s = await section();
-    expect(within(s).getByText(/Add the clients on the client page first/)).toBeTruthy();
+    expect(within(s).getByText(/Add the clients under People first/)).toBeTruthy();
     expect((within(s).getByRole('button', { name: 'Add income' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -263,7 +264,7 @@ describe('adding an income', () => {
     expect(fake.db.incomes[0]).toMatchObject({ frequency: 'one_off', startTaxYear: 2029, endTaxYear: null, escalationType: 'none' });
   });
 
-  it('shows a save error and keeps the dialog open', async () => {
+  it('shows a save error and keeps the form open', async () => {
     const fake = renderCashFlow(caseAt, data());
     fake.repo.incomes.save.mockRejectedValueOnce(new RepositoryError('network', 'Couldn’t reach the server. Check your connection and try again.'));
     await openAdd();
@@ -315,7 +316,8 @@ describe('editing and deleting', () => {
   it('deletes after confirming', async () => {
     const income = salary();
     const fake = renderCashFlow(caseAt, data({ incomes: [income] }));
-    fireEvent.click(within(await section()).getByRole('button', { name: 'Delete NHS, Ann Smith' }));
+    fireEvent.click(within(await section()).getByRole('button', { name: 'Edit NHS, Ann Smith' }));
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Delete NHS, Ann Smith' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete income' }));
     await waitFor(() => expect(fake.db.incomes).toHaveLength(0));
     expect(await within(await section()).findByText(/No income added yet/)).toBeTruthy();
@@ -326,7 +328,8 @@ describe('editing and deleting', () => {
     const fake = fakeRepository(data({ incomes: [salary()] }));
     fake.repo.incomes.delete.mockRejectedValueOnce(new RepositoryError('not_found', 'Record not found.'));
     renderCashFlow(caseAt, fake);
-    fireEvent.click(within(await section()).getByRole('button', { name: 'Delete NHS, Ann Smith' }));
+    fireEvent.click(within(await section()).getByRole('button', { name: 'Edit NHS, Ann Smith' }));
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Delete NHS, Ann Smith' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete income' }));
     expect(await within(await section()).findByRole('alert')).toBeTruthy();
     expect(fake.db.incomes).toHaveLength(1);

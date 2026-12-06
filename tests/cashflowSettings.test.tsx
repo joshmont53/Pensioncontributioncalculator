@@ -151,11 +151,10 @@ describe('adviser defaults (Settings page)', () => {
 });
 
 describe('case and scenario assumptions', () => {
-  it('has Timeline and Assumptions tabs', async () => {
+  it('is reached from the sidebar, and a scenario there goes back to its chart', async () => {
     await openAssumptions();
-    const views = within(screen.getByRole('navigation', { name: 'Views' }));
-    expect(views.getByRole('link', { name: 'Assumptions' }).getAttribute('aria-current')).toBe('page');
-    fireEvent.click(views.getByRole('link', { name: 'Timeline' }));
+    expect(screen.getByRole('link', { name: 'Settings and assumptions' }).getAttribute('aria-current')).toBe('page');
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Scenarios' })).getByRole('link', { name: /^Base/ }));
     await waitFor(() => expect(currentPath()).toBe(`/cash-flow/cases/${model.id}/scenarios/${base.id}`));
   });
 

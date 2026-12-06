@@ -8,9 +8,9 @@ import { RepositoryError } from '../src/app/cashflow/data/errors';
 import { RepositoryProvider } from '../src/app/cashflow/data/RepositoryProvider';
 import { matchesSearch } from '../src/app/cashflow/clients';
 import {
-  fakeRepository, makeCase, makeClient, makePerson, makeRelationship, type FakeData,
+  fakeRepository, makeCase, makeClient, makePerson, makeRelationship, makeScenario, type FakeData,
 } from './cashflow/fakeRepository';
-import { currentPath as path, renderCashFlow, signedIn } from './cashflow/renderCashFlow';
+import { currentPath as path, currentSearch, renderCashFlow, signedIn } from './cashflow/renderCashFlow';
 
 // FAT-44: client list and client page. Supabase is replaced by an in-memory
 // repository and a signed-in fake auth client.
@@ -133,63 +133,87 @@ describe('creating a client', () => {
   });
 });
 
-describe('client page', () => {
+describe('client page (the workspace)', () => {
   const smith = makeClient({ name: 'Mr & Mrs Smith', adviserReference: 'SMI-001', notes: 'Met at review' });
   const ann = makePerson(smith.id, { firstName: 'Ann', lastName: 'Smith', isClient: true, dateOfBirth: '1965-04-06', sex: 'female' });
   const bob = makePerson(smith.id, { firstName: 'Bob', lastName: 'Smith', isClient: true, dateOfBirth: '1963-11-20', sex: 'male' });
+  const model = makeCase(smith.id, { name: 'Model 2026', valuationDate: '2026-12-01', startTaxYear: 2026 });
+  const base = makeScenario(model.id);
   const data = (): FakeData => ({
     clients: [{ ...smith }],
     people: [ann, bob],
     relationships: [makeRelationship(smith.id, ann.id, bob.id, { relationshipType: 'civil_partner' })],
-    cases: [makeCase(smith.id, { name: 'Model 2026', valuationDate: '2026-12-01', startTaxYear: 2026 })],
+    cases: [model],
+    scenarios: [base],
   });
   const at = `/cash-flow/clients/${smith.id}`;
+  const sidebar = () => within(screen.getByRole('complementary', { name: 'Client' }));
+  const loaded = () => screen.findByRole('complementary', { name: 'Client' });
+  const householdMenu = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Household actions' }));
+    return within(await screen.findByRole('menu', { name: 'Household actions' }));
+  };
 
-  it('shows the household, people, relationships and cases', async () => {
+  it('opens the current case’s base scenario, with the household in the sidebar', async () => {
     renderAt(at, data());
-    expect(await screen.findByRole('heading', { name: 'Mr & Mrs Smith' })).toBeTruthy();
-    expect(screen.getByText('Ref: SMI-001')).toBeTruthy();
-    expect(screen.getByText('Met at review')).toBeTruthy();
-    expect(screen.getByRole('listitem', { name: 'Ann Smith' })).toBeTruthy();
-    expect(screen.getByRole('listitem', { name: 'Bob Smith' })).toBeTruthy();
-    expect(screen.getByText('Ann Smith is the civil partner of Bob Smith')).toBeTruthy();
-    expect(screen.getByText('Model 2026')).toBeTruthy();
-    expect(screen.getByText('Valued 1 Dec 2026 · from 2026/27')).toBeTruthy();
+    await waitFor(() => expect(path()).toBe(`/cash-flow/cases/${model.id}/scenarios/${base.id}`));
+    expect(await sidebar().findByText('Mr & Mrs Smith')).toBeTruthy();
+    expect(sidebar().getByText(/^Ann \d+ · Bob \d+$/)).toBeTruthy();
+    expect(sidebar().getByText('Ref: SMI-001')).toBeTruthy();
+    expect(sidebar().getByRole('button', { name: 'Case: Model 2026' })).toBeTruthy();
+    expect((await householdMenu()).getByText('Met at review')).toBeTruthy();
   });
 
-  it('shows empty sections for a new client', async () => {
+  it('shows the people and their relationships in the People panel', async () => {
+    renderAt(at, data());
+    await loaded();
+    fireEvent.click(await sidebar().findByRole('button', { name: /^People/ }));
+    const panel = within(await screen.findByRole('dialog', { name: 'People' }));
+    expect(panel.getByRole('listitem', { name: 'Ann Smith' })).toBeTruthy();
+    expect(panel.getByRole('listitem', { name: 'Bob Smith' })).toBeTruthy();
+    expect(panel.getByText('Ann Smith is the civil partner of Bob Smith')).toBeTruthy();
+    expect(currentSearch()).toBe('?panel=people');
+  });
+
+  it('stays on the client, with empty sections, when there is no case yet', async () => {
     renderAt(at, { clients: [{ ...smith }] });
-    expect(await screen.findByText(/No people added yet/)).toBeTruthy();
-    expect(screen.getByText('Add at least two people to record how they are related.')).toBeTruthy();
-    expect(screen.getByText(/No cases yet/)).toBeTruthy();
+    expect(await screen.findByText('No case yet.')).toBeTruthy();
+    expect(path()).toBe(at);
+    expect(sidebar().getByRole('button', { name: 'Case: none yet' })).toBeTruthy();
+    expect((sidebar().getByRole('button', { name: /^Income/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(sidebar().getByRole('button', { name: /^People/ }));
+    const panel = within(await screen.findByRole('dialog', { name: 'People' }));
+    expect(panel.getByText(/No people added yet/)).toBeTruthy();
+    expect(panel.getByText('Add at least two people to record how they are related.')).toBeTruthy();
   });
 
-  it('links back to the client list', async () => {
+  it('goes back to the client list from the top bar', async () => {
     renderAt(at, data());
-    await screen.findByRole('heading', { name: 'Mr & Mrs Smith' });
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByText('Clients'));
+    await loaded();
+    fireEvent.click(screen.getByRole('link', { name: 'Clients' }));
     expect(await screen.findByLabelText('Search clients')).toBeTruthy();
     expect(path()).toBe('/cash-flow');
   });
 
   it('renames the client', async () => {
     const fake = renderAt(at, data());
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    fireEvent.click((await householdMenu()).getByRole('menuitem', { name: 'Edit household' }));
     const name = screen.getByLabelText('Name') as HTMLInputElement;
     expect(name.value).toBe('Mr & Mrs Smith');
     fireEvent.change(name, { target: { value: 'Smith household' } });
     fireEvent.click(screen.getByText('Save changes'));
-    expect(await screen.findByRole('heading', { name: 'Smith household' })).toBeTruthy();
+    await loaded();
+    expect(await sidebar().findByText('Smith household')).toBeTruthy();
     expect(fake.repo.clients.update).toHaveBeenCalledWith(smith.id, { name: 'Smith household', adviserReference: 'SMI-001', notes: 'Met at review' });
   });
 
   it('archives only after confirmation, then returns to the list without it', async () => {
     const fake = renderAt(at, data());
-    fireEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    fireEvent.click((await householdMenu()).getByRole('menuitem', { name: 'Archive household' }));
     fireEvent.click(screen.getByText('Cancel'));
     expect(fake.repo.clients.archive).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    fireEvent.click((await householdMenu()).getByRole('menuitem', { name: 'Archive household' }));
     fireEvent.click(screen.getByText('Archive client'));
     expect(await screen.findByText('No clients yet')).toBeTruthy();
     expect(path()).toBe('/cash-flow');
@@ -199,9 +223,9 @@ describe('client page', () => {
   it('shows a banner on an archived client and restores it', async () => {
     const fake = renderAt(at, { ...data(), clients: [{ ...smith, archivedAt: '2026-11-01T10:00:00Z' }] });
     expect(await screen.findByText(/This client was archived on 1 Nov 2026/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    fireEvent.click((await householdMenu()).getByRole('menuitem', { name: 'Restore household' }));
     await waitFor(() => expect(screen.queryByText(/This client was archived/)).toBeNull());
-    expect(screen.getByRole('button', { name: 'Archive' })).toBeTruthy();
+    expect((await householdMenu()).getByRole('menuitem', { name: 'Archive household' })).toBeTruthy();
     expect(fake.db.clients[0].archivedAt).toBeNull();
   });
 

@@ -29,3 +29,5 @@ export function sortScenarios(scenarios: Scenario[]): Scenario[] {
 export const scenarioPath = (caseId: string, scenarioId: string) => `/cash-flow/cases/${caseId}/scenarios/${scenarioId}`;
 /** A tax year's drill-down in a scenario (FAT-60). */
 export const yearPath = (caseId: string, scenarioId: string, year: number) => `${scenarioPath(caseId, scenarioId)}/years/${year}`;
+/** A fact section of the workspace on a page of its own (FAT-153), e.g. …/people. */
+export const sectionPath = (caseId: string, scenarioId: string, section: 'people' | 'income') => `${scenarioPath(caseId, scenarioId)}/${section}`;

@@ -39,10 +39,10 @@ async function open(d: FakeData = data(), scenarioId = base.id) {
 }
 
 describe('scenario timeline', () => {
-  it('has a tab per current scenario and switches between them', async () => {
+  it('lists each current scenario in the sidebar and switches between them', async () => {
     await open();
     const tabs = within(screen.getByRole('navigation', { name: 'Scenarios' }));
-    expect(tabs.getByRole('link', { name: 'Base' }).getAttribute('aria-current')).toBe('page');
+    expect(tabs.getByRole('link', { name: /^Base/ }).getAttribute('aria-current')).toBe('page');
     fireEvent.click(tabs.getByRole('link', { name: 'Retire at 60' }));
     await waitFor(() => expect(currentPath()).toBe(`/cash-flow/cases/${model.id}/scenarios/${early.id}`));
   });

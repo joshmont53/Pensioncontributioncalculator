@@ -11,6 +11,7 @@ export { KeyFigure } from './KeyFigure';
 export { EmptyState, ErrorState, InlineError, LoadingState, Notice } from './States';
 export { Field, Input, Label, NativeSelect, Textarea } from './Field';
 export { ConfirmDialog, FormDialog } from './Dialog';
+export { InlineForm } from './InlineForm';
 export { SlideOver } from './SlideOver';
 export { Switch } from './Switch';
 export { Popover, PopoverAnchor, PopoverContent } from '../components/ui/popover';
