@@ -92,6 +92,8 @@ export interface AuditLine {
   personId?: string;
   /** The income record an income line comes from. */
   incomeId?: string;
+  /** The State Pension record a line comes from (FAT-63). */
+  statePensionId?: string;
   assetId?: string;
   liabilityId?: string;
   explanation?: string;

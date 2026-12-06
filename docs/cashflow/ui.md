@@ -68,7 +68,7 @@ client, case and scenario pages; their addresses still work:
 | `/cash-flow/clients/:id` | the current case's base scenario; a client with no case stays here |
 | `/cash-flow/cases/:id` | that case's base scenario |
 | `/cash-flow/cases/:id/scenarios/:id` | the scenario's chart (`/assumptions`, `/years/:year` as before) |
-| `…/scenarios/:id/people`, `…/income` | a fact section on a page of its own ("open in a new tab") |
+| `…/scenarios/:id/people`, `…/income`, `…/pensions` | a fact section on a page of its own ("open in a new tab") |
 | `/cash-flow/clients/:id/people` | People, for a client with no case yet |
 
 The left sidebar has the household (its menu edits, archives and restores it),
@@ -77,7 +77,7 @@ scenarios (each with a menu: rename, duplicate, make base, archive, restore),
 the fact sections and Settings. It collapses; the choice is remembered in the
 browser. Below `lg` it sits above the main area.
 
-`?panel=people` (or `income`, …) opens a section in the slide-over, so the
+`?panel=people` (or `income`, `pensions`, …) opens a section in the slide-over, so the
 chart stays in view and updates when a change is saved. People and Income
 edit in place: a row opens into its form. Sections for later phases open a
 placeholder naming the phase (`workspace/sections.ts`).
@@ -178,6 +178,16 @@ The figures are the same as before. `tests/fixtures/calculators-before` holds th
 snapshots recorded against the old pages. For each recorded case, the result tests
 check that every figure the old page showed (money, percentages and years) is still
 on the new page. The tests then snapshot the new page.
+
+## Pensions (FAT-63)
+
+A fact section of its own (`?panel=pensions`, or `…/scenarios/:id/pensions` as a page): guaranteed pension income, each kind its own record, never an income type. *Add pension* offers State Pension now; defined benefit schemes (FAT-64) and annuities in payment (FAT-65) are listed as coming.
+
+- **State Pension** (`StatePensionForm`), one per client per case. The form works out which State Pension applies from date of birth and sex, and shows State Pension age. New State Pension: a DWP forecast (£ a week and its date) or qualifying years (the date they're counted to, and "gets NI credits or pays voluntary contributions"), plus years to defer. Reached State Pension age before April 2016: the basic and additional amounts being paid. Dates default to the case's valuation date. Someone with no date of birth, or no sex recorded where it matters, is told what to add under People.
+- **Under Income**, each State Pension shows as a read-only row marked *From Pensions*, with the tax year it starts. Clicking it opens the record in Pensions (`&pension=<id>`).
+- **In the year drill-down**, State Pension is an income row ("Income tax · pension, no NI") and part of non-savings income on the tax card.
+
+How the engine works it out is in `packages/core/src/cashflow/statePension/income.ts`; the statutory rules (35 years for the full rate, 10 minimum, 52 weeks, deferral steps of 9 weeks, who gets the new State Pension) are data in `statePension/rules.ts`.
 
 ## Numbers
 

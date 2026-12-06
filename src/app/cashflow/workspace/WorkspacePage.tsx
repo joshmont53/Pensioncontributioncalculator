@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   CaseSchema, ClientSchema, deathTaxYear, taxYearLabel,
-  type AssumptionOverride, type Case, type OverrideLevel, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario,
+  type AssumptionOverride, type Case, type OverrideLevel, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario, type StatePension,
 } from '@calc/core/cashflow';
 import { Badge, cardClass, ErrorState, LoadingState, Notice, SegmentedControl, SlideOver } from '../../kit';
 import { casePath } from '../cases';
@@ -23,13 +23,14 @@ import { chartRows, lifeEvents, scenarioProjection, yearSummary, type Basis } fr
 import { scenarioPath, sectionPath, yearPath } from '../scenarios';
 import { assumptionsPath, firstSettingsYear } from '../settings';
 import { IncomePanel } from './IncomePanel';
+import { PensionsPanel } from './PensionsPanel';
 import { NewTabIcon } from './icons';
 import { PeoplePanel } from './PeoplePanel';
 import { KeyFigures, WarningsTray, YearPanel } from './ScenarioOverview';
 import { FACT_SECTIONS, isFactSection, openingScenario, type FactSection, type PageSection } from './sections';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 
-export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income';
+export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions';
 
 interface WorkspaceData {
   /** The address the data was loaded for (see `loadKey`). */
@@ -45,9 +46,10 @@ interface WorkspaceData {
   profiles: CasePersonProfile[];
   overrides: AssumptionOverride[];
   incomes: IncomeWithDetails[];
+  statePensions: StatePension[];
 }
 
-const EMPTY: WorkspaceData = { key: '', client: null, people: [], relationships: [], cases: [], caseRecord: null, scenarios: [], profiles: [], overrides: [], incomes: [] };
+const EMPTY: WorkspaceData = { key: '', client: null, people: [], relationships: [], cases: [], caseRecord: null, scenarios: [], profiles: [], overrides: [], incomes: [], statePensions: [] };
 
 /**
  * The client workspace (FAT-153), which replaced the separate client, case and scenario pages.
@@ -73,7 +75,13 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     setSearch(next, { replace: true });
   };
   const setBasis = (b: Basis) => update((s) => (b === 'real' ? s.set('money', 'real') : s.delete('money')));
-  const openSection = (p: FactSection | null) => update((s) => (p ? s.set('panel', p) : s.delete('panel')));
+  const openSection = (p: FactSection | null) => update((s) => {
+    s.delete('pension');
+    if (p) s.set('panel', p);
+    else s.delete('panel');
+  });
+  /** A State Pension record, opened from Income: in the slide-over, or on the Pensions page from the Income page. */
+  const pensionParam = search.get('pension');
   // Settings: whose settings (?level=defaults|scenario; the case's by default)
   const levelParam = search.get('level');
   const level: OverrideLevel = levelParam === 'defaults' ? 'global' : levelParam === 'scenario' ? 'scenario' : 'case';
@@ -107,13 +115,14 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     ]);
     if (!client) return EMPTY;
     if (!caseRecord) return { ...EMPTY, client, people, relationships, cases };
-    const [scenarios, profiles, overrides, incomes] = await Promise.all([
+    const [scenarios, profiles, overrides, incomes, statePensions] = await Promise.all([
       repo.scenarios.listByCase(caseRecord.id, { includeArchived: true }),
       repo.profiles.listByCase(caseRecord.id),
       repo.overrides.listForCase(caseRecord.id),
       repo.incomes.listByCase(caseRecord.id),
+      repo.statePensions.listByCase(caseRecord.id),
     ]);
-    return { key: '', client, people, relationships, cases, caseRecord, scenarios, profiles, overrides, incomes };
+    return { key: '', client, people, relationships, cases, caseRecord, scenarios, profiles, overrides, incomes, statePensions };
   }
 
   const fresh = state.status === 'ready' && state.data.key === loadKey;
@@ -127,7 +136,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const projected = useMemo(() => {
     if (!c || !scenario) return null;
     try {
-      const p = scenarioProjection({ caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, overrides: data.overrides });
+      const p = scenarioProjection({ caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, statePensions: data.statePensions, overrides: data.overrides });
       return { projection: p, rows: { nominal: chartRows(p, active, 'nominal'), real: chartRows(p, active, 'real') }, error: null };
     } catch (e) {
       return { projection: null, rows: null, error: e instanceof Error ? e.message : String(e) };
@@ -168,6 +177,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       scenarios={data.scenarios}
       scenarioId={scenario?.id ?? null}
       incomeCount={data.incomes.length}
+      pensionCount={data.statePensions.length}
       panel={panel}
       onOpenSection={openSection}
       sectionHref={sectionHref}
@@ -191,8 +201,21 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const peoplePanel = (
     <PeoplePanel clientId={client.id} people={data.people} relationships={data.relationships} caseRecord={c} profiles={data.profiles} reload={state.reload} />
   );
+  const openPension = (id: string) => {
+    if (view === 'income' && c && scenario) navigate(`${sectionPath(c.id, scenario.id, 'pensions')}?pension=${id}`);
+    else update((s) => { s.set('panel', 'pensions'); s.set('pension', id); });
+  };
   const incomePanel = c && (
-    <IncomePanel caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} people={data.people} incomes={data.incomes} reload={state.reload} />
+    <IncomePanel
+      caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} people={data.people} incomes={data.incomes}
+      statePensions={data.statePensions} onOpenPension={openPension} reload={state.reload}
+    />
+  );
+  const pensionsPanel = c && (
+    <PensionsPanel
+      key={pensionParam ?? ''} caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people}
+      statePensions={data.statePensions} initialOpen={pensionParam} reload={state.reload}
+    />
   );
 
   const main = (() => {
@@ -200,6 +223,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     if (!c) return <NoCase name={client.name} />;
     if (!scenario) return <NotFound what="Scenario" back={{ to: casePath(c.id), label: `Back to ${c.name}` }} />;
     if (view === 'income') return <SectionPage title="Income" description={`${c.name}: earnings and other income. The chart updates when you save.`}>{incomePanel}</SectionPage>;
+    if (view === 'pensions') return <SectionPage title="Pensions" description={`${c.name}: State Pension and other guaranteed pension income. The chart updates when you save.`}>{pensionsPanel}</SectionPage>;
 
     const living = livingPeople(active);
     const expectancies = lifeExpectancies(living, data.profiles, c);
@@ -314,7 +338,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   })();
 
   const section = FACT_SECTIONS.find((s) => s.key === panel);
-  const panelHref = panel === 'people' || panel === 'income' ? sectionHref(panel) : null;
+  const panelHref = panel === 'people' || panel === 'income' || panel === 'pensions' ? sectionHref(panel) : null;
 
   return (
     <div className="flex min-h-full flex-col bg-surface font-app text-ink lg:flex-row">
@@ -346,6 +370,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       >
         {panel === 'people' && peoplePanel}
         {panel === 'income' && (incomePanel || <p className="text-sm text-ink-muted">Add a case first: income belongs to a case.</p>)}
+        {panel === 'pensions' && (pensionsPanel || <p className="text-sm text-ink-muted">Add a case first: pensions belong to a case.</p>)}
         {section?.later && (
           <div className="space-y-2 text-sm">
             <p className="font-medium text-ink">{section.later.when === 'Not scheduled yet' ? 'Not scheduled yet' : `Arrives in ${section.later.when}`}</p>
@@ -360,6 +385,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
 function panelDescription(panel: FactSection | null, household: string): string | undefined {
   if (panel === 'people') return `Everyone in the ${household}. Clients are modelled in the cash flow.`;
   if (panel === 'income') return 'The chart updates when you save.';
+  if (panel === 'pensions') return 'State Pension and other guaranteed pension income. The chart updates when you save.';
   return undefined;
 }
 

@@ -3,7 +3,7 @@
 
 import {
   cashReserveId, deathTaxYear, project, statePensionAge, taxYearLabel, taxYearOf,
-  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario,
+  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension,
 } from '@calc/core/cashflow';
 
 export interface ProjectionInputs {
@@ -12,13 +12,14 @@ export interface ProjectionInputs {
   people: Person[];
   profiles: CasePersonProfile[];
   incomes: IncomeWithDetails[];
+  statePensions: StatePension[];
   overrides: AssumptionOverride[];
 }
 
 /** The scenario's projection. */
 export function scenarioProjection(d: ProjectionInputs): Projection {
   return project(
-    { caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes },
+    { caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions },
     { id: d.scenario.id, caseId: d.scenario.caseId },
     { overrides: d.overrides },
   );

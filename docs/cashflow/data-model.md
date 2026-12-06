@@ -397,7 +397,19 @@ One-to-one detail tables (PK = FK = `asset_id`, plus `owner_id`):
 
 #### Guaranteed pensions: **Phase 3a** (separate tables, not assets; see decision D2)
 
-**`state_pensions`**: `person_id` (unique per case), `qualifying_years`, `qualifying_years_as_at date`, `forecast_annual numeric` (optional, from the client's DWP forecast, which takes priority over the calculated amount), `deferral_years`, `continue_accruing boolean` (adds years while working).
+**`state_pensions`** (FAT-63, built): one per person per case (`unique (case_id, person_id)`), copied by `clone_case`.
+
+| Column | Type | Notes |
+|---|---|---|
+| forecast_weekly | numeric(8,2) | New State Pension: the DWP forecast or the amount being paid, £ a week. Takes priority over qualifying years |
+| basic_weekly / additional_weekly | numeric(8,2) | Reached State Pension age before 6 April 2016: the basic and additional (SERPS/S2P) State Pension being paid, £ a week |
+| weekly_as_at | date | When the weekly amounts applied. Required with any amount, null without |
+| qualifying_years | smallint 0–60 | NI qualifying years, used when there's no forecast |
+| qualifying_years_as_at | date | The date they're counted to. Required with the years |
+| continue_accruing | boolean | Gets NI credits or pays voluntary contributions: a year every year until State Pension age |
+| deferral_years | smallint 0–20 | The default choice; a scenario will be able to change it (FAT-159) |
+
+Checks: a forecast and pre-2016 amounts are never both set, and there is always a weekly amount or qualifying years. Which scheme applies comes from date of birth and sex (men born from 6 April 1951, women from 6 April 1953, get the new State Pension), not from a column. The income is worked out by the engine (`statePension/income.ts`) and never stored.
 
 **`db_pensions`**: `person_id`, `scheme_name`, `annual_pension`, `pension_as_at date`, `normal_retirement_age`, `revaluation_type` (cpi, rpi, fixed, none) + rate + cap, `escalation_type` + rate, `early_retirement_factor`, `late_retirement_factor`, `commutation_factor`, `spouse_pension_rate`, `cetv` (shown on the balance sheet only), `in_payment boolean`.
 
@@ -502,7 +514,7 @@ A single table with a few category-specific nullable columns (with check constra
 | 1b | FAT-19 | assumption_overrides |
 | 2b | FAT-152 | client_opens, mark_client_opened() |
 | 2 | FAT-20 | incomes, employment_details, self_employment_details, save_income() |
-| 3a | FAT-21 | state_pensions, db_pensions, annuities |
+| 3a | FAT-21 | state_pensions (FAT-63, built), db_pensions, annuities |
 | 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details; profile columns (LSA, protection, MPAA) |
 | 3c | FAT-23 | cash_details |
 | 3d | FAT-24 | investment_details |

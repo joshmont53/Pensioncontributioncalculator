@@ -611,6 +611,83 @@ export type Database = {
           },
         ]
       }
+      state_pensions: {
+        Row: {
+          additional_weekly: number | null
+          basic_weekly: number | null
+          case_id: string
+          client_id: string
+          continue_accruing: boolean
+          created_at: string
+          deferral_years: number
+          forecast_weekly: number | null
+          id: string
+          owner_id: string
+          person_id: string
+          qualifying_years: number | null
+          qualifying_years_as_at: string | null
+          updated_at: string
+          weekly_as_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          additional_weekly?: number | null
+          basic_weekly?: number | null
+          case_id: string
+          client_id: string
+          continue_accruing?: boolean
+          created_at?: string
+          deferral_years?: number
+          forecast_weekly?: number | null
+          id?: string
+          owner_id?: string
+          person_id: string
+          qualifying_years?: number | null
+          qualifying_years_as_at?: string | null
+          updated_at?: string
+          weekly_as_at?: string | null
+        }
+        Update: {
+          additional_weekly?: number | null
+          basic_weekly?: number | null
+          case_id?: string
+          client_id?: string
+          continue_accruing?: boolean
+          created_at?: string
+          deferral_years?: number
+          forecast_weekly?: number | null
+          id?: string
+          owner_id?: string
+          person_id?: string
+          qualifying_years?: number | null
+          qualifying_years_as_at?: string | null
+          updated_at?: string
+          weekly_as_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "state_pensions_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "state_pensions_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "state_pensions_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never

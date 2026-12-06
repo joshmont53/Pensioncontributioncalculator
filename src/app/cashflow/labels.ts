@@ -109,7 +109,10 @@ export const ESCALATION_LABELS: Record<EscalationType, string> = {
 export const CERTAINTY_LABELS: Record<Certainty, string> = { confirmed: 'Confirmed', expected: 'Expected', possible: 'Possible' };
 
 /** How each income type is taxed, for the drill-down's "Tax treatment" pill. */
-export const TAX_TREATMENT: Record<IncomeType, { label: string; tone: 'earned' | 'dividend' | 'free' }> = {
+/** Income types, plus pension income the engine works out from its own records (FAT-63). */
+export type IncomeKind = IncomeType | 'state_pension';
+
+export const TAX_TREATMENT: Record<IncomeKind, { label: string; tone: 'earned' | 'dividend' | 'free' }> = {
   employment: { label: 'Income tax · earned', tone: 'earned' },
   self_employment: { label: 'Income tax · trading', tone: 'earned' },
   partnership: { label: 'Income tax · trading', tone: 'earned' },
@@ -119,4 +122,5 @@ export const TAX_TREATMENT: Record<IncomeType, { label: string; tone: 'earned' |
   other_tax_free: { label: 'Tax-free', tone: 'free' },
   gift_received: { label: 'Tax-free', tone: 'free' },
   inheritance_received: { label: 'Tax-free', tone: 'free' },
+  state_pension: { label: 'Income tax · pension, no NI', tone: 'earned' },
 };

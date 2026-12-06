@@ -16,6 +16,7 @@ import {
   type Relationship, type RelationshipCreate, type RelationshipUpdate, type Scenario,
   type ScenarioCreate, type ScenarioDuplicate, type ScenarioUpdate,
   IncomeSaveSchema, type IncomeSave, type IncomeWithDetails,
+  StatePensionSaveSchema, type StatePension, type StatePensionSave,
 } from '@calc/core/cashflow';
 import { RepositoryError, toRepositoryError } from '../../src/app/cashflow/data/errors';
 import type { CashFlowRepository } from '../../src/app/cashflow/data/repository';
@@ -66,6 +67,14 @@ export function makeScenario(caseId: string, over: Partial<Scenario> = {}): Scen
 export function makeProfile(c: Pick<Case, 'id' | 'clientId'>, personId: string, over: Partial<CasePersonProfile> = {}): CasePersonProfile {
   const t = tick();
   return { id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, ageAtDeath: null, createdAt: t, updatedAt: t, ...over };
+}
+
+export function makeStatePension(c: Pick<Case, 'id' | 'clientId'>, personId: string, over: Partial<StatePension> = {}): StatePension {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, forecastWeekly: null, basicWeekly: null, additionalWeekly: null,
+    weeklyAsAt: null, qualifyingYears: null, qualifyingYearsAsAt: null, continueAccruing: false, deferralYears: 0, createdAt: t, updatedAt: t, ...over,
+  };
 }
 
 export function makeOverride(over: Partial<AssumptionOverride> & Pick<AssumptionOverride, 'key' | 'value'>): AssumptionOverride {
@@ -155,6 +164,7 @@ export interface FakeData {
   profiles?: CasePersonProfile[];
   overrides?: AssumptionOverride[];
   incomes?: IncomeWithDetails[];
+  statePensions?: StatePension[];
   clientOpens?: ClientOpen[];
 }
 
@@ -174,6 +184,7 @@ export function fakeRepository(initial: FakeData = {}) {
     profiles: [...(initial.profiles ?? [])],
     overrides: [...(initial.overrides ?? [])],
     incomes: [...(initial.incomes ?? [])],
+    statePensions: [...(initial.statePensions ?? [])],
     clientOpens: [...(initial.clientOpens ?? [])],
   };
 
@@ -312,6 +323,9 @@ export function fakeRepository(initial: FakeData = {}) {
         for (const p of db.profiles.filter((x) => x.caseId === src.id)) {
           db.profiles.push(makeProfile(c, p.personId, { ageAtDeath: p.ageAtDeath }));
         }
+        for (const sp of db.statePensions.filter((x) => x.caseId === src.id)) {
+          db.statePensions.push(makeStatePension(c, sp.personId, { ...sp, id: newId(), caseId: c.id }));
+        }
         return { ...c };
       }),
     },
@@ -394,6 +408,24 @@ export function fakeRepository(initial: FakeData = {}) {
         const i = db.incomes.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.incomes.splice(i, 1);
+      }),
+    },
+    statePensions: {
+      listAll: vi.fn(async () => db.statePensions.map((x) => ({ ...x }))),
+      listByCase: vi.fn(async (caseId: string) => db.statePensions.filter((x) => x.caseId === caseId).map((x) => ({ ...x }))),
+      /** Upsert on (case, person), like the real one: every field is replaced. */
+      save: vi.fn(async (input: StatePensionSave) => {
+        const v = check(StatePensionSaveSchema, input);
+        const existing = db.statePensions.find((x) => x.caseId === v.caseId && x.personId === v.personId);
+        if (existing) return patch(db.statePensions, existing.id, v);
+        const row = makeStatePension({ id: v.caseId, clientId: v.clientId }, v.personId, v);
+        db.statePensions.push(row);
+        return { ...row };
+      }),
+      delete: vi.fn(async (id: string) => {
+        const i = db.statePensions.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.statePensions.splice(i, 1);
       }),
     },
     overrides: {

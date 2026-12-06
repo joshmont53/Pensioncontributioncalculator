@@ -4,7 +4,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { project } from '@calc/core/cashflow';
 import { bookSummary, clientProjections, greeting, needsAttention, recentlyOpened, type HomeData } from '../src/app/cashflow/home';
 import { formatPounds } from '../src/app/format';
-import { makeCase, makeClient, makeIncome, makeOverride, makePerson, makeProfile, makeScenario, OWNER, type FakeData } from './cashflow/fakeRepository';
+import { makeCase, makeClient, makeIncome, makeOverride, makePerson, makeProfile, makeScenario, makeStatePension, OWNER, type FakeData } from './cashflow/fakeRepository';
 import { currentPath, renderCashFlow } from './cashflow/renderCashFlow';
 
 // FAT-156: Home. Its figures must be the engine's, run with exactly the inputs the workspace loads.
@@ -22,6 +22,7 @@ const base = makeScenario(model.id, { name: 'Base' });
 const salary = makeIncome(model, ann.id, { description: 'Acme Ltd', amount: 60_000, endTaxYear: 2045 });
 const profiles = [makeProfile(model, ann.id, { ageAtDeath: 90 }), makeProfile(model, bob.id, { ageAtDeath: 85 })];
 const cpi = makeOverride({ scope: 'case', caseId: model.id, key: 'economic.cpi', value: 0.03 });
+const annSp = makeStatePension(model, ann.id, { qualifyingYears: 30, qualifyingYearsAsAt: '2026-06-01' });
 
 const patel = makeClient({ name: 'Patel household' });
 const ravi = makePerson(patel.id, { firstName: 'Ravi', lastName: 'Patel', isClient: true, sex: 'male', dateOfBirth: '1963-06-21' });
@@ -35,22 +36,24 @@ const gone = makeClient({ name: 'Gone household', archivedAt: '2026-11-01T00:00:
 
 const homeData = (over: Partial<HomeData> = {}): HomeData => ({
   clients: [smith, patel, okafor], people: [ann, bob, ravi], cases: [model, review], scenarios: [base, patelBase],
-  opens: [], profiles, incomes: [salary, rent], overrides: [cpi, patelCpi], ...over,
+  opens: [], profiles, incomes: [salary, rent], statePensions: [annSp], overrides: [cpi, patelCpi], ...over,
 });
 const fakeData = (over: Partial<FakeData> = {}): FakeData => ({
   clients: [smith, patel, okafor, gone], people: [ann, bob, ravi], cases: [model, review], scenarios: [base, patelBase],
-  profiles, incomes: [salary, rent], overrides: [cpi, patelCpi],
+  profiles, incomes: [salary, rent], statePensions: [annSp], overrides: [cpi, patelCpi],
   clientOpens: [{ clientId: smith.id, ownerId: OWNER, lastOpenedAt: '2026-12-05T17:00:00Z' }], ...over,
 });
 
-const engineFor = (c: typeof model, s: typeof base, people: (typeof ann)[], incomes: (typeof salary)[], overrides: (typeof cpi)[], prof = profiles) =>
-  project({ caseRecord: c, people, profiles: prof.filter((p) => p.caseId === c.id), incomes }, { id: s.id, caseId: c.id }, { overrides });
+const engineFor = (c: typeof model, s: typeof base, people: (typeof ann)[], incomes: (typeof salary)[], overrides: (typeof cpi)[], prof = profiles, statePensions = [annSp]) =>
+  project({ caseRecord: c, people, profiles: prof.filter((p) => p.caseId === c.id), incomes, statePensions: statePensions.filter((sp) => sp.caseId === c.id) }, { id: s.id, caseId: c.id }, { overrides });
 
 describe('the projections behind Home', () => {
   it('run each client’s current case and base scenario with only that case’s facts, as the workspace does', () => {
     const [s, p] = clientProjections(homeData(), '2026-12-06');
     expect(s.client.name).toBe('Smith household');
     expect(s.projection).toEqual(engineFor(model, base, [ann, bob], [salary], [cpi]));
+    // Ann’s State Pension is in Smith’s projection
+    expect(s.projection!.years.some((y) => y.lines.some((l) => l.statePensionId === annSp.id))).toBe(true);
     expect(p.projection).toEqual(engineFor(review, patelBase, [ravi], [rent], [patelCpi]));
     expect(s.people).toBe('Ann 46, Bob 48');
     // Okafor has no case

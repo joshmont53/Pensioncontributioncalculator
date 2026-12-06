@@ -5,7 +5,7 @@
 
 import type {
   AgeAtDeathSet, EmploymentDetails, Income, IncomeSave, SelfEmploymentDetails, AssumptionOverride, AssumptionOverrideCreate, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, ClientOpen, Person, PersonCreate,
-  Relationship, RelationshipCreate, Scenario, ScenarioCreate,
+  Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave,
 } from '@calc/core/cashflow';
 import type { Database } from './database.types';
 import type { Camelize } from './caseConvert';
@@ -40,6 +40,7 @@ export const driftCheck: {
   employment_details: [MatchesRow<EmploymentDetails, RowOf<'employment_details'>>, FitsInsert<NonNullable<IncomeSave['employment']>, InsertOf<'employment_details'>>];
   // written only through mark_client_opened(client_id)
   client_opens: [MatchesRow<ClientOpen, RowOf<'client_opens'>>, FitsInsert<Pick<ClientOpen, 'clientId'>, InsertOf<'client_opens'>>];
+  state_pensions: [MatchesRow<StatePension, RowOf<'state_pensions'>>, FitsInsert<StatePensionSave, InsertOf<'state_pensions'>>];
   self_employment_details: [MatchesRow<SelfEmploymentDetails, RowOf<'self_employment_details'>>, FitsInsert<NonNullable<IncomeSave['selfEmployment']>, InsertOf<'self_employment_details'>>];
 } = {
   clients: [true, true],
@@ -53,4 +54,5 @@ export const driftCheck: {
   employment_details: [true, true],
   self_employment_details: [true, true],
   client_opens: [true, true],
+  state_pensions: [true, true],
 };

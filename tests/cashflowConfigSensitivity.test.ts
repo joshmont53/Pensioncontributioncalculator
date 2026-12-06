@@ -3,6 +3,7 @@ import {
   CONFIG_CONSUMERS, CONFIG_KEYS, CONFIG_REGISTRY, CONFIG_USAGE, ECONOMIC_KEYS, TAX_KEYS, TAX_TABLE, UPRATE_METHODS,
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
   incomeTax, incomeTaxSettings, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
+  planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -241,6 +242,27 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     resolve(overrides, LAST).years.map((y) =>
       [[5_000, 0], [20_000, 0], [60_000, 0], [0, 5_000], [0, 20_000], [0, 60_000], [30_000, 40_000]].map(([earnings, profits]) =>
         nationalInsurance({ taxYear: y.year, employmentEarnings: [earnings], class4Profits: profits, statePensionAge: { date: '2060-01-01', description: '68' } }, nationalInsuranceSettings(y)).total)),
+  // a forecast, a deferred part pension from years, a pre-2016 pension, and earnings and profits either side of the thresholds, every year
+  statePension: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const settings = (y: number) => years[y - 2026];
+    const sp = (over: Partial<StatePensionFacts>): StatePensionFacts => ({
+      id: 'sp', personId: 'p', forecastWeekly: null, basicWeekly: null, additionalWeekly: null, weeklyAsAt: null,
+      qualifyingYears: null, qualifyingYearsAsAt: null, continueAccruing: false, deferralYears: 0, ...over,
+    });
+    const spa = { date: '2027-06-01', description: '67' };
+    const plans = [
+      planStatePension(sp({ forecastWeekly: 200, weeklyAsAt: '2026-06-01' }), 'new', spa, 2026, 'A', []),
+      planStatePension(sp({ qualifyingYears: 30, qualifyingYearsAsAt: '2026-06-01', deferralYears: 2 }), 'new', spa, 2026, 'B', []),
+      planStatePension(sp({ basicWeekly: 150, additionalWeekly: 40, weeklyAsAt: '2026-06-01' }), 'pre2016', null, 2026, 'C', []),
+    ];
+    return years.map((y) => [
+      ...plans.map((plan) => statePensionInYear(plan!, y.year, settings, rates, 2026).amount),
+      ...[[7_000, 0], [7_500, 0], [8_000, 0], [0, 7_000], [0, 7_500], [0, 8_000]].map(([employment, selfEmployedProfits]) =>
+        qualifiesForYear({ employment, selfEmployedProfits }, y).qualifies),
+    ]);
+  },
 };
 
 describe('which calculations use each setting', () => {

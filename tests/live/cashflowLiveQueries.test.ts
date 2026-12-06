@@ -95,6 +95,12 @@ const calls = (r: CashFlowRepository): Calls => ({
       }),
     delete: () => r.incomes.delete(ID),
   },
+  statePensions: {
+    listAll: () => r.statePensions.listAll(),
+    listByCase: () => r.statePensions.listByCase(ID),
+    save: () => r.statePensions.save({ caseId: ID, clientId: ID, personId: ID2, forecastWeekly: 221.2, weeklyAsAt: '2026-11-01', deferralYears: 1 }),
+    delete: () => r.statePensions.delete(ID),
+  },
   overrides: {
     listAll: () => r.overrides.listAll(),
     listGlobal: () => r.overrides.listGlobal(),

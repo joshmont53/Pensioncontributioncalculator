@@ -35,6 +35,11 @@ export const SOURCES = {
     url: 'https://www.gov.uk/new-state-pension/what-youll-get',
     checked: CHECKED,
   },
+  deferStatePension: {
+    title: 'Delay (defer) your State Pension: what you get',
+    url: 'https://www.gov.uk/deferring-state-pension/what-you-get',
+    checked: '2026-12-06',
+  },
   benefitRates2026: {
     title: 'Benefit and pension rates 2026 to 2027',
     url: 'https://www.gov.uk/government/publications/benefit-and-pension-rates-2026-to-2027/proposed-benefit-and-pension-rates-2026-to-2027',

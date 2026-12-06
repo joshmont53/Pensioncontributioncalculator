@@ -98,7 +98,7 @@ export function YearDrillDown({ year, people, incomes, householdName, scenarioNa
   const clients = people.filter((p) => p.isClient);
   const name = (id: string) => people.find((p) => p.id === id)?.firstName ?? 'Unknown';
   const avatarIndex = (id: string) => Math.max(0, clients.findIndex((c) => c.id === id));
-  const rows = incomeSourceRows(year, incomes);
+  const rows = incomeSourceRows(year, incomes, people);
   const h = year.household;
   const net = h.externalIncome - h.tax;
   const surplus = h.assetContributions - h.assetWithdrawals;

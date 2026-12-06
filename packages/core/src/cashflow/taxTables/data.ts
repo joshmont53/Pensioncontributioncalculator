@@ -435,6 +435,11 @@ export const TAX_TABLE = {
     knownTo: 2026, projection: index('tripleLock', 'nearest0.05'),
     segments: [seg(2026, 184.9, L, 'benefitRates2026')],
   },
+  'statePension.deferralIncreasePer9Weeks': {
+    group: 'State Pension', label: 'Deferral increase for every 9 weeks put off (new State Pension)', unit: 'rate',
+    knownTo: 2027, projection: flat,
+    segments: [seg(2026, 0.01, L, 'deferStatePension', 'About 5.8% for each year deferred; the extra rises with CPI')],
+  },
 
   // ---------------------------------------------------------------- ISAs
   'isa.annualLimit': {

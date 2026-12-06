@@ -3,20 +3,22 @@
 // lines, tax from each person's tax detail. No components here, so Vite can
 // hot-reload the screens.
 
-import type { IncomeType, IncomeWithDetails, Person, ProjectionYear } from '@calc/core/cashflow';
+import { statePensionScheme, type IncomeWithDetails, type Person, type ProjectionYear } from '@calc/core/cashflow';
 import { formatPounds, formatRate } from '../format';
-import { INCOME_TYPE_LABELS, TAX_TREATMENT } from './labels';
+import { INCOME_TYPE_LABELS, TAX_TREATMENT, type IncomeKind } from './labels';
 
 export interface IncomeSourceRow {
   /** The audit line this row shows. */
   lineId: string;
   personId: string;
-  incomeType: IncomeType;
+  incomeType: IncomeKind;
   category: string;
   description: string;
   amount: number;
-  treatment: (typeof TAX_TREATMENT)[IncomeType];
+  treatment: (typeof TAX_TREATMENT)[IncomeKind];
   escalation: string;
+  /** The State Pension record a State Pension row comes from. */
+  statePensionId?: string;
 }
 
 /** How an income rose this year, e.g. "Salary growth 3.5%". */
@@ -31,12 +33,21 @@ export function escalationText(income: Pick<IncomeWithDetails, 'escalationType' 
   }
 }
 
-/** The year's incomes, one row per income line, in the order of the clients. */
-export function incomeSourceRows(year: ProjectionYear, incomes: IncomeWithDetails[]): IncomeSourceRow[] {
+/** The year's incomes, one row per income line, in the order of the clients. State Pension rows say how it rises, from the person's scheme. */
+export function incomeSourceRows(year: ProjectionYear, incomes: IncomeWithDetails[], people: Pick<Person, 'id' | 'dateOfBirth' | 'sex'>[] = []): IncomeSourceRow[] {
   const order = new Map(year.people.map((p, i) => [p.personId, i]));
   return year.lines
-    .filter((l) => l.category === 'income' && l.incomeId && l.personId)
-    .map((l) => {
+    .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId) && l.personId)
+    .map((l): IncomeSourceRow => {
+      if (l.statePensionId) {
+        const person = people.find((p) => p.id === l.personId);
+        const pre2016 = person && statePensionScheme(person.dateOfBirth, person.sex) === 'pre2016';
+        return {
+          lineId: l.id, personId: l.personId!, incomeType: 'state_pension', category: 'State Pension', description: '—', amount: l.amount,
+          treatment: TAX_TREATMENT.state_pension, escalation: pre2016 ? 'Basic: triple lock; additional: CPI' : 'Full rate (triple lock)',
+          statePensionId: l.statePensionId,
+        };
+      }
       const income = incomes.find((i) => i.id === l.incomeId);
       if (!income) throw new Error(`Income ${l.incomeId} isn’t loaded`);
       return {
@@ -60,12 +71,13 @@ export function incomeSourceRows(year: ProjectionYear, incomes: IncomeWithDetail
  */
 export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], personId: string, k = 1): string | null {
   const mine = rows.filter((r) => r.personId === personId);
-  const sum = (types: IncomeType[]) => mine.filter((r) => types.includes(r.incomeType)).reduce((t, r) => t + r.amount, 0);
+  const sum = (types: IncomeKind[]) => mine.filter((r) => types.includes(r.incomeType)).reduce((t, r) => t + r.amount, 0);
   const allowance = year.lines.find((l) => l.personId === personId && l.label === 'Trading allowance')?.amount ?? 0;
   const parts: [string, number][] = [
     ['Employment', sum(['employment'])],
     ['Trading profit', sum(['self_employment']) - allowance],
     ['Partnership', sum(['partnership'])],
+    ['State Pension', sum(['state_pension'])],
     ['Other', sum(['other_taxable'])],
   ];
   const used = parts.filter(([, v]) => v > 0);

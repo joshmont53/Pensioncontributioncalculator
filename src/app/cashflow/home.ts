@@ -3,7 +3,7 @@
 // No components here, so Vite can hot-reload the page.
 
 import type {
-  AssumptionOverride, Case, CasePersonProfile, Client, ClientOpen, IncomeWithDetails, Person, Projection, Scenario,
+  AssumptionOverride, Case, CasePersonProfile, Client, ClientOpen, IncomeWithDetails, Person, Projection, Scenario, StatePension,
 } from '@calc/core/cashflow';
 import { currentCase, peopleText } from './clientsTable';
 import { scenarioProjection } from './projection';
@@ -20,6 +20,7 @@ export interface HomeData {
   opens: ClientOpen[];
   profiles: CasePersonProfile[];
   incomes: IncomeWithDetails[];
+  statePensions: StatePension[];
   overrides: AssumptionOverride[];
 }
 
@@ -37,7 +38,7 @@ export interface ClientProjection {
 
 /**
  * Each client's current case (as the Clients table picks it) and its base scenario, projected with the
- * same inputs the workspace loads for that case: the household's people, the case's profiles and incomes,
+ * same inputs the workspace loads for that case: the household's people, the case's profiles, incomes and State Pensions,
  * and the adviser's defaults plus the case's overrides, each in the same order as the per-case reads.
  * Clients with no case or no base scenario are left out.
  */
@@ -57,6 +58,7 @@ export function clientProjections(d: HomeData, today: string): ClientProjection[
         people,
         profiles: d.profiles.filter((p) => p.caseId === kase.id),
         incomes: d.incomes.filter((i) => i.caseId === kase.id),
+        statePensions: d.statePensions.filter((sp) => sp.caseId === kase.id),
         overrides: d.overrides.filter((o) => o.scope === 'global' || o.caseId === kase.id),
       });
     } catch (e) {

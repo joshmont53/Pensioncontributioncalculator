@@ -4,7 +4,7 @@
 
 Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
 
-108 settings.
+109 settings.
 
 ## Economic assumptions
 
@@ -85,7 +85,7 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 |---|---|---|---|---|---|
 | `ni.primaryThreshold` | Class 1 primary threshold (employee) | £ a year | £0 to £100,000,000 | yes | National Insurance |
 | `ni.upperEarningsLimit` | Class 1 upper earnings limit | £ a year | £0 to £100,000,000 | yes | National Insurance |
-| `ni.lowerEarningsLimitWeekly` | Lower earnings limit (State Pension qualifying year) | £ a week | £0 to £100,000 | yes | Phase 3a: State Pension |
+| `ni.lowerEarningsLimitWeekly` | Lower earnings limit (State Pension qualifying year) | £ a week | £0 to £100,000 | yes | State Pension |
 | `ni.employeeMainRate` | Employee rate (PT to UEL) | rate | 0% to 100% |  | National Insurance |
 | `ni.employeeUpperRate` | Employee rate (above UEL) | rate | 0% to 100% |  | National Insurance |
 | `ni.secondaryThreshold` | Employer secondary threshold | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
@@ -94,9 +94,9 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | `ni.class4UpperProfitsLimit` | Class 4 upper profits limit | £ a year | £0 to £100,000,000 | yes | National Insurance |
 | `ni.class4MainRate` | Class 4 main rate | rate | 0% to 100% |  | National Insurance |
 | `ni.class4UpperRate` | Class 4 rate above upper profits limit | rate | 0% to 100% |  | National Insurance |
-| `ni.class2SmallProfitsThreshold` | Class 2 small profits threshold | £ a year | £0 to £100,000,000 | yes | Phase 3a: State Pension |
-| `ni.class2VoluntaryWeekly` | Class 2 voluntary rate | £ a week | £0 to £100,000 | yes | Phase 3a: State Pension |
-| `ni.class3Weekly` | Class 3 voluntary rate | £ a week | £0 to £100,000 | yes | Phase 3a: State Pension |
+| `ni.class2SmallProfitsThreshold` | Class 2 small profits threshold | £ a year | £0 to £100,000,000 | yes | State Pension |
+| `ni.class2VoluntaryWeekly` | Class 2 voluntary rate | £ a week | £0 to £100,000 | yes | Phase 4: voluntary NI contributions as an outgoing |
+| `ni.class3Weekly` | Class 3 voluntary rate | £ a week | £0 to £100,000 | yes | Phase 4: voluntary NI contributions as an outgoing |
 | `ni.salarySacrificeNicExemptCap` | Salary sacrifice pension contributions free of NI (cap) | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
 
 ### Capital gains tax
@@ -150,8 +150,9 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `statePension.newFullWeekly` | New State Pension (full rate) | £ a week | £0 to £100,000 | yes | Phase 3a: State Pension |
-| `statePension.basicFullWeekly` | Basic State Pension (full rate, pre-2016 pensioners) | £ a week | £0 to £100,000 | yes | Phase 3a: State Pension |
+| `statePension.newFullWeekly` | New State Pension (full rate) | £ a week | £0 to £100,000 | yes | State Pension |
+| `statePension.basicFullWeekly` | Basic State Pension (full rate, pre-2016 pensioners) | £ a week | £0 to £100,000 | yes | State Pension |
+| `statePension.deferralIncreasePer9Weeks` | Deferral increase for every 9 weeks put off (new State Pension) | rate | 0% to 100% |  | State Pension |
 
 ### ISAs
 

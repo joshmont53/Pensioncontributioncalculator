@@ -38,6 +38,7 @@ interface Props {
   scenarios: Scenario[];
   scenarioId: string | null;
   incomeCount: number;
+  pensionCount: number;
   /** Section that's open in the slide-over, if any. */
   panel: FactSection | null;
   onOpenSection: (s: FactSection) => void;
@@ -65,7 +66,7 @@ const heading = 'mb-1.5 text-[11px] font-semibold tracking-wide text-ink-muted u
 export function WorkspaceSidebar(p: Props) {
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const living = p.people.filter((x) => !x.archivedAt);
-  const notes: Partial<Record<FactSection, string>> = { people: String(living.length), income: p.caseRecord ? String(p.incomeCount) : '' };
+  const notes: Partial<Record<FactSection, string>> = { people: String(living.length), income: p.caseRecord ? String(p.incomeCount) : '', pensions: p.caseRecord ? String(p.pensionCount) : '' };
 
   return (
     <aside

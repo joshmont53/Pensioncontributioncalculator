@@ -29,11 +29,11 @@ export function HomeDashboard({ now = new Date() }: { now?: Date }) {
 
   // A few requests in all, however many clients; the projections run here, in the browser.
   const state = useLoad<HomeData>(async () => {
-    const [clients, people, cases, scenarios, opens, profiles, incomes, overrides] = await Promise.all([
+    const [clients, people, cases, scenarios, opens, profiles, incomes, statePensions, overrides] = await Promise.all([
       repo.clients.list(), repo.people.listAll(), repo.cases.listAll(), repo.scenarios.listAll(), repo.clientOpens.list(),
-      repo.profiles.listAll(), repo.incomes.listAll(), repo.overrides.listAll(),
+      repo.profiles.listAll(), repo.incomes.listAll(), repo.statePensions.listAll(), repo.overrides.listAll(),
     ]);
-    return { clients, people, cases, scenarios, opens, profiles, incomes, overrides };
+    return { clients, people, cases, scenarios, opens, profiles, incomes, statePensions, overrides };
   }, [repo]);
 
   const derived = useMemo(() => {

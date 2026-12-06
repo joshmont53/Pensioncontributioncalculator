@@ -6,7 +6,7 @@ import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvid
 import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { signedIn } from '../../tests/cashflow/renderCashFlow';
 import {
-  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, OWNER,
+  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, OWNER,
 } from '../../tests/cashflow/fakeRepository';
 import '../../src/styles/index.css';
 import { KitGallery } from './KitGallery';
@@ -44,6 +44,10 @@ const data = {
     }),
     // rent needs a property (Phase 3), so the engine leaves it out with a warning: Home's "Needs attention"
     makeIncome(patelCase, null, { incomeType: 'rental', description: 'Flat', amount: 9_000, escalationType: 'cpi' }),
+  ],
+  statePensions: [
+    makeStatePension(model, ann.id, { forecastWeekly: 221.2, weeklyAsAt: '2026-06-01' }),
+    makeStatePension(model, bob.id, { qualifyingYears: 24, qualifyingYearsAsAt: '2026-06-01', deferralYears: 1 }),
   ],
 };
 
