@@ -9,8 +9,9 @@
 //   1. opening   each client's cash reserve opens at last year's closing
 //   2. growth    nil until Phase 5 (asset growth)
 //   3. flows     incomes, annualised and escalated (FAT-55), State Pension
-//                (FAT-63) and defined benefit pensions (FAT-64): pensions are
-//                taxed as non-savings income with no NI; tax-free cash isn't taxed
+//                (FAT-63), defined benefit pensions (FAT-64) and annuities
+//                (FAT-65): pensions and annuities are taxed as non-savings
+//                income with no NI; tax-free cash isn't taxed
 //   4. tax       income tax (FAT-57) and National Insurance (FAT-58), per person
 //   5. surplus   net income less outgoings (none until Phase 4) goes into the
 //                person's cash reserve; a shortfall comes out of it, and what
@@ -36,6 +37,7 @@ import {
   canAccrueIn, planStatePension, qualifiesForYear, statePensionInYear, statePensionScheme, type SettingLookup, type StatePensionFacts, type StatePensionPlan,
 } from '../statePension/income.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
+import { annuityInYear, annuityIsProjected, type AnnuityFacts } from '../annuity/income.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
 import { incomeTax, incomeTaxSettings, type IncomeTaxResult } from '../tax/incomeTax.js';
 import { nationalInsurance, nationalInsuranceSettings } from '../tax/nationalInsurance.js';
@@ -65,6 +67,8 @@ export interface CaseFacts {
   statePensions?: readonly StatePensionFacts[];
   /** Defined benefit pensions (FAT-64); none if left out. */
   dbPensions?: readonly DbPensionFacts[];
+  /** Annuities already being paid (FAT-65); none if left out. */
+  annuities?: readonly AnnuityFacts[];
 }
 
 /** The scenario's decisions. Only its identity so far (for its settings); events and strategies come in later phases. */
@@ -106,6 +110,7 @@ interface PersonPlan {
   incomes: ProjectIncome[];
   statePension: StatePensionPlan | null;
   dbPensions: DbPensionPlan[];
+  annuities: AnnuityFacts[];
 }
 
 function bandsText(r: IncomeTaxResult): string {
@@ -133,7 +138,7 @@ function plan(facts: CaseFacts, warnings: string[]): PersonPlan[] {
     const override = facts.profiles.find((pr) => pr.personId === person.id)?.ageAtDeath ?? null;
     const ons = person.dateOfBirth && person.sex ? onsAgeAtDeath(person.dateOfBirth, person.sex, c.valuationDate) : null;
     const ageAtDeath = !person.dateOfBirth ? null : override != null ? { age: override, source: 'adviser' as const } : ons ? { age: ons.ageAtDeath, source: 'ons' as const } : null;
-    return { person, ageAtDeath, spa: person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null, incomes: [], statePension: null, dbPensions: [] };
+    return { person, ageAtDeath, spa: person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null, incomes: [], statePension: null, dbPensions: [], annuities: [] };
   });
 
   const byId = new Map(plans.map((p) => [p.person.id, p]));
@@ -176,6 +181,17 @@ function plan(facts: CaseFacts, warnings: string[]): PersonPlan[] {
     } else {
       const planned = planDbPension(db, owner.person.dateOfBirth, c.startTaxYear, fullName(owner.person), warnings);
       if (planned) owner.dbPensions.push(planned);
+    }
+  }
+
+  for (const a of facts.annuities ?? []) {
+    const owner = byId.get(a.personId);
+    if (!owner) {
+      warnings.push(`An annuity (${a.provider}) belongs to someone who has died or been archived, so it isn’t projected.`);
+    } else if (!owner.person.isClient) {
+      warnings.push(`The ${a.provider} annuity of ${fullName(owner.person)}, who isn’t a client, isn’t projected.`);
+    } else if (annuityIsProjected(a, c.startTaxYear, fullName(owner.person), warnings)) {
+      owner.annuities.push(a);
     }
   }
 
@@ -278,6 +294,20 @@ function dbPensionsYear(p: PersonPlan, year: number, settings: SettingLookup, ra
   return out;
 }
 
+/** Annuities paid in a year: taxable pension income. */
+function annuitiesYear(p: PersonPlan, year: number, rates: RateLookup): PensionIncome {
+  const out: PensionIncome = { taxable: 0, taxFree: 0, lines: [] };
+  const personId = p.person.id;
+  for (const a of p.annuities) {
+    const r = annuityInYear(a, year, rates, FIRST_TAX_YEAR);
+    if (r.amount > 0) {
+      out.taxable += r.amount;
+      out.lines.push({ id: `${year}:income:annuity:${a.id}`, category: 'income', personId, annuityId: a.id, amount: r.amount, label: `Annuity: ${a.provider}`, explanation: r.explanation });
+    }
+  }
+  return out;
+}
+
 /** The State Pension paid in a year (its income line, or a note when nothing is paid for a reason). */
 function statePensionYear(p: PersonPlan, year: number, settings: SettingLookup, rates: RateLookup): { amount: number; lines: AuditLine[] } {
   const lines: AuditLine[] = [];
@@ -324,9 +354,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   const end = timeline.years[timeline.years.length - 1].taxYear;
   const resolved = resolveConfig({ fromYear: base, toYear: end, overrides: settings.overrides, caseId: c.id, scenarioId: scenario.id });
   for (const i of resolved.ignored) warnings.push(`A settings override for ${i.key} isn’t used: ${i.reason}.`);
-  // A State Pension amount dated before the case's first year rises from its own year's rates, so resolve those years too.
+  // A pension or annuity amount dated before the case's first year rises from its own year's rates, so resolve those years too.
   const refYears = plans
-    .flatMap((p) => [p.statePension?.facts.weeklyAsAt, ...p.dbPensions.map((d) => d.facts.pensionAsAt)])
+    .flatMap((p) => [p.statePension?.facts.weeklyAsAt, ...p.dbPensions.map((d) => d.facts.pensionAsAt), ...p.annuities.map((a) => a.amountAsAt)])
     .filter((d): d is string => !!d)
     .map((d) => Math.max(FIRST_TAX_YEAR, taxYearOf(d)));
   const earliest = Math.min(base, ...refYears);
@@ -381,7 +411,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       if (!isAlive(p, year)) return { personId: p.person.id, age: null, alive: false, grossIncome: 0, tax: 0, netIncome: 0 };
       const sp = statePensionYear(p, year, settingsFor, rates);
       const db = dbPensionsYear(p, year, settingsFor, rates, warnings);
-      const pensions: PensionIncome = { taxable: sp.amount + db.taxable, taxFree: db.taxFree, lines: [...sp.lines, ...db.lines] };
+      const an = annuitiesYear(p, year, rates);
+      const pensions: PensionIncome = { taxable: sp.amount + db.taxable + an.taxable, taxFree: db.taxFree, lines: [...sp.lines, ...db.lines, ...an.lines] };
       const { py, earnings } = personYear(p, year, ty.ages[p.person.id], base, rates, cfg, lines, pensions);
       accrueStatePension(p, year, earnings, cfg, lines);
       return py;

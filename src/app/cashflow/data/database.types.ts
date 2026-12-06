@@ -14,6 +14,96 @@ export type Database = {
   }
   public: {
     Tables: {
+      annuities: {
+        Row: {
+          amount_as_at: string
+          annual_amount: number
+          case_id: string
+          client_id: string
+          created_at: string
+          end_date: string | null
+          guarantee_years: number | null
+          id: string
+          increase_cap: number | null
+          increase_rate: number | null
+          increase_type: string
+          joint_life_person_id: string | null
+          joint_life_rate: number | null
+          owner_id: string
+          person_id: string
+          provider: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_as_at: string
+          annual_amount: number
+          case_id: string
+          client_id: string
+          created_at?: string
+          end_date?: string | null
+          guarantee_years?: number | null
+          id?: string
+          increase_cap?: number | null
+          increase_rate?: number | null
+          increase_type?: string
+          joint_life_person_id?: string | null
+          joint_life_rate?: number | null
+          owner_id?: string
+          person_id: string
+          provider: string
+          updated_at?: string
+        }
+        Update: {
+          amount_as_at?: string
+          annual_amount?: number
+          case_id?: string
+          client_id?: string
+          created_at?: string
+          end_date?: string | null
+          guarantee_years?: number | null
+          id?: string
+          increase_cap?: number | null
+          increase_rate?: number | null
+          increase_type?: string
+          joint_life_person_id?: string | null
+          joint_life_rate?: number | null
+          owner_id?: string
+          person_id?: string
+          provider?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "annuities_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "annuities_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "annuities_joint_life_person_id_client_id_fkey"
+            columns: ["joint_life_person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "annuities_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
       assumption_overrides: {
         Row: {
           case_id: string | null

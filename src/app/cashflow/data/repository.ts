@@ -12,6 +12,7 @@ import {
   ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioSchema, ScenarioUpdateSchema,
   StatePensionSaveSchema, StatePensionSchema, type StatePension, type StatePensionSave,
   DbPensionSaveSchema, DbPensionSchema, type DbPension, type DbPensionSave,
+  AnnuitySaveSchema, AnnuitySchema, type Annuity, type AnnuitySave,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate,
   type Client, type ClientCreate, type ClientOpen, type ClientUpdate,
   type Person, type PersonCreate, type PersonUpdate,
@@ -407,6 +408,29 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       delete: (id: string) =>
         run(async () => {
           const { data, error } = await db.from('db_pensions').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /** Annuities already being paid (FAT-65): several per person per case. The engine works out the income. */
+    annuities: {
+      /** Every case's annuities, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<Annuity[]> =>
+        run(async () => rows(AnnuitySchema, await db.from('annuities').select('*').order('created_at').order('id'))),
+      listByCase: (caseId: string): Promise<Annuity[]> =>
+        run(async () => rows(AnnuitySchema, await db.from('annuities').select('*').eq('case_id', caseId).order('created_at').order('id'))),
+      /** Creates (id null) or replaces an annuity (every field is saved). */
+      save: (id: string | null, input: AnnuitySave): Promise<Annuity> =>
+        run(async () => {
+          const v = snakeize(validate(AnnuitySaveSchema, input));
+          return id
+            ? one(AnnuitySchema, await db.from('annuities').update(v as never).eq('id', id).select().single())
+            : one(AnnuitySchema, await db.from('annuities').insert(v as never).select().single());
+        }),
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('annuities').delete().eq('id', id).select('id');
           if (error) throw fromDatabaseError(error);
           if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
         }),

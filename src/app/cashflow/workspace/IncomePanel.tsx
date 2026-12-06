@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { type DbPension, type IncomeWithDetails, type Person, type StatePension } from '@calc/core/cashflow';
+import { type Annuity, type DbPension, type IncomeWithDetails, type Person, type StatePension } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError } from '../../kit';
 import { fullName } from '../clients';
 import { IncomeForm } from '../components/IncomeForm';
@@ -8,6 +8,7 @@ import { useRepository } from '../data/RepositoryProvider';
 import { formatMoney } from '../../format';
 import { incomeRecipients, incomeSummary } from '../incomes';
 import { CERTAINTY_LABELS, INCOME_TYPE_LABELS } from '../labels';
+import { annuityPeriod, annuitySummary } from '../annuities';
 import { dbFirstYear, dbPensionSummary } from '../dbPensions';
 import { statePensionFirstYear, statePensionSummary } from '../statePensions';
 
@@ -22,13 +23,14 @@ interface Props {
   statePensions?: StatePension[];
   /** Shown read-only, likewise (FAT-64). */
   dbPensions?: DbPension[];
+  annuities?: Annuity[];
   /** Opens a pension record in the Pensions section. */
   onOpenPension?: (id: string) => void;
   reload: () => void;
 }
 
 /** The Income section (FAT-153): grouped by who receives it; each income opens into its form in place. */
-export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, incomes, statePensions = [], dbPensions = [], onOpenPension, reload }: Props) {
+export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, incomes, statePensions = [], dbPensions = [], annuities = [], onOpenPension, reload }: Props) {
   const repo = useRepository();
   const [open, setOpen] = useState<string | 'new' | null>(null);
   const [deleting, setDeleting] = useState<IncomeWithDetails | null>(null);
@@ -41,9 +43,9 @@ export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, income
 
   // household order, then the order they were added
   const order = new Map(people.map((p, n) => [p.id, n]));
-  const groups = [...new Set<string | null>([...incomes.map((i) => i.personId), ...statePensions.map((sp) => sp.personId), ...dbPensions.map((d) => d.personId)])]
+  const groups = [...new Set<string | null>([...incomes.map((i) => i.personId), ...statePensions.map((sp) => sp.personId), ...dbPensions.map((d) => d.personId), ...annuities.map((a) => a.personId)])]
     .sort((a, b) => (order.get(a ?? '') ?? Infinity) - (order.get(b ?? '') ?? Infinity))
-    .map((personId) => ({ personId, items: incomes.filter((i) => i.personId === personId), pensions: statePensions.filter((sp) => sp.personId === personId), schemes: dbPensions.filter((d) => d.personId === personId) }));
+    .map((personId) => ({ personId, items: incomes.filter((i) => i.personId === personId), pensions: statePensions.filter((sp) => sp.personId === personId), schemes: dbPensions.filter((d) => d.personId === personId), paidAnnuities: annuities.filter((a) => a.personId === personId) }));
 
   /** A pension worked out by the engine: read-only here, opening its record in Pensions. */
   const pensionRow = (id: string, title: string, who: string, summary: string) => (
@@ -110,7 +112,7 @@ export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, income
         </div>
       )}
 
-      {incomes.length === 0 && statePensions.length === 0 && dbPensions.length === 0 && open !== 'new' && (
+      {incomes.length === 0 && statePensions.length === 0 && dbPensions.length === 0 && annuities.length === 0 && open !== 'new' && (
         <p className="text-sm text-ink-muted">
           {noClients
             ? 'Add the clients under People first; income is recorded for clients.'
@@ -118,7 +120,7 @@ export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, income
         </p>
       )}
 
-      {groups.map(({ personId, items, pensions, schemes }) => (
+      {groups.map(({ personId, items, pensions, schemes, paidAnnuities }) => (
         <section key={personId ?? 'none'} aria-label={nameOf(personId)} className="pt-2">
           <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">{nameOf(personId)}</h3>
           <ul className="space-y-2.5">
@@ -161,6 +163,7 @@ export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, income
               return pensionRow(d.id, d.schemeName, nameOf(d.personId),
                 person ? `${dbFirstYear(d, person, caseStartTaxYear)} · ${dbPensionSummary(d, person)}` : 'Not projected');
             })}
+            {paidAnnuities.map((a) => pensionRow(a.id, `${a.provider} annuity`, nameOf(a.personId), `${annuityPeriod(a, caseStartTaxYear)} · ${annuitySummary(a, people)}`))}
           </ul>
         </section>
       ))}

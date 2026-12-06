@@ -431,7 +431,19 @@ Checks: a forecast and pre-2016 amounts are never both set, and there is always 
 
 The income is worked out by the engine (`dbPension/income.ts`) and never stored: revalued from the amount's tax year to the start year, adjusted for early or late retirement, less the pension given up for cash, then increased each year. The first year pays the whole months to 6 April. A start before the normal minimum pension age is projected with a warning; a scheme not marked as being paid whose start has passed is left out with a warning. The pension is taxed as non-savings income with no NI; the tax-free cash is tax-free.
 
-**`annuities`**: `person_id`, `provider`, `annual_amount`, `start_date`, `escalation_type` + rate, `guarantee_years`, `joint_life_person_id`, `joint_life_rate`. These are annuities *already in payment*. Future purchases are scenario events.
+**`annuities`** (FAT-65, built): annuities *already being paid*, any number per person per case, copied by `clone_case`. Buying one in future is a scenario event (`buy_annuity`, FAT-119), which will use the same yearly income calculation.
+
+| Column | Type | Notes |
+|---|---|---|
+| provider | text 1–200 | |
+| annual_amount | numeric(14,2) | The amount being paid a year at `amount_as_at`, before tax |
+| amount_as_at | date | Increases run once each tax year after this date's |
+| increase_type / _rate / _cap | text (cpi, rpi, fixed, none) / numeric(7,6) / numeric(7,6) | As DB pensions: a rate only with fixed; a cap only with CPI or RPI; CPI and RPI never go below 0. `none` = level |
+| end_date | date | Fixed-term annuity: the last payment date, after `amount_as_at`. null = for life |
+| guarantee_years | smallint 0–30 | Used from Phase 8 |
+| joint_life_person_id / joint_life_rate | uuid / numeric (0, 1] | Both or neither; someone else in the household. Used from Phase 8. The person can't be deleted while named here (no cascade) |
+
+The income is worked out by the engine (`annuity/income.ts`) and never stored. The last year of a fixed-term annuity pays the whole months from 6 April to the day after the end date; one that ended before the projection is left out with a warning. Taxed in full as non-savings income with no NI; it doesn't trigger the MPAA. Purchased life annuities (bought with non-pension money, with a tax-free capital element) aren't covered.
 
 #### Liabilities: **Phase 4** (student loans in **3g**)
 
@@ -532,7 +544,7 @@ A single table with a few category-specific nullable columns (with check constra
 | 1b | FAT-19 | assumption_overrides |
 | 2b | FAT-152 | client_opens, mark_client_opened() |
 | 2 | FAT-20 | incomes, employment_details, self_employment_details, save_income() |
-| 3a | FAT-21 | state_pensions (FAT-63, built), db_pensions (FAT-64, built), annuities |
+| 3a | FAT-21 | state_pensions (FAT-63, built), db_pensions (FAT-64, built), annuities (FAT-65, built) |
 | 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details; profile columns (LSA, protection, MPAA) |
 | 3c | FAT-23 | cash_details |
 | 3d | FAT-24 | investment_details |

@@ -18,6 +18,7 @@ import {
   IncomeSaveSchema, type IncomeSave, type IncomeWithDetails,
   StatePensionSaveSchema, type StatePension, type StatePensionSave,
   DbPensionSaveSchema, type DbPension, type DbPensionSave,
+  AnnuitySaveSchema, type Annuity, type AnnuitySave,
 } from '@calc/core/cashflow';
 import { RepositoryError, toRepositoryError } from '../../src/app/cashflow/data/errors';
 import type { CashFlowRepository } from '../../src/app/cashflow/data/repository';
@@ -86,6 +87,15 @@ export function makeDbPension(c: Pick<Case, 'id' | 'clientId'>, personId: string
     revaluationType: 'cpi', revaluationRate: null, revaluationCap: null, increaseType: 'cpi', increaseRate: null, increaseCap: null,
     earlyRetirementFactor: 0, lateRetirementFactor: 0, commutationFactor: null, taxFreeCash: 'none', taxFreeCashAmount: null,
     survivorRate: null, cetv: null, cetvAsAt: null, createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+export function makeAnnuity(c: Pick<Case, 'id' | 'clientId'>, personId: string, over: Partial<Annuity> = {}): Annuity {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, provider: 'Acme Life', annualAmount: 6_000, amountAsAt: '2026-06-01',
+    increaseType: 'none', increaseRate: null, increaseCap: null, endDate: null, guaranteeYears: null, jointLifePersonId: null, jointLifeRate: null,
+    createdAt: t, updatedAt: t, ...over,
   };
 }
 
@@ -178,6 +188,7 @@ export interface FakeData {
   incomes?: IncomeWithDetails[];
   statePensions?: StatePension[];
   dbPensions?: DbPension[];
+  annuities?: Annuity[];
   clientOpens?: ClientOpen[];
 }
 
@@ -199,6 +210,7 @@ export function fakeRepository(initial: FakeData = {}) {
     incomes: [...(initial.incomes ?? [])],
     statePensions: [...(initial.statePensions ?? [])],
     dbPensions: [...(initial.dbPensions ?? [])],
+    annuities: [...(initial.annuities ?? [])],
     clientOpens: [...(initial.clientOpens ?? [])],
   };
 
@@ -343,6 +355,9 @@ export function fakeRepository(initial: FakeData = {}) {
         for (const d of db.dbPensions.filter((x) => x.caseId === src.id)) {
           db.dbPensions.push(makeDbPension(c, d.personId, { ...d, id: newId(), caseId: c.id }));
         }
+        for (const a of db.annuities.filter((x) => x.caseId === src.id)) {
+          db.annuities.push(makeAnnuity(c, a.personId, { ...a, id: newId(), caseId: c.id }));
+        }
         return { ...c };
       }),
     },
@@ -442,6 +457,23 @@ export function fakeRepository(initial: FakeData = {}) {
         const i = db.dbPensions.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.dbPensions.splice(i, 1);
+      }),
+    },
+    annuities: {
+      listAll: vi.fn(async () => db.annuities.map((x) => ({ ...x }))),
+      listByCase: vi.fn(async (caseId: string) => db.annuities.filter((x) => x.caseId === caseId).map((x) => ({ ...x }))),
+      /** Like the real one: every field is replaced. */
+      save: vi.fn(async (id: string | null, input: AnnuitySave) => {
+        const v = check(AnnuitySaveSchema, input);
+        if (id) return patch(db.annuities, id, v);
+        const row = makeAnnuity({ id: v.caseId, clientId: v.clientId }, v.personId, v);
+        db.annuities.push(row);
+        return { ...row };
+      }),
+      delete: vi.fn(async (id: string) => {
+        const i = db.annuities.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.annuities.splice(i, 1);
       }),
     },
     statePensions: {

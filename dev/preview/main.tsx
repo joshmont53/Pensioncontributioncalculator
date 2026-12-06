@@ -6,7 +6,7 @@ import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvid
 import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { signedIn } from '../../tests/cashflow/renderCashFlow';
 import {
-  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, OWNER,
+  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, OWNER,
 } from '../../tests/cashflow/fakeRepository';
 import '../../src/styles/index.css';
 import { KitGallery } from './KitGallery';
@@ -54,6 +54,10 @@ const data = {
       schemeName: 'NHS Pension Scheme', annualPension: 14_000, startAgeYears: 62, revaluationCap: 0.025, increaseCap: 0.025,
       earlyRetirementFactor: 0.04, commutationFactor: 12, taxFreeCash: 'maximum',
     }),
+  ],
+  // Ravi (born 1963) already has an RPI annuity capped at 5%
+  annuities: [
+    makeAnnuity(patelCase, ravi.id, { provider: 'Acme Life', annualAmount: 4_800, increaseType: 'rpi', increaseCap: 0.05, guaranteeYears: 5 }),
   ],
 };
 

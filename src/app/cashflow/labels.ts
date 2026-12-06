@@ -108,8 +108,8 @@ export const ESCALATION_LABELS: Record<EscalationType, string> = {
 
 export const CERTAINTY_LABELS: Record<Certainty, string> = { confirmed: 'Confirmed', expected: 'Expected', possible: 'Possible' };
 
-/** Income types, plus pension income the engine works out from its own records (FAT-63, FAT-64). */
-export type IncomeKind = IncomeType | 'state_pension' | 'db_pension' | 'db_tax_free_cash';
+/** Income types, plus pension income the engine works out from its own records (FAT-63, FAT-64, FAT-65). */
+export type IncomeKind = IncomeType | 'state_pension' | 'db_pension' | 'db_tax_free_cash' | 'annuity';
 
 /** How each income type is taxed, for the drill-down's "Tax treatment" pill. */
 
@@ -126,4 +126,5 @@ export const TAX_TREATMENT: Record<IncomeKind, { label: string; tone: 'earned' |
   state_pension: { label: 'Income tax · pension, no NI', tone: 'earned' },
   db_pension: { label: 'Income tax · pension, no NI', tone: 'earned' },
   db_tax_free_cash: { label: 'Tax-free', tone: 'free' },
+  annuity: { label: 'Income tax · pension, no NI', tone: 'earned' },
 };

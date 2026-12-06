@@ -4,7 +4,7 @@ import {
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
   incomeTax, incomeTaxSettings, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
-  dbPensionInYear, planDbPension, type DbPensionFacts,
+  dbPensionInYear, planDbPension, type DbPensionFacts, annuityInYear, type AnnuityFacts,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -283,6 +283,15 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     ];
     const amounts = years.map((y) => plans.map((plan) => { const r = dbPensionInYear(plan, y.year, settings, rates, 2026, warnings, 'x'); return [r.pension, r.lumpSum]; }));
     return [amounts, warnings];
+  },
+  // annuities rising with CPI and with RPI (uncapped, so every rate change shows), every year
+  annuity: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const a = (increaseType: AnnuityFacts['increaseType']): AnnuityFacts => ({
+      id: 'a', personId: 'p', provider: 'Acme', annualAmount: 6_000, amountAsAt: '2026-06-01', increaseType, increaseRate: null, increaseCap: null, endDate: null,
+    });
+    return years.map((y) => [annuityInYear(a('cpi'), y.year, rates, 2026).amount, annuityInYear(a('rpi'), y.year, rates, 2026).amount]);
   },
 };
 

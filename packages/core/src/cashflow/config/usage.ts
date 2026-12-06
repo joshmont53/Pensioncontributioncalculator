@@ -16,6 +16,7 @@ export const CONFIG_CONSUMERS = {
   nationalInsurance: 'National Insurance: employee Class 1 and self-employed Class 4 (FAT-58)',
   statePension: 'State Pension: amount paid, deferral, and qualifying years from earnings (FAT-63)',
   dbPension: 'Defined benefit pensions: revaluation, increases, tax-free cash and the minimum pension age check (FAT-64)',
+  annuity: 'Annuities in payment: increases by CPI or RPI (FAT-65)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
 
@@ -27,8 +28,8 @@ export interface ConfigUse {
 }
 
 export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
-  'economic.cpi': { usedBy: ['taxTableProjection', 'incomeEscalation', 'realTermsDeflator', 'dbPension'], planned: [] },
-  'economic.rpi': { usedBy: ['taxTableProjection', 'incomeEscalation', 'dbPension'], planned: [] },
+  'economic.cpi': { usedBy: ['taxTableProjection', 'incomeEscalation', 'realTermsDeflator', 'dbPension', 'annuity'], planned: [] },
+  'economic.rpi': { usedBy: ['taxTableProjection', 'incomeEscalation', 'dbPension', 'annuity'], planned: [] },
   'economic.earnings': { usedBy: ['taxTableProjection', 'incomeEscalation'], planned: [] },
   'economic.tripleLockMinimum': { usedBy: ['taxTableProjection'], planned: [] },
   'economic.salaryGrowth': { usedBy: ['incomeEscalation'], planned: [] },

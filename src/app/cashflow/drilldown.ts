@@ -3,7 +3,7 @@
 // lines, tax from each person's tax detail. No components here, so Vite can
 // hot-reload the screens.
 
-import { statePensionScheme, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear } from '@calc/core/cashflow';
+import { statePensionScheme, type Annuity, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear } from '@calc/core/cashflow';
 import { formatPounds, formatRate } from '../format';
 import { INCOME_TYPE_LABELS, TAX_TREATMENT, type IncomeKind } from './labels';
 
@@ -21,6 +21,8 @@ export interface IncomeSourceRow {
   statePensionId?: string;
   /** The defined benefit scheme a DB pension or tax-free cash row comes from. */
   dbPensionId?: string;
+  /** The annuity an annuity row comes from. */
+  annuityId?: string;
 }
 
 /** How an income rose this year, e.g. "Salary growth 3.5%". */
@@ -35,8 +37,8 @@ export function escalationText(income: Pick<IncomeWithDetails, 'escalationType' 
   }
 }
 
-/** How a DB pension rises once paid, e.g. "CPI 2.0% (cap 2.5%)". */
-export function dbIncreaseText(d: Pick<DbPension, 'increaseType' | 'increaseRate' | 'increaseCap'>, economic: ProjectionYear['economic']): string {
+/** How a DB pension or annuity rises once paid, e.g. "CPI 2% (cap 2.5%)". */
+export function dbIncreaseText(d: Pick<DbPension | Annuity, 'increaseType' | 'increaseRate' | 'increaseCap'>, economic: ProjectionYear['economic']): string {
   const cap = d.increaseCap == null ? '' : ` (cap ${formatRate(d.increaseCap)})`;
   switch (d.increaseType) {
     case 'none': return '—';
@@ -49,15 +51,23 @@ export function dbIncreaseText(d: Pick<DbPension, 'increaseType' | 'increaseRate
 /**
  * The year's incomes, one row per income line, in the order of the clients.
  * State Pension rows say how it rises, from the person's scheme; DB pension
- * rows from the scheme's increases.
+ * and annuity rows from their increases.
  */
 export function incomeSourceRows(
-  year: ProjectionYear, incomes: IncomeWithDetails[], people: Pick<Person, 'id' | 'dateOfBirth' | 'sex'>[] = [], dbPensions: DbPension[] = [],
+  year: ProjectionYear, incomes: IncomeWithDetails[], people: Pick<Person, 'id' | 'dateOfBirth' | 'sex'>[] = [], dbPensions: DbPension[] = [], annuities: Annuity[] = [],
 ): IncomeSourceRow[] {
   const order = new Map(year.people.map((p, i) => [p.personId, i]));
   return year.lines
-    .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId || l.dbPensionId) && l.personId)
+    .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId) && l.personId)
     .map((l): IncomeSourceRow => {
+      if (l.annuityId) {
+        const a = annuities.find((x) => x.id === l.annuityId);
+        if (!a) throw new Error(`Annuity ${l.annuityId} isn’t loaded`);
+        return {
+          lineId: l.id, personId: l.personId!, incomeType: 'annuity', category: 'Annuity', description: a.provider, amount: l.amount,
+          treatment: TAX_TREATMENT.annuity, escalation: dbIncreaseText(a, year.economic), annuityId: a.id,
+        };
+      }
       if (l.dbPensionId) {
         const d = dbPensions.find((x) => x.id === l.dbPensionId);
         if (!d) throw new Error(`Defined benefit scheme ${l.dbPensionId} isn’t loaded`);
@@ -108,6 +118,7 @@ export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], pe
     ['Partnership', sum(['partnership'])],
     ['State Pension', sum(['state_pension'])],
     ['DB pension', sum(['db_pension'])],
+    ['Annuity', sum(['annuity'])],
     ['Other', sum(['other_taxable'])],
   ];
   const used = parts.filter(([, v]) => v > 0);
