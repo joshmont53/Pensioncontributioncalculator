@@ -73,6 +73,58 @@ export function settingGroups(): SettingGroup[] {
   return groups.sort((a, b) => Number(a.kind === 'tax') - Number(b.kind === 'tax'));
 }
 
+/** The Settings tabs (FAT-155, as in the mockup). The settings tabs hold groups; Life expectancy and Overrides are their own. */
+export type SettingsTab = 'economic' | 'incomeTax' | 'ni' | 'otherTax' | 'life' | 'overrides';
+export interface SettingsTabDef {
+  id: SettingsTab;
+  label: string;
+  /** The setting groups on this tab, in order (none for Life expectancy and Overrides). */
+  groups: SettingGroup[];
+}
+
+const OWN_TAB: Record<string, SettingsTab> = { 'Income tax': 'incomeTax', 'National Insurance': 'ni' };
+
+/** Economic, Income tax, National Insurance, Other tax (every other tax group), Life expectancy, Overrides. */
+export function settingsTabs(): SettingsTabDef[] {
+  const groups = settingGroups();
+  const tabOf = (g: SettingGroup): SettingsTab => (g.kind === 'economic' ? 'economic' : OWN_TAB[g.name] ?? 'otherTax');
+  const tab = (id: SettingsTab, label: string): SettingsTabDef => ({ id, label, groups: groups.filter((g) => tabOf(g) === id) });
+  return [
+    tab('economic', 'Economic'), tab('incomeTax', 'Income tax'), tab('ni', 'National Insurance'), tab('otherTax', 'Other tax'),
+    { id: 'life', label: 'Life expectancy', groups: [] }, { id: 'overrides', label: 'Overrides', groups: [] },
+  ];
+}
+
+/** Which tab a setting is on. */
+export function tabOfKey(key: ConfigKey): SettingsTabDef {
+  return settingsTabs().find((t) => t.groups.some((g) => g.keys.includes(key)))!;
+}
+
+/**
+ * What happens after the years shown, from the first year not shown: an uprating rule or override (at any
+ * level) says so; a projected tax figure gives its rule.
+ */
+export function afterText(next: YearConfig | undefined, key: ConfigKey): string {
+  if (!next) return '';
+  const src = next.sources[key];
+  if (src.kind === 'rule') {
+    const t = ruleText(src.uprateBy, src.rate);
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  if (src.kind === 'override') return OVERRIDE_NAMES[src.level];
+  if (src.kind === 'tax' && src.provenance.status === 'projected') return src.provenance.rule.charAt(0).toUpperCase() + src.provenance.rule.slice(1);
+  if (src.kind === 'economic') return src.sameAs ? `Same as ${CONFIG_REGISTRY[src.sameAs].label}` : 'As before';
+  return 'Published figures';
+}
+
+const OVERRIDE_NAMES: Record<OverrideLevel, string> = { global: 'Adviser default', case: 'Case override', scenario: 'Scenario override' };
+
+/** Whether a year's figure is a published tax figure (black in the tax tables) rather than projected or assumed. */
+export const isPublished = (year: YearConfig, key: ConfigKey) => {
+  const src = year.sources[key];
+  return src.kind === 'tax' && src.provenance.status !== 'projected';
+};
+
 export interface LevelContext {
   level: OverrideLevel;
   caseId: string | null;
@@ -90,6 +142,19 @@ export function rowsAtLevel(overrides: readonly AssumptionOverride[], ctx: Level
         (ctx.level !== 'scenario' || o.scenarioId === ctx.scenarioId),
     )
     .sort((a, b) => (a.fromTaxYear ?? 0) - (b.fromTaxYear ?? 0));
+}
+
+/** Every override at this level, by setting in registry order, then earliest first (the Overrides tab). */
+export function overridesAtLevel(overrides: readonly AssumptionOverride[], ctx: LevelContext): AssumptionOverride[] {
+  return CONFIG_KEYS.flatMap((k) => rowsAtLevel(overrides, ctx, k));
+}
+
+/** Overrides set at the levels below that this level uses unless it overrides them: adviser defaults, then the case's. */
+export function inheritedOverrides(overrides: readonly AssumptionOverride[], ctx: LevelContext): AssumptionOverride[] {
+  if (ctx.level === 'global') return [];
+  const below: LevelContext[] = [{ level: 'global', caseId: null, scenarioId: null }];
+  if (ctx.level === 'scenario') below.push({ level: 'case', caseId: ctx.caseId, scenarioId: null });
+  return below.flatMap((l) => overridesAtLevel(overrides, l));
 }
 
 export type Applies = 'all' | 'from' | 'only' | 'range';

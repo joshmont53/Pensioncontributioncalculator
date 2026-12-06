@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { Case, Client, Person, Scenario } from '@calc/core/cashflow';
+import type { Case, Client, OverrideLevel, Person, Scenario } from '@calc/core/cashflow';
 import { CaseSwitcher } from './CaseSwitcher';
 import { HouseholdHeader } from './HouseholdHeader';
 import { ScenarioList } from './ScenarioList';
@@ -46,7 +46,17 @@ interface Props {
   scenarioHref: (s: Scenario) => string;
   settingsHref: string | null;
   settingsCurrent: boolean;
+  /** In Settings (FAT-155): the levels to pick from, in place of the case, scenarios and facts. */
+  settingsLevels?: SettingsLevels;
   reload: () => void;
+}
+
+export interface SettingsLevels {
+  /** The scenario's chart. */
+  back: string;
+  levels: { level: OverrideLevel; name: string; note: string }[];
+  current: OverrideLevel;
+  onPick: (level: OverrideLevel) => void;
 }
 
 const heading = 'mb-1.5 text-[11px] font-semibold tracking-wide text-ink-muted uppercase';
@@ -76,7 +86,9 @@ export function WorkspaceSidebar(p: Props) {
           </button>
         </div>
 
-        {!collapsed && (
+        {!collapsed && p.settingsLevels && <LevelPicker {...p.settingsLevels} />}
+
+        {!collapsed && !p.settingsLevels && (
           <>
             <CaseSwitcher clientId={p.client.id} cases={p.cases} current={p.caseRecord} reload={p.reload} />
 
@@ -128,5 +140,36 @@ export function WorkspaceSidebar(p: Props) {
         )}
       </div>
     </aside>
+  );
+}
+
+/** Whose settings to show, as in the Settings mockup: your defaults, the case or the scenario. */
+function LevelPicker({ back, levels, current, onPick }: SettingsLevels) {
+  return (
+    <div>
+      <Link to={back} className="block rounded-lg px-2.5 py-2 text-sm text-ink-2 hover:bg-surface-muted">← Back to the cash flow</Link>
+      <nav aria-label="Settings for" className="mt-4">
+        <h2 className={heading}>Settings for</h2>
+        <ul className="space-y-0.5">
+          {levels.map((l) => {
+            const on = l.level === current;
+            return (
+              <li key={l.level}>
+                <button
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => onPick(l.level)}
+                  className={`w-full rounded-lg px-2.5 py-2 text-left text-sm ${on ? 'bg-brand-soft text-brand' : 'text-ink-2 hover:bg-surface-muted'}`}
+                >
+                  <span className="block truncate font-medium">{l.name}</span>
+                  <span className="block text-xs text-ink-muted">{l.note}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+      <p className="mt-4 px-2.5 text-xs leading-relaxed text-ink-muted">A scenario uses the case’s settings, which use yours, unless it overrides them.</p>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import type { Session } from '@supabase/supabase-js';
 import { AuthProvider, type AuthClient } from '../src/app/cashflow/auth/AuthProvider';
@@ -154,14 +154,15 @@ describe('magic link request', () => {
     expect(localStorage.getItem('cashflow.auth.next')).toBe('/cash-flow?case=42');
     act(() => emit(fakeSession()));
     expect(await screen.findByRole('button', { name: 'Account' })).toBeTruthy();
-    expect(path()).toBe('/cash-flow');
+    await waitFor(() => expect(path()).toBe('/cash-flow'));
   });
 
   it('ignores a stored redirect that points outside the cash flow area', async () => {
     localStorage.setItem('cashflow.auth.next', 'https://evil.example');
     renderAt('/cash-flow/login', fakeAuth(fakeSession()).client);
     expect(await screen.findByRole('button', { name: 'Account' })).toBeTruthy();
-    expect(path()).toBe('/cash-flow');
+    // the top bar can show the account a moment before the login page redirects
+    await waitFor(() => expect(path()).toBe('/cash-flow'));
   });
 
   it('shows an expired or used link error from Supabase', async () => {

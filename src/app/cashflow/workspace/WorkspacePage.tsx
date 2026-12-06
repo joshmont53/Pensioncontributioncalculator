@@ -1,8 +1,8 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   CaseSchema, ClientSchema, deathTaxYear, taxYearLabel,
-  type AssumptionOverride, type Case, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario,
+  type AssumptionOverride, type Case, type OverrideLevel, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario,
 } from '@calc/core/cashflow';
 import { Badge, cardClass, ErrorState, LoadingState, Notice, SegmentedControl, SlideOver } from '../../kit';
 import { casePath } from '../cases';
@@ -21,7 +21,7 @@ import { CASE_STATUS_LABELS } from '../labels';
 import { lifeExpectancies, livingPeople } from '../lifeExpectancy';
 import { chartRows, lifeEvents, scenarioProjection, yearSummary, type Basis } from '../projection';
 import { scenarioPath, sectionPath, yearPath } from '../scenarios';
-import { assumptionsPath, firstSettingsYear, LEVEL_LABELS } from '../settings';
+import { assumptionsPath, firstSettingsYear } from '../settings';
 import { IncomePanel } from './IncomePanel';
 import { NewTabIcon } from './icons';
 import { PeoplePanel } from './PeoplePanel';
@@ -62,7 +62,6 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const repo = useRepository();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
-  const [level, setLevel] = useState<'case' | 'scenario'>('case');
 
   const basis: Basis = search.get('money') === 'real' ? 'real' : 'nominal';
   const keepMoney = basis === 'real' ? '?money=real' : '';
@@ -75,6 +74,10 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   };
   const setBasis = (b: Basis) => update((s) => (b === 'real' ? s.set('money', 'real') : s.delete('money')));
   const openSection = (p: FactSection | null) => update((s) => (p ? s.set('panel', p) : s.delete('panel')));
+  // Settings: whose settings (?level=defaults|scenario; the case's by default)
+  const levelParam = search.get('level');
+  const level: OverrideLevel = levelParam === 'defaults' ? 'global' : levelParam === 'scenario' ? 'scenario' : 'case';
+  const setLevel = (l: OverrideLevel) => update((s) => (l === 'case' ? s.delete('level') : s.set('level', l === 'global' ? 'defaults' : l)));
   const asYear = (v: string | null | undefined) => (v != null && /^\d{4}$/.test(v) ? Number(v) : null);
 
   // Moving to another client or case keeps this page mounted, and useLoad keeps the old data on screen while it
@@ -171,6 +174,16 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       scenarioHref={scenarioHref}
       settingsHref={c && scenario ? assumptionsPath(c.id, scenario.id) + keepMoney : null}
       settingsCurrent={view === 'assumptions'}
+      settingsLevels={view === 'assumptions' && c && scenario ? {
+        back: scenarioPath(c.id, scenario.id) + keepMoney,
+        levels: [
+          { level: 'global', name: 'Your defaults', note: 'Every client' },
+          { level: 'case', name: c.name, note: 'This case' },
+          { level: 'scenario', name: scenario.name, note: 'This scenario' },
+        ],
+        current: level,
+        onPick: setLevel,
+      } : undefined}
       reload={state.reload}
     />
   );
@@ -200,7 +213,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       state.reload();
     }
     const lifeExpectancy = (
-      <LifeExpectancyPanel startTaxYear={c.startTaxYear} expectancies={expectancies.filter((e) => e.person.isClient)} onSave={saveAgeAtDeath} />
+      <LifeExpectancyPanel startTaxYear={c.startTaxYear} expectancies={expectancies.filter((e) => e.person.isClient)} onSave={saveAgeAtDeath} caseName={c.name} />
     );
 
     if (view === 'year') {
@@ -228,28 +241,30 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     const header = (
       <ScenarioHeader
         caseRecord={c} scenario={scenario} scenarios={data.scenarios} cases={data.cases} expectancies={expectancies}
-        title={view === 'assumptions' ? 'Settings and assumptions' : undefined} actions={view === 'timeline' ? money : undefined}
+        actions={money}
       />
     );
 
     if (view === 'assumptions') {
+      const levelLine = {
+        global: 'Your defaults: used by every client unless a case or scenario overrides them.',
+        case: `${c.name}: changes here apply to every scenario in ${c.name}, unless a scenario overrides them.`,
+        scenario: `${scenario.name}: changes here apply only in ${scenario.name}. Anything not overridden comes from the case, your defaults or the shipped figures.`,
+      }[level];
       return (
         <>
-          {header}
-          <div className={`${cardClass} mb-6 space-y-3 p-6`}>
-            <SegmentedControl label="Level" value={level} onChange={setLevel} options={(['case', 'scenario'] as const).map((l) => ({ value: l, label: LEVEL_LABELS[l] }))} />
-            <p className="text-sm text-ink-muted">
-              {level === 'case'
-                ? `Changes here apply to every scenario in ${c.name}, unless a scenario overrides them.`
-                : `Changes here apply only in ${scenario.name}. Anything not overridden comes from the case, your adviser defaults or the shipped figures.`}
-            </p>
-          </div>
-          {lifeExpectancy}
+          <ScenarioHeader caseRecord={c} scenario={scenario} scenarios={data.scenarios} cases={data.cases} expectancies={expectancies} title="Settings and assumptions" />
+          <p className="-mt-4 mb-5 text-sm text-ink">{levelLine}</p>
           <SettingsPanel
-            ctx={{ level, caseId: c.id, scenarioId: scenario.id }}
+            ctx={level === 'global' ? { level, caseId: null, scenarioId: null } : { level, caseId: c.id, scenarioId: scenario.id }}
             overrides={data.overrides}
             firstYear={firstSettingsYear(c.startTaxYear)}
-            levelText={level === 'case' ? `This case: applies to every scenario in ${c.name}.` : `This scenario: applies only in ${scenario.name}.`}
+            levelText={{
+              global: 'Adviser default: applies to every client unless a case or scenario overrides it.',
+              case: `This case: applies to every scenario in ${c.name}.`,
+              scenario: `This scenario: applies only in ${scenario.name}.`,
+            }[level]}
+            lifeExpectancy={level === 'global' ? undefined : lifeExpectancy}
             reload={state.reload}
           />
         </>

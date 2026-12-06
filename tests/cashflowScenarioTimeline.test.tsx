@@ -54,6 +54,7 @@ async function open(d: FakeData = data(), scenarioId = base.id) {
 }
 async function openSettings(d: FakeData = data()) {
   const fake = renderCashFlow(`${at()}/assumptions`, d);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Life expectancy' }));
   await screen.findByRole('region', { name: 'Life expectancy' });
   return fake;
 }
@@ -100,8 +101,8 @@ describe('scenario timeline', () => {
 
   it('Settings shows the ONS default for each client, with its source', async () => {
     await openSettings();
-    expect(personRow('Ann').getByText(`ONS: age ${annOns}`)).toBeTruthy();
-    expect(personRow('Bob').getByText(`ONS: age ${bobOns}`)).toBeTruthy();
+    expect(personRow('Ann').getByText(`to age ${annOns}`)).toBeTruthy();
+    expect(personRow('Bob').getByText(`to age ${bobOns}`)).toBeTruthy();
     expect(panel().queryByRole('listitem', { name: 'Kit' })).toBeNull(); // only clients
     expect(panel().getByRole('link', { name: /Office for National Statistics/ }).getAttribute('href')).toMatch(/^https:\/\/www\.ons\.gov\.uk\//);
     expect(panel().getByText(/2024-based/)).toBeTruthy();
@@ -127,7 +128,7 @@ describe('scenario timeline', () => {
     const fake = await openSettings();
     fireEvent.change(screen.getByLabelText('Age at death for Ann'), { target: { value: '99' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save age at death for Ann' }));
-    await waitFor(() => expect(personRow('Ann').getByText('Override: age 99')).toBeTruthy());
+    await waitFor(() => expect(personRow('Ann').getByText('99 (set for Model 2026)')).toBeTruthy());
     expect(fake.repo.profiles.setAgeAtDeath).toHaveBeenCalledWith({ caseId: model.id, clientId: household.id, personId: ann.id, ageAtDeath: 99 });
   });
 
@@ -137,7 +138,7 @@ describe('scenario timeline', () => {
     expect(lastYear()).toBe(taxYearLabel(2062)); // turns 100 on 1 Oct 2062
     cleanup();
     await openSettings(d);
-    expect(personRow('Bob').getByText('Override: age 100')).toBeTruthy();
+    expect(personRow('Bob').getByText('100 (set for Model 2026)')).toBeTruthy();
     expect((screen.getByLabelText('Age at death for Bob') as HTMLInputElement).value).toBe('100');
   });
 

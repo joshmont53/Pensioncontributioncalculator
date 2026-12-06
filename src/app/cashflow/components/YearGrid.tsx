@@ -16,6 +16,8 @@ interface Props {
   overrides: AssumptionOverride[];
   firstYear: number;
   reload: () => void;
+  /** Only these setting groups (a Settings tab's); all of them if not given. */
+  groupNames?: string[];
 }
 
 const SPANS = [10, 20, 30, SETTINGS_YEARS];
@@ -34,8 +36,8 @@ type Editing = { key: ConfigKey; year: number } | null;
 type NextYear = { year: number; value: ConfigValue; byRule: boolean } | undefined;
 
 /** Tax years as rows, settings as columns. Click a cell to set one year, fill forward, or reset. */
-export function YearGrid({ ctx, overrides, firstYear, reload }: Props) {
-  const groups = useMemo(() => settingGroups(), []);
+export function YearGrid({ ctx, overrides, firstYear, reload, groupNames }: Props) {
+  const groups = useMemo(() => settingGroups().filter((g) => !groupNames || groupNames.includes(g.name)), [groupNames]);
   const [span, setSpan] = useState(20);
   const [show, setShow] = useState(groups[0].name);
   const [onlyOverridden, setOnlyOverridden] = useState(false);
@@ -53,7 +55,7 @@ export function YearGrid({ ctx, overrides, firstYear, reload }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-4 text-sm">
-        <div className="flex items-center gap-2">
+        {groups.length > 1 && <div className="flex items-center gap-2">
           <label htmlFor="grid-show" className="text-ink-muted">
             Show
           </label>
@@ -63,9 +65,9 @@ export function YearGrid({ ctx, overrides, firstYear, reload }: Props) {
                 {g.name}
               </option>
             ))}
-            <option value={ALL}>All settings</option>
+            <option value={ALL}>{groupNames ? 'All on this tab' : 'All settings'}</option>
           </NativeSelect>
-        </div>
+        </div>}
         <div className="flex items-center gap-2">
           <label htmlFor="grid-span" className="text-ink-muted">
             Years to show

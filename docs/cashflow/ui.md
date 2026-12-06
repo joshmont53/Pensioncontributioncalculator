@@ -112,6 +112,32 @@ Age at death is changed in the People panel ("In Model 2026", under each
 client's details) or in Settings and assumptions. Both use the same box
 (`AgeAtDeathForm`) and checks (`parseAgeAtDeath`).
 
+## Settings and assumptions (FAT-155)
+
+`…/scenarios/:id/assumptions`, laid out as in the Settings mockup.
+
+- **Whose settings**: the sidebar's "Settings for" picks your defaults, the
+  case or the scenario (`?level=defaults|scenario`; the case by default). A
+  scenario uses the case's settings, which use yours, unless it overrides them.
+  The account menu still opens your defaults on their own page
+  (`/cash-flow/settings`), with the same tabs except Life expectancy.
+- **Tabs**: Economic, Income tax, National Insurance, Other tax (every other
+  tax group, each collapsible), Life expectancy and Overrides (with a count).
+  `settingsTabs()` in `settings.ts` decides which group goes where; a test
+  checks every group is on exactly one tab.
+- **One year**: Economic lists each assumption's value for the year chosen,
+  where it comes from, and Override. The tax tabs show a row per figure and a
+  column per year (six from the year chosen), then "After that": the rule
+  that applies next (`afterText`). Published figures are black, projected
+  ones grey, overridden ones amber. Clicking a figure opens the override
+  dialog set to "from that year".
+- **Year by year**: the year grid, showing the open tab's groups.
+- **Life expectancy**: a card per client (ONS figure, age at death used, final
+  year, State Pension age) with the age-at-death box. Age at death is per case:
+  it applies to every scenario in the case.
+- **Overrides**: everything set at this level, with Edit and Remove and a
+  link to the setting's tab, and what it inherits from the levels below.
+
 ## Numbers
 
 `src/app/format.ts` is the one place that turns numbers, money and dates into

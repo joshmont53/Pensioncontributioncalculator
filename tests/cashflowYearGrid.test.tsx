@@ -23,6 +23,8 @@ const caseRow = (over: Parameters<typeof makeOverride>[0]) => makeOverride({ sco
 const grid = () => within(screen.getByRole('table', { name: 'Year-by-year settings' }));
 const cell = (label: string, year: string) => grid().getByRole('button', { name: new RegExp(`^${label}, ${year.replace('/', '\\/')}: `) });
 const editor = () => within(screen.getByRole('dialog'));
+/** Settings tabs (FAT-155): the grid shows the open tab's settings. */
+const openTab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }));
 
 async function openGrid(d: FakeData = data()) {
   const fake = renderCashFlow(`/cash-flow/cases/${model.id}/scenarios/${base.id}/assumptions`, d);
@@ -68,17 +70,20 @@ describe('year-by-year grid', () => {
 
     fireEvent.change(screen.getByLabelText('Years to show'), { target: { value: '10' } });
     expect(grid().getAllByRole('rowheader')).toHaveLength(10);
-    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'Income tax' } });
+    openTab('Income tax');
     expect(grid().getByRole('columnheader', { name: 'Personal allowance' })).toBeTruthy();
     expect(grid().queryByRole('columnheader', { name: 'CPI inflation' })).toBeNull();
   });
 
-  it('"All settings" names each group above its columns', async () => {
+  it('"All on this tab" names each group above its columns', async () => {
     await openGrid();
+    openTab('Other tax');
+    expect(screen.getByRole('button', { name: 'Year by year' }).getAttribute('aria-pressed')).toBe('true'); // the view stays on
     fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'all' } });
-    expect(grid().getByRole('columnheader', { name: 'Economic assumptions' }).getAttribute('colspan')).toBe('11');
-    expect(grid().getByRole('columnheader', { name: 'Income tax' })).toBeTruthy();
-    expect(grid().getByRole('columnheader', { name: 'Personal allowance' })).toBeTruthy();
+    expect(grid().getByRole('columnheader', { name: 'Capital gains tax' })).toBeTruthy();
+    expect(grid().getByRole('columnheader', { name: 'ISAs' })).toBeTruthy();
+    expect(grid().queryByRole('columnheader', { name: 'Income tax' })).toBeNull();
+    expect(grid().queryByRole('columnheader', { name: 'CPI inflation' })).toBeNull();
   });
 
   it('example: CPI 4% in 2027/28 only', async () => {
@@ -97,7 +102,7 @@ describe('year-by-year grid', () => {
 
   it('example: PA £13,000 for 2031/32 only, then back to the usual path (FAT-147)', async () => {
     await openGrid();
-    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'Income tax' } });
+    openTab('Income tax');
     edit('Personal allowance', '2031/32', '13000');
     expect(editor().getByText(/from 2032\/33 it goes back to £13,090/)).toBeTruthy();
     fireEvent.click(editor().getByRole('button', { name: 'This year only' }));
@@ -108,7 +113,7 @@ describe('year-by-year grid', () => {
 
   it('example: PA unfrozen from 2031/32 at £13,000, then CPI: a value for the year plus a rule from the next', async () => {
     await openGrid();
-    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'Income tax' } });
+    openTab('Income tax');
     edit('Personal allowance', '2031/32', '13000');
     fireEvent.click(editor().getByRole('button', { name: 'This year only' }));
     await waitFor(() => expect(cell('Personal allowance', '2031/32').textContent).toBe('£13,000'));
@@ -173,7 +178,7 @@ describe('year-by-year grid', () => {
 
   it('marks inherited cells at scenario level, and "Only overridden" hides the rest', async () => {
     await openGrid(data({ overrides: [caseRow({ key: 'economic.cpi', value: 0.03, fromTaxYear: 2028 })] }));
-    fireEvent.click(screen.getByRole('button', { name: 'This scenario' }));
+    fireEvent.click(screen.getByRole('button', { name: /This scenario/ }));
     expect(cell('CPI inflation', '2028/29').getAttribute('data-kind')).toBe('inherited');
     expect(cell('CPI inflation', '2028/29').getAttribute('title')).toBe('Case override from 2028/29');
     fireEvent.click(screen.getByLabelText('Only overridden'));
@@ -185,13 +190,17 @@ describe('year-by-year grid', () => {
     edit('CPI inflation', '2027/28', '4');
     fireEvent.click(editor().getByRole('button', { name: 'This year only' }));
     await waitFor(() => expect(cell('CPI inflation', '2027/28').textContent).toBe('4%'));
-    fireEvent.click(screen.getByRole('button', { name: 'Simple' }));
+    fireEvent.click(screen.getByRole('button', { name: 'One year' }));
     expect(within(screen.getByRole('group', { name: 'CPI inflation' })).getByText('2027/28 only: 4%')).toBeTruthy();
   });
 });
 
 describe('uprating rules in the grid (FAT-145)', () => {
-  const show = (group: string) => fireEvent.change(screen.getByLabelText('Show'), { target: { value: group } });
+  /** A group on the Other tax tab. */
+  const show = (group: string) => {
+    openTab('Other tax');
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: group } });
+  };
 
   it('sets a rule from a year: the ISA limit rises 3% a year from £25,000', async () => {
     const fake = await openGrid(data({ overrides: [caseRow({ key: 'isa.annualLimit', value: 25000, fromTaxYear: 2028, toTaxYear: 2028 })] }));
@@ -222,7 +231,7 @@ describe('uprating rules in the grid (FAT-145)', () => {
     expect(cell('ISA subscription limit', '2029/30').textContent).toBe('£20,808'); // the rule's last year: £20,400 × 1.02
     expect(fake.repo.overrides.clear).toHaveBeenCalledWith(expect.objectContaining({ key: 'isa.annualLimit', fromTaxYear: 2030, toTaxYear: null, rules: true }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'This scenario' }));
+    fireEvent.click(screen.getByRole('button', { name: /This scenario/ }));
     await waitFor(() => expect(cell('ISA subscription limit', '2029/30').getAttribute('data-kind')).toBe('inheritedRule'));
   });
 });

@@ -30,13 +30,15 @@ interface Props {
   current?: number;
   /** Year shown in the panel; the default for "from" and "only". */
   year: number;
+  /** For a new override: what "Applies to" starts at (default all years; a clicked figure starts at "from"). */
+  initialApplies?: Applies;
   years: number[];
   /** Saves; throw to show the error and keep the dialog open. */
   onSave: (values: OverrideValues) => Promise<void>;
 }
 
 /** Add or change one override: a value or (£ figures) an uprating rule, which years, and a note. */
-export function OverrideDialog({ open, onOpenChange, def, existing, levelText, current, year, years, onSave }: Props) {
+export function OverrideDialog({ open, onOpenChange, def, existing, levelText, current, year, initialApplies = 'all', years, onSave }: Props) {
   const [value, setValue] = useState('');
   const [kind, setKind] = useState<'value' | 'rule'>('value');
   const [method, setMethod] = useState<UprateMethod>('cpi');
@@ -54,12 +56,12 @@ export function OverrideDialog({ open, onOpenChange, def, existing, levelText, c
     setMethod(rule ?? 'cpi');
     const start = existing ? existing.value : current;
     setValue(rule ? (rule === 'fixed' ? toInput('rate', existing!.value) : '') : start == null ? '' : toInput(def.unit, start));
-    setApplies(existing ? appliesOf(existing) : 'all');
+    setApplies(existing ? appliesOf(existing) : initialApplies);
     setTaxYear(existing?.fromTaxYear ?? year);
     setNote(existing?.note ?? '');
     setValueError(null);
     setError(null);
-  }, [open, def, existing, current, year]);
+  }, [open, def, existing, current, year, initialApplies]);
 
   if (!def) return null;
 

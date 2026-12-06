@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { CONFIG_REGISTRY } from '@calc/core/cashflow';
 import { RepositoryError } from '../src/app/cashflow/data/errors';
-import { allowedText, parseInput, settingGroups, toInput } from '../src/app/cashflow/settings';
+import { afterText, allowedText, parseInput, resolveForLevel, settingGroups, settingsTabs, tabOfKey, toInput } from '../src/app/cashflow/settings';
 import { makeCase, makeClient, makeOverride, makePerson, makeScenario, type FakeData } from './cashflow/fakeRepository';
-import { currentPath, openAccountMenu, renderCashFlow } from './cashflow/renderCashFlow';
+import { currentPath, currentSearch, openAccountMenu, renderCashFlow } from './cashflow/renderCashFlow';
 
-// FAT-51: the settings panel (simple view) at adviser, case and scenario level.
+// FAT-51: the settings panel (simple view) at adviser, case and scenario level; in tabs since FAT-155.
 
 afterEach(cleanup);
 
@@ -21,7 +21,12 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
 });
 const caseRow = (over: Parameters<typeof makeOverride>[0]) => makeOverride({ scope: 'case', caseId: model.id, ...over });
 
-const setting = (label: string) => within(screen.getByRole('group', { name: label }));
+/** A setting's row: its labelled group, or the tax table row it heads (FAT-155), which holds the year columns too. */
+const setting = (label: string) => {
+  const g = screen.getByRole('group', { name: label });
+  return within(g.closest('tr') ?? g);
+};
+const openTab = (name: string) => fireEvent.click(screen.getByRole('tab', { name: new RegExp(`^${name}`) }));
 const dialog = () => within(screen.getByRole('dialog'));
 const type = (label: string, value: string) => fireEvent.change(dialog().getByLabelText(label), { target: { value } });
 const pick = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -64,6 +69,27 @@ describe('helpers', () => {
   });
 });
 
+describe('tabs (FAT-155)', () => {
+  it('every setting group is on exactly one tab: Economic, Income tax, National Insurance, the rest under Other tax', () => {
+    const tabs = settingsTabs();
+    expect(tabs.map((t) => t.label)).toEqual(['Economic', 'Income tax', 'National Insurance', 'Other tax', 'Life expectancy', 'Overrides']);
+    expect(tabs.flatMap((t) => t.groups.map((g) => g.name)).sort()).toEqual(settingGroups().map((g) => g.name).sort());
+    expect(tabs[3].groups.map((g) => g.name)).toContain('Capital gains tax');
+    expect(tabOfKey('incomeTax.personalAllowance').id).toBe('incomeTax');
+    expect(tabOfKey('isa.annualLimit').id).toBe('otherTax');
+  });
+
+  it('"After that" gives the projection rule, or the rule or override that applies', () => {
+    const r = resolveForLevel({ level: 'global', caseId: null, scenarioId: null }, [], 2026, 10);
+    expect(afterText(r.years[6], 'incomeTax.personalAllowance')).toBe('CPI');
+    const ruled = resolveForLevel({ level: 'global', caseId: null, scenarioId: null }, [makeOverride({ key: 'isa.annualLimit', value: 0, uprateBy: 'cpi', fromTaxYear: 2028 })], 2026, 10);
+    expect(afterText(ruled.years[6], 'isa.annualLimit')).toBe('Rises with CPI');
+    const fixed = resolveForLevel({ level: 'global', caseId: null, scenarioId: null }, [makeOverride({ key: 'incomeTax.personalAllowance', value: 13_000 })], 2026, 10);
+    expect(afterText(fixed.years[6], 'incomeTax.personalAllowance')).toBe('Adviser default');
+    expect(afterText(undefined, 'incomeTax.personalAllowance')).toBe('');
+  });
+});
+
 describe('adviser defaults (Settings page)', () => {
   it('is linked from the account menu', async () => {
     renderCashFlow('/cash-flow', data());
@@ -76,8 +102,10 @@ describe('adviser defaults (Settings page)', () => {
     expect(setting('CPI inflation').getByText('2%')).toBeTruthy();
     expect(setting('CPI inflation').getByText('Default: Bank of England inflation target')).toBeTruthy();
     expect(setting('RPI inflation').getByText('Changes in later years')).toBeTruthy();
-    expect(setting('Personal allowance').getByText('£12,570')).toBeTruthy();
+    openTab('Income tax');
+    expect(setting('Personal allowance').getAllByText('£12,570')[0]).toBeTruthy();
     expect(setting('Personal allowance').getByText(/^Legislated: /)).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Life expectancy' })).toBeNull(); // set per case
   });
 
   it('saves an adviser default for all years, shows it, and removes it', async () => {
@@ -129,6 +157,7 @@ describe('adviser defaults (Settings page)', () => {
 
   it('overrides a yes/no tax setting', async () => {
     const fake = await openSettings();
+    openTab('Other tax');
     fireEvent.click(screen.getByRole('button', { name: 'Override Unused pension funds and death benefits in the estate' }));
     type('Value', 'no');
     fireEvent.change(dialog().getByLabelText('Applies to'), { target: { value: 'from' } });
@@ -151,18 +180,35 @@ describe('adviser defaults (Settings page)', () => {
 });
 
 describe('case and scenario assumptions', () => {
-  it('is reached from the sidebar, and a scenario there goes back to its chart', async () => {
-    await openAssumptions();
-    expect(screen.getByRole('link', { name: 'Settings and assumptions' }).getAttribute('aria-current')).toBe('page');
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Scenarios' })).getByRole('link', { name: /^Base/ }));
+  it('is reached from the sidebar, and goes back to the chart', async () => {
+    renderCashFlow(`/cash-flow/cases/${model.id}/scenarios/${base.id}`, data());
+    fireEvent.click(await screen.findByRole('link', { name: 'Settings and assumptions' }));
+    await screen.findByRole('group', { name: 'CPI inflation' });
+    expect(currentPath()).toBe(`/cash-flow/cases/${model.id}/scenarios/${base.id}/assumptions`);
+    fireEvent.click(screen.getByRole('link', { name: '← Back to the cash flow' }));
     await waitFor(() => expect(currentPath()).toBe(`/cash-flow/cases/${model.id}/scenarios/${base.id}`));
   });
 
-  it('starts at case level, warns it affects every scenario, and shows life expectancy', async () => {
+  it('starts at case level, says it affects every scenario, and has a Life expectancy tab', async () => {
     await openAssumptions();
-    expect(screen.getByRole('button', { name: 'This case' }).getAttribute('aria-pressed')).toBe('true');
+    const levels = within(screen.getByRole('navigation', { name: 'Settings for' }));
+    expect(levels.getAllByRole('button').map((b) => b.textContent)).toEqual(['Your defaultsEvery client', 'Model 2026This case', 'BaseThis scenario']);
+    expect(levels.getByRole('button', { name: /This case/ }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText(/apply to every scenario in Model 2026/)).toBeTruthy();
+    openTab('Life expectancy');
     expect(screen.getByRole('region', { name: 'Life expectancy' })).toBeTruthy();
+  });
+
+  it('can edit your defaults from inside a client', async () => {
+    const fake = await openAssumptions();
+    fireEvent.click(screen.getByRole('button', { name: /Your defaults/ }));
+    expect(currentSearch()).toBe('?level=defaults');
+    expect(screen.getByText(/used by every client/)).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Life expectancy' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Override CPI inflation' }));
+    type('Value (%)', '2.5');
+    fireEvent.click(dialog().getByRole('button', { name: 'Save override' }));
+    await waitFor(() => expect(fake.repo.overrides.set).toHaveBeenCalledWith(expect.objectContaining({ scope: 'global', caseId: null, scenarioId: null, value: 0.025 })));
   });
 
   it('shows what a case inherits from the adviser default', async () => {
@@ -191,7 +237,8 @@ describe('case and scenario assumptions', () => {
 
   it('a scenario inherits the case, and can override one year', async () => {
     const fake = await openAssumptions(data({ overrides: [caseRow({ key: 'economic.cpi', value: 0.03, fromTaxYear: 2028 })] }), early.id);
-    fireEvent.click(screen.getByRole('button', { name: 'This scenario' }));
+    fireEvent.click(screen.getByRole('button', { name: /This scenario/ }));
+    expect(currentSearch()).toBe('?level=scenario');
     expect(screen.getByText(/only in Retire at 60/)).toBeTruthy();
     pick('Show values for', '2028');
     expect(setting('CPI inflation').getByText('Inherited: Case override from 2028/29')).toBeTruthy();
@@ -204,13 +251,14 @@ describe('case and scenario assumptions', () => {
       expect.objectContaining({ scope: 'scenario', caseId: model.id, scenarioId: early.id, fromTaxYear: 2028, toTaxYear: 2028, value: 0.04 }),
     );
     // the case level still shows its own value
-    fireEvent.click(screen.getByRole('button', { name: 'This case' }));
+    fireEvent.click(screen.getByRole('button', { name: /This case/ }));
     expect(setting('CPI inflation').getByText('3%')).toBeTruthy();
   });
 
   it('edits an existing override and removing it falls back to the inherited value', async () => {
     const row = caseRow({ key: 'incomeTax.personalAllowance', value: 13000, fromTaxYear: 2026, toTaxYear: 2026 });
     const fake = await openAssumptions(data({ overrides: [makeOverride({ key: 'incomeTax.personalAllowance', value: 12800 }), row] }));
+    openTab('Income tax');
     expect(setting('Personal allowance').getByText('£13,000')).toBeTruthy();
     fireEvent.click(setting('Personal allowance').getByRole('button', { name: 'Edit override: 2026/27 only' }));
     expect((dialog().getByLabelText('Value (£)') as HTMLInputElement).value).toBe('13000');
@@ -220,7 +268,7 @@ describe('case and scenario assumptions', () => {
     expect(fake.repo.overrides.update).toHaveBeenCalledWith(row.id, { value: 13500, fromTaxYear: 2026, toTaxYear: 2026, note: null });
 
     fireEvent.click(setting('Personal allowance').getByRole('button', { name: 'Remove override: 2026/27 only' }));
-    await waitFor(() => expect(setting('Personal allowance').getByText('£12,800')).toBeTruthy());
+    await waitFor(() => expect(setting('Personal allowance').getAllByText('£12,800')).toHaveLength(6)); // every year shown
     expect(setting('Personal allowance').getByText('Inherited: Adviser default, all years')).toBeTruthy();
   });
 });
@@ -228,6 +276,7 @@ describe('case and scenario assumptions', () => {
 describe('uprating rules in the simple view (FAT-145)', () => {
   it('£ figures say how they rise; a rule from 2028/29 makes the ISA limit rise with CPI', async () => {
     const fake = await openAssumptions();
+    openTab('Other tax');
     expect(setting('ISA subscription limit').getByText('Shipped: Unchanged after 2027/28')).toBeTruthy();
     expect(screen.queryByText('Shipped: Rises with', { exact: false, selector: '[aria-label="CPI inflation"] *' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Override ISA subscription limit' }));
@@ -248,6 +297,7 @@ describe('uprating rules in the simple view (FAT-145)', () => {
 
   it('a fixed rate is checked, and editing a rule can change its method; rates and flags have no rule option', async () => {
     const fake = await openAssumptions(data({ overrides: [caseRow({ key: 'isa.annualLimit', value: 0, uprateBy: 'cpi', fromTaxYear: 2029 })] }));
+    openTab('Other tax');
     fireEvent.click(setting('ISA subscription limit').getByRole('button', { name: 'Edit rule: from 2029/30' }));
     expect((dialog().getByLabelText('What to change') as HTMLSelectElement).disabled).toBe(true);
     type('Rises with', 'fixed');
@@ -259,17 +309,69 @@ describe('uprating rules in the simple view (FAT-145)', () => {
     await waitFor(() => expect(setting('ISA subscription limit').getByText('From 2029/30: rises 3% a year')).toBeTruthy());
     expect(fake.repo.overrides.update).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ value: 0.03, uprateBy: 'fixed' }));
 
+    openTab('Economic');
     fireEvent.click(screen.getByRole('button', { name: 'Override CPI inflation' }));
     expect(dialog().queryByLabelText('What to change')).toBeNull();
   });
 
   it('warns when a rule replaces published figures', async () => {
     await openAssumptions();
+    openTab('Income tax');
     fireEvent.click(screen.getByRole('button', { name: 'Override Personal allowance' }));
     type('What to change', 'rule');
     type('Applies to', 'from');
     type('From tax year', '2028');
     expect(dialog().getByText('This replaces the published figures for 2028/29 to 2030/31.')).toBeTruthy();
     expect(dialog().getByText(/Rounded up to the next £10 each year/)).toBeTruthy();
+  });
+});
+
+describe('tax tables and the Overrides tab (FAT-155)', () => {
+  it('a row per figure, a column per year from the year chosen, then what happens after', async () => {
+    await openAssumptions();
+    openTab('Income tax');
+    const table = within(screen.getByRole('table', { name: 'Income tax' }));
+    expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Income tax', '2026/27', '2027/28', '2028/29', '2029/30', '2030/31', '2031/32', 'After that']);
+    expect(setting('Personal allowance').getByRole('button', { name: 'Personal allowance, 2031/32: £12,830' })).toBeTruthy();
+    expect(setting('Personal allowance').getByText('CPI')).toBeTruthy();
+    pick('Show values for', '2030');
+    expect(table.getAllByRole('columnheader')[1].textContent).toBe('2030/31');
+  });
+
+  it('clicking a figure overrides it from that year', async () => {
+    const fake = await openAssumptions();
+    openTab('Income tax');
+    fireEvent.click(screen.getByRole('button', { name: 'Personal allowance, 2028/29: £12,570' }));
+    expect((dialog().getByLabelText('Applies to') as HTMLSelectElement).value).toBe('from');
+    expect((dialog().getByLabelText('From tax year') as HTMLSelectElement).value).toBe('2028');
+    expect((dialog().getByLabelText('Value (£)') as HTMLInputElement).value).toBe('12570');
+    type('Value (£)', '13000');
+    fireEvent.click(dialog().getByRole('button', { name: 'Save override' }));
+    await waitFor(() => expect(fake.repo.overrides.set).toHaveBeenCalledWith(expect.objectContaining({
+      scope: 'case', key: 'incomeTax.personalAllowance', value: 13_000, fromTaxYear: 2028, toTaxYear: null,
+    })));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Personal allowance, 2028/29: £13,000' }).className).toMatch(/font-semibold/));
+  });
+
+  it('Overrides lists what is set at this level and what it inherits; edit, remove and go to the setting', async () => {
+    const mine = caseRow({ key: 'incomeTax.personalAllowance', value: 13000, fromTaxYear: 2026, toTaxYear: 2026, note: 'Test' });
+    const fake = await openAssumptions(data({ overrides: [makeOverride({ key: 'economic.cpi', value: 0.025 }), mine] }));
+    expect(screen.getByRole('tab', { name: 'Overrides (1)' })).toBeTruthy();
+    openTab('Overrides');
+    const here = within(screen.getByRole('region', { name: 'Set at this level (This case)' }));
+    expect(here.getByRole('listitem', { name: 'Personal allowance' }).textContent).toContain('2026/27 only: £13,000 · Test');
+    const inherited = within(screen.getByRole('region', { name: 'Inherited' }));
+    expect(inherited.getByRole('listitem', { name: 'CPI inflation' }).textContent).toContain('All years: 2.5%');
+
+    fireEvent.click(here.getByRole('button', { name: 'Edit Personal allowance override: 2026/27 only' }));
+    expect((dialog().getByLabelText('Value (£)') as HTMLInputElement).value).toBe('13000');
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+
+    fireEvent.click(here.getByRole('button', { name: 'Personal allowance' }));
+    expect(screen.getByRole('tab', { name: 'Income tax' }).getAttribute('aria-selected')).toBe('true');
+    openTab('Overrides');
+    fireEvent.click(within(screen.getByRole('region', { name: 'Set at this level (This case)' })).getByRole('button', { name: 'Remove Personal allowance override: 2026/27 only' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Overrides (0)' })).toBeTruthy());
+    expect(fake.db.overrides).toHaveLength(1);
   });
 });
