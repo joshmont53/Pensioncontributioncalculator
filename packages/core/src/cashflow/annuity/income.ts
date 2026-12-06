@@ -19,7 +19,9 @@ import type { Annuity } from '../schemas/annuities.js';
 import { longDate } from '../statePension/index.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 
-export type AnnuityFacts = Pick<Annuity, 'id' | 'personId' | 'provider' | 'annualAmount' | 'amountAsAt' | 'increaseType' | 'increaseRate' | 'increaseCap' | 'endDate'>;
+export type AnnuityFacts = Pick<Annuity, 'id' | 'personId' | 'provider' | 'annualAmount' | 'amountAsAt' | 'increaseType' | 'increaseRate' | 'increaseCap' | 'endDate'>
+  // used on death, from Phase 8; for now only noted
+  & Partial<Pick<Annuity, 'jointLifePersonId' | 'jointLifeRate'>>;
 
 export interface AnnuityYear {
   /** Taxable annuity income paid in the year. */

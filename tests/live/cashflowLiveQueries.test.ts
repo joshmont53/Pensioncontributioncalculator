@@ -107,6 +107,12 @@ const calls = (r: CashFlowRepository): Calls => ({
     save: () => r.annuities.save(null, { caseId: ID, clientId: ID, personId: ID2, provider: 'Live check', annualAmount: 1, amountAsAt: '2026-11-01' }),
     delete: () => r.annuities.delete(ID),
   },
+  scenarioEvents: {
+    listAll: () => r.scenarioEvents.listAll(),
+    listByCase: () => r.scenarioEvents.listByCase(ID),
+    save: () => r.scenarioEvents.save(null, { caseId: ID, scenarioId: ID, eventType: 'defer_state_pension', statePensionId: ID2, params: { deferralYears: 1 } }),
+    delete: () => r.scenarioEvents.delete(ID),
+  },
   statePensions: {
     listAll: () => r.statePensions.listAll(),
     listByCase: () => r.statePensions.listByCase(ID),

@@ -38,6 +38,7 @@ import {
 } from '../statePension/income.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
 import { annuityInYear, annuityIsProjected, type AnnuityFacts } from '../annuity/income.js';
+import { applyScenarioChoices, type ScenarioChoice } from './choices.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
 import { incomeTax, incomeTaxSettings, type IncomeTaxResult } from '../tax/incomeTax.js';
 import { nationalInsurance, nationalInsuranceSettings } from '../tax/nationalInsurance.js';
@@ -71,8 +72,12 @@ export interface CaseFacts {
   annuities?: readonly AnnuityFacts[];
 }
 
-/** The scenario's decisions. Only its identity so far (for its settings); events and strategies come in later phases. */
-export type ScenarioDecisions = Pick<Scenario, 'id' | 'caseId'>;
+/**
+ * The scenario's decisions: its identity (for its settings) and its pension
+ * choices (FAT-159), which the base scenario never uses. More events and
+ * strategies come in later phases.
+ */
+export type ScenarioDecisions = Pick<Scenario, 'id' | 'caseId'> & { isBase?: boolean; events?: readonly ScenarioChoice[] };
 
 export interface ProjectionSettings {
   /** Every settings override the case can see (adviser, case and its scenarios); the engine picks the ones for this scenario. */
@@ -342,7 +347,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   if (scenario.caseId !== c.id) throw new Error('The scenario belongs to a different case');
   const base = c.startTaxYear;
   const warnings: string[] = [];
-  const plans = plan(facts, warnings);
+  const byPerson = new Map(facts.people.map((p) => [p.id, fullName(p)]));
+  const choices = applyScenarioChoices(facts, scenario, (id) => byPerson.get(id) ?? 'Someone', warnings);
+  const plans = plan(choices.facts, warnings);
   const clients = plans.filter((p) => p.person.isClient);
 
   const timeline: Timeline = buildTimeline(base, plans.map((p) => ({
@@ -396,6 +403,26 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       for (const d of p.dbPensions) {
         if (d.start && taxYearOf(d.start) === year && isAlive(p, year)) {
           lines.push({ id: `${year}:event:${p.person.id}:db-start:${d.facts.id}`, category: 'event', personId: p.person.id, dbPensionId: d.facts.id, amount: 0, label: 'Takes DB pension', explanation: `${fullName(p.person)} takes their ${d.facts.schemeName} pension on ${longDate(d.start)}.` });
+        }
+      }
+      if (year === base) {
+        for (const u of choices.used.filter((x) => x.personId === p.person.id)) {
+          lines.push({ id: `${year}:note:${p.person.id}:choice:${u.id}`, category: 'note', personId: p.person.id, amount: 0, label: 'Scenario choice', explanation: u.text });
+        }
+      }
+      if (timeline.finalYear[p.person.id] === year) {
+        // survivor and joint-life pensions are paid from Phase 8 (FAT-124); say so, rather than leave it silent
+        for (const a of p.annuities.filter((x) => x.jointLifeRate != null && x.jointLifePersonId)) {
+          lines.push({
+            id: `${year}:note:${p.person.id}:joint-life:${a.id}`, category: 'note', personId: p.person.id, annuityId: a.id, amount: 0, label: 'Joint-life annuity',
+            explanation: `${fullName(p.person)}’s ${a.provider} annuity would pay ${percent(a.jointLifeRate!)} on to ${byPerson.get(a.jointLifePersonId!) ?? 'someone no longer in the household'} after their death; survivor income is modelled from Phase 8.`,
+          });
+        }
+        for (const d of p.dbPensions.filter((x) => (x.facts.survivorRate ?? 0) > 0)) {
+          lines.push({
+            id: `${year}:note:${p.person.id}:survivor:${d.facts.id}`, category: 'note', personId: p.person.id, dbPensionId: d.facts.id, amount: 0, label: 'Survivor’s pension',
+            explanation: `${fullName(p.person)}’s ${d.facts.schemeName} pension would pay a survivor’s pension of ${percent(d.facts.survivorRate!)} after their death; survivor income is modelled from Phase 8.`,
+          });
         }
       }
       if (timeline.finalYear[p.person.id] === year && p.ageAtDeath) {

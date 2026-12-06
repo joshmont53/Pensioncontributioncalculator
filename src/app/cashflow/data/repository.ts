@@ -13,6 +13,7 @@ import {
   StatePensionSaveSchema, StatePensionSchema, type StatePension, type StatePensionSave,
   DbPensionSaveSchema, DbPensionSchema, type DbPension, type DbPensionSave,
   AnnuitySaveSchema, AnnuitySchema, type Annuity, type AnnuitySave,
+  ScenarioEventSaveSchema, ScenarioEventSchema, type ScenarioEvent, type ScenarioEventSave,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate,
   type Client, type ClientCreate, type ClientOpen, type ClientUpdate,
   type Person, type PersonCreate, type PersonUpdate,
@@ -431,6 +432,29 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       delete: (id: string) =>
         run(async () => {
           const { data, error } = await db.from('annuities').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /** Scenario decisions (FAT-159): for now a scenario's pension choices, one per pension. params are checked per event type. */
+    scenarioEvents: {
+      /** Every case's events, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<ScenarioEvent[]> =>
+        run(async () => rows(ScenarioEventSchema, await db.from('scenario_events').select('*').order('created_at').order('id'))),
+      listByCase: (caseId: string): Promise<ScenarioEvent[]> =>
+        run(async () => rows(ScenarioEventSchema, await db.from('scenario_events').select('*').eq('case_id', caseId).order('created_at').order('id'))),
+      /** Creates (id null) or replaces an event (every field is saved). */
+      save: (id: string | null, input: ScenarioEventSave): Promise<ScenarioEvent> =>
+        run(async () => {
+          const v = snakeize(validate(ScenarioEventSaveSchema, input));
+          return id
+            ? one(ScenarioEventSchema, await db.from('scenario_events').update(v as never).eq('id', id).select().single())
+            : one(ScenarioEventSchema, await db.from('scenario_events').insert(v as never).select().single());
+        }),
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('scenario_events').delete().eq('id', id).select('id');
           if (error) throw fromDatabaseError(error);
           if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
         }),

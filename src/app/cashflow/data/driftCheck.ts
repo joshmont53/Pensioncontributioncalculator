@@ -5,7 +5,7 @@
 
 import type {
   AgeAtDeathSet, EmploymentDetails, Income, IncomeSave, SelfEmploymentDetails, AssumptionOverride, AssumptionOverrideCreate, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, ClientOpen, Person, PersonCreate,
-  Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave, DbPension, DbPensionSave, Annuity, AnnuitySave,
+  Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave, DbPension, DbPensionSave, Annuity, AnnuitySave, ScenarioEvent, ScenarioEventSave,
 } from '@calc/core/cashflow';
 import type { Database } from './database.types';
 import type { Camelize } from './caseConvert';
@@ -42,6 +42,8 @@ export const driftCheck: {
   client_opens: [MatchesRow<ClientOpen, RowOf<'client_opens'>>, FitsInsert<Pick<ClientOpen, 'clientId'>, InsertOf<'client_opens'>>];
   db_pensions: [MatchesRow<DbPension, RowOf<'db_pensions'>>, FitsInsert<DbPensionSave, InsertOf<'db_pensions'>>];
   annuities: [MatchesRow<Annuity, RowOf<'annuities'>>, FitsInsert<AnnuitySave, InsertOf<'annuities'>>];
+  // params is JSONB (Json in the types), checked by Zod per event type, so it's left out of the column match
+  scenario_events: [MatchesRow<Omit<ScenarioEvent, 'params'>, Omit<RowOf<'scenario_events'>, 'params'>>, FitsInsert<ScenarioEventSave, InsertOf<'scenario_events'>>];
   state_pensions: [MatchesRow<StatePension, RowOf<'state_pensions'>>, FitsInsert<StatePensionSave, InsertOf<'state_pensions'>>];
   self_employment_details: [MatchesRow<SelfEmploymentDetails, RowOf<'self_employment_details'>>, FitsInsert<NonNullable<IncomeSave['selfEmployment']>, InsertOf<'self_employment_details'>>];
 } = {
@@ -59,4 +61,5 @@ export const driftCheck: {
   state_pensions: [true, true],
   db_pensions: [true, true],
   annuities: [true, true],
+  scenario_events: [true, true],
 };

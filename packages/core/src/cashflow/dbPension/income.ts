@@ -32,7 +32,9 @@ export type DbPensionFacts = Pick<
   | 'id' | 'personId' | 'schemeName' | 'annualPension' | 'pensionAsAt' | 'inPayment' | 'normalRetirementAge' | 'startAgeYears' | 'startAgeMonths'
   | 'revaluationType' | 'revaluationRate' | 'revaluationCap' | 'increaseType' | 'increaseRate' | 'increaseCap'
   | 'earlyRetirementFactor' | 'lateRetirementFactor' | 'commutationFactor' | 'taxFreeCash' | 'taxFreeCashAmount'
->;
+>
+  // used on death, from Phase 8; for now only noted
+  & Partial<Pick<DbPension, 'survivorRate'>>;
 
 /** Looks up a year's settings (including years before the projection, for an amount's own year). */
 export type DbSettingLookup = (year: number) => Pick<YearConfig, 'year' | 'values'>;

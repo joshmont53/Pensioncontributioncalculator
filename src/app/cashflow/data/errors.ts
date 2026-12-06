@@ -51,6 +51,9 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   assumption_overrides_years: 'The last year can’t be before the first year.',
   assumption_overrides_scope_target: 'An override must belong to the right adviser default, case or scenario.',
   assumption_overrides_key_format: 'Unknown setting.',
+  // FAT-159 scenario choices (20261206040000_scenario_events.sql)
+  scenario_events_one_state_pension_choice: 'This scenario already has a State Pension choice for this person.',
+  scenario_events_one_db_pension_choice: 'This scenario already has a choice for this scheme.',
 };
 
 const CODE_DEFAULTS: Record<string, [RepositoryErrorCode, string]> = {

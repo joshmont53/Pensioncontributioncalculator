@@ -6,7 +6,7 @@ import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvid
 import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { signedIn } from '../../tests/cashflow/renderCashFlow';
 import {
-  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, OWNER,
+  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeScenarioEvent, OWNER,
 } from '../../tests/cashflow/fakeRepository';
 import '../../src/styles/index.css';
 import { KitGallery } from './KitGallery';
@@ -50,9 +50,16 @@ const data = {
     makeStatePension(model, bob.id, { qualifyingYears: 24, qualifyingYearsAsAt: '2026-06-01', deferralYears: 1 }),
   ],
   dbPensions: [
-    makeDbPension(model, ann.id, {
+    makeDbPension(model, ann.id, { id: id(11),
       schemeName: 'NHS Pension Scheme', annualPension: 14_000, startAgeYears: 62, revaluationCap: 0.025, increaseCap: 0.025,
       earlyRetirementFactor: 0.04, commutationFactor: 12, taxFreeCash: 'maximum',
+    }),
+  ],
+  // "Retire at 60" takes Ann's NHS pension at 60 (the scheme's default: 62), with the most tax-free cash
+  scenarioEvents: [
+    makeScenarioEvent(retireEarly, {
+      eventType: 'take_db_pension', personId: ann.id, dbPensionId: id(11),
+      params: { startAgeYears: 60, startAgeMonths: 0, taxFreeCash: 'maximum', taxFreeCashAmount: null },
     }),
   ],
   // Ravi (born 1963) already has an RPI annuity capped at 5%

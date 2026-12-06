@@ -19,6 +19,7 @@ import {
   StatePensionSaveSchema, type StatePension, type StatePensionSave,
   DbPensionSaveSchema, type DbPension, type DbPensionSave,
   AnnuitySaveSchema, type Annuity, type AnnuitySave,
+  ScenarioEventSaveSchema, type ScenarioEvent, type ScenarioEventSave,
 } from '@calc/core/cashflow';
 import { RepositoryError, toRepositoryError } from '../../src/app/cashflow/data/errors';
 import type { CashFlowRepository } from '../../src/app/cashflow/data/repository';
@@ -96,6 +97,14 @@ export function makeAnnuity(c: Pick<Case, 'id' | 'clientId'>, personId: string, 
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, provider: 'Acme Life', annualAmount: 6_000, amountAsAt: '2026-06-01',
     increaseType: 'none', increaseRate: null, increaseCap: null, endDate: null, guaranteeYears: null, jointLifePersonId: null, jointLifeRate: null,
     createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+export function makeScenarioEvent(s: Pick<Scenario, 'id' | 'caseId'>, over: Partial<ScenarioEvent> & Pick<ScenarioEvent, 'eventType' | 'params'>): ScenarioEvent {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: s.caseId, scenarioId: s.id, personId: null, statePensionId: null, dbPensionId: null,
+    triggerKind: null, triggerValue: null, sortOrder: 0, createdAt: t, updatedAt: t, ...over,
   };
 }
 
@@ -189,6 +198,7 @@ export interface FakeData {
   statePensions?: StatePension[];
   dbPensions?: DbPension[];
   annuities?: Annuity[];
+  scenarioEvents?: ScenarioEvent[];
   clientOpens?: ClientOpen[];
 }
 
@@ -211,6 +221,7 @@ export function fakeRepository(initial: FakeData = {}) {
     statePensions: [...(initial.statePensions ?? [])],
     dbPensions: [...(initial.dbPensions ?? [])],
     annuities: [...(initial.annuities ?? [])],
+    scenarioEvents: [...(initial.scenarioEvents ?? [])],
     clientOpens: [...(initial.clientOpens ?? [])],
   };
 
@@ -349,11 +360,23 @@ export function fakeRepository(initial: FakeData = {}) {
         for (const p of db.profiles.filter((x) => x.caseId === src.id)) {
           db.profiles.push(makeProfile(c, p.personId, { ageAtDeath: p.ageAtDeath }));
         }
+        const newPension = new Map<string, string>();
         for (const sp of db.statePensions.filter((x) => x.caseId === src.id)) {
-          db.statePensions.push(makeStatePension(c, sp.personId, { ...sp, id: newId(), caseId: c.id }));
+          const copy = makeStatePension(c, sp.personId, { ...sp, id: newId(), caseId: c.id });
+          db.statePensions.push(copy);
+          newPension.set(sp.id, copy.id);
         }
         for (const d of db.dbPensions.filter((x) => x.caseId === src.id)) {
-          db.dbPensions.push(makeDbPension(c, d.personId, { ...d, id: newId(), caseId: c.id }));
+          const copy = makeDbPension(c, d.personId, { ...d, id: newId(), caseId: c.id });
+          db.dbPensions.push(copy);
+          newPension.set(d.id, copy.id);
+        }
+        // scenario choices, pointing at the copied scenarios and pensions
+        for (const e of db.scenarioEvents.filter((x) => x.caseId === src.id && newScenario.has(x.scenarioId))) {
+          db.scenarioEvents.push(makeScenarioEvent({ id: newScenario.get(e.scenarioId)!, caseId: c.id }, {
+            ...e, id: newId(), statePensionId: e.statePensionId && newPension.get(e.statePensionId)!, dbPensionId: e.dbPensionId && newPension.get(e.dbPensionId)!,
+            caseId: c.id, scenarioId: newScenario.get(e.scenarioId)!,
+          }));
         }
         for (const a of db.annuities.filter((x) => x.caseId === src.id)) {
           db.annuities.push(makeAnnuity(c, a.personId, { ...a, id: newId(), caseId: c.id }));
@@ -399,6 +422,7 @@ export function fakeRepository(initial: FakeData = {}) {
         });
         db.scenarios.push(sc);
         for (const o of db.overrides.filter((x) => x.scenarioId === src.id)) db.overrides.push(makeOverride({ ...o, id: newId(), scenarioId: sc.id }));
+        for (const e of db.scenarioEvents.filter((x) => x.scenarioId === src.id)) db.scenarioEvents.push(makeScenarioEvent(sc, { ...e, id: newId(), scenarioId: sc.id }));
         return { ...sc };
       }),
       setBase: vi.fn(async (id: string) => {
@@ -457,6 +481,8 @@ export function fakeRepository(initial: FakeData = {}) {
         const i = db.dbPensions.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.dbPensions.splice(i, 1);
+        // the database cascades to the scenario choices about it
+        for (let j = db.scenarioEvents.length - 1; j >= 0; j--) if (db.scenarioEvents[j].dbPensionId === id) db.scenarioEvents.splice(j, 1);
       }),
     },
     annuities: {
@@ -476,6 +502,29 @@ export function fakeRepository(initial: FakeData = {}) {
         db.annuities.splice(i, 1);
       }),
     },
+    scenarioEvents: {
+      listAll: vi.fn(async () => db.scenarioEvents.map((x) => ({ ...x }))),
+      listByCase: vi.fn(async (caseId: string) => db.scenarioEvents.filter((x) => x.caseId === caseId).map((x) => ({ ...x }))),
+      /** Like the real one: every field is replaced; one choice per pension per scenario. */
+      save: vi.fn(async (id: string | null, input: ScenarioEventSave) => {
+        const v = check(ScenarioEventSaveSchema, input);
+        const row = {
+          statePensionId: null, dbPensionId: null, ...v, params: { ...v.params } as Record<string, unknown>,
+        };
+        if (id) return patch(db.scenarioEvents, id, row);
+        const clash = db.scenarioEvents.some((x) => x.scenarioId === row.scenarioId
+          && ((row.statePensionId && x.statePensionId === row.statePensionId) || (row.dbPensionId && x.dbPensionId === row.dbPensionId)));
+        if (clash) throw new RepositoryError('conflict', 'This scenario already has a choice for this pension.');
+        const made = makeScenarioEvent({ id: row.scenarioId, caseId: row.caseId }, row);
+        db.scenarioEvents.push(made);
+        return { ...made };
+      }),
+      delete: vi.fn(async (id: string) => {
+        const i = db.scenarioEvents.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.scenarioEvents.splice(i, 1);
+      }),
+    },
     statePensions: {
       listAll: vi.fn(async () => db.statePensions.map((x) => ({ ...x }))),
       listByCase: vi.fn(async (caseId: string) => db.statePensions.filter((x) => x.caseId === caseId).map((x) => ({ ...x }))),
@@ -492,6 +541,8 @@ export function fakeRepository(initial: FakeData = {}) {
         const i = db.statePensions.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.statePensions.splice(i, 1);
+        // the database cascades to the scenario choices about it
+        for (let j = db.scenarioEvents.length - 1; j >= 0; j--) if (db.scenarioEvents[j].statePensionId === id) db.scenarioEvents.splice(j, 1);
       }),
     },
     overrides: {

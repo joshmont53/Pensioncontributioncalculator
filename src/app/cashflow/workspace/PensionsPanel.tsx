@@ -1,14 +1,16 @@
 import { useState, type ReactNode } from 'react';
-import type { Annuity, AnnuitySave, DbPension, DbPensionSave, Person, StatePension, StatePensionSave } from '@calc/core/cashflow';
+import type { Annuity, AnnuitySave, DbPension, DbPensionSave, Person, Scenario, ScenarioEvent, ScenarioEventSave, StatePension, StatePensionSave } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError, Menu, MenuItem, MenuNote } from '../../kit';
 import { annuitySummary } from '../annuities';
 import { fullName } from '../clients';
 import { AnnuityForm } from '../components/AnnuityForm';
 import { DbPensionForm } from '../components/DbPensionForm';
+import { PensionChoice } from '../components/PensionChoice';
 import { StatePensionForm } from '../components/StatePensionForm';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { dbPensionSummary } from '../dbPensions';
+import { choiceFor } from '../scenarioChoices';
 import { statePensionSummary } from '../statePensions';
 
 interface Props {
@@ -20,6 +22,9 @@ interface Props {
   statePensions: StatePension[];
   dbPensions?: DbPension[];
   annuities?: Annuity[];
+  /** The open scenario and the case's scenario choices (FAT-159): a scenario other than the base can change a pension's default choice. */
+  scenario?: Scenario | null;
+  events?: ScenarioEvent[];
   /** Opens this record's form straight away (from the Income section's link). */
   initialOpen?: string | null;
   reload: () => void;
@@ -32,7 +37,7 @@ type Deleting = { kind: 'state'; record: StatePension } | { kind: 'db'; record: 
  * State Pension (FAT-63), defined benefit schemes (FAT-64) and annuities already being paid (FAT-65).
  * Grouped by person; each record opens into its form in place.
  */
-export function PensionsPanel({ caseId, clientId, valuationDate, people, statePensions, dbPensions = [], annuities = [], initialOpen = null, reload }: Props) {
+export function PensionsPanel({ caseId, clientId, valuationDate, people, statePensions, dbPensions = [], annuities = [], scenario = null, events = [], initialOpen = null, reload }: Props) {
   const repo = useRepository();
   const [open, setOpen] = useState<string | 'new-state' | 'new-db' | 'new-annuity' | null>(initialOpen);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
@@ -59,6 +64,23 @@ export function PensionsPanel({ caseId, clientId, valuationDate, people, statePe
     reload();
   }
 
+  async function saveChoice(id: string | null, values: ScenarioEventSave) {
+    await repo.scenarioEvents.save(id, values);
+    reload();
+  }
+  async function clearChoice(id: string) {
+    await repo.scenarioEvents.delete(id);
+    reload();
+  }
+  /** The scenario's choice strip under a State Pension or DB row; none for the base scenario or a scheme already being paid. */
+  const choice = (target: Parameters<typeof PensionChoice>[0]['target']) =>
+    scenario && !scenario.isBase && !(target.kind === 'db' && target.record.inPayment) ? (
+      <PensionChoice
+        scenario={scenario} target={target} event={choiceFor(events, scenario.id, target.record)}
+        onSave={saveChoice} onClear={clearChoice}
+      />
+    ) : null;
+
   async function saveAnnuity(id: string | null, values: AnnuitySave) {
     await repo.annuities.save(id, values);
     reload();
@@ -84,7 +106,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, people, statePe
   );
 
   /** A record's row; it opens into its form. */
-  const row = (id: string, label: string, title: string, badge: string | null, summary: string, form: ReactNode) => {
+  const row = (id: string, label: string, title: string, badge: string | null, summary: string, form: ReactNode, below: ReactNode = null) => {
     const isOpen = open === id;
     return (
       <li key={id} aria-label={label} className={`rounded-xl border ${isOpen ? 'border-brand' : 'border-line'}`}>
@@ -101,7 +123,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, people, statePe
             <span className="mt-0.5 block text-ink-muted">{summary}</span>
           </span>
         </button>
-        {isOpen && form}
+        {isOpen ? form : below}
       </li>
     );
   };
@@ -163,7 +185,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, people, statePe
                     caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={[person]} record={sp}
                     label={`Edit ${label}`} onSave={saveState} onDone={() => setOpen(null)} extra={deleteButton(label, { kind: 'state', record: sp })}
                   />
-                ));
+                ), choice({ kind: 'state', record: sp }));
               })}
               {dbPensions.filter((d) => d.personId === personId).map((d) => {
                 const label = `${d.schemeName}, ${nameOf(personId)}`;
@@ -172,7 +194,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, people, statePe
                     caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={[person]} record={d}
                     label={`Edit ${label}`} onSave={(v) => saveDb(d.id, v)} onDone={() => setOpen(null)} extra={deleteButton(label, { kind: 'db', record: d })}
                   />
-                ));
+                ), choice({ kind: 'db', record: d }));
               })}
               {annuities.filter((a) => a.personId === personId).map((a) => {
                 const label = `${a.provider} annuity, ${nameOf(personId)}`;
@@ -189,6 +211,9 @@ export function PensionsPanel({ caseId, clientId, valuationDate, people, statePe
       })}
 
       <p className="pt-3 text-sm text-ink-muted">
+        {scenario?.isBase && (statePensions.length > 0 || dbPensions.some((d) => !d.inPayment)) && (
+          <>The base scenario uses each pension’s own choices. To try a different deferral or retirement age, open another scenario: its choices show under each pension. </>
+        )}
         The income each pension and annuity pays is worked out in the projection and shown under Income. It’s taxed as income, with no National Insurance; tax-free cash isn’t taxed. Buying an annuity with a pension pot is a scenario decision, from Phase 7.
       </p>
 
@@ -196,7 +221,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, people, statePe
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={`Delete ${deleting?.kind === 'db' ? deleting.record.schemeName : deleting?.kind === 'annuity' ? `the ${deleting.record.provider} annuity` : 'State Pension'}?`}
-        description="It is removed from this case and every scenario in it. Clones of the case keep their own copy."
+        description={`It is removed from this case and every scenario in it${deleting && deleting.kind !== 'annuity' && events.some((e) => e.statePensionId === deleting.record.id || e.dbPensionId === deleting.record.id) ? ', with the scenario choices about it' : ''}. Clones of the case keep their own copy.`}
         confirmLabel={deleting?.kind === 'db' ? 'Delete scheme' : deleting?.kind === 'annuity' ? 'Delete annuity' : 'Delete State Pension'}
         onConfirm={() => deleting && remove(deleting)}
       />

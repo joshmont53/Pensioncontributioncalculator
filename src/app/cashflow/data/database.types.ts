@@ -716,6 +716,94 @@ export type Database = {
           },
         ]
       }
+      scenario_events: {
+        Row: {
+          case_id: string
+          created_at: string
+          db_pension_id: string | null
+          event_type: string
+          id: string
+          owner_id: string
+          params: NonNullable<Json>
+          person_id: string | null
+          scenario_id: string
+          sort_order: number
+          state_pension_id: string | null
+          trigger_kind: string | null
+          trigger_value: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          case_id: string
+          created_at?: string
+          db_pension_id?: string | null
+          event_type: string
+          id?: string
+          owner_id?: string
+          params?: NonNullable<Json>
+          person_id?: string | null
+          scenario_id: string
+          sort_order?: number
+          state_pension_id?: string | null
+          trigger_kind?: string | null
+          trigger_value?: number | null
+          updated_at?: string
+        }
+        Update: {
+          case_id?: string
+          created_at?: string
+          db_pension_id?: string | null
+          event_type?: string
+          id?: string
+          owner_id?: string
+          params?: NonNullable<Json>
+          person_id?: string | null
+          scenario_id?: string
+          sort_order?: number
+          state_pension_id?: string | null
+          trigger_kind?: string | null
+          trigger_value?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scenario_events_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "scenario_events_db_pension_id_case_id_fkey"
+            columns: ["db_pension_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "db_pensions"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "scenario_events_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scenario_events_scenario_id_case_id_fkey"
+            columns: ["scenario_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "scenarios"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "scenario_events_state_pension_id_case_id_fkey"
+            columns: ["state_pension_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "state_pensions"
+            referencedColumns: ["id", "case_id"]
+          },
+        ]
+      }
       scenarios: {
         Row: {
           archived_at: string | null
