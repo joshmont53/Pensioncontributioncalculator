@@ -1,0 +1,50 @@
+{
+  "id": "projection-025",
+  "title": "Partial new State Pension (20 qualifying years) plus £50,000 salary over State Pension age",
+  "phase": "3a",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1959-12-01",
+        "sex": "female"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 50000
+      }
+    ],
+    "statePensions": [
+      {
+        "person": "ann",
+        "qualifyingYears": 20,
+        "qualifyingYearsAsAt": "2025-12-01"
+      }
+    ]
+  },
+  "expected": {
+    "ann.statePension": 7170.06,
+    "ann.grossIncome": 57170.06,
+    "ann.basicRateTax": 7540,
+    "ann.higherRateTax": 2760.02,
+    "ann.incomeTax": 10300.02,
+    "ann.class1": 0,
+    "ann.totalTax": 10300.02,
+    "ann.netIncome": 46870.03
+  },
+  "workings": [
+    "Ann, born 1 December 1959, reached State Pension age (66) on 1 December 2025, before the projection, so the State Pension is paid for all 52 weeks of 2026/27. Her 20 qualifying years are counted to that date, so no more are added.",
+    "State Pension = 20/35 × £241.30 = £137.885714 a week × 52 = £7,170.057143 → £7,170.06.",
+    "Gross = £50,000 + £7,170.057143 = £57,170.057143. Taxable = £57,170.057143 − £12,570 = £44,600.057143.",
+    "Basic rate £37,700 × 20% = £7,540. Higher rate £6,900.057143 × 40% = £2,760.022857 → £2,760.02. Income tax £10,300.022857 → £10,300.02.",
+    "Over State Pension age all year, so no Class 1 NI on the salary. Net = £57,170.057143 − £10,300.022857 = £46,870.034286 → £46,870.03."
+  ],
+  "source": "New State Pension: full rate £241.30 a week in 2026/27, £250.70 in 2027/28, then the triple lock (highest of CPI 2%, earnings 3.5% and 2.5%) rounded to the nearest 5p: £259.45 in 2028/29, £268.55 in 2029/30 (docs/cashflow/tax-tables.md). Pensions Act 2014 ss3-4 (full rate × qualifying years / 35, minimum 10 years) and s17 + SI 2015/173 reg 10 (deferral: 1% for each 9 weeks). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). No Class 1 or Class 4 NI after State Pension age (SSCBA 1992 s6(1)(c) and s11/15(3)(b)).",
+  "signedOff": null
+}

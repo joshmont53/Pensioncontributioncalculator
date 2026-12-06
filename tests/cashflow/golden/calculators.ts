@@ -4,7 +4,10 @@
 
 import { z } from 'zod';
 import { computeTax, DEFAULT_CONFIG } from '@calc/core';
-import { cashReserveId, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, TAX_RESIDENCIES } from '@calc/core/cashflow';
+import {
+  cashReserveId, DB_INDEXATION_TYPES, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES,
+  TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, type ScenarioChoice,
+} from '@calc/core/cashflow';
 import type { GoldenCalculator } from './harness';
 
 function configFor(taxYear: number) {
@@ -35,6 +38,8 @@ const ProjectionYearInput = z.object({
   people: z.array(z.object({
     key: z.string().regex(/^[a-z]+$/),
     dateOfBirth: z.iso.date().nullable().default(null),
+    /** Needed for the State Pension of people born between 6 April 1951 and 5 April 1953. */
+    sex: z.enum(SEXES).nullable().default(null),
     /** Kept late so no one dies inside a fixture's year. */
     ageAtDeath: z.number().int().default(95),
   })).min(1),
@@ -49,6 +54,59 @@ const ProjectionYearInput = z.object({
     escalation: z.enum(ESCALATION_TYPES).default('none'),
     escalationRate: z.number().nullable().default(null),
   })),
+  /** State Pension records (FAT-63), at most one a person. */
+  statePensions: z.array(z.object({
+    person: z.string(),
+    forecastWeekly: z.number().nullable().default(null),
+    basicWeekly: z.number().nullable().default(null),
+    additionalWeekly: z.number().nullable().default(null),
+    weeklyAsAt: z.iso.date().nullable().default(null),
+    qualifyingYears: z.number().int().nullable().default(null),
+    qualifyingYearsAsAt: z.iso.date().nullable().default(null),
+    continueAccruing: z.boolean().default(false),
+    deferralYears: z.number().int().default(0),
+  })).default([]),
+  /** Defined benefit pensions (FAT-64); `id` names the scheme for scenario choices. */
+  dbPensions: z.array(z.object({
+    id: z.string(),
+    person: z.string(),
+    annualPension: z.number(),
+    pensionAsAt: z.iso.date(),
+    inPayment: z.boolean().default(false),
+    normalRetirementAge: z.number().int(),
+    startAgeYears: z.number().int().nullable().default(null),
+    startAgeMonths: z.number().int().default(0),
+    revaluationType: z.enum(DB_INDEXATION_TYPES).default('none'),
+    revaluationRate: z.number().nullable().default(null),
+    revaluationCap: z.number().nullable().default(null),
+    increaseType: z.enum(DB_INDEXATION_TYPES).default('none'),
+    increaseRate: z.number().nullable().default(null),
+    increaseCap: z.number().nullable().default(null),
+    earlyRetirementFactor: z.number().default(0),
+    lateRetirementFactor: z.number().default(0),
+    commutationFactor: z.number().nullable().default(null),
+    taxFreeCash: z.enum(TAX_FREE_CASH_CHOICES).default('none'),
+    taxFreeCashAmount: z.number().nullable().default(null),
+  })).default([]),
+  /** Annuities being paid (FAT-65). */
+  annuities: z.array(z.object({
+    id: z.string(),
+    person: z.string(),
+    annualAmount: z.number(),
+    amountAsAt: z.iso.date(),
+    increaseType: z.enum(DB_INDEXATION_TYPES).default('none'),
+    increaseRate: z.number().nullable().default(null),
+    increaseCap: z.number().nullable().default(null),
+    endDate: z.iso.date().nullable().default(null),
+  })).default([]),
+  /** The scenario's pension choices (FAT-159); with any, the scenario isn't the base. */
+  scenarioChoices: z.array(z.discriminatedUnion('type', [
+    z.object({ type: z.literal('defer_state_pension'), person: z.string(), deferralYears: z.number().int() }),
+    z.object({
+      type: z.literal('take_db_pension'), dbPension: z.string(), startAgeYears: z.number().int().nullable(), startAgeMonths: z.number().int().default(0),
+      taxFreeCash: z.enum(TAX_FREE_CASH_CHOICES).default('none'), taxFreeCashAmount: z.number().nullable().default(null),
+    }),
+  ])).default([]),
 });
 
 export const CALCULATORS: Record<string, GoldenCalculator> = {
@@ -61,7 +119,7 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
     const v = ProjectionYearInput.parse(input);
     const start = v.startTaxYear ?? taxYear;
     const people = v.people.map((p) => ({
-      id: p.key, firstName: p.key, lastName: 'Golden', dateOfBirth: p.dateOfBirth, sex: null, taxResidency: 'ruk' as const,
+      id: p.key, firstName: p.key, lastName: 'Golden', dateOfBirth: p.dateOfBirth, sex: p.sex, taxResidency: 'ruk' as const,
       isClient: true, dateOfDeath: null, archivedAt: null,
     }));
     const incomes = v.incomes.map((i, n) => {
@@ -73,14 +131,38 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         selfEmployment: i.type === 'self_employment' ? { usesTradingAllowance: i.usesTradingAllowance } : null,
       };
     });
+    const known = (what: string, person: string) => {
+      if (!people.some((p) => p.id === person)) throw new Error(`${what} belongs to unknown person "${person}"`);
+      return person;
+    };
+    const statePensions = v.statePensions.map(({ person, ...sp }) => ({ ...sp, id: `sp-${person}`, personId: known('A State Pension', person) }));
+    const dbPensions = v.dbPensions.map(({ person, ...d }) => ({ ...d, schemeName: d.id, personId: known(`Scheme ${d.id}`, person) }));
+    const annuities = v.annuities.map(({ person, ...a }) => ({ ...a, provider: a.id, personId: known(`Annuity ${a.id}`, person) }));
+    const events: ScenarioChoice[] = v.scenarioChoices.map((c, n) => {
+      if (c.type === 'defer_state_pension') {
+        if (!statePensions.some((sp) => sp.personId === c.person)) throw new Error(`Choice ${n + 1}: "${c.person}" has no State Pension`);
+        return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: `sp-${c.person}`, dbPensionId: null, params: { deferralYears: c.deferralYears } };
+      }
+      if (!dbPensions.some((d) => d.id === c.dbPension)) throw new Error(`Choice ${n + 1}: no scheme "${c.dbPension}"`);
+      const { type, dbPension, ...params } = c;
+      return { id: `choice-${n + 1}`, eventType: type, statePensionId: null, dbPensionId: dbPension, params };
+    });
     const projection = project(
-      { caseRecord: { id: 'case', startTaxYear: start, valuationDate: `${start}-06-01` }, people, profiles: v.people.map((p) => ({ personId: p.key, ageAtDeath: p.ageAtDeath })), incomes },
-      { id: 'scenario', caseId: 'case' },
+      {
+        caseRecord: { id: 'case', startTaxYear: start, valuationDate: `${start}-06-01` }, people, profiles: v.people.map((p) => ({ personId: p.key, ageAtDeath: p.ageAtDeath })), incomes,
+        statePensions, dbPensions, annuities,
+      },
+      { id: 'scenario', caseId: 'case', isBase: events.length === 0, events },
       { overrides: [] },
     );
+    const unread = projection.warnings.filter((w) => /scenario pension choice couldn’t be read/.test(w));
+    if (unread.length) throw new Error(unread.join(' '));
     const y = projection.years.find((x) => x.year === taxYear);
     if (!y) throw new Error(`${taxYear} isn’t in the projection`);
 
+    /** A person's income of one kind in the year (audit line ids `<year>:income:<kind>:<id>`). */
+    const income = (person: string, kind: string) =>
+      y.lines.filter((l) => l.personId === person && l.id.startsWith(`${taxYear}:income:${kind}:`)).reduce((t, l) => t + l.amount, 0);
     const out: Record<string, number> = {};
     for (const p of y.people) {
       const k = p.personId;
@@ -103,6 +185,10 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         [`${k}.nationalInsurance`]: ni?.total ?? 0,
         [`${k}.totalTax`]: p.tax,
         [`${k}.netIncome`]: p.netIncome,
+        [`${k}.statePension`]: income(k, 'state-pension'),
+        [`${k}.dbPension`]: income(k, 'db-pension'),
+        [`${k}.taxFreeCash`]: income(k, 'db-tax-free-cash'),
+        [`${k}.annuity`]: income(k, 'annuity'),
         [`${k}.cashReserve`]: y.assets.find((a) => a.assetId === cashReserveId(k))?.closing ?? 0,
       });
     }

@@ -1,0 +1,48 @@
+{
+  "id": "projection-026",
+  "title": "Full new State Pension uprated by the triple lock to 2029/30, plus £25,000 self-employed profit over State Pension age",
+  "phase": "3a",
+  "calculator": "projection.year",
+  "taxYear": 2029,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "bob",
+        "dateOfBirth": "1958-05-10",
+        "sex": "male"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "bob",
+        "type": "self_employment",
+        "amount": 25000
+      }
+    ],
+    "statePensions": [
+      {
+        "person": "bob",
+        "forecastWeekly": 241.3,
+        "weeklyAsAt": "2026-06-01"
+      }
+    ]
+  },
+  "expected": {
+    "bob.statePension": 13964.6,
+    "bob.grossIncome": 38964.6,
+    "bob.incomeTax": 5278.92,
+    "bob.class4": 0,
+    "bob.totalTax": 5278.92,
+    "bob.netIncome": 33685.68
+  },
+  "workings": [
+    "Bob, born 10 May 1958, reached State Pension age (66) on 10 May 2024, so the State Pension is paid for all 52 weeks of 2029/30.",
+    "His forecast is the full rate, £241.30 a week at 1 June 2026, so it rises with the full rate: 2027/28 £250.70 (announced); 2028/29 £250.70 × 1.035 (earnings, the highest of the triple lock) = £259.4745 → £259.45; 2029/30 £259.45 × 1.035 = £268.530750 → £268.55.",
+    "£241.30 × (£268.55 / £241.30) = £268.55 a week × 52 = £13,964.60.",
+    "Gross = £25,000 + £13,964.60 = £38,964.60. Income tax (£38,964.60 − £12,570) × 20% = £26,394.60 × 20% = £5,278.92.",
+    "Class 4 isn’t due from the tax year after State Pension age (2025/26 on). Net = £38,964.60 − £5,278.92 = £33,685.68."
+  ],
+  "source": "New State Pension: full rate £241.30 a week in 2026/27, £250.70 in 2027/28, then the triple lock (highest of CPI 2%, earnings 3.5% and 2.5%) rounded to the nearest 5p: £259.45 in 2028/29, £268.55 in 2029/30 (docs/cashflow/tax-tables.md). Pensions Act 2014 ss3-4 (full rate × qualifying years / 35, minimum 10 years) and s17 + SI 2015/173 reg 10 (deferral: 1% for each 9 weeks). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). No Class 1 or Class 4 NI after State Pension age (SSCBA 1992 s6(1)(c) and s11/15(3)(b)).",
+  "signedOff": null
+}
