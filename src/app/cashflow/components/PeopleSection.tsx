@@ -1,15 +1,11 @@
 import { useState } from 'react';
 import { ageOn, householdRoles, type Person, type Relationship } from '@calc/core/cashflow';
-import { Badge } from '../../components/ui/badge';
-import { Button } from '../../components/ui/button';
-import { Label } from '../../components/ui/label';
-import { Switch } from '../../components/ui/switch';
+import { Badge, Button, ConfirmDialog, Label, Switch } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
-import { formatDate, todayIso } from '../format';
+import { formatDate, todayIso } from '../../format';
 import { ROLE_LABELS, SEX_LABELS, TAX_RESIDENCY_LABELS } from '../labels';
-import { ConfirmDialog } from './form';
 import { PersonFormDialog } from './PersonFormDialog';
 import { Section } from './Section';
 
@@ -55,7 +51,7 @@ export function PeopleSection({ clientId, people, relationships, reload }: Props
             {archivedCount > 0 && (
               <div className="flex items-center gap-2">
                 <Switch id="show-archived-people" checked={showArchived} onCheckedChange={setShowArchived} />
-                <Label htmlFor="show-archived-people" className="text-sm text-[#8a8a84]">
+                <Label htmlFor="show-archived-people" className="text-sm text-ink-muted">
                   Show archived ({archivedCount})
                 </Label>
               </div>
@@ -72,43 +68,43 @@ export function PeopleSection({ clientId, people, relationships, reload }: Props
             const roles = householdRoles(p, people, relationships, today);
             const alive = !p.dateOfDeath || p.dateOfDeath > today;
             return (
-              <li key={p.id} aria-label={name} className={`rounded-xl border border-black/8 p-4 text-sm ${p.archivedAt ? 'opacity-60' : ''}`}>
+              <li key={p.id} aria-label={name} className={`rounded-xl border border-line p-4 text-sm ${p.archivedAt ? 'opacity-60' : ''}`}>
                 <div className="flex flex-wrap items-center gap-2 mb-2">
-                  <span className="font-medium text-[#1a1a18]">{name}</span>
+                  <span className="font-medium text-ink">{name}</span>
                   {roles.map((r) => (
-                    <Badge key={r} variant={r === 'client' ? 'default' : 'secondary'}>
+                    <Badge key={r} tone={r === 'client' ? 'brand' : 'neutral'}>
                       {ROLE_LABELS[r]}
                     </Badge>
                   ))}
-                  {p.archivedAt && <Badge variant="outline">Archived</Badge>}
+                  {p.archivedAt && <Badge tone="outline">Archived</Badge>}
                 </div>
-                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[#8a8a84]">
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-ink-muted">
                   <dt>Born</dt>
-                  <dd className="text-[#1a1a18]">
+                  <dd className="text-ink">
                     {p.dateOfBirth ? `${formatDate(p.dateOfBirth)}${alive ? ` (age ${ageOn(p.dateOfBirth, today)})` : ''}` : 'Not recorded'}
                   </dd>
                   {p.dateOfDeath && (
                     <>
                       <dt>Died</dt>
-                      <dd className="text-[#1a1a18]">{formatDate(p.dateOfDeath)}</dd>
+                      <dd className="text-ink">{formatDate(p.dateOfDeath)}</dd>
                     </>
                   )}
                   <dt>Sex</dt>
-                  <dd className="text-[#1a1a18]">{p.sex ? SEX_LABELS[p.sex] : 'Not recorded'}</dd>
+                  <dd className="text-ink">{p.sex ? SEX_LABELS[p.sex] : 'Not recorded'}</dd>
                   <dt>Tax</dt>
-                  <dd className="text-[#1a1a18]">{TAX_RESIDENCY_LABELS[p.taxResidency]}</dd>
+                  <dd className="text-ink">{TAX_RESIDENCY_LABELS[p.taxResidency]}</dd>
                 </dl>
-                {p.notes && <p className="mt-2 text-[#1a1a18] whitespace-pre-line">{p.notes}</p>}
+                {p.notes && <p className="mt-2 text-ink whitespace-pre-line">{p.notes}</p>}
                 <div className="mt-3 flex gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setEditing(p)} aria-label={`Edit ${name}`}>
+                  <Button variant="secondary" size="sm" onClick={() => setEditing(p)} aria-label={`Edit ${name}`}>
                     Edit
                   </Button>
                   {p.archivedAt ? (
-                    <Button variant="outline" size="sm" onClick={() => act(() => repo.people.restore(p.id))} aria-label={`Restore ${name}`}>
+                    <Button variant="secondary" size="sm" onClick={() => act(() => repo.people.restore(p.id))} aria-label={`Restore ${name}`}>
                       Restore
                     </Button>
                   ) : (
-                    <Button variant="outline" size="sm" onClick={() => setArchiving(p)} aria-label={`Archive ${name}`}>
+                    <Button variant="secondary" size="sm" onClick={() => setArchiving(p)} aria-label={`Archive ${name}`}>
                       Archive
                     </Button>
                   )}

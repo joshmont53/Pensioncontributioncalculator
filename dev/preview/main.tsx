@@ -1,0 +1,56 @@
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { AuthProvider } from '../../src/app/cashflow/auth/AuthProvider';
+import { CashFlowRoutes } from '../../src/app/cashflow/CashFlowApp';
+import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvider';
+import { signedIn } from '../../tests/cashflow/renderCashFlow';
+import {
+  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario,
+} from '../../tests/cashflow/fakeRepository';
+import '../../src/styles/index.css';
+import { KitGallery } from './KitGallery';
+
+// A sample household with fixed ids, so screens have stable addresses:
+// /cash-flow (clients) and onwards; /kit shows every shared component.
+const id = (n: number) => `00000000-0000-4000-8000-1000000000${String(n).padStart(2, '0')}`;
+const smith = makeClient({ id: id(1), name: 'Smith household', adviserReference: 'SMI-001' });
+const ann = makePerson(smith.id, { id: id(2), firstName: 'Ann', lastName: 'Smith', dateOfBirth: '1981-03-14', sex: 'female', isClient: true });
+const bob = makePerson(smith.id, { id: id(3), firstName: 'Bob', lastName: 'Smith', dateOfBirth: '1978-09-02', sex: 'male', isClient: true });
+const model = makeCase(smith.id, { id: id(4), name: 'Model 2026' });
+const base = makeScenario(model.id, { id: id(5) });
+const retireEarly = makeScenario(model.id, { id: id(6), name: 'Retire at 60', isBase: false, sortOrder: 1 });
+
+const data = {
+  clients: [
+    smith,
+    makeClient({ name: 'Patel household', adviserReference: 'PAT-002' }),
+    makeClient({ name: 'Okafor household', adviserReference: 'OKA-003' }),
+  ],
+  people: [ann, bob],
+  relationships: [makeRelationship(smith.id, ann.id, bob.id)],
+  cases: [model],
+  scenarios: [base, retireEarly],
+  profiles: [makeProfile(model, ann.id, { ageAtDeath: 95 }), makeProfile(model, bob.id, { ageAtDeath: 92 })],
+  incomes: [
+    makeIncome(model, ann.id, { description: 'Acme Ltd salary', amount: 60_000, endTaxYear: 2045, employment: {} }),
+    makeIncome(model, bob.id, {
+      incomeType: 'self_employment', description: 'Consultancy', amount: 20_000, escalationType: 'cpi', endTaxYear: 2042, selfEmployment: {},
+    }),
+  ],
+};
+
+const fake = fakeRepository(data);
+
+createRoot(document.getElementById('root')!).render(
+  <BrowserRouter>
+    <AuthProvider auth={signedIn()}>
+      <RepositoryProvider repository={fake.repository}>
+        <Routes>
+          <Route path="/cash-flow/*" element={<CashFlowRoutes />} />
+          <Route path="/kit" element={<KitGallery />} />
+          <Route path="*" element={<Navigate to="/cash-flow" replace />} />
+        </Routes>
+      </RepositoryProvider>
+    </AuthProvider>
+  </BrowserRouter>,
+);

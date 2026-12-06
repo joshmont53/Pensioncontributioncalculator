@@ -3,18 +3,10 @@ import {
   clientLimitIssue, PersonCreateSchema, SEXES, TAX_RESIDENCIES,
   type Person, type PersonCreate, type Sex, type TaxResidency,
 } from '@calc/core/cashflow';
-import { Button } from '../../components/ui/button';
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '../../components/ui/dialog';
-import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
-import { Switch } from '../../components/ui/switch';
-import { Textarea } from '../../components/ui/textarea';
+import { Button, Field, Input, Label, NativeSelect, Switch, Textarea, FormDialog } from '../../kit';
 import { toRepositoryError } from '../data/errors';
 import { fieldErrors, invalid } from '../formHelpers';
 import { SEX_LABELS, TAX_RESIDENCY_LABELS, TAX_RESIDENCY_NOTES } from '../labels';
-import { Field, NativeSelect } from './form';
 
 type Fields = {
   firstName: string;
@@ -107,83 +99,82 @@ export function PersonFormDialog({ open, onOpenChange, clientId, people, person,
   const residencyNote = TAX_RESIDENCY_NOTES[fields.taxResidency];
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
-        <form onSubmit={submit} noValidate className="space-y-4">
-          <DialogHeader>
-            <DialogTitle>{person ? `Edit ${person.firstName}` : 'Add person'}</DialogTitle>
-            <DialogDescription>Clients, children, beneficiaries and other contacts in this household.</DialogDescription>
-          </DialogHeader>
-
-          <div className="flex items-start gap-3 rounded-lg border border-black/8 p-3">
-            <Switch id="person-is-client" checked={fields.isClient} onCheckedChange={(v) => set('isClient', v)} {...invalid('person-is-client', errors.isClient)} />
-            <div className="space-y-1">
-              <Label htmlFor="person-is-client">Client (modelled in the cash flow)</Label>
-              <p className="text-xs text-[#8a8a84]">Up to two per household. Clients need a date of birth and sex.</p>
-              {errors.isClient && (
-                <p id="person-is-client-error" className="text-sm text-red-700">
-                  {errors.isClient}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="person-first-name" label="First name" error={errors.firstName}>
-              <Input id="person-first-name" value={fields.firstName} onChange={text('firstName')} autoFocus {...invalid('person-first-name', errors.firstName)} />
-            </Field>
-            <Field id="person-last-name" label="Last name (optional)">
-              <Input id="person-last-name" value={fields.lastName} onChange={text('lastName')} />
-            </Field>
-            <Field id="person-dob" label={`Date of birth${required}`} error={errors.dateOfBirth}>
-              <Input id="person-dob" type="date" value={fields.dateOfBirth} onChange={text('dateOfBirth')} {...invalid('person-dob', errors.dateOfBirth)} />
-            </Field>
-            <Field id="person-sex" label={`Sex${required}`} error={errors.sex} hint="Used for life expectancy and State Pension age.">
-              <NativeSelect id="person-sex" value={fields.sex} onChange={text('sex')} {...invalid('person-sex', errors.sex)}>
-                <option value="">Not recorded</option>
-                {SEXES.map((s) => (
-                  <option key={s} value={s}>
-                    {SEX_LABELS[s]}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-          </div>
-
-          <Field id="person-tax-residency" label="Income tax residency" error={errors.taxResidency} hint={residencyNote}>
-            <NativeSelect id="person-tax-residency" value={fields.taxResidency} onChange={text('taxResidency')}>
-              {TAX_RESIDENCIES.map((r) => (
-                <option key={r} value={r}>
-                  {TAX_RESIDENCY_LABELS[r]}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-
-          <Field id="person-dod" label="Date of death (if deceased)" error={errors.dateOfDeath} hint="Record a late spouse here; their unused nil-rate band can pass to the survivor.">
-            <Input id="person-dod" type="date" value={fields.dateOfDeath} onChange={text('dateOfDeath')} {...invalid('person-dod', errors.dateOfDeath)} />
-          </Field>
-
-          <Field id="person-notes" label="Notes (optional)">
-            <Textarea id="person-notes" value={fields.notes} onChange={text('notes')} rows={2} />
-          </Field>
-
-          {error && (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      wide
+      title={<>{person ? `Edit ${person.firstName}` : 'Add person'}</>}
+      description="Clients, children, beneficiaries and other contacts in this household."
+      onSubmit={submit}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={() => onOpenChange(false)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={saving}>
+            {saving ? 'Saving…' : person ? 'Save changes' : 'Add person'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex items-start gap-3 rounded-lg border border-line p-3">
+        <Switch id="person-is-client" checked={fields.isClient} onCheckedChange={(v) => set('isClient', v)} {...invalid('person-is-client', errors.isClient)} />
+        <div className="space-y-1">
+          <Label htmlFor="person-is-client">Client (modelled in the cash flow)</Label>
+          <p className="text-xs text-ink-muted">Up to two per household. Clients need a date of birth and sex.</p>
+          {errors.isClient && (
+            <p id="person-is-client-error" className="text-sm text-danger">
+              {errors.isClient}
             </p>
           )}
+        </div>
+      </div>
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? 'Saving…' : person ? 'Save changes' : 'Add person'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id="person-first-name" label="First name" error={errors.firstName}>
+          <Input id="person-first-name" value={fields.firstName} onChange={text('firstName')} autoFocus {...invalid('person-first-name', errors.firstName)} />
+        </Field>
+        <Field id="person-last-name" label="Last name (optional)">
+          <Input id="person-last-name" value={fields.lastName} onChange={text('lastName')} />
+        </Field>
+        <Field id="person-dob" label={`Date of birth${required}`} error={errors.dateOfBirth}>
+          <Input id="person-dob" type="date" value={fields.dateOfBirth} onChange={text('dateOfBirth')} {...invalid('person-dob', errors.dateOfBirth)} />
+        </Field>
+        <Field id="person-sex" label={`Sex${required}`} error={errors.sex} hint="Used for life expectancy and State Pension age.">
+          <NativeSelect id="person-sex" value={fields.sex} onChange={text('sex')} {...invalid('person-sex', errors.sex)}>
+            <option value="">Not recorded</option>
+            {SEXES.map((s) => (
+              <option key={s} value={s}>
+                {SEX_LABELS[s]}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      </div>
+
+      <Field id="person-tax-residency" label="Income tax residency" error={errors.taxResidency} hint={residencyNote}>
+        <NativeSelect id="person-tax-residency" value={fields.taxResidency} onChange={text('taxResidency')}>
+          {TAX_RESIDENCIES.map((r) => (
+            <option key={r} value={r}>
+              {TAX_RESIDENCY_LABELS[r]}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+
+      <Field id="person-dod" label="Date of death (if deceased)" error={errors.dateOfDeath} hint="Record a late spouse here; their unused nil-rate band can pass to the survivor.">
+        <Input id="person-dod" type="date" value={fields.dateOfDeath} onChange={text('dateOfDeath')} {...invalid('person-dod', errors.dateOfDeath)} />
+      </Field>
+
+      <Field id="person-notes" label="Notes (optional)">
+        <Textarea id="person-notes" value={fields.notes} onChange={text('notes')} rows={2} />
+      </Field>
+
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </FormDialog>
   );
 }

@@ -1,18 +1,16 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ClientSchema, type Case, type Client, type Person, type Relationship } from '@calc/core/cashflow';
-import { Button } from '../../components/ui/button';
+import { Button, cardClass, ConfirmDialog, Notice } from '../../kit';
 import { CashFlowLayout, LoadStatus } from '../components/CashFlowLayout';
 import { ClientFormDialog } from '../components/ClientFormDialog';
-import { ConfirmDialog } from '../components/form';
 import { PeopleSection } from '../components/PeopleSection';
 import { RelationshipsSection } from '../components/RelationshipsSection';
 import { CasesSection } from '../components/CasesSection';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
-import { formatDate } from '../format';
+import { formatDate } from '../../format';
 import { useLoad } from '../hooks/useLoad';
-import { card } from '../styles';
 
 interface ClientPageData {
   client: Client | null;
@@ -69,9 +67,9 @@ export default function ClientPage() {
   if (!client) {
     return (
       <CashFlowLayout crumbs={crumbs}>
-        <div className={`${card} p-8 text-sm`}>
-          <p className="text-[#1a1a18] font-medium mb-2">Client not found</p>
-          <p className="text-[#8a8a84] mb-4">It may have been removed, or the link is wrong.</p>
+        <div className={`${cardClass} p-8 text-sm`}>
+          <p className="text-ink font-medium mb-2">Client not found</p>
+          <p className="text-ink-muted mb-4">It may have been removed, or the link is wrong.</p>
           <Link to="/cash-flow" className="underline underline-offset-4">
             Back to clients
           </Link>
@@ -85,35 +83,35 @@ export default function ClientPage() {
   return (
     <CashFlowLayout crumbs={crumbs}>
       {client.archivedAt && (
-        <div role="status" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <Notice role="status" className="mb-4">
           This client was archived on {formatDate(client.archivedAt)}. Restore it to show it in the client list again.
-        </div>
+        </Notice>
       )}
 
-      <div className={`${card} p-6 mb-6`}>
+      <div className={`${cardClass} p-6 mb-6`}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-xl font-semibold text-[#1a1a18]">{client.name}</h1>
-            {client.adviserReference && <p className="text-sm text-[#8a8a84] mt-1">Ref: {client.adviserReference}</p>}
-            {client.notes && <p className="text-sm text-[#1a1a18] mt-3 whitespace-pre-line">{client.notes}</p>}
+            <h1 className="text-xl font-semibold text-ink">{client.name}</h1>
+            {client.adviserReference && <p className="text-sm text-ink-muted mt-1">Ref: {client.adviserReference}</p>}
+            {client.notes && <p className="text-sm text-ink mt-3 whitespace-pre-line">{client.notes}</p>}
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+            <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
               Edit
             </Button>
             {client.archivedAt ? (
-              <Button variant="outline" size="sm" onClick={() => act(() => repo.clients.restore(client.id))}>
+              <Button variant="secondary" size="sm" onClick={() => act(() => repo.clients.restore(client.id))}>
                 Restore
               </Button>
             ) : (
-              <Button variant="outline" size="sm" onClick={() => setConfirmArchive(true)}>
+              <Button variant="secondary" size="sm" onClick={() => setConfirmArchive(true)}>
                 Archive
               </Button>
             )}
           </div>
         </div>
         {actionError && (
-          <p role="alert" className="text-sm text-red-700 mt-4">
+          <p role="alert" className="text-sm text-danger mt-4">
             {actionError}
           </p>
         )}

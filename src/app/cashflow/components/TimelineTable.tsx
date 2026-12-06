@@ -1,5 +1,5 @@
 import type { Person, Timeline } from '@calc/core/cashflow';
-import { card } from '../styles';
+import { cardClass, Td, Th, Tr } from '../../kit';
 
 interface Props {
   timeline: Timeline;
@@ -11,43 +11,35 @@ interface Props {
 export function TimelineTable({ timeline, people }: Props) {
   const names = new Map(people.map((p) => [p.id, p.firstName]));
   return (
-    <section aria-labelledby="timeline-title" className={`${card} mb-6 overflow-hidden`}>
+    <section aria-labelledby="timeline-title" className={`${cardClass} mb-6 overflow-hidden`}>
       <div className="px-6 pt-5 pb-3">
-        <h2 id="timeline-title" className="text-base font-semibold text-[#1a1a18]">
+        <h2 id="timeline-title" className="text-base font-semibold text-ink">
           Timeline
         </h2>
-        <p className="text-sm text-[#8a8a84]">
+        <p className="text-sm text-ink-muted">
           Ages on 6 April each tax year, and each client’s final modelled year.
         </p>
       </div>
       <div className="max-h-[32rem] overflow-auto">
-        <table aria-labelledby="timeline-title" className="w-full text-sm">
-          <thead className="sticky top-0 bg-[#f7f7f5] text-left text-[#8a8a84]">
+        <table aria-labelledby="timeline-title" className="w-full border-collapse text-sm">
+          <thead className="sticky top-0">
             <tr>
-              <th scope="col" className="px-6 py-2 font-medium">
-                Tax year
-              </th>
+              <Th scope="col" className="border-t px-6">Tax year</Th>
               {people.map((p) => (
-                <th key={p.id} scope="col" className="px-4 py-2 font-medium text-right">
-                  {p.firstName}
-                </th>
+                <Th key={p.id} scope="col" num className="border-t">{p.firstName}</Th>
               ))}
-              <th scope="col" className="px-6 py-2 font-medium">
-                Notes
-              </th>
+              <Th scope="col" className="border-t px-6">Notes</Th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-black/5">
+          <tbody>
             {timeline.years.map((y) => (
-              <tr key={y.taxYear} className={y.finalYearOf.length ? 'bg-amber-50' : undefined}>
-                <td className="px-6 py-1.5 tabular-nums text-[#1a1a18]">{y.label}</td>
+              <Tr key={y.taxYear} className={y.finalYearOf.length ? 'bg-warn-soft' : undefined}>
+                <Td className="px-6 py-1.5 tabular-nums text-ink">{y.label}</Td>
                 {people.map((p) => (
-                  <td key={p.id} className="px-4 py-1.5 text-right tabular-nums">
-                    {y.ages[p.id] ?? '–'}
-                  </td>
+                  <Td key={p.id} num className="py-1.5">{y.ages[p.id] ?? '–'}</Td>
                 ))}
-                <td className="px-6 py-1.5 text-amber-900">{y.finalYearOf.map((id) => `${names.get(id)}’s final year`).join(' · ')}</td>
-              </tr>
+                <Td className="px-6 py-1.5 text-warn">{y.finalYearOf.map((id) => `${names.get(id)}’s final year`).join(' · ')}</Td>
+              </Tr>
             ))}
           </tbody>
         </table>

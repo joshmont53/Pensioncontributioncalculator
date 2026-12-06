@@ -1,12 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ClientCreateSchema, type Client, type ClientCreate } from '@calc/core/cashflow';
-import { Button } from '../../components/ui/button';
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '../../components/ui/dialog';
-import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
-import { Textarea } from '../../components/ui/textarea';
+import { Button, Input, Label, Textarea, FormDialog } from '../../kit';
 import { toRepositoryError } from '../data/errors';
 
 interface Props {
@@ -67,57 +61,55 @@ export function ClientFormDialog({ open, onOpenChange, client, onSave }: Props) 
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <form onSubmit={submit} noValidate className="space-y-4">
-          <DialogHeader>
-            <DialogTitle>{client ? 'Edit client' : 'New client'}</DialogTitle>
-            <DialogDescription>A household, e.g. “Mr &amp; Mrs Smith”. People are added on the client page.</DialogDescription>
-          </DialogHeader>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={client ? 'Edit client' : 'New client'}
+      description="A household, e.g. “Mr & Mrs Smith”. People are added on the client page."
+      onSubmit={submit}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={() => onOpenChange(false)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={saving}>
+            {saving ? 'Saving…' : client ? 'Save changes' : 'Create client'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-2">
+        <Label htmlFor="client-name">Name</Label>
+        <Input
+          id="client-name"
+          value={fields.name}
+          onChange={set('name')}
+          aria-invalid={Boolean(fieldErrors.name)}
+          aria-describedby={fieldErrors.name ? 'client-name-error' : undefined}
+          autoFocus
+        />
+        {fieldErrors.name && (
+          <p id="client-name-error" className="text-sm text-danger">
+            {fieldErrors.name}
+          </p>
+        )}
+      </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="client-name">Name</Label>
-            <Input
-              id="client-name"
-              value={fields.name}
-              onChange={set('name')}
-              aria-invalid={Boolean(fieldErrors.name)}
-              aria-describedby={fieldErrors.name ? 'client-name-error' : undefined}
-              autoFocus
-            />
-            {fieldErrors.name && (
-              <p id="client-name-error" className="text-sm text-red-700">
-                {fieldErrors.name}
-              </p>
-            )}
-          </div>
+      <div className="space-y-2">
+        <Label htmlFor="client-reference">Adviser reference (optional)</Label>
+        <Input id="client-reference" value={fields.adviserReference} onChange={set('adviserReference')} />
+      </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="client-reference">Adviser reference (optional)</Label>
-            <Input id="client-reference" value={fields.adviserReference} onChange={set('adviserReference')} />
-          </div>
+      <div className="space-y-2">
+        <Label htmlFor="client-notes">Notes (optional)</Label>
+        <Textarea id="client-notes" value={fields.notes} onChange={set('notes')} rows={3} />
+      </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="client-notes">Notes (optional)</Label>
-            <Textarea id="client-notes" value={fields.notes} onChange={set('notes')} rows={3} />
-          </div>
-
-          {error && (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
-            </p>
-          )}
-
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? 'Saving…' : client ? 'Save changes' : 'Create client'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </FormDialog>
   );
 }

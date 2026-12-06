@@ -8,7 +8,7 @@ export function RequireAuth() {
   const location = useLocation();
 
   if (status === 'loading') {
-    return <p className="p-10 text-sm text-[#8a8a84]">Checking sign-in…</p>;
+    return <p className="p-10 text-sm text-ink-muted">Checking sign-in…</p>;
   }
   if (status !== 'signed-in') {
     return <Navigate to={CASH_FLOW_LOGIN} replace state={{ from: location.pathname + location.search }} />;

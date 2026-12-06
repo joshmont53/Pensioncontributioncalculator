@@ -19,12 +19,14 @@
     "db:test": "for f in supabase/tests/*.sql; do echo \"$f\"; supabase db query --remote --yes -f \"$f\" | grep -E 'PASSED|FAIL' || exit 1; done",
     "typecheck:cashflow": "tsc -p tsconfig.cashflow.json",
     "docs:tax-tables": "vitest run tests/cashflowTaxTables.test.ts -u",
-    "docs:config-keys": "vitest run tests/cashflowConfig.test.ts -u"
+    "docs:config-keys": "vitest run tests/cashflowConfig.test.ts -u",
+    "preview:cashflow": "vite --config dev/preview/vite.config.ts"
   },
   "dependencies": {
     "@calc/core": "workspace:*",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
+    "@fontsource-variable/geist": "^5.3.0",
     "@mui/icons-material": "7.3.5",
     "@mui/material": "7.3.5",
     "@popperjs/core": "2.11.8",

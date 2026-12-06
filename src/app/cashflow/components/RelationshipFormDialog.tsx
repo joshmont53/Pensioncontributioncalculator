@@ -3,17 +3,11 @@ import {
   RELATIONSHIP_TYPES, RelationshipCreateSchema, relationshipIssues,
   type Person, type Relationship, type RelationshipCreate, type RelationshipType,
 } from '@calc/core/cashflow';
-import { Button } from '../../components/ui/button';
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '../../components/ui/dialog';
-import { Input } from '../../components/ui/input';
-import { Textarea } from '../../components/ui/textarea';
+import { Button, Field, Input, NativeSelect, Textarea, FormDialog } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
 import { fieldErrors, invalid } from '../formHelpers';
 import { RELATIONSHIP_LABELS, relationshipSentence } from '../labels';
-import { Field, NativeSelect } from './form';
 
 type Fields = {
   personId: string;
@@ -125,66 +119,66 @@ export function RelationshipFormDialog({ open, onOpenChange, clientId, people, r
   );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
-        <form onSubmit={submit} noValidate className="space-y-4">
-          <DialogHeader>
-            <DialogTitle>{relationship ? 'Edit relationship' : 'Add relationship'}</DialogTitle>
-            <DialogDescription>
-              {relationship
-                ? 'To change who is involved, delete this relationship and add a new one.'
-                : 'Read it as a sentence: [person] is the [relationship] of [person].'}
-            </DialogDescription>
-          </DialogHeader>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      wide
+      title={relationship ? 'Edit relationship' : 'Add relationship'}
+      description={<>
+          {relationship
+            ? 'To change who is involved, delete this relationship and add a new one.'
+            : 'Read it as a sentence: [person] is the [relationship] of [person].'}
+        
+      </>}
+      onSubmit={submit}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={() => onOpenChange(false)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={saving}>
+            {saving ? 'Saving…' : relationship ? 'Save changes' : 'Add relationship'}
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-3">
+        {personSelect('personId', 'rel-person', 'Person')}
+        <Field id="rel-type" label="is the" error={errors.relationshipType}>
+          <NativeSelect id="rel-type" value={fields.relationshipType} onChange={text('relationshipType')} {...invalid('rel-type', errors.relationshipType)}>
+            <option value="">Choose…</option>
+            {RELATIONSHIP_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {RELATIONSHIP_LABELS[t]}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+        {personSelect('relatedPersonId', 'rel-related', 'of')}
+      </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            {personSelect('personId', 'rel-person', 'Person')}
-            <Field id="rel-type" label="is the" error={errors.relationshipType}>
-              <NativeSelect id="rel-type" value={fields.relationshipType} onChange={text('relationshipType')} {...invalid('rel-type', errors.relationshipType)}>
-                <option value="">Choose…</option>
-                {RELATIONSHIP_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {RELATIONSHIP_LABELS[t]}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            {personSelect('relatedPersonId', 'rel-related', 'of')}
-          </div>
+      <p aria-live="polite" className="rounded-lg bg-surface px-3 py-2 text-sm text-ink min-h-9">
+        {preview ?? <span className="text-ink-muted">Choose both people and the relationship.</span>}
+      </p>
 
-          <p aria-live="polite" className="rounded-lg bg-[#faf9f6] px-3 py-2 text-sm text-[#1a1a18] min-h-9">
-            {preview ?? <span className="text-[#8a8a84]">Choose both people and the relationship.</span>}
-          </p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id="rel-start" label="Start date (optional)" error={errors.startDate} hint="e.g. date of marriage">
+          <Input id="rel-start" type="date" value={fields.startDate} onChange={text('startDate')} />
+        </Field>
+        <Field id="rel-end" label="End date (optional)" error={errors.endDate} hint="e.g. divorce or separation">
+          <Input id="rel-end" type="date" value={fields.endDate} onChange={text('endDate')} {...invalid('rel-end', errors.endDate)} />
+        </Field>
+      </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="rel-start" label="Start date (optional)" error={errors.startDate} hint="e.g. date of marriage">
-              <Input id="rel-start" type="date" value={fields.startDate} onChange={text('startDate')} />
-            </Field>
-            <Field id="rel-end" label="End date (optional)" error={errors.endDate} hint="e.g. divorce or separation">
-              <Input id="rel-end" type="date" value={fields.endDate} onChange={text('endDate')} {...invalid('rel-end', errors.endDate)} />
-            </Field>
-          </div>
+      <Field id="rel-notes" label="Notes (optional)">
+        <Textarea id="rel-notes" value={fields.notes} onChange={text('notes')} rows={2} />
+      </Field>
 
-          <Field id="rel-notes" label="Notes (optional)">
-            <Textarea id="rel-notes" value={fields.notes} onChange={text('notes')} rows={2} />
-          </Field>
-
-          {error && (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
-            </p>
-          )}
-
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? 'Saving…' : relationship ? 'Save changes' : 'Add relationship'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </FormDialog>
   );
 }

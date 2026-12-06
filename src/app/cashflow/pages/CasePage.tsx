@@ -1,21 +1,18 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { CaseSchema, taxYearLabel, type Case, type Client, type IncomeWithDetails, type Person, type Scenario } from '@calc/core/cashflow';
-import { Badge } from '../../components/ui/badge';
-import { Button } from '../../components/ui/button';
+import { Badge, Button, cardClass, ConfirmDialog, Notice } from '../../kit';
 import { casePath } from '../cases';
 import { clientPath } from '../clients';
 import { CaseFormDialog, type CaseFormMode } from '../components/CaseFormDialog';
 import { CashFlowLayout, LoadStatus } from '../components/CashFlowLayout';
-import { ConfirmDialog } from '../components/form';
 import { IncomesSection } from '../components/IncomesSection';
 import { ScenariosSection } from '../components/ScenariosSection';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
-import { formatDate } from '../format';
+import { formatDate } from '../../format';
 import { useLoad } from '../hooks/useLoad';
 import { CASE_STATUS_LABELS } from '../labels';
-import { card } from '../styles';
 
 interface CasePageData {
   caseRecord: Case | null;
@@ -81,9 +78,9 @@ export default function CasePage() {
   if (!c) {
     return (
       <CashFlowLayout crumbs={crumbs}>
-        <div className={`${card} p-8 text-sm`}>
-          <p className="text-[#1a1a18] font-medium mb-2">Case not found</p>
-          <p className="text-[#8a8a84] mb-4">It may have been removed, or the link is wrong.</p>
+        <div className={`${cardClass} p-8 text-sm`}>
+          <p className="text-ink font-medium mb-2">Case not found</p>
+          <p className="text-ink-muted mb-4">It may have been removed, or the link is wrong.</p>
           <Link to="/cash-flow" className="underline underline-offset-4">
             Back to clients
           </Link>
@@ -95,51 +92,51 @@ export default function CasePage() {
   return (
     <CashFlowLayout crumbs={crumbs}>
       {c.archivedAt && (
-        <div role="status" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <Notice role="status" className="mb-4">
           This case was archived on {formatDate(c.archivedAt)}. Restore it to show it on the client page again.
-        </div>
+        </Notice>
       )}
 
-      <div className={`${card} p-6 mb-6`}>
+      <div className={`${cardClass} p-6 mb-6`}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-semibold text-[#1a1a18]">{c.name}</h1>
-              <Badge variant="outline">{CASE_STATUS_LABELS[c.status]}</Badge>
+              <h1 className="text-xl font-semibold text-ink">{c.name}</h1>
+              <Badge tone="outline">{CASE_STATUS_LABELS[c.status]}</Badge>
             </div>
-            <p className="text-sm text-[#8a8a84]">
+            <p className="text-sm text-ink-muted">
               Valued {formatDate(c.valuationDate)} · first projected tax year {taxYearLabel(c.startTaxYear)}
             </p>
             {data.source && (
-              <p className="text-sm text-[#8a8a84]">
+              <p className="text-sm text-ink-muted">
                 Cloned from{' '}
-                <Link to={casePath(data.source.id)} className="underline underline-offset-4 text-[#1a1a18]">
+                <Link to={casePath(data.source.id)} className="underline underline-offset-4 text-ink">
                   {data.source.name}
                 </Link>
               </p>
             )}
-            {c.notes && <p className="text-sm text-[#1a1a18] pt-2 whitespace-pre-line">{c.notes}</p>}
+            {c.notes && <p className="text-sm text-ink pt-2 whitespace-pre-line">{c.notes}</p>}
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setDialog('edit')}>
+            <Button variant="secondary" size="sm" onClick={() => setDialog('edit')}>
               Edit
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setDialog('clone')}>
+            <Button variant="secondary" size="sm" onClick={() => setDialog('clone')}>
               Clone
             </Button>
             {c.archivedAt ? (
-              <Button variant="outline" size="sm" onClick={() => act(() => repo.cases.restore(c.id))}>
+              <Button variant="secondary" size="sm" onClick={() => act(() => repo.cases.restore(c.id))}>
                 Restore
               </Button>
             ) : (
-              <Button variant="outline" size="sm" onClick={() => setConfirmArchive(true)}>
+              <Button variant="secondary" size="sm" onClick={() => setConfirmArchive(true)}>
                 Archive
               </Button>
             )}
           </div>
         </div>
         {actionError && (
-          <p role="alert" className="text-sm text-red-700 mt-4">
+          <p role="alert" className="text-sm text-danger mt-4">
             {actionError}
           </p>
         )}
@@ -147,7 +144,7 @@ export default function CasePage() {
 
       <ScenariosSection caseId={c.id} scenarios={data.scenarios} reload={state.reload} />
 
-      <p className="text-sm text-[#8a8a84] mb-6">Open a scenario to see its timeline and life expectancy.</p>
+      <p className="text-sm text-ink-muted mb-6">Open a scenario to see its timeline and life expectancy.</p>
 
       <IncomesSection
         caseId={c.id}

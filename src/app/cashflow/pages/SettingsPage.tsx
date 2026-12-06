@@ -4,7 +4,7 @@ import { SettingsPanel } from '../components/SettingsPanel';
 import { useRepository } from '../data/RepositoryProvider';
 import { useLoad } from '../hooks/useLoad';
 import { firstSettingsYear } from '../settings';
-import { card } from '../styles';
+import { cardClass } from '../../kit';
 
 /** /cash-flow/settings: the adviser's own defaults (overrides at global level). */
 export default function SettingsPage() {
@@ -14,9 +14,9 @@ export default function SettingsPage() {
 
   return (
     <CashFlowLayout crumbs={crumbs}>
-      <div className={`${card} p-6 mb-6`}>
-        <h1 className="text-xl font-semibold text-[#1a1a18] mb-1">Settings</h1>
-        <p className="text-sm text-[#8a8a84]">
+      <div className={`${cardClass} p-6 mb-6`}>
+        <h1 className="text-xl font-semibold text-ink mb-1">Settings</h1>
+        <p className="text-sm text-ink-muted">
           Your adviser defaults. They apply to every client unless a case or scenario overrides them. Anything you don’t override uses the
           shipped tax tables and default assumptions.
         </p>

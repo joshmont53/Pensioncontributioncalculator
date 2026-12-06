@@ -179,3 +179,87 @@
     line-height: 1.5;
   }
 }
+
+/*
+ * Design tokens (FAT-150), signed off in the FAT-149 mockups. Use these through
+ * the Tailwind names below (text-ink, bg-brand, border-line...) or, in SVG
+ * charts, through src/app/kit/tokens.ts, which holds the same values.
+ */
+:root {
+  --app-font: 'Geist Variable', Geist, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Text */
+  --ink: #14171c;          /* headings, figures */
+  --ink-2: #374151;        /* body text */
+  --ink-3: #4b5563;        /* secondary text on tinted cards */
+  --ink-muted: #6b7280;    /* hints, captions, axis labels (4.8:1 on white) */
+
+  /* Surfaces and lines */
+  --surface: #ffffff;
+  --surface-muted: #f9fafb; /* table heads, selected rows */
+  --surface-sunken: #f3f4f6; /* segmented control track */
+  --line: #e5e7eb;
+  --line-soft: #f0f1f3;     /* row dividers */
+
+  /* Brand */
+  --brand: #1d4e3a;
+  --brand-hover: #123426;
+  --brand-soft: #e8f2ec;
+  --brand-line: #b8d4c4;
+
+  /* Status: always with a word or icon, never colour alone */
+  --warn: #7a5410;
+  --warn-soft: #fdf3dc;
+  --warn-line: #f2d9a6;
+  --danger: #b42318;
+  --danger-soft: #fef3f2;
+  --danger-line: #f4c7c3;
+  --info: #24519a;
+  --info-soft: #eaf1fb;
+
+  /* Chart series */
+  --series-net: #257de0;
+  --series-tax: #f47230;
+
+  /* Home card tints */
+  --tint-mint: #eef5f0;
+  --tint-sand: #fbefd5;
+  --tint-teal: #1f6670;
+  --tint-blue: #24519a;
+
+  --shadow-pop: 0 8px 24px rgba(17, 24, 39, 0.08);
+  --shadow-panel: -12px 0 32px rgba(17, 24, 39, 0.1);
+}
+
+@theme inline {
+  --font-app: var(--app-font);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-muted: var(--ink-muted);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-line: var(--brand-line);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-line: var(--warn-line);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-line: var(--danger-line);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-series-net: var(--series-net);
+  --color-series-tax: var(--series-tax);
+  --color-tint-mint: var(--tint-mint);
+  --color-tint-sand: var(--tint-sand);
+  --color-tint-teal: var(--tint-teal);
+  --color-tint-blue: var(--tint-blue);
+  --shadow-pop: var(--shadow-pop);
+  --shadow-panel: var(--shadow-panel);
+}

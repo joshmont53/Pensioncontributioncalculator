@@ -1,14 +1,12 @@
 import { useState } from 'react';
 import type { IncomeWithDetails, Person } from '@calc/core/cashflow';
-import { Badge } from '../../components/ui/badge';
-import { Button } from '../../components/ui/button';
+import { Badge, Button, ConfirmDialog } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
-import { formatMoney } from '../format';
+import { formatMoney } from '../../format';
 import { incomeRecipients, incomeSummary } from '../incomes';
 import { CERTAINTY_LABELS, INCOME_TYPE_LABELS } from '../labels';
-import { ConfirmDialog } from './form';
 import { IncomeFormDialog } from './IncomeFormDialog';
 import { Section } from './Section';
 
@@ -71,29 +69,29 @@ export function IncomesSection({ caseId, clientId, caseStartTaxYear, people, inc
         <div className="space-y-4 px-6 pb-4">
           {groups.map(({ personId, items }) => (
             <div key={personId ?? 'none'}>
-              <h3 className="mb-2 text-sm font-medium text-[#8a8a84]">{nameOf(personId)}</h3>
+              <h3 className="mb-2 text-sm font-medium text-ink-muted">{nameOf(personId)}</h3>
               <ul className="grid gap-3 sm:grid-cols-2">
                 {items.map((i) => {
                   const title = titleOf(i);
                   const label = `${title}, ${nameOf(i.personId)}`;
                   return (
-                    <li key={i.id} aria-label={label} className="rounded-xl border border-black/8 p-4 text-sm">
+                    <li key={i.id} aria-label={label} className="rounded-xl border border-line p-4 text-sm">
                       <div className="mb-1 flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-[#1a1a18]">{title}</span>
-                        {i.description && <Badge variant="secondary">{INCOME_TYPE_LABELS[i.incomeType]}</Badge>}
-                        {i.certainty !== 'confirmed' && <Badge variant="outline">{CERTAINTY_LABELS[i.certainty]}</Badge>}
+                        <span className="font-medium text-ink">{title}</span>
+                        {i.description && <Badge tone="neutral">{INCOME_TYPE_LABELS[i.incomeType]}</Badge>}
+                        {i.certainty !== 'confirmed' && <Badge tone="outline">{CERTAINTY_LABELS[i.certainty]}</Badge>}
                       </div>
-                      <p className="text-[#1a1a18]">{incomeSummary(i, caseStartTaxYear)}</p>
+                      <p className="text-ink">{incomeSummary(i, caseStartTaxYear)}</p>
                       {(i.employment?.bonusAmount ?? 0) > 0 && (
-                        <p className="text-[#8a8a84]">Plus a bonus of {formatMoney(i.employment!.bonusAmount)} a year</p>
+                        <p className="text-ink-muted">Plus a bonus of {formatMoney(i.employment!.bonusAmount)} a year</p>
                       )}
-                      {i.employment?.isDirector && <p className="text-[#8a8a84]">Company director</p>}
-                      {i.selfEmployment?.usesTradingAllowance && <p className="text-[#8a8a84]">No expenses claimed: trading allowance used</p>}
+                      {i.employment?.isDirector && <p className="text-ink-muted">Company director</p>}
+                      {i.selfEmployment?.usesTradingAllowance && <p className="text-ink-muted">No expenses claimed: trading allowance used</p>}
                       <div className="mt-3 flex gap-2">
-                        <Button variant="outline" size="sm" onClick={() => setEditing(i)} aria-label={`Edit ${label}`}>
+                        <Button variant="secondary" size="sm" onClick={() => setEditing(i)} aria-label={`Edit ${label}`}>
                           Edit
                         </Button>
-                        <Button variant="outline" size="sm" onClick={() => setDeleting(i)} aria-label={`Delete ${label}`}>
+                        <Button variant="secondary" size="sm" onClick={() => setDeleting(i)} aria-label={`Delete ${label}`}>
                           Delete
                         </Button>
                       </div>

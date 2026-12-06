@@ -2,7 +2,7 @@
 
 import { MAX_TAX_YEAR, taxYearLabel, type IncomeWithDetails, type Person } from '@calc/core/cashflow';
 import { ESCALATION_LABELS, PER_FREQUENCY } from './labels';
-import { formatMoney, formatRate } from './format';
+import { formatMoney, formatRate } from '../format';
 
 /** How many tax years the first/last year dropdowns offer after the case's first year. */
 const YEARS_OFFERED = 70;

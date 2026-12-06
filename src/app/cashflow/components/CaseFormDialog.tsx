@@ -3,18 +3,12 @@ import {
   CaseCloneSchema, CaseUpdateSchema, EDITABLE_CASE_STATUSES, taxYearLabel, taxYearOf,
   type Case, type CaseStatus,
 } from '@calc/core/cashflow';
-import { Button } from '../../components/ui/button';
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '../../components/ui/dialog';
-import { Input } from '../../components/ui/input';
-import { Textarea } from '../../components/ui/textarea';
+import { Button, Field, Input, NativeSelect, Textarea, FormDialog } from '../../kit';
 import { suggestCloneName, taxYearChoices } from '../cases';
 import { toRepositoryError } from '../data/errors';
-import { todayIso } from '../format';
+import { todayIso } from '../../format';
 import { fieldErrors, invalid } from '../formHelpers';
 import { CASE_STATUS_LABELS } from '../labels';
-import { Field, NativeSelect } from './form';
 
 export type CaseFormMode = 'create' | 'edit' | 'clone';
 
@@ -141,84 +135,82 @@ export function CaseFormDialog({ open, onOpenChange, mode, caseRecord, onSave }:
   const set = (k: keyof Fields) => (e: { target: { value: string } }) => setFields((f) => ({ ...f, [k]: e.target.value }));
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <form onSubmit={submit} noValidate className="space-y-4">
-          <DialogHeader>
-            <DialogTitle>{text.title(caseRecord)}</DialogTitle>
-            <DialogDescription>{text.description}</DialogDescription>
-          </DialogHeader>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={text.title(caseRecord)}
+      description={text.description}
+      onSubmit={submit}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={() => onOpenChange(false)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={saving}>
+            {saving ? 'Saving…' : text.submit}
+          </Button>
+        </>
+      }
+    >
+      <Field id="case-name" label="Case name" error={errors.name}>
+        <Input id="case-name" value={fields.name} onChange={set('name')} autoFocus {...invalid('case-name', errors.name)} />
+      </Field>
 
-          <Field id="case-name" label="Case name" error={errors.name}>
-            <Input id="case-name" value={fields.name} onChange={set('name')} autoFocus {...invalid('case-name', errors.name)} />
-          </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id="case-valuation-date" label="Valuation date" error={errors.valuationDate} hint="The date the values are as at.">
+          <Input
+            id="case-valuation-date"
+            type="date"
+            value={fields.valuationDate}
+            onChange={(e) => setValuationDate(e.target.value)}
+            {...invalid('case-valuation-date', errors.valuationDate)}
+          />
+        </Field>
+        <Field id="case-start-year" label="First projected tax year" error={errors.startTaxYear} hint="Suggested from the valuation date.">
+          <NativeSelect
+            id="case-start-year"
+            value={fields.startTaxYear}
+            onChange={(e) => {
+              setYearTouched(true);
+              set('startTaxYear')(e);
+            }}
+            {...invalid('case-start-year', errors.startTaxYear)}
+          >
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {taxYearLabel(y)}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="case-valuation-date" label="Valuation date" error={errors.valuationDate} hint="The date the values are as at.">
-              <Input
-                id="case-valuation-date"
-                type="date"
-                value={fields.valuationDate}
-                onChange={(e) => setValuationDate(e.target.value)}
-                {...invalid('case-valuation-date', errors.valuationDate)}
-              />
-            </Field>
-            <Field id="case-start-year" label="First projected tax year" error={errors.startTaxYear} hint="Suggested from the valuation date.">
-              <NativeSelect
-                id="case-start-year"
-                value={fields.startTaxYear}
-                onChange={(e) => {
-                  setYearTouched(true);
-                  set('startTaxYear')(e);
-                }}
-                {...invalid('case-start-year', errors.startTaxYear)}
-              >
-                {years.map((y) => (
-                  <option key={y} value={y}>
-                    {taxYearLabel(y)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-          </div>
+      {mode === 'edit' && (
+        <Field id="case-status" label="Status">
+          <NativeSelect id="case-status" value={fields.status} onChange={set('status')}>
+            {EDITABLE_CASE_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {CASE_STATUS_LABELS[s]}
+              </option>
+            ))}
+            {!(EDITABLE_CASE_STATUSES as readonly string[]).includes(fields.status) && (
+              <option value={fields.status}>{fields.status}</option>
+            )}
+          </NativeSelect>
+        </Field>
+      )}
 
-          {mode === 'edit' && (
-            <Field id="case-status" label="Status">
-              <NativeSelect id="case-status" value={fields.status} onChange={set('status')}>
-                {EDITABLE_CASE_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {CASE_STATUS_LABELS[s]}
-                  </option>
-                ))}
-                {!(EDITABLE_CASE_STATUSES as readonly string[]).includes(fields.status) && (
-                  <option value={fields.status}>{fields.status}</option>
-                )}
-              </NativeSelect>
-            </Field>
-          )}
+      {mode !== 'clone' && (
+        <Field id="case-notes" label="Notes (optional)">
+          <Textarea id="case-notes" value={fields.notes} onChange={set('notes')} rows={2} />
+        </Field>
+      )}
 
-          {mode !== 'clone' && (
-            <Field id="case-notes" label="Notes (optional)">
-              <Textarea id="case-notes" value={fields.notes} onChange={set('notes')} rows={2} />
-            </Field>
-          )}
-
-          {error && (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
-            </p>
-          )}
-
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? 'Saving…' : text.submit}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </FormDialog>
   );
 }

@@ -3,15 +3,11 @@ import {
   UPRATE_METHODS, UPRATE_METHOD_LABELS, canHaveUpratingRule, describeShippedUprating, describeYears, taxYearLabel,
   type AssumptionOverride, type ConfigKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
-import { Button } from '../../components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
-import { Input } from '../../components/ui/input';
-import { Textarea } from '../../components/ui/textarea';
+import { Button, Field, Input, NativeSelect, Textarea, FormDialog } from '../../kit';
 import { toRepositoryError } from '../data/errors';
 import {
   VALUE_LABELS, allowedText, appliesOf, parseInput, parseRuleRate, publishedWarning, ruleRoundingText, toInput, yearsFor, type Applies,
 } from '../settings';
-import { Field, NativeSelect } from './form';
 
 export interface OverrideValues {
   value: number;
@@ -95,125 +91,123 @@ export function OverrideDialog({ open, onOpenChange, def, existing, levelText, c
   const warning = isRule ? publishedWarning(def.key, span.fromTaxYear, span.toTaxYear) : null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <form onSubmit={submit} noValidate className="space-y-4">
-          <DialogHeader>
-            <DialogTitle>{existing ? `Change ${existing.uprateBy ? 'rule' : 'override'}: ${def.label}` : `Override ${def.label}`}</DialogTitle>
-            <DialogDescription>{levelText}</DialogDescription>
-          </DialogHeader>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={<>{existing ? `Change ${existing.uprateBy ? 'rule' : 'override'}: ${def.label}` : `Override ${def.label}`}</>}
+      description={levelText}
+      onSubmit={submit}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={saving}>
+            Save override
+          </Button>
+        </>
+      }
+    >
+      {ruleable && (
+        <Field id="override-kind" label="What to change">
+          <NativeSelect
+            id="override-kind"
+            value={kind}
+            disabled={!!existing}
+            onChange={(e) => {
+              setKind(e.target.value as 'value' | 'rule');
+              setValue('');
+              setValueError(null);
+            }}
+          >
+            <option value="value">Set a value</option>
+            <option value="rule">Change how it rises</option>
+          </NativeSelect>
+        </Field>
+      )}
 
-          {ruleable && (
-            <Field id="override-kind" label="What to change">
-              <NativeSelect
-                id="override-kind"
-                value={kind}
-                disabled={!!existing}
-                onChange={(e) => {
-                  setKind(e.target.value as 'value' | 'rule');
-                  setValue('');
-                  setValueError(null);
-                }}
-              >
-                <option value="value">Set a value</option>
-                <option value="rule">Change how it rises</option>
-              </NativeSelect>
-            </Field>
-          )}
+      {isRule && (
+        <Field id="override-method" label="Rises with" hint={`Shipped: ${describeShippedUprating(def.key)}. ${ruleRoundingText(def.key)}`}>
+          <NativeSelect id="override-method" value={method} onChange={(e) => setMethod(e.target.value as UprateMethod)}>
+            {UPRATE_METHODS.map((m) => (
+              <option key={m} value={m}>
+                {UPRATE_METHOD_LABELS[m]}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      )}
 
-          {isRule && (
-            <Field id="override-method" label="Rises with" hint={`Shipped: ${describeShippedUprating(def.key)}. ${ruleRoundingText(def.key)}`}>
-              <NativeSelect id="override-method" value={method} onChange={(e) => setMethod(e.target.value as UprateMethod)}>
-                {UPRATE_METHODS.map((m) => (
-                  <option key={m} value={m}>
-                    {UPRATE_METHOD_LABELS[m]}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-          )}
-
-          {(!isRule || method === 'fixed') && (
-            <Field
-              id="override-value"
-              label={isRule ? 'Rate (% a year)' : VALUE_LABELS[def.unit]}
-              error={valueError ?? undefined}
-              hint={isRule ? 'Allowed: -20% to 20% a year' : allowedText(def)}
-            >
-              {def.unit === 'flag' ? (
-                <NativeSelect id="override-value" value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={valueError ? true : undefined}>
-                  <option value="">Choose…</option>
-                  <option value="yes">Yes</option>
-                  <option value="no">No</option>
-                </NativeSelect>
-              ) : (
-                <Input
-                  id="override-value"
-                  inputMode="decimal"
-                  value={value}
-                  onChange={(e) => setValue(e.target.value)}
-                  aria-invalid={valueError ? true : undefined}
-                  aria-describedby={valueError ? 'override-value-error' : undefined}
-                />
-              )}
-            </Field>
-          )}
-
-          <Field id="override-applies" label="Applies to">
-            <NativeSelect id="override-applies" value={applies} onChange={(e) => setApplies(e.target.value as Applies)}>
-              <option value="all">All years</option>
-              <option value="from">From a tax year onwards</option>
-              <option value="only">One tax year only</option>
-              {existing && appliesOf(existing) === 'range' && (
-                <option value="range">{`${describeYears(existing.fromTaxYear, existing.toTaxYear)} (set in the year-by-year view)`}</option>
-              )}
+      {(!isRule || method === 'fixed') && (
+        <Field
+          id="override-value"
+          label={isRule ? 'Rate (% a year)' : VALUE_LABELS[def.unit]}
+          error={valueError ?? undefined}
+          hint={isRule ? 'Allowed: -20% to 20% a year' : allowedText(def)}
+        >
+          {def.unit === 'flag' ? (
+            <NativeSelect id="override-value" value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={valueError ? true : undefined}>
+              <option value="">Choose…</option>
+              <option value="yes">Yes</option>
+              <option value="no">No</option>
             </NativeSelect>
-          </Field>
-
-          {(applies === 'from' || applies === 'only') && (
-            <Field id="override-year" label={applies === 'from' ? 'From tax year' : 'Tax year'}>
-              <NativeSelect id="override-year" value={taxYear} onChange={(e) => setTaxYear(Number(e.target.value))}>
-                {yearOptions.map((y) => (
-                  <option key={y} value={y}>
-                    {taxYearLabel(y)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
+          ) : (
+            <Input
+              id="override-value"
+              inputMode="decimal"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              aria-invalid={valueError ? true : undefined}
+              aria-describedby={valueError ? 'override-value-error' : undefined}
+            />
           )}
+        </Field>
+      )}
 
-          <Field id="override-note" label="Note (optional)">
-            <Textarea id="override-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Autumn Budget announcement" />
-          </Field>
-
-          {isRule && (
-            <p className="text-xs text-[#8a8a84]">
-              Each year is last year’s figure uprated by this rule. A value set for a year at this level beats the rule, and later years rise from it.
-            </p>
+      <Field id="override-applies" label="Applies to">
+        <NativeSelect id="override-applies" value={applies} onChange={(e) => setApplies(e.target.value as Applies)}>
+          <option value="all">All years</option>
+          <option value="from">From a tax year onwards</option>
+          <option value="only">One tax year only</option>
+          {existing && appliesOf(existing) === 'range' && (
+            <option value="range">{`${describeYears(existing.fromTaxYear, existing.toTaxYear)} (set in the year-by-year view)`}</option>
           )}
-          {warning && <p className="text-xs text-amber-800">{warning}</p>}
-          {!existing && (
-            <p className="text-xs text-[#8a8a84]">
-              {isRule ? 'Replaces any rule already set at this level for those years.' : 'Replaces any override already set at this level for those years.'}
-            </p>
-          )}
+        </NativeSelect>
+      </Field>
 
-          {error && (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
-            </p>
-          )}
+      {(applies === 'from' || applies === 'only') && (
+        <Field id="override-year" label={applies === 'from' ? 'From tax year' : 'Tax year'}>
+          <NativeSelect id="override-year" value={taxYear} onChange={(e) => setTaxYear(Number(e.target.value))}>
+            {yearOptions.map((y) => (
+              <option key={y} value={y}>
+                {taxYearLabel(y)}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      )}
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              Save override
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <Field id="override-note" label="Note (optional)">
+        <Textarea id="override-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Autumn Budget announcement" />
+      </Field>
+
+      {isRule && (
+        <p className="text-xs text-ink-muted">
+          Each year is last year’s figure uprated by this rule. A value set for a year at this level beats the rule, and later years rise from it.
+        </p>
+      )}
+      {warning && <p className="text-xs text-warn">{warning}</p>}
+      {!existing && (
+        <p className="text-xs text-ink-muted">
+          {isRule ? 'Replaces any rule already set at this level for those years.' : 'Replaces any override already set at this level for those years.'}
+        </p>
+      )}
+
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </FormDialog>
   );
 }

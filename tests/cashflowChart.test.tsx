@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { project } from '@calc/core/cashflow';
 import { chartRows } from '../src/app/cashflow/projection';
-import { formatPounds } from '../src/app/cashflow/format';
+import { formatPounds } from '../src/app/format';
 import { makeCase, makeClient, makeIncome, makePerson, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
 import { currentPath, renderCashFlow } from './cashflow/renderCashFlow';
 

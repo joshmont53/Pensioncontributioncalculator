@@ -1,7 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Person, ProjectionYear } from '@calc/core/cashflow';
 import { taxBandPicture, type BandZone, type IncomeSourceRow, type TaxBandPicture, type ZoneKind } from '../drilldown';
-import { formatPounds, formatRate } from '../format';
+import { formatPounds, formatRate } from '../../format';
+import { color } from '../../kit';
 
 // The income-and-tax-bands visual (FAT-61), after the prototype's drill-down
 // canvas: one horizontal bar per person, with the zones, threshold ticks, the
@@ -15,9 +16,9 @@ import { formatPounds, formatRate } from '../format';
 const ZONE_FILL: Record<ZoneKind, string> = {
   nil: '#e8e7e0', basic: '#b8d4c8', higher: '#6aaa8e', additional: '#c0392b', dividends: '#d4edf4', taxFree: '#b8d9e3',
 };
-const GREEN = '#1d4e3a';
+const GREEN = color.brand;
 const TAXABLE = '#2a6e52';
-const HINT = '#8a8a84';
+const HINT = color.inkMuted;
 const TAPER = '#c0752a';
 
 // Geometry (px), as in the prototype. Every bar runs the same length, from
@@ -194,7 +195,7 @@ function PersonBar({ pic, money }: { pic: TaxBandPicture; money: (v: number) => 
       </svg>
       {tip && (
         <div
-          role="tooltip" className="pointer-events-none absolute z-20 w-[230px] -translate-y-full rounded-md bg-[#1a1a18] px-3 py-2 text-[11px] leading-[1.6] text-white shadow-[0_4px_16px_rgba(0,0,0,.3)]"
+          role="tooltip" className="pointer-events-none absolute z-20 w-[230px] -translate-y-full rounded-md bg-ink px-3 py-2 text-[11px] leading-[1.6] text-white shadow-[0_4px_16px_rgba(0,0,0,.3)]"
           style={{ left: Math.max(0, Math.min(W - 230, tip.x - 115)), top: BAR_TOP - 10 }}
         >
           {tip.lines.map((l, i) => <div key={i} className="whitespace-pre">{l}</div>)}
@@ -207,7 +208,7 @@ function PersonBar({ pic, money }: { pic: TaxBandPicture; money: (v: number) => 
 function Legend({ taper, taxable, free }: { taper: boolean; taxable: boolean; free: boolean }) {
   const hatch = (line: string, fill: string) => ({ background: `repeating-linear-gradient(45deg, ${line} 0, ${line} 1.5px, transparent 0, transparent 4px), ${fill}` });
   return (
-    <div className="mb-3.5 flex flex-wrap gap-4 text-[11px] text-[#4a4a46]">
+    <div className="mb-3.5 flex flex-wrap gap-4 text-[11px] text-ink-2">
       <span className="flex items-center gap-1.5"><span className="h-0.5 w-[18px]" style={{ background: GREEN }} />Total income</span>
       {taxable && <span className="flex items-center gap-1.5"><span className="w-[18px] border-t-2 border-dashed" style={{ borderColor: TAXABLE }} />Taxable income (dashed line)</span>}
       {free && <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-3.5 rounded-sm" style={hatch('#4a90a4', '#b8d9e3')} />Tax-free income</span>}
@@ -222,7 +223,7 @@ export function TaxBandChart({ year, rows, clients, k, avatar }: {
 }) {
   const money = (v: number) => formatPounds(v / k);
   const pictures = clients.map((c) => ({ c, pic: taxBandPicture(year, rows, c.id) })).filter((x) => x.pic) as { c: Person; pic: TaxBandPicture }[];
-  if (pictures.length === 0) return <p className="py-1 text-[13px] text-[#9B9B94]">No income this year.</p>;
+  if (pictures.length === 0) return <p className="py-1 text-[13px] text-ink-muted">No income this year.</p>;
   return (
     <div>
       <Legend
@@ -231,12 +232,12 @@ export function TaxBandChart({ year, rows, clients, k, avatar }: {
         free={pictures.some((x) => x.pic.zones.some((z) => z.kind === 'taxFree'))}
       />
       {pictures.map(({ c, pic }, i) => (
-        <div key={c.id} aria-label={`${c.firstName}’s income and tax bands`} role="group" className={i > 0 ? 'mt-5 border-t-[0.5px] border-black/8 pt-5' : 'mb-5'}>
-          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-[#6B6B65]">{avatar(c.id)}{c.firstName} — gross income {money(pic.gross)}</div>
+        <div key={c.id} aria-label={`${c.firstName}’s income and tax bands`} role="group" className={i > 0 ? 'mt-5 border-t-[0.5px] border-line pt-5' : 'mb-5'}>
+          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-ink-3">{avatar(c.id)}{c.firstName} — gross income {money(pic.gross)}</div>
           <PersonBar pic={pic} money={money} />
         </div>
       ))}
-      <p className="mt-1 text-[10px] text-[#a8a8a0]">
+      <p className="mt-1 text-[10px] text-ink-muted">
         Hover over a bar for each band’s figures. Every bar runs from £0 to that person’s total income, so the bars show how each income splits across the bands, not who earns more. Pension relief, salary sacrifice and Gift Aid zones arrive in Phase 3f.
       </p>
     </div>

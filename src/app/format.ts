@@ -1,4 +1,6 @@
-// Display formatting for the cash flow screens (UK conventions).
+// Display formatting (UK conventions): the one place that turns numbers,
+// money and dates into text for the screens (FAT-150). Figures are rounded
+// here, for display only; calculations never round.
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
@@ -25,6 +27,14 @@ export function formatMoney(value: number): string {
 /** Rounded to the pound, for projected figures: 45357.4 → "£45,357". */
 export function formatPounds(value: number): string {
   return pounds.format(Math.round(value) || 0);
+}
+
+/** Chart axis labels: 140000 → "£140k", 1250000 → "£1.3m", 950 → "£950". */
+export function formatPoundsShort(value: number): string {
+  const a = Math.abs(value);
+  if (a >= 1_000_000) return `£${(value / 1_000_000).toFixed(1)}m`;
+  if (a >= 1_000) return `£${Math.round(value / 1_000)}k`;
+  return formatPounds(value);
 }
 
 /** 0.035 → "3.5%". */

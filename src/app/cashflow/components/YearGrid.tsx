@@ -3,19 +3,13 @@ import {
   CONFIG_REGISTRY, UPRATE_METHODS, UPRATE_METHOD_LABELS, canHaveUpratingRule, describeShippedUprating, taxYearLabel,
   type AssumptionOverride, type ConfigKey, type ConfigUnit, type ConfigValue, type UprateMethod,
 } from '@calc/core/cashflow';
-import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
-import { Popover, PopoverAnchor, PopoverContent } from '../../components/ui/popover';
-import { Switch } from '../../components/ui/switch';
+import { Button, cardClass, Input, Label, NativeSelect, Popover, PopoverAnchor, PopoverContent, Switch } from '../../kit';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import {
   SETTINGS_YEARS, VALUE_LABELS, allowedText, cellState, formatCell, isOverriddenSource, parseInput, parseRuleRate, publishedWarning,
   resolveForLevel, ruleRoundingText, settingGroups, toInput, type CellKind, type CellState, type LevelContext,
 } from '../settings';
-import { card } from '../styles';
-import { NativeSelect } from './form';
 
 interface Props {
   ctx: LevelContext;
@@ -27,11 +21,11 @@ interface Props {
 const SPANS = [10, 20, 30, SETTINGS_YEARS];
 const ALL = 'all';
 const KIND_CLASSES: Record<CellKind, string> = {
-  own: 'bg-amber-200/70 font-semibold text-[#1a1a18]',
-  inherited: 'bg-amber-50 text-[#1a1a18]',
-  ownRule: 'bg-sky-200/70 font-semibold text-[#1a1a18]',
-  inheritedRule: 'bg-sky-50 text-[#1a1a18]',
-  default: 'text-[#5a5a54]',
+  own: 'bg-warn-line font-semibold text-ink',
+  inherited: 'bg-warn-soft text-ink',
+  ownRule: 'bg-sky-200/70 font-semibold text-ink',
+  inheritedRule: 'bg-sky-50 text-ink',
+  default: 'text-ink-3',
 };
 
 type Editing = { key: ConfigKey; year: number } | null;
@@ -60,7 +54,7 @@ export function YearGrid({ ctx, overrides, firstYear, reload }: Props) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-4 text-sm">
         <div className="flex items-center gap-2">
-          <label htmlFor="grid-show" className="text-[#8a8a84]">
+          <label htmlFor="grid-show" className="text-ink-muted">
             Show
           </label>
           <NativeSelect id="grid-show" className="w-56" value={show} onChange={(e) => setShow(e.target.value)}>
@@ -73,7 +67,7 @@ export function YearGrid({ ctx, overrides, firstYear, reload }: Props) {
           </NativeSelect>
         </div>
         <div className="flex items-center gap-2">
-          <label htmlFor="grid-span" className="text-[#8a8a84]">
+          <label htmlFor="grid-span" className="text-ink-muted">
             Years to show
           </label>
           <NativeSelect id="grid-span" className="w-20" value={span} onChange={(e) => setSpan(Number(e.target.value))}>
@@ -86,42 +80,42 @@ export function YearGrid({ ctx, overrides, firstYear, reload }: Props) {
         </div>
         <div className="flex items-center gap-2">
           <Switch id="grid-only-overridden" checked={onlyOverridden} onCheckedChange={setOnlyOverridden} />
-          <Label htmlFor="grid-only-overridden" className="text-[#8a8a84]">
+          <Label htmlFor="grid-only-overridden" className="text-ink-muted">
             Only overridden
           </Label>
         </div>
       </div>
 
-      <p className="flex flex-wrap gap-4 text-xs text-[#8a8a84]">
+      <p className="flex flex-wrap gap-4 text-xs text-ink-muted">
         <span><span className={`inline-block w-3 h-3 mr-1 align-middle rounded-sm ${KIND_CLASSES.own}`} />Overridden here</span>
-        <span><span className={`inline-block w-3 h-3 mr-1 align-middle rounded-sm border border-amber-200 ${KIND_CLASSES.inherited}`} />Overridden at a lower level</span>
+        <span><span className={`inline-block w-3 h-3 mr-1 align-middle rounded-sm border border-warn-line ${KIND_CLASSES.inherited}`} />Overridden at a lower level</span>
         <span><span className={`inline-block w-3 h-3 mr-1 align-middle rounded-sm ${KIND_CLASSES.ownRule}`} />Uprating rule set here</span>
         <span><span className={`inline-block w-3 h-3 mr-1 align-middle rounded-sm border border-sky-200 ${KIND_CLASSES.inheritedRule}`} />Uprating rule at a lower level</span>
         <span>Hover a cell to see where its value comes from. Click to change it.</span>
       </p>
 
-      <div className={`${card} max-h-[36rem] overflow-auto`}>
+      <div className={`${cardClass} max-h-[36rem] overflow-auto`}>
         {shownGroups.length === 0 ? (
-          <p className="px-4 py-4 text-sm text-[#8a8a84]">Nothing is overridden in this group.</p>
+          <p className="px-4 py-4 text-sm text-ink-muted">Nothing is overridden in this group.</p>
         ) : (
           <table aria-label="Year-by-year settings" className="text-sm border-separate border-spacing-0">
-            <thead className="sticky top-0 z-20 bg-[#f7f7f5]">
+            <thead className="sticky top-0 z-20 bg-surface-muted">
               {show === ALL && (
                 <tr>
-                  <td className="sticky left-0 z-30 bg-[#f7f7f5]" />
+                  <td className="sticky left-0 z-30 bg-surface-muted" />
                   {shownGroups.map((g) => (
-                    <th key={g.name} scope="colgroup" colSpan={g.keys.length} className="px-2 pt-2 text-left font-semibold text-[#1a1a18] border-l border-black/10 whitespace-nowrap">
+                    <th key={g.name} scope="colgroup" colSpan={g.keys.length} className="px-2 pt-2 text-left font-semibold text-ink border-l border-line whitespace-nowrap">
                       {g.name}
                     </th>
                   ))}
                 </tr>
               )}
               <tr>
-                <th scope="col" className="sticky left-0 z-30 bg-[#f7f7f5] px-4 py-2 text-left align-bottom font-medium text-[#8a8a84] whitespace-nowrap">
+                <th scope="col" className="sticky left-0 z-30 bg-surface-muted px-4 py-2 text-left align-bottom font-medium text-ink-muted whitespace-nowrap">
                   Tax year
                 </th>
                 {columns.map((key) => (
-                  <th key={key} scope="col" className="px-2 py-2 text-right align-bottom font-medium text-[#8a8a84] min-w-24 max-w-36">
+                  <th key={key} scope="col" className="px-2 py-2 text-right align-bottom font-medium text-ink-muted min-w-24 max-w-36">
                     {CONFIG_REGISTRY[key].label}
                   </th>
                 ))}
@@ -130,7 +124,7 @@ export function YearGrid({ ctx, overrides, firstYear, reload }: Props) {
             <tbody>
               {years.map((y, i) => (
                 <tr key={y.year}>
-                  <th scope="row" className="sticky left-0 z-10 bg-white px-4 py-1 text-left font-normal tabular-nums text-[#1a1a18] border-t border-black/5 whitespace-nowrap">
+                  <th scope="row" className="sticky left-0 z-10 bg-white px-4 py-1 text-left font-normal tabular-nums text-ink border-t border-black/5 whitespace-nowrap">
                     {taxYearLabel(y.year)}
                   </th>
                   {columns.map((key) => (
@@ -185,7 +179,7 @@ function Cell({
       title={state.source}
       data-kind={state.kind}
       aria-label={`${def.label}, ${taxYearLabel(year)}: ${state.text}`}
-      className={`w-full rounded px-2 py-1 text-right tabular-nums whitespace-nowrap hover:ring-1 hover:ring-[#1a1a18]/30 ${KIND_CLASSES[state.kind]}`}
+      className={`w-full rounded px-2 py-1 text-right tabular-nums whitespace-nowrap hover:ring-1 hover:ring-ink/30 ${KIND_CLASSES[state.kind]}`}
     >
       {text}
     </button>
@@ -269,10 +263,10 @@ function CellEditor({
   return (
     <form className="space-y-3 text-sm" onSubmit={(e: FormEvent) => (e.preventDefault(), setValue(year))}>
       <div>
-        <p className="font-medium text-[#1a1a18]">
+        <p className="font-medium text-ink">
           {def.label}, {taxYearLabel(year)}
         </p>
-        <p className="text-xs text-[#8a8a84]">{state.source}</p>
+        <p className="text-xs text-ink-muted">{state.source}</p>
       </div>
       <div className="space-y-1">
         <Label htmlFor={inputId}>{VALUE_LABELS[def.unit]}</Label>
@@ -284,39 +278,39 @@ function CellEditor({
         ) : (
           <Input id={inputId} inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
         )}
-        <p className="text-xs text-[#8a8a84]">{allowedText(def)}</p>
+        <p className="text-xs text-ink-muted">{allowedText(def)}</p>
       </div>
       <div className="space-y-1">
         <Label htmlFor={`${inputId}-note`}>Note (optional)</Label>
         <Input id={`${inputId}-note`} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
-      <p className="text-xs text-[#8a8a84]">
+      <p className="text-xs text-ink-muted">
         <strong>This year only</strong>: {thisYearOnlyText(def.unit, next)}{' '}
         <strong>From this year onwards</strong>: the same value in every later year.
       </p>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" disabled={busy}>
           This year only
         </Button>
-        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setValue(null)}>
+        <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setValue(null)}>
           From this year onwards
         </Button>
       </div>
       {state.own && (
         <div className="flex flex-wrap gap-2 border-t border-black/5 pt-3">
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => run(() => repo.overrides.clear({ ...target, fromTaxYear: year, toTaxYear: year }))}>
+          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => run(() => repo.overrides.clear({ ...target, fromTaxYear: year, toTaxYear: year }))}>
             Reset this year
           </Button>
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => run(() => repo.overrides.clear({ ...target, fromTaxYear: year, toTaxYear: null }))}>
+          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => run(() => repo.overrides.clear({ ...target, fromTaxYear: year, toTaxYear: null }))}>
             Reset from this year onwards
           </Button>
         </div>
       )}
       {ruleable && (
         <fieldset className="space-y-2 border-t border-black/5 pt-3">
-          <legend className="font-medium text-[#1a1a18]">Change how it rises from this year</legend>
-          <p className="text-xs text-[#8a8a84]">Shipped: {describeShippedUprating(settingKey)}.</p>
+          <legend className="font-medium text-ink">Change how it rises from this year</legend>
+          <p className="text-xs text-ink-muted">Shipped: {describeShippedUprating(settingKey)}.</p>
           <div className="flex gap-2">
             <div className="space-y-1 flex-1">
               <Label htmlFor={`${inputId}-method`}>Rises with</Label>
@@ -335,10 +329,10 @@ function CellEditor({
               </div>
             )}
           </div>
-          <p className="text-xs text-[#8a8a84]">
+          <p className="text-xs text-ink-muted">
             Each year is last year’s figure uprated by this. {ruleRoundingText(settingKey)} A value set for a year at this level beats the rule, and later years rise from it.
           </p>
-          {warning && <p className="text-xs text-amber-800">{warning}</p>}
+          {warning && <p className="text-xs text-warn">{warning}</p>}
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={busy} onClick={setRule}>
               Apply from this year onwards
@@ -347,7 +341,7 @@ function CellEditor({
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 disabled={busy}
                 onClick={() => run(() => repo.overrides.clear({ ...target, fromTaxYear: year, toTaxYear: null, rules: true }))}
               >

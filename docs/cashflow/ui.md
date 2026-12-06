@@ -1,0 +1,47 @@
+# Look and components (FAT-150)
+
+The style signed off in the FAT-149 mockups, in code.
+
+## Tokens
+
+`src/styles/theme.css` holds the colours, font (Geist, self-hosted), and the
+panel and pop-up shadows as CSS variables, exposed to Tailwind as `text-ink`,
+`text-ink-muted`, `bg-surface-muted`, `border-line`, `bg-brand`,
+`bg-warn-soft`, `text-danger`, `bg-series-net`, `font-app` and so on. SVG
+charts, which can't use classes, take the same values from `src/app/kit/tokens.ts`.
+`tests/kit.test.tsx` fails if the two drift apart, and checks that text on
+each status colour meets WCAG AA contrast.
+
+Don't write hex colours in screens. The tax-band and drill-down palettes
+(`TaxBandChart.tsx`, `YearDrillDown.tsx`) are the exception for now; FAT-154
+brings them into line.
+
+## Components
+
+Import from `src/app/kit`, never from `components/ui` directly:
+
+| Need | Use |
+|---|---|
+| Container | `Card`, `CardHeader`, or `cardClass` on a `<section>` |
+| Actions | `Button` (`primary` for the one main action, `secondary` for the rest, `ghost`, `danger`, `link`) |
+| Status or type label | `Badge` (`neutral`, `outline`, `brand`, `solid`, `warn`, `danger`, `info`) |
+| Choose one of 2–4 | `SegmentedControl`; `SegmentedLinks` when each choice is a page |
+| Tabs | `TabList` within a page; `TabLinks` when each tab is a page |
+| Tables | `DataTable`, `Th`, `Td`, `Tr` (`num` right-aligns figures) |
+| Headline number | `KeyFigure` |
+| Loading, errors, nothing yet | `LoadingState`, `ErrorState`, `EmptyState`, `InlineError`, `Notice` |
+| Forms | `Field`, `Input`, `Textarea`, `NativeSelect`, `Switch`, `Label` |
+| Dialogs | `FormDialog`, `ConfirmDialog` |
+| Editor panel | `SlideOver` (480px, from the right) |
+
+## Numbers
+
+`src/app/format.ts` is the one place that turns numbers, money and dates into
+text. It rounds for display only; calculations never round.
+
+## Seeing it
+
+`pnpm preview:cashflow` serves the signed-in screens on a sample household
+(the tests' in-memory repository and a fake sign-in, so no Supabase) at
+http://localhost:5010/cash-flow. http://localhost:5010/kit shows every
+component. It is never built or deployed.

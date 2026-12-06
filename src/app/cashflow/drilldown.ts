@@ -4,7 +4,7 @@
 // hot-reload the screens.
 
 import type { IncomeType, IncomeWithDetails, Person, ProjectionYear } from '@calc/core/cashflow';
-import { formatPounds, formatRate } from './format';
+import { formatPounds, formatRate } from '../format';
 import { INCOME_TYPE_LABELS, TAX_TREATMENT } from './labels';
 
 export interface IncomeSourceRow {

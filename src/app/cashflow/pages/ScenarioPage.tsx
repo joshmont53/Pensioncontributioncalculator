@@ -4,25 +4,23 @@ import {
   CaseSchema, taxYearLabel,
   type AssumptionOverride, type Case, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Scenario,
 } from '@calc/core/cashflow';
-import { Badge } from '../../components/ui/badge';
+import { Badge, cardClass, ErrorState, Notice, SegmentedControl, SegmentedLinks, TabLinks } from '../../kit';
 import { casePath } from '../cases';
 import { clientPath } from '../clients';
 import { CashFlowChart } from '../components/CashFlowChart';
 import { CashFlowLayout, LoadStatus } from '../components/CashFlowLayout';
 import { LifeExpectancyPanel } from '../components/LifeExpectancyPanel';
 import { SettingsPanel } from '../components/SettingsPanel';
-import { Button } from '../../components/ui/button';
 import { TimelineTable } from '../components/TimelineTable';
 import { YearDrillDown } from '../components/YearDrillDown';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
-import { formatDate } from '../format';
+import { formatDate } from '../../format';
 import { useLoad } from '../hooks/useLoad';
 import { caseTimeline, lifeExpectancies, livingPeople } from '../lifeExpectancy';
 import { chartRows, scenarioProjection, type Basis } from '../projection';
 import { scenarioPath, sortScenarios, yearPath } from '../scenarios';
 import { assumptionsPath, firstSettingsYear, LEVEL_LABELS } from '../settings';
-import { card } from '../styles';
 
 interface ScenarioPageData {
   caseRecord: Case | null;
@@ -106,9 +104,9 @@ export default function ScenarioPage({ view = 'timeline' }: { view?: View }) {
   if (!c || !scenario) {
     return (
       <CashFlowLayout crumbs={crumbs}>
-        <div className={`${card} p-8 text-sm`}>
-          <p className="text-[#1a1a18] font-medium mb-2">Scenario not found</p>
-          <p className="text-[#8a8a84] mb-4">It may have been removed, or the link is wrong.</p>
+        <div className={`${cardClass} p-8 text-sm`}>
+          <p className="text-ink font-medium mb-2">Scenario not found</p>
+          <p className="text-ink-muted mb-4">It may have been removed, or the link is wrong.</p>
           <Link to={c ? casePath(c.id) : '/cash-flow'} className="underline underline-offset-4">
             {c ? `Back to ${c.name}` : 'Back to clients'}
           </Link>
@@ -129,9 +127,9 @@ export default function ScenarioPage({ view = 'timeline' }: { view?: View }) {
             basis={basis} onBasisChange={setBasis} firstYear={c.startTaxYear} onBack={() => navigate(backToChart(c.id, scenario.id, year.year))}
           />
         ) : (
-          <div className={`${card} p-8 text-sm`}>
-            <p className="text-[#1a1a18] font-medium mb-2">{projected?.error ? 'The projection couldn’t be worked out' : 'This year isn’t in the projection'}</p>
-            <p className="text-[#8a8a84] mb-4">{projected?.error ?? 'The projection may have changed (for example a new age at death), or the link is wrong.'}</p>
+          <div className={`${cardClass} p-8 text-sm`}>
+            <p className="text-ink font-medium mb-2">{projected?.error ? 'The projection couldn’t be worked out' : 'This year isn’t in the projection'}</p>
+            <p className="text-ink-muted mb-4">{projected?.error ?? 'The projection may have changed (for example a new age at death), or the link is wrong.'}</p>
             <Link to={scenarioPath(c.id, scenario.id) + keepMoney} className="underline underline-offset-4">Back to {scenario.name}</Link>
           </div>
         )}
@@ -154,59 +152,44 @@ export default function ScenarioPage({ view = 'timeline' }: { view?: View }) {
 
   return (
     <CashFlowLayout crumbs={crumbs}>
-      <div className={`${card} p-6 mb-6`}>
+      <div className={`${cardClass} p-6 mb-6`}>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-semibold text-[#1a1a18]">{c.name}</h1>
-          {scenario.archivedAt && <Badge variant="outline">Archived scenario</Badge>}
+          <h1 className="text-xl font-semibold text-ink">{c.name}</h1>
+          {scenario.archivedAt && <Badge tone="outline">Archived scenario</Badge>}
         </div>
-        <p className="text-sm text-[#8a8a84] mb-4">
+        <p className="text-sm text-ink-muted mb-4">
           Valued {formatDate(c.valuationDate)} · first projected tax year {taxYearLabel(c.startTaxYear)}
         </p>
-        <nav aria-label="Scenarios" className="flex flex-wrap gap-1 border-b border-black/8">
-          {tabs.map((s) => {
-            const current = s.id === scenario.id;
-            return (
-              <Link
-                key={s.id}
-                to={view === 'assumptions' ? assumptionsPath(c.id, s.id) : scenarioPath(c.id, s.id)}
-                aria-current={current ? 'page' : undefined}
-                className={`-mb-px border-b-2 px-3 py-2 text-sm ${current ? 'border-[#1a1a18] font-medium text-[#1a1a18]' : 'border-transparent text-[#8a8a84] hover:text-[#1a1a18]'}`}
-              >
-                {s.name}
-              </Link>
-            );
-          })}
-        </nav>
-        {scenario.description && <p className="pt-3 text-sm text-[#1a1a18]">{scenario.description}</p>}
+        <TabLinks
+          label="Scenarios"
+          items={tabs.map((s) => ({
+            key: s.id, label: s.name, current: s.id === scenario.id,
+            to: view === 'assumptions' ? assumptionsPath(c.id, s.id) : scenarioPath(c.id, s.id),
+          }))}
+        />
+        {scenario.description && <p className="pt-3 text-sm text-ink">{scenario.description}</p>}
       </div>
 
-      <nav aria-label="Views" className="mb-6 flex gap-2">
-        {(['timeline', 'assumptions'] as const).map((v) => (
-          <Link
-            key={v}
-            to={v === 'timeline' ? scenarioPath(c.id, scenario.id) : assumptionsPath(c.id, scenario.id)}
-            aria-current={v === view ? 'page' : undefined}
-            className={`rounded-full px-4 py-1.5 text-sm ${v === view ? 'bg-[#1a1a18] text-white' : 'bg-white border border-black/8 text-[#1a1a18] hover:bg-black/5'}`}
-          >
-            {v === 'timeline' ? 'Timeline' : 'Assumptions'}
-          </Link>
-        ))}
-      </nav>
+      <SegmentedLinks
+        label="Views"
+        className="mb-6"
+        items={(['timeline', 'assumptions'] as const).map((v) => ({
+          key: v, label: v === 'timeline' ? 'Timeline' : 'Assumptions', current: v === view,
+          to: v === 'timeline' ? scenarioPath(c.id, scenario.id) : assumptionsPath(c.id, scenario.id),
+        }))}
+      />
 
       {view === 'timeline' ? (
         <>
-          {projected?.error && (
-            <div role="alert" className={`${card} mb-6 p-6 text-sm`}>
-              <p className="font-medium text-[#1a1a18]">The projection couldn’t be worked out</p>
-              <p className="text-[#8a8a84]">{projected.error}</p>
-            </div>
-          )}
+          {projected?.error && <ErrorState className="mb-6" title="The projection couldn’t be worked out" message={projected.error} />}
           {projected?.projection && projected.projection.warnings.length > 0 && (
-            <section aria-label="Projection warnings" className={`${card} mb-6 p-6 text-sm`}>
-              <h2 className="mb-2 font-medium text-[#1a1a18]">Left out or assumed</h2>
-              <ul className="list-disc space-y-1 pl-5 text-[#4a4a46]">
-                {projected.projection.warnings.map((w) => <li key={w}>{w}</li>)}
-              </ul>
+            <section aria-label="Projection warnings" className="mb-6">
+              <Notice>
+                <h2 className="mb-1 font-medium">Left out or assumed</h2>
+                <ul className="list-disc space-y-1 pl-5">
+                  {projected.projection.warnings.map((w) => <li key={w}>{w}</li>)}
+                </ul>
+              </Notice>
             </section>
           )}
           {projected?.rows && (
@@ -224,15 +207,9 @@ export default function ScenarioPage({ view = 'timeline' }: { view?: View }) {
         </>
       ) : (
         <>
-          <div className={`${card} p-6 mb-6 space-y-3`}>
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Level">
-              {(['case', 'scenario'] as const).map((l) => (
-                <Button key={l} size="sm" variant={l === level ? 'default' : 'outline'} aria-pressed={l === level} onClick={() => setLevel(l)}>
-                  {LEVEL_LABELS[l]}
-                </Button>
-              ))}
-            </div>
-            <p className="text-sm text-[#8a8a84]">
+          <div className={`${cardClass} p-6 mb-6 space-y-3`}>
+            <SegmentedControl label="Level" value={level} onChange={setLevel} options={(['case', 'scenario'] as const).map((l) => ({ value: l, label: LEVEL_LABELS[l] }))} />
+            <p className="text-sm text-ink-muted">
               {level === 'case'
                 ? `Changes here apply to every scenario in ${c.name}, unless a scenario overrides them.`
                 : `Changes here apply only in ${scenario.name}. Anything not overridden comes from the case, your adviser defaults or the shipped figures.`}

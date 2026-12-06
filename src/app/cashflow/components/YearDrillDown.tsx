@@ -2,18 +2,19 @@ import { useState, type ReactNode } from 'react';
 import { ArrowLeft, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { taxYearLabel, type IncomeWithDetails, type Person, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
 import { agesText, incomeSourceRows, nonSavingsText, type IncomeSourceRow } from '../drilldown';
-import { formatPounds, formatRate } from '../format';
+import { formatPounds, formatRate } from '../../format';
 import type { Basis } from '../projection';
+import { Button, color, SegmentedControl, TabList } from '../../kit';
 import { TaxBandChart } from './TaxBandChart';
 
 // The year drill-down (FAT-60), laid out as in the prototype: Summary and
 // Income detail tabs, with the later tabs as placeholders until their phases.
 // Every figure comes from the engine's projection for the year.
 
-const TX = { pri: '#1A1A18', sec: '#6B6B65', hint: '#9B9B94' };
+const TX = { pri: color.ink, sec: color.ink3, hint: color.inkMuted };
 const NET_BLUE = '#185FA5';
-const GOOD = '#1d4e3a';
-const BAD = '#c0392b';
+const GOOD = color.brand;
+const BAD = color.danger;
 
 /** Client avatar colours, by order (as in the prototype). */
 const AVATARS = ['bg-[#E6F1FB] text-[#0C447C]', 'bg-[#EAF3DE] text-[#3B6D11]'];
@@ -32,15 +33,15 @@ const TABS: { id: Tab; label: string; icon: ReactNode; phase?: string }[] = [
 
 function Card({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) {
   return (
-    <section aria-label={title} className={`rounded-xl border-[0.5px] border-black/8 bg-white px-5 py-4 ${className}`}>
-      <h3 className="mb-2.5 border-b-[0.5px] border-black/8 pb-2 text-[10.5px] font-medium uppercase tracking-[.07em]" style={{ color: TX.hint }}>{title}</h3>
+    <section aria-label={title} className={`rounded-xl border-[0.5px] border-line bg-white px-5 py-4 ${className}`}>
+      <h3 className="mb-2.5 border-b-[0.5px] border-line pb-2 text-[10.5px] font-medium uppercase tracking-[.07em]" style={{ color: TX.hint }}>{title}</h3>
       {children}
     </section>
   );
 }
 
 function SectionLabel({ children }: { children: ReactNode }) {
-  return <div className="mb-0.5 border-b-[0.5px] border-black/8 pt-2.5 pb-1 text-[10px] font-medium uppercase tracking-[.07em]" style={{ color: TX.hint }}>{children}</div>;
+  return <div className="mb-0.5 border-b-[0.5px] border-line pt-2.5 pb-1 text-[10px] font-medium uppercase tracking-[.07em]" style={{ color: TX.hint }}>{children}</div>;
 }
 
 type RowKind = 'plain' | 'total' | 'grand';
@@ -103,38 +104,20 @@ export function YearDrillDown({ year, people, incomes, householdName, scenarioNa
   return (
     <div>
       <div className="flex items-center gap-3 pb-1">
-        <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 rounded-lg border-[0.5px] border-black/14 bg-white px-2.5 py-1.5 text-[13px] hover:bg-[#F8F8F6]" style={{ color: TX.sec }}>
+        <Button variant="secondary" size="sm" onClick={onBack}>
           <ArrowLeft className="size-3.5" aria-hidden /> Back to cash flow
-        </button>
+        </Button>
         <div>
           <h1 className="text-lg font-medium" style={{ color: TX.pri }}>{taxYearLabel(year.year)}</h1>
           <p className="mt-px text-xs" style={{ color: TX.sec }}>{[householdName, scenarioName, ages].filter(Boolean).join(' · ')}</p>
           {basis === 'real' && (
-            <p className="mt-1"><span className="rounded-full border-[0.5px] border-[#b8d4c4] bg-[#e8f2ed] px-2.5 py-0.5 text-[11px] text-[#1d4e3a]">▼ Today’s money (inflation-adjusted to {taxYearLabel(firstYear)} prices)</span></p>
+            <p className="mt-1"><span className="rounded-full border-[0.5px] border-brand-line bg-brand-soft px-2.5 py-0.5 text-[11px] text-brand">▼ Today’s money (inflation-adjusted to {taxYearLabel(firstYear)} prices)</span></p>
           )}
         </div>
-        <div className="ml-auto flex rounded-lg border-[0.5px] border-black/8 bg-[#F0EFE9] p-0.5" role="group" aria-label="Money">
-          {(['nominal', 'real'] as const).map((b) => (
-            <button
-              key={b} type="button" aria-pressed={b === basis} onClick={() => onBasisChange(b)}
-              className={`rounded-md px-3.5 py-1.5 text-[12.5px] ${b === basis ? 'bg-white font-medium text-[#1A1A18] shadow-sm' : 'text-[#6B6B65] hover:text-[#1A1A18]'}`}
-            >
-              {b === 'nominal' ? 'Money of each year' : 'Today’s money'}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl label="Money" className="ml-auto" value={basis} onChange={onBasisChange} options={[{ value: 'nominal', label: 'Money of each year' }, { value: 'real', label: 'Today’s money' }]} />
       </div>
 
-      <div role="tablist" aria-label="Year detail" className="mt-4 mb-[18px] flex border-b-2 border-black/8">
-        {TABS.map((t) => (
-          <button
-            key={t.id} type="button" role="tab" aria-selected={t.id === tab} onClick={() => setTab(t.id)}
-            className={`-mb-0.5 flex items-center gap-1.5 border-b-[3px] px-4 py-2 text-[12.5px] ${t.id === tab ? 'border-[#185FA5] font-semibold text-[#185FA5]' : 'border-transparent font-medium text-[#6B6B65] hover:text-[#1A1A18]'}`}
-          >
-            {t.icon} {t.label}
-          </button>
-        ))}
-      </div>
+      <TabList label="Year detail" className="mt-4 mb-[18px]" value={tab} onChange={setTab} tabs={TABS.map((t) => ({ id: t.id, label: <>{t.icon} {t.label}</> }))} />
 
       {tab === 'summary' && (
         <div role="tabpanel" aria-label="Summary" className="space-y-3.5">
@@ -213,7 +196,7 @@ export function YearDrillDown({ year, people, incomes, householdName, scenarioNa
       )}
 
       {placeholder && (
-        <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)!.label} className="rounded-xl border-[0.5px] border-black/8 bg-white px-5 py-8 text-center text-[13px]" style={{ color: TX.hint }}>
+        <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)!.label} className="rounded-xl border-[0.5px] border-line bg-white px-5 py-8 text-center text-[13px]" style={{ color: TX.hint }}>
           {placeholder}
         </div>
       )}
@@ -225,9 +208,8 @@ export function YearDrillDown({ year, people, incomes, householdName, scenarioNa
 
 function SurplusBox({ surplus, money }: { surplus: number; money: (v: number) => string }) {
   const ok = surplus >= 0;
-  const color = ok ? '#1d4e3a' : '#501313';
   return (
-    <div className="rounded-[10px] p-4 text-center" style={{ background: ok ? '#e8f2ed' : '#fcebeb', color }}>
+    <div className="rounded-[10px] p-4 text-center" style={{ background: ok ? color.brandSoft : color.dangerSoft, color: ok ? color.brand : color.danger }}>
       <div className="mb-1.5 flex items-center justify-center gap-1 text-[13px] font-medium">{ok ? <><CircleCheck className="size-3.5" aria-hidden /> Surplus</> : <><TriangleAlert className="size-3.5" aria-hidden /> Shortfall</>}</div>
       <div className="text-[28px] font-bold tabular-nums">{ok ? '+' : '-'}{money(Math.abs(surplus))}</div>
       <div className="mt-1.5 text-[11px] opacity-80">Net income vs total outflows</div>
@@ -289,7 +271,7 @@ function IncomeSources({ rows, basis, firstYear, money, name, avatarIndex }: {
         </tbody>
       </table>
       {basis === 'real' && (
-        <div className="mt-2 rounded-md bg-[#e8f2ed] px-3 py-[7px] text-[11px] text-[#1d4e3a]">Today’s money: amounts divided by CPI inflation since {taxYearLabel(firstYear)}, year by year from the settings.</div>
+        <div className="mt-2 rounded-md bg-brand-soft px-3 py-[7px] text-[11px] text-brand">Today’s money: amounts divided by CPI inflation since {taxYearLabel(firstYear)}, year by year from the settings.</div>
       )}
     </>
   );
@@ -381,23 +363,23 @@ function NetIncomeSummary({ year, money }: { year: ProjectionYear; money: (v: nu
   return (
     <div className="grid gap-7 md:grid-cols-2">
       <div>
-        <div className={wrow}><span style={{ color: TX.sec }}>Total gross income</span><span className="font-medium tabular-nums text-[#1d4e3a]">+{money(gross)}</span></div>
-        {incomeTax > 0 && <div className={wrow}><span style={{ color: TX.sec }}>Income tax</span><span className="font-medium tabular-nums text-[#c0392b]">−{money(incomeTax)}</span></div>}
-        {ni > 0 && <div className={wrow}><span style={{ color: TX.sec }}>National Insurance</span><span className="font-medium tabular-nums text-[#c0392b]">−{money(ni)}</span></div>}
+        <div className={wrow}><span style={{ color: TX.sec }}>Total gross income</span><span className="font-medium tabular-nums text-brand">+{money(gross)}</span></div>
+        {incomeTax > 0 && <div className={wrow}><span style={{ color: TX.sec }}>Income tax</span><span className="font-medium tabular-nums text-danger">−{money(incomeTax)}</span></div>}
+        {ni > 0 && <div className={wrow}><span style={{ color: TX.sec }}>National Insurance</span><span className="font-medium tabular-nums text-danger">−{money(ni)}</span></div>}
         <div className="mt-2 flex items-baseline justify-between border-t-2 border-black/15 pt-2 text-sm font-bold">
-          <span>Projected net income</span><span className="tabular-nums text-[#1d4e3a]">{money(net)}</span>
+          <span>Projected net income</span><span className="tabular-nums text-brand">{money(net)}</span>
         </div>
       </div>
       <div>
         <div className="mb-2.5 text-[10px] uppercase tracking-[.07em]" style={{ color: TX.hint }}>Where gross income goes</div>
         {net > 0 && (
-          <div className="mb-2 flex items-center justify-between rounded-[10px] bg-[#1a1a18] px-4 py-2.5 text-white">
+          <div className="mb-2 flex items-center justify-between rounded-[10px] bg-ink px-4 py-2.5 text-white">
             <div><div className="text-[13px] font-semibold">In your bank</div><div className="mt-0.5 text-[10px] opacity-70">projected net income</div></div>
             <div className="text-right"><div className="text-[19px] font-bold tabular-nums">{money(net)}</div><div className="mt-px text-[10px] opacity-70">{pct(net)}</div></div>
           </div>
         )}
         {year.household.tax > 0 && (
-          <div className="flex items-center justify-between rounded-[10px] bg-[#f0efeb] px-4 py-2.5 text-[#1a1a18]">
+          <div className="flex items-center justify-between rounded-[10px] bg-[#f0efeb] px-4 py-2.5 text-ink">
             <div><div className="text-[13px] font-semibold">Tax &amp; NI</div><div className="mt-0.5 text-[10px] opacity-70">income tax + NI combined</div></div>
             <div className="text-right"><div className="text-[19px] font-bold tabular-nums">{money(year.household.tax)}</div><div className="mt-px text-[10px] opacity-70">{pct(year.household.tax)}</div></div>
           </div>

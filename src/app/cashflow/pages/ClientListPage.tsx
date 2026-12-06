@@ -1,20 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { Client } from '@calc/core/cashflow';
-import { Badge } from '../../components/ui/badge';
-import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
-import { Switch } from '../../components/ui/switch';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import { Badge, Button, Card, DataTable, EmptyState, InlineError, Input, Label, Switch, Td, Th, Tr } from '../../kit';
 import { CashFlowLayout, LoadStatus } from '../components/CashFlowLayout';
 import { ClientFormDialog } from '../components/ClientFormDialog';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { clientPath, matchesSearch } from '../clients';
-import { formatDate } from '../format';
+import { formatDate } from '../../format';
 import { useLoad } from '../hooks/useLoad';
-import { card } from '../styles';
 
 /** /cash-flow: the adviser's clients (households). */
 export default function ClientListPage() {
@@ -53,7 +47,7 @@ export default function ClientListPage() {
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-2">
             <Switch id="show-archived" checked={includeArchived} onCheckedChange={setIncludeArchived} />
-            <Label htmlFor="show-archived" className="text-sm text-[#8a8a84]">
+            <Label htmlFor="show-archived" className="text-sm text-ink-muted">
               Show archived
             </Label>
           </div>
@@ -62,65 +56,59 @@ export default function ClientListPage() {
       </div>
 
       {actionError && (
-        <p role="alert" className="text-sm text-red-700 mb-4">
-          {actionError}
-        </p>
+        <InlineError className="mb-4">{actionError}</InlineError>
       )}
 
       <LoadStatus state={state} />
 
       {state.status === 'ready' && clients.length === 0 && (
-        <div className={`${card} p-10 text-center`}>
-          <p className="text-[#1a1a18] font-medium mb-1">No clients yet</p>
-          <p className="text-sm text-[#8a8a84] mb-4">Create a client (household) to start a cash flow.</p>
-          <Button onClick={() => setCreating(true)}>Create your first client</Button>
-        </div>
+        <EmptyState title="No clients yet" action={<Button onClick={() => setCreating(true)}>Create your first client</Button>}>
+          Create a client (household) to start a cash flow.
+        </EmptyState>
       )}
 
       {state.status === 'ready' && clients.length > 0 && shown.length === 0 && (
-        <p className={`${card} p-6 text-sm text-[#8a8a84]`}>No clients match “{search.trim()}”.</p>
+        <Card className="p-6 text-sm text-ink-muted">No clients match “{search.trim()}”.</Card>
       )}
 
       {shown.length > 0 && (
-        <div className={`${card} overflow-hidden`}>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-6">Name</TableHead>
-                <TableHead>Reference</TableHead>
-                <TableHead>Last updated</TableHead>
-                <TableHead className="pr-6 text-right">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.map((c) => (
-                <TableRow key={c.id} className={c.archivedAt ? 'text-[#8a8a84]' : undefined}>
-                  <TableCell className="pl-6 font-medium">
-                    <Link to={clientPath(c.id)} className="hover:underline underline-offset-4">
-                      {c.name}
-                    </Link>
-                    {c.archivedAt && (
-                      <Badge variant="outline" className="ml-2">
-                        Archived
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell>{c.adviserReference ?? '—'}</TableCell>
-                  <TableCell>{formatDate(c.updatedAt)}</TableCell>
-                  <TableCell className="pr-6 text-right">
-                    {c.archivedAt && (
-                      <Button variant="outline" size="sm" onClick={() => restore(c)} aria-label={`Restore ${c.name}`}>
-                        Restore
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <DataTable>
+          <thead>
+            <tr>
+              <Th className="pl-6">Name</Th>
+              <Th>Reference</Th>
+              <Th>Last updated</Th>
+              <Th className="pr-6 text-right">
+                <span className="sr-only">Actions</span>
+              </Th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((c) => (
+              <Tr key={c.id} className={c.archivedAt ? '[&>td]:text-ink-muted' : 'hover:bg-surface-muted'}>
+                <Td className="pl-6 font-medium text-ink">
+                  <Link to={clientPath(c.id)} className="hover:underline underline-offset-4">
+                    {c.name}
+                  </Link>
+                  {c.archivedAt && (
+                    <Badge tone="outline" className="ml-2">
+                      Archived
+                    </Badge>
+                  )}
+                </Td>
+                <Td>{c.adviserReference ?? '—'}</Td>
+                <Td>{formatDate(c.updatedAt)}</Td>
+                <Td className="py-2 pr-6 text-right">
+                  {c.archivedAt && (
+                    <Button variant="secondary" size="sm" onClick={() => restore(c)} aria-label={`Restore ${c.name}`}>
+                      Restore
+                    </Button>
+                  )}
+                </Td>
+              </Tr>
+            ))}
+          </tbody>
+        </DataTable>
       )}
 
       <ClientFormDialog

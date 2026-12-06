@@ -1,14 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { taxYearLabel, type Case } from '@calc/core/cashflow';
-import { Badge } from '../../components/ui/badge';
-import { Button } from '../../components/ui/button';
-import { Label } from '../../components/ui/label';
-import { Switch } from '../../components/ui/switch';
+import { Badge, Button, Label, Switch } from '../../kit';
 import { casePath } from '../cases';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
-import { formatDate } from '../format';
+import { formatDate } from '../../format';
 import { CASE_STATUS_LABELS } from '../labels';
 import { CaseFormDialog } from './CaseFormDialog';
 import { Section } from './Section';
@@ -54,7 +51,7 @@ export function CasesSection({ clientId, cases, reload }: Props) {
             {archivedCount > 0 && (
               <div className="flex items-center gap-2">
                 <Switch id="show-archived-cases" checked={showArchived} onCheckedChange={setShowArchived} />
-                <Label htmlFor="show-archived-cases" className="text-sm text-[#8a8a84]">
+                <Label htmlFor="show-archived-cases" className="text-sm text-ink-muted">
                   Show archived ({archivedCount})
                 </Label>
               </div>
@@ -65,24 +62,24 @@ export function CasesSection({ clientId, cases, reload }: Props) {
           </>
         }
       >
-        <ul className="divide-y divide-black/5">
+        <ul className="divide-y divide-line-soft">
           {shown.map((c) => (
             <li key={c.id} aria-label={c.name} className={`flex flex-wrap items-center justify-between gap-3 px-6 py-3 text-sm ${c.archivedAt ? 'opacity-60' : ''}`}>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link to={casePath(c.id)} className="font-medium text-[#1a1a18] hover:underline underline-offset-4">
+                  <Link to={casePath(c.id)} className="font-medium text-ink hover:underline underline-offset-4">
                     {c.name}
                   </Link>
-                  <Badge variant="outline">{CASE_STATUS_LABELS[c.status] ?? c.status}</Badge>
-                  {c.archivedAt && <Badge variant="outline">Archived</Badge>}
+                  <Badge tone="outline">{CASE_STATUS_LABELS[c.status] ?? c.status}</Badge>
+                  {c.archivedAt && <Badge tone="outline">Archived</Badge>}
                 </div>
-                <p className="text-[#8a8a84]">
+                <p className="text-ink-muted">
                   Valued {formatDate(c.valuationDate)} · from {taxYearLabel(c.startTaxYear)}
                   {c.clonedFromCaseId && names.has(c.clonedFromCaseId) ? ` · cloned from ${names.get(c.clonedFromCaseId)}` : ''}
                 </p>
               </div>
               {c.archivedAt && (
-                <Button variant="outline" size="sm" onClick={() => restore(c)} aria-label={`Restore ${c.name}`}>
+                <Button variant="secondary" size="sm" onClick={() => restore(c)} aria-label={`Restore ${c.name}`}>
                   Restore
                 </Button>
               )}

@@ -3,19 +3,12 @@ import {
   CERTAINTIES, DEFAULT_ESCALATION, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES_ENTERABLE, IncomeSaveSchema, taxYearLabel,
   type Certainty, type EscalationType, type Frequency, type IncomeSave, type IncomeType, type IncomeWithDetails, type Person,
 } from '@calc/core/cashflow';
-import { Button } from '../../components/ui/button';
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '../../components/ui/dialog';
-import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
-import { Switch } from '../../components/ui/switch';
+import { Button, Field, Input, Label, NativeSelect, Switch, FormDialog } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
 import { invalid } from '../formHelpers';
 import { incomeYearChoices, parseMoney, parsePercent, percentInput } from '../incomes';
 import { CERTAINTY_LABELS, ESCALATION_LABELS, FREQUENCY_LABELS, INCOME_TYPE_LABELS, INCOME_TYPE_NOTES } from '../labels';
-import { Field, NativeSelect } from './form';
 
 type Fields = {
   personId: string;
@@ -161,156 +154,153 @@ export function IncomeFormDialog({ open, onOpenChange, caseId, clientId, caseSta
   const firstYear = taxYearLabel(caseStartTaxYear);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
-        <form onSubmit={submit} noValidate className="space-y-4">
-          <DialogHeader>
-            <DialogTitle>{income ? 'Edit income' : 'Add income'}</DialogTitle>
-            <DialogDescription>
-              Earnings and other income this case starts with. Amounts are in today’s money, as at the valuation date.
-            </DialogDescription>
-          </DialogHeader>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      wide
+      title={income ? 'Edit income' : 'Add income'}
+      description="Earnings and other income this case starts with. Amounts are in today’s money, as at the valuation date."
+      onSubmit={submit}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={() => onOpenChange(false)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={saving}>
+            {saving ? 'Saving…' : income ? 'Save changes' : 'Add income'}
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id="income-person" label="Received by" error={errors.personId}>
+          <NativeSelect id="income-person" value={fields.personId} onChange={text('personId')} {...invalid('income-person', errors.personId)}>
+            <option value="">Choose…</option>
+            {recipients.map((p) => (
+              <option key={p.id} value={p.id}>
+                {fullName(p)}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+        <Field id="income-type" label="Type of income" error={errors.incomeType}>
+          <NativeSelect id="income-type" value={fields.incomeType} onChange={(e) => setType(e.target.value as IncomeType)}>
+            {types.map((t) => (
+              <option key={t} value={t}>
+                {INCOME_TYPE_LABELS[t]}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="income-person" label="Received by" error={errors.personId}>
-              <NativeSelect id="income-person" value={fields.personId} onChange={text('personId')} {...invalid('income-person', errors.personId)}>
-                <option value="">Choose…</option>
-                {recipients.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {fullName(p)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field id="income-type" label="Type of income" error={errors.incomeType}>
-              <NativeSelect id="income-type" value={fields.incomeType} onChange={(e) => setType(e.target.value as IncomeType)}>
-                {types.map((t) => (
-                  <option key={t} value={t}>
-                    {INCOME_TYPE_LABELS[t]}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-          </div>
+      <Field id="income-description" label="Description (optional)" hint="For example the employer or business name.">
+        <Input id="income-description" value={fields.description} onChange={text('description')} />
+      </Field>
 
-          <Field id="income-description" label="Description (optional)" hint="For example the employer or business name.">
-            <Input id="income-description" value={fields.description} onChange={text('description')} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id="income-amount" label="Amount (£)" error={errors.amount} hint={amountHint}>
+          <Input id="income-amount" inputMode="decimal" value={fields.amount} onChange={text('amount')} {...invalid('income-amount', errors.amount)} />
+        </Field>
+        <Field id="income-frequency" label="How often" error={errors.frequency}>
+          <NativeSelect id="income-frequency" value={fields.frequency} onChange={text('frequency')}>
+            {FREQUENCIES.map((f) => (
+              <option key={f} value={f}>
+                {FREQUENCY_LABELS[f]}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      </div>
+
+      {fields.incomeType === 'employment' && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="income-bonus" label="Bonus a year (£, optional)" error={errors.bonusAmount} hint="Rises with the salary.">
+            <Input id="income-bonus" inputMode="decimal" value={fields.bonusAmount} onChange={text('bonusAmount')} {...invalid('income-bonus', errors.bonusAmount)} />
           </Field>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="income-amount" label="Amount (£)" error={errors.amount} hint={amountHint}>
-              <Input id="income-amount" inputMode="decimal" value={fields.amount} onChange={text('amount')} {...invalid('income-amount', errors.amount)} />
-            </Field>
-            <Field id="income-frequency" label="How often" error={errors.frequency}>
-              <NativeSelect id="income-frequency" value={fields.frequency} onChange={text('frequency')}>
-                {FREQUENCIES.map((f) => (
-                  <option key={f} value={f}>
-                    {FREQUENCY_LABELS[f]}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
+          <div className="flex items-start gap-3 pt-7">
+            <Switch id="income-director" checked={fields.isDirector} onCheckedChange={(v) => set('isDirector', v)} />
+            <Label htmlFor="income-director">Company director</Label>
           </div>
+        </div>
+      )}
 
-          {fields.incomeType === 'employment' && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field id="income-bonus" label="Bonus a year (£, optional)" error={errors.bonusAmount} hint="Rises with the salary.">
-                <Input id="income-bonus" inputMode="decimal" value={fields.bonusAmount} onChange={text('bonusAmount')} {...invalid('income-bonus', errors.bonusAmount)} />
-              </Field>
-              <div className="flex items-start gap-3 pt-7">
-                <Switch id="income-director" checked={fields.isDirector} onCheckedChange={(v) => set('isDirector', v)} />
-                <Label htmlFor="income-director">Company director</Label>
-              </div>
-            </div>
-          )}
-
-          {fields.incomeType === 'self_employment' && (
-            <div className="flex items-start gap-3 rounded-lg border border-black/8 p-3">
-              <Switch id="income-trading-allowance" checked={fields.usesTradingAllowance} onCheckedChange={(v) => set('usesTradingAllowance', v)} />
-              <div className="space-y-1">
-                <Label htmlFor="income-trading-allowance">No expenses claimed (use the trading allowance)</Label>
-                <p className="text-xs text-[#8a8a84]">Turn on if the amount above is gross trading income rather than profit.</p>
-              </div>
-            </div>
-          )}
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="income-start" label={oneOff ? 'Tax year received' : 'First tax year'} error={errors.startTaxYear}>
-              <NativeSelect id="income-start" value={fields.startTaxYear} onChange={text('startTaxYear')}>
-                <option value="">{oneOff ? `${firstYear} (the case’s first year)` : `From the start (${firstYear})`}</option>
-                {years.map((y) => (
-                  <option key={y} value={y}>
-                    {taxYearLabel(y)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            {!oneOff && (
-              <Field id="income-end" label="Last tax year" error={errors.endTaxYear} hint="Leave open if it runs until retirement or death.">
-                <NativeSelect id="income-end" value={fields.endTaxYear} onChange={text('endTaxYear')} {...invalid('income-end', errors.endTaxYear)}>
-                  <option value="">No end date</option>
-                  {years.map((y) => (
-                    <option key={y} value={y}>
-                      {taxYearLabel(y)}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-            )}
+      {fields.incomeType === 'self_employment' && (
+        <div className="flex items-start gap-3 rounded-lg border border-line p-3">
+          <Switch id="income-trading-allowance" checked={fields.usesTradingAllowance} onCheckedChange={(v) => set('usesTradingAllowance', v)} />
+          <div className="space-y-1">
+            <Label htmlFor="income-trading-allowance">No expenses claimed (use the trading allowance)</Label>
+            <p className="text-xs text-ink-muted">Turn on if the amount above is gross trading income rather than profit.</p>
           </div>
+        </div>
+      )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              id="income-escalation"
-              label="How it increases"
-              error={errors.escalationType}
-              hint="Rates come from the case’s settings. Increases start the year after the first projected year."
-            >
-              <NativeSelect
-                id="income-escalation"
-                value={fields.escalationType}
-                onChange={(e) => setFields((f) => ({ ...f, escalationType: e.target.value as EscalationType, escalationChosen: true }))}
-              >
-                {ESCALATION_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {ESCALATION_LABELS[t]}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            {fields.escalationType === 'fixed' && (
-              <Field id="income-rate" label="Increase a year (%)" error={errors.escalationRate}>
-                <Input id="income-rate" inputMode="decimal" value={fields.escalationRate} onChange={text('escalationRate')} {...invalid('income-rate', errors.escalationRate)} />
-              </Field>
-            )}
-          </div>
-
-          <Field id="income-certainty" label="Certainty" hint="For reference only: every income is included in the projection.">
-            <NativeSelect id="income-certainty" value={fields.certainty} onChange={text('certainty')}>
-              {CERTAINTIES.map((c) => (
-                <option key={c} value={c}>
-                  {CERTAINTY_LABELS[c]}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id="income-start" label={oneOff ? 'Tax year received' : 'First tax year'} error={errors.startTaxYear}>
+          <NativeSelect id="income-start" value={fields.startTaxYear} onChange={text('startTaxYear')}>
+            <option value="">{oneOff ? `${firstYear} (the case’s first year)` : `From the start (${firstYear})`}</option>
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {taxYearLabel(y)}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+        {!oneOff && (
+          <Field id="income-end" label="Last tax year" error={errors.endTaxYear} hint="Leave open if it runs until retirement or death.">
+            <NativeSelect id="income-end" value={fields.endTaxYear} onChange={text('endTaxYear')} {...invalid('income-end', errors.endTaxYear)}>
+              <option value="">No end date</option>
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {taxYearLabel(y)}
                 </option>
               ))}
             </NativeSelect>
           </Field>
+        )}
+      </div>
 
-          {error && (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
-            </p>
-          )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          id="income-escalation"
+          label="How it increases"
+          error={errors.escalationType}
+          hint="Rates come from the case’s settings. Increases start the year after the first projected year."
+        >
+          <NativeSelect
+            id="income-escalation"
+            value={fields.escalationType}
+            onChange={(e) => setFields((f) => ({ ...f, escalationType: e.target.value as EscalationType, escalationChosen: true }))}
+          >
+            {ESCALATION_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {ESCALATION_LABELS[t]}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+        {fields.escalationType === 'fixed' && (
+          <Field id="income-rate" label="Increase a year (%)" error={errors.escalationRate}>
+            <Input id="income-rate" inputMode="decimal" value={fields.escalationRate} onChange={text('escalationRate')} {...invalid('income-rate', errors.escalationRate)} />
+          </Field>
+        )}
+      </div>
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? 'Saving…' : income ? 'Save changes' : 'Add income'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <Field id="income-certainty" label="Certainty" hint="For reference only: every income is included in the projection.">
+        <NativeSelect id="income-certainty" value={fields.certainty} onChange={text('certainty')}>
+          {CERTAINTIES.map((c) => (
+            <option key={c} value={c}>
+              {CERTAINTY_LABELS[c]}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </FormDialog>
   );
 }

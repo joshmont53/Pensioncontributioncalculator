@@ -1,15 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ScenarioDuplicateSchema, type Scenario } from '@calc/core/cashflow';
-import { Button } from '../../components/ui/button';
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '../../components/ui/dialog';
-import { Input } from '../../components/ui/input';
-import { Textarea } from '../../components/ui/textarea';
+import { Button, Field, Input, Textarea, FormDialog } from '../../kit';
 import { toRepositoryError } from '../data/errors';
 import { invalid } from '../formHelpers';
 import { scenarioNameTaken, suggestDuplicateName } from '../scenarios';
-import { Field } from './form';
 
 export type ScenarioFormMode = 'create' | 'edit' | 'duplicate';
 
@@ -81,40 +75,38 @@ export function ScenarioFormDialog({ open, onOpenChange, mode, scenario, scenari
 
   const text = TEXT[mode];
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <form onSubmit={submit} noValidate className="space-y-4">
-          <DialogHeader>
-            <DialogTitle>{text.title(scenario)}</DialogTitle>
-            <DialogDescription>{text.description}</DialogDescription>
-          </DialogHeader>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={text.title(scenario)}
+      description={text.description}
+      onSubmit={submit}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={() => onOpenChange(false)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={saving}>
+            {saving ? 'Saving…' : text.submit}
+          </Button>
+        </>
+      }
+    >
+      <Field id="scenario-name" label="Scenario name" error={nameError ?? undefined}>
+        <Input id="scenario-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus {...invalid('scenario-name', nameError ?? undefined)} />
+      </Field>
 
-          <Field id="scenario-name" label="Scenario name" error={nameError ?? undefined}>
-            <Input id="scenario-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus {...invalid('scenario-name', nameError ?? undefined)} />
-          </Field>
+      {mode !== 'duplicate' && (
+        <Field id="scenario-description" label="Description (optional)">
+          <Textarea id="scenario-description" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} />
+        </Field>
+      )}
 
-          {mode !== 'duplicate' && (
-            <Field id="scenario-description" label="Description (optional)">
-              <Textarea id="scenario-description" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} />
-            </Field>
-          )}
-
-          {error && (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
-            </p>
-          )}
-
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? 'Saving…' : text.submit}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </FormDialog>
   );
 }

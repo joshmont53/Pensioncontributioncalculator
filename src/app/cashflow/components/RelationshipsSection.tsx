@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import type { Person, Relationship } from '@calc/core/cashflow';
-import { Badge } from '../../components/ui/badge';
-import { Button } from '../../components/ui/button';
+import { Badge, Button, ConfirmDialog } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
-import { formatPeriod } from '../format';
+import { formatPeriod } from '../../format';
 import { relationshipSentence } from '../labels';
-import { ConfirmDialog } from './form';
 import { RelationshipFormDialog } from './RelationshipFormDialog';
 import { Section } from './Section';
 
@@ -57,30 +55,30 @@ export function RelationshipsSection({ clientId, people, relationships, reload }
           </Button>
         }
       >
-        <ul className="divide-y divide-black/5">
+        <ul className="divide-y divide-line-soft">
           {relationships.map((r) => {
             const s = sentence(r);
             return (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 text-sm">
                 <div>
-                  <p className="text-[#1a1a18]">
+                  <p className="text-ink">
                     {s}
                     {r.endDate && (
-                      <Badge variant="outline" className="ml-2">
+                      <Badge tone="outline" className="ml-2">
                         Ended
                       </Badge>
                     )}
                   </p>
-                  <p className="text-[#8a8a84]">
+                  <p className="text-ink-muted">
                     {formatPeriod(r.startDate, r.endDate)}
                     {r.notes ? ` · ${r.notes}` : ''}
                   </p>
                 </div>
                 <div className="flex gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setEditing(r)} aria-label={`Edit: ${s}`}>
+                  <Button variant="secondary" size="sm" onClick={() => setEditing(r)} aria-label={`Edit: ${s}`}>
                     Edit
                   </Button>
-                  <Button variant="outline" size="sm" onClick={() => setDeleting(r)} aria-label={`Delete: ${s}`}>
+                  <Button variant="secondary" size="sm" onClick={() => setDeleting(r)} aria-label={`Delete: ${s}`}>
                     Delete
                   </Button>
                 </div>

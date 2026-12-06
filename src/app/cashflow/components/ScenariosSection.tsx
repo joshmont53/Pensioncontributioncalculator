@@ -1,14 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { Scenario } from '@calc/core/cashflow';
-import { Badge } from '../../components/ui/badge';
-import { Button } from '../../components/ui/button';
-import { Label } from '../../components/ui/label';
-import { Switch } from '../../components/ui/switch';
+import { Badge, Button, ConfirmDialog, Label, Switch } from '../../kit';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { scenarioPath, sortScenarios } from '../scenarios';
-import { ConfirmDialog } from './form';
 import { ScenarioFormDialog, type ScenarioFormMode } from './ScenarioFormDialog';
 import { Section } from './Section';
 
@@ -58,7 +54,7 @@ export function ScenariosSection({ caseId, scenarios, reload }: Props) {
             {archived.length > 0 && (
               <div className="flex items-center gap-2">
                 <Switch id="show-archived-scenarios" checked={showArchived} onCheckedChange={setShowArchived} />
-                <Label htmlFor="show-archived-scenarios" className="text-sm text-[#8a8a84]">
+                <Label htmlFor="show-archived-scenarios" className="text-sm text-ink-muted">
                   Show archived ({archived.length})
                 </Label>
               </div>
@@ -69,46 +65,46 @@ export function ScenariosSection({ caseId, scenarios, reload }: Props) {
           </>
         }
       >
-        <ul className="divide-y divide-black/5">
+        <ul className="divide-y divide-line-soft">
           {shown.map((s) => (
             <li key={s.id} aria-label={s.name} className={`flex flex-wrap items-center justify-between gap-3 px-6 py-3 text-sm ${s.archivedAt ? 'opacity-60' : ''}`}>
               <div className="space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
                   {s.archivedAt ? (
-                    <span className="font-medium text-[#1a1a18]">{s.name}</span>
+                    <span className="font-medium text-ink">{s.name}</span>
                   ) : (
-                    <Link to={scenarioPath(caseId, s.id)} className="font-medium text-[#1a1a18] underline-offset-4 hover:underline">
+                    <Link to={scenarioPath(caseId, s.id)} className="font-medium text-ink underline-offset-4 hover:underline">
                       {s.name}
                     </Link>
                   )}
-                  {s.isBase && <Badge>Base</Badge>}
-                  {s.archivedAt && <Badge variant="outline">Archived</Badge>}
+                  {s.isBase && <Badge tone="brand">Base</Badge>}
+                  {s.archivedAt && <Badge tone="outline">Archived</Badge>}
                 </div>
-                {s.description && <p className="text-[#8a8a84]">{s.description}</p>}
+                {s.description && <p className="text-ink-muted">{s.description}</p>}
                 {s.clonedFromScenarioId && nameOf.has(s.clonedFromScenarioId) && (
-                  <p className="text-xs text-[#8a8a84]">Copied from {nameOf.get(s.clonedFromScenarioId)}</p>
+                  <p className="text-xs text-ink-muted">Copied from {nameOf.get(s.clonedFromScenarioId)}</p>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {s.archivedAt ? (
-                  <Button variant="outline" size="sm" onClick={() => act(() => repo.scenarios.restore(s.id))} aria-label={`Restore ${s.name}`}>
+                  <Button variant="secondary" size="sm" onClick={() => act(() => repo.scenarios.restore(s.id))} aria-label={`Restore ${s.name}`}>
                     Restore
                   </Button>
                 ) : (
                   <>
-                    <Button variant="outline" size="sm" onClick={() => setEditing({ mode: 'edit', scenario: s })} aria-label={`Edit ${s.name}`}>
+                    <Button variant="secondary" size="sm" onClick={() => setEditing({ mode: 'edit', scenario: s })} aria-label={`Edit ${s.name}`}>
                       Edit
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => setEditing({ mode: 'duplicate', scenario: s })} aria-label={`Duplicate ${s.name}`}>
+                    <Button variant="secondary" size="sm" onClick={() => setEditing({ mode: 'duplicate', scenario: s })} aria-label={`Duplicate ${s.name}`}>
                       Duplicate
                     </Button>
                     {!s.isBase && (
-                      <Button variant="outline" size="sm" onClick={() => setConfirming({ kind: 'base', scenario: s })} aria-label={`Make ${s.name} the base`}>
+                      <Button variant="secondary" size="sm" onClick={() => setConfirming({ kind: 'base', scenario: s })} aria-label={`Make ${s.name} the base`}>
                         Make base
                       </Button>
                     )}
                     <Button
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       disabled={s.isBase}
                       title={s.isBase ? 'Make another scenario the base first' : undefined}
