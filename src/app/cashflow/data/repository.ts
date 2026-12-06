@@ -289,6 +289,9 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
 
     /** Per-case facts about people (FAT-48: age at death). A row exists only once something is overridden. */
     profiles: {
+      /** Every case's profiles, for Home's projections (FAT-156); read-only, ordered as listByCase. */
+      listAll: (): Promise<CasePersonProfile[]> =>
+        run(async () => rows(CasePersonProfileSchema, await db.from('case_person_profiles').select('*').order('created_at'))),
       listByCase: (caseId: string): Promise<CasePersonProfile[]> =>
         run(async () =>
           rows(CasePersonProfileSchema, await db.from('case_person_profiles').select('*').eq('case_id', caseId).order('created_at')),
@@ -310,6 +313,13 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
 
     /** Income facts (FAT-20). An income and its type's details are saved together, atomically. */
     incomes: {
+      /** Every case's incomes with their details, for Home's projections (FAT-156); read-only, ordered as listByCase. */
+      listAll: (): Promise<IncomeWithDetails[]> =>
+        run(async () => {
+          const { data, error } = await db.from('incomes').select(INCOME_SELECT).order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return ((data as Record<string, unknown>[] | null) ?? []).map(toIncomeWithDetails);
+        }),
       listByCase: (caseId: string): Promise<IncomeWithDetails[]> =>
         run(async () => {
           const { data, error } = await db
@@ -357,6 +367,11 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
      * config registry before anything is sent.
      */
     overrides: {
+      /** Every override (defaults, and every case's and scenario's), for Home's projections (FAT-156); read-only, ordered as listForCase. */
+      listAll: (): Promise<AssumptionOverride[]> =>
+        run(async () =>
+          rows(AssumptionOverrideSchema, await db.from('assumption_overrides').select('*').order('key').order('from_tax_year', { nullsFirst: true })),
+        ),
       listGlobal: (): Promise<AssumptionOverride[]> =>
         run(async () =>
           rows(AssumptionOverrideSchema, await db.from('assumption_overrides').select('*').eq('scope', 'global').order('key').order('from_tax_year', { nullsFirst: true })),

@@ -81,10 +81,12 @@ const calls = (r: CashFlowRepository): Calls => ({
     setBase: () => r.scenarios.setBase(ID),
   },
   profiles: {
+    listAll: () => r.profiles.listAll(),
     listByCase: () => r.profiles.listByCase(ID),
     setAgeAtDeath: () => r.profiles.setAgeAtDeath({ caseId: ID, clientId: ID, personId: ID2, ageAtDeath: 90 }),
   },
   incomes: {
+    listAll: () => r.incomes.listAll(),
     listByCase: () => r.incomes.listByCase(ID),
     save: () =>
       r.incomes.save(null, {
@@ -94,6 +96,7 @@ const calls = (r: CashFlowRepository): Calls => ({
     delete: () => r.incomes.delete(ID),
   },
   overrides: {
+    listAll: () => r.overrides.listAll(),
     listGlobal: () => r.overrides.listGlobal(),
     listForCase: () => r.overrides.listForCase(ID),
     create: () => r.overrides.create({ scope: 'case', caseId: ID, key: 'economic.cpi', value: 0.02 }),

@@ -1,10 +1,11 @@
-// Renders the signed-in cash flow area at a path, with a fake auth client and
+// Renders the signed-in cash flow area (and Home at /) at a path, with a fake auth client and
 // an in-memory repository. Returns the fake so tests can inspect "the database".
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import type { Session } from '@supabase/supabase-js';
 import { AuthProvider, type AuthClient } from '../../src/app/cashflow/auth/AuthProvider';
 import { CashFlowRoutes } from '../../src/app/cashflow/CashFlowApp';
+import { HomeDashboard } from '../../src/app/cashflow/home/HomeDashboard';
 import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvider';
 import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { fakeRepository, type FakeData } from './fakeRepository';
@@ -38,6 +39,7 @@ export function renderCashFlow(path: string, data: FakeData | ReturnType<typeof 
           <AccountBar />
           <Routes>
             <Route path="/cash-flow/*" element={<CashFlowRoutes />} />
+            <Route path="/" element={<HomeDashboard />} />
           </Routes>
           <CurrentPath />
         </RepositoryProvider>

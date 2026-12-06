@@ -138,6 +138,27 @@ client's details) or in Settings and assumptions. Both use the same box
 - **Overrides**: everything set at this level, with Edit and Remove and a
   link to the setting's tab, and what it inherits from the levels below.
 
+## Home (FAT-156)
+
+Signed in, `/` shows Home; signed out it stays the public calculator page.
+Only a browser with a stored session loads the signed-in part (the same check
+as the top bar), so public visitors don't download Supabase.
+
+- **Recently opened**: the latest client from `client_opens` that is still
+  listed, with its current case's base scenario: first-year income, tax and
+  NI and net income, a small chart, and *Open cash flow*.
+- **Needs attention**: clients whose projection has warnings (or couldn't be
+  worked out), most first, each linking to its scenario.
+- **Your book**: households, and their current cases by status. Assets under
+  management and revenue are empty states until their data exists.
+- **Reviews today**: an empty state until review dates exist.
+- **Quick actions**: new client, find a client, adviser settings.
+
+The projections run in the browser (`home.ts`) from read-only bulk reads
+(`profiles`, `incomes` and `overrides` `listAll`), filtered to each case and
+kept in the same order as the per-case reads, so Home's figures are exactly
+the workspace's. No figure is made up.
+
 ## Numbers
 
 `src/app/format.ts` is the one place that turns numbers, money and dates into

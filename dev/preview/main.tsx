@@ -10,9 +10,10 @@ import {
 } from '../../tests/cashflow/fakeRepository';
 import '../../src/styles/index.css';
 import { KitGallery } from './KitGallery';
+import { HomeDashboard } from '../../src/app/cashflow/home/HomeDashboard';
 
 // A sample household with fixed ids, so screens have stable addresses:
-// /cash-flow (clients) and onwards; /kit shows every shared component.
+// / (Home), /cash-flow (clients) and onwards; /kit shows every shared component.
 const id = (n: number) => `00000000-0000-4000-8000-1000000000${String(n).padStart(2, '0')}`;
 const smith = makeClient({ id: id(1), name: 'Smith household', adviserReference: 'SMI-001' });
 const ann = makePerson(smith.id, { id: id(2), firstName: 'Ann', lastName: 'Smith', dateOfBirth: '1981-03-14', sex: 'female', isClient: true });
@@ -31,13 +32,18 @@ const data = {
   relationships: [makeRelationship(smith.id, ann.id, bob.id)],
   cases: [model, patelCase],
   scenarios: [base, retireEarly, makeScenario(patelCase.id, { id: id(10) })],
-  clientOpens: [{ clientId: patel.id, ownerId: OWNER, lastOpenedAt: '2026-11-24T15:00:00Z' }],
+  clientOpens: [
+    { clientId: smith.id, ownerId: OWNER, lastOpenedAt: '2026-12-05T17:30:00Z' },
+    { clientId: patel.id, ownerId: OWNER, lastOpenedAt: '2026-11-24T15:00:00Z' },
+  ],
   profiles: [makeProfile(model, ann.id, { ageAtDeath: 95 }), makeProfile(model, bob.id, { ageAtDeath: 92 })],
   incomes: [
     makeIncome(model, ann.id, { description: 'Acme Ltd salary', amount: 60_000, endTaxYear: 2045, employment: {} }),
     makeIncome(model, bob.id, {
       incomeType: 'self_employment', description: 'Consultancy', amount: 20_000, escalationType: 'cpi', endTaxYear: 2042, selfEmployment: {},
     }),
+    // rent needs a property (Phase 3), so the engine leaves it out with a warning: Home's "Needs attention"
+    makeIncome(patelCase, null, { incomeType: 'rental', description: 'Flat', amount: 9_000, escalationType: 'cpi' }),
   ],
 };
 
@@ -52,6 +58,7 @@ createRoot(document.getElementById('root')!).render(
           <div className="min-h-0 flex-1 overflow-auto">
             <Routes>
               <Route path="/cash-flow/*" element={<CashFlowRoutes />} />
+              <Route path="/" element={<HomeDashboard />} />
               <Route path="/kit" element={<KitGallery />} />
               <Route path="*" element={<Navigate to="/cash-flow" replace />} />
             </Routes>

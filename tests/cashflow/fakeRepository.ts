@@ -363,6 +363,7 @@ export function fakeRepository(initial: FakeData = {}) {
       }),
     },
     profiles: {
+      listAll: vi.fn(async () => db.profiles.map((p) => ({ ...p }))),
       listByCase: vi.fn(async (caseId: string) => db.profiles.filter((p) => p.caseId === caseId).map((p) => ({ ...p }))),
       /** Upsert on (case, person), like the real one. */
       setAgeAtDeath: vi.fn(async (input: AgeAtDeathSet) => {
@@ -375,6 +376,7 @@ export function fakeRepository(initial: FakeData = {}) {
       }),
     },
     incomes: {
+      listAll: vi.fn(async () => db.incomes.map((i) => structuredClone(i))),
       listByCase: vi.fn(async (caseId: string) => db.incomes.filter((i) => i.caseId === caseId).map((i) => structuredClone(i))),
       /** Like save_income: the whole record and its details are replaced; details of another type are dropped. */
       save: vi.fn(async (id: string | null, input: IncomeSave) => {
@@ -395,6 +397,7 @@ export function fakeRepository(initial: FakeData = {}) {
       }),
     },
     overrides: {
+      listAll: vi.fn(async () => db.overrides.map((o) => ({ ...o }))),
       listGlobal: vi.fn(async () => db.overrides.filter((o) => o.scope === 'global').map((o) => ({ ...o }))),
       listForCase: vi.fn(async (caseId: string) => db.overrides.filter((o) => o.scope === 'global' || o.caseId === caseId).map((o) => ({ ...o }))),
       create: vi.fn(async (input: AssumptionOverrideCreate) => {
