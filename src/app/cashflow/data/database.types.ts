@@ -256,6 +256,122 @@ export type Database = {
         }
         Relationships: []
       }
+      db_pensions: {
+        Row: {
+          annual_pension: number
+          case_id: string
+          cetv: number | null
+          cetv_as_at: string | null
+          client_id: string
+          commutation_factor: number | null
+          created_at: string
+          early_retirement_factor: number
+          id: string
+          in_payment: boolean
+          increase_cap: number | null
+          increase_rate: number | null
+          increase_type: string
+          late_retirement_factor: number
+          normal_retirement_age: number
+          owner_id: string
+          pension_as_at: string
+          person_id: string
+          revaluation_cap: number | null
+          revaluation_rate: number | null
+          revaluation_type: string
+          scheme_name: string
+          start_age_months: number
+          start_age_years: number | null
+          survivor_rate: number | null
+          tax_free_cash: string
+          tax_free_cash_amount: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          annual_pension: number
+          case_id: string
+          cetv?: number | null
+          cetv_as_at?: string | null
+          client_id: string
+          commutation_factor?: number | null
+          created_at?: string
+          early_retirement_factor?: number
+          id?: string
+          in_payment?: boolean
+          increase_cap?: number | null
+          increase_rate?: number | null
+          increase_type?: string
+          late_retirement_factor?: number
+          normal_retirement_age: number
+          owner_id?: string
+          pension_as_at: string
+          person_id: string
+          revaluation_cap?: number | null
+          revaluation_rate?: number | null
+          revaluation_type?: string
+          scheme_name: string
+          start_age_months?: number
+          start_age_years?: number | null
+          survivor_rate?: number | null
+          tax_free_cash?: string
+          tax_free_cash_amount?: number | null
+          updated_at?: string
+        }
+        Update: {
+          annual_pension?: number
+          case_id?: string
+          cetv?: number | null
+          cetv_as_at?: string | null
+          client_id?: string
+          commutation_factor?: number | null
+          created_at?: string
+          early_retirement_factor?: number
+          id?: string
+          in_payment?: boolean
+          increase_cap?: number | null
+          increase_rate?: number | null
+          increase_type?: string
+          late_retirement_factor?: number
+          normal_retirement_age?: number
+          owner_id?: string
+          pension_as_at?: string
+          person_id?: string
+          revaluation_cap?: number | null
+          revaluation_rate?: number | null
+          revaluation_type?: string
+          scheme_name?: string
+          start_age_months?: number
+          start_age_years?: number | null
+          survivor_rate?: number | null
+          tax_free_cash?: string
+          tax_free_cash_amount?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "db_pensions_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "db_pensions_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "db_pensions_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
       employment_details: {
         Row: {
           bonus_amount: number

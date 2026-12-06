@@ -95,6 +95,12 @@ const calls = (r: CashFlowRepository): Calls => ({
       }),
     delete: () => r.incomes.delete(ID),
   },
+  dbPensions: {
+    listAll: () => r.dbPensions.listAll(),
+    listByCase: () => r.dbPensions.listByCase(ID),
+    save: () => r.dbPensions.save(null, { caseId: ID, clientId: ID, personId: ID2, schemeName: 'Live check', annualPension: 1, pensionAsAt: '2026-11-01', normalRetirementAge: 65 }),
+    delete: () => r.dbPensions.delete(ID),
+  },
   statePensions: {
     listAll: () => r.statePensions.listAll(),
     listByCase: () => r.statePensions.listByCase(ID),

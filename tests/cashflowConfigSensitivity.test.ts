@@ -4,6 +4,7 @@ import {
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
   incomeTax, incomeTaxSettings, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
+  dbPensionInYear, planDbPension, type DbPensionFacts,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -262,6 +263,26 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
       ...[[7_000, 0], [7_500, 0], [8_000, 0], [0, 7_000], [0, 7_500], [0, 8_000]].map(([employment, selfEmployedProfits]) =>
         qualifiesForYear({ employment, selfEmployedProfits }, y).qualifies),
     ]);
+  },
+  // deferred schemes revalued by CPI and RPI and taken early (at 54, under the minimum pension age) with the most tax-free cash,
+  // one big enough to hit the Lump Sum Allowance, and one in payment rising with RPI; amounts and warnings, every year
+  dbPension: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const settings = (y: number) => years[y - 2026];
+    const db = (over: Partial<DbPensionFacts>): DbPensionFacts => ({
+      id: 'db', personId: 'p', schemeName: 'Acme', annualPension: 20_000, pensionAsAt: '2026-06-01', inPayment: false, normalRetirementAge: 60,
+      startAgeYears: 54, startAgeMonths: 0, revaluationType: 'cpi', revaluationRate: null, revaluationCap: null, increaseType: 'rpi', increaseRate: null,
+      increaseCap: null, earlyRetirementFactor: 0.03, lateRetirementFactor: 0, commutationFactor: 15, taxFreeCash: 'maximum', taxFreeCashAmount: null, ...over,
+    });
+    const warnings: string[] = [];
+    const plans = [
+      planDbPension(db({}), '1980-01-01', 2026, 'A', warnings)!,
+      planDbPension(db({ revaluationType: 'rpi', annualPension: 200_000 }), '1980-01-01', 2026, 'B', warnings)!,
+      planDbPension(db({ inPayment: true, startAgeYears: null, taxFreeCash: 'none' }), '1950-01-01', 2026, 'C', warnings)!,
+    ];
+    const amounts = years.map((y) => plans.map((plan) => { const r = dbPensionInYear(plan, y.year, settings, rates, 2026, warnings, 'x'); return [r.pension, r.lumpSum]; }));
+    return [amounts, warnings];
   },
 };
 

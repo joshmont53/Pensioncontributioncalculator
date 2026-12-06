@@ -6,7 +6,7 @@ import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvid
 import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { signedIn } from '../../tests/cashflow/renderCashFlow';
 import {
-  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, OWNER,
+  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, OWNER,
 } from '../../tests/cashflow/fakeRepository';
 import '../../src/styles/index.css';
 import { KitGallery } from './KitGallery';
@@ -48,6 +48,12 @@ const data = {
   statePensions: [
     makeStatePension(model, ann.id, { forecastWeekly: 221.2, weeklyAsAt: '2026-06-01' }),
     makeStatePension(model, bob.id, { qualifyingYears: 24, qualifyingYearsAsAt: '2026-06-01', deferralYears: 1 }),
+  ],
+  dbPensions: [
+    makeDbPension(model, ann.id, {
+      schemeName: 'NHS Pension Scheme', annualPension: 14_000, startAgeYears: 62, revaluationCap: 0.025, increaseCap: 0.025,
+      earlyRetirementFactor: 0.04, commutationFactor: 12, taxFreeCash: 'maximum',
+    }),
   ],
 };
 

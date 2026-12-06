@@ -179,15 +179,16 @@ snapshots recorded against the old pages. For each recorded case, the result tes
 check that every figure the old page showed (money, percentages and years) is still
 on the new page. The tests then snapshot the new page.
 
-## Pensions (FAT-63)
+## Pensions (FAT-63, FAT-64)
 
-A fact section of its own (`?panel=pensions`, or `…/scenarios/:id/pensions` as a page): guaranteed pension income, each kind its own record, never an income type. *Add pension* offers State Pension now; defined benefit schemes (FAT-64) and annuities in payment (FAT-65) are listed as coming.
+A fact section of its own (`?panel=pensions`, or `…/scenarios/:id/pensions` as a page): guaranteed pension income, each kind its own record, never an income type. *Add pension* offers State Pension and defined benefit schemes; annuities in payment (FAT-65) are listed as coming. Records are grouped by person, State Pension first.
 
 - **State Pension** (`StatePensionForm`), one per client per case. The form works out which State Pension applies from date of birth and sex, and shows State Pension age. New State Pension: a DWP forecast (£ a week and its date) or qualifying years (the date they're counted to, and "gets NI credits or pays voluntary contributions"), plus years to defer. Reached State Pension age before April 2016: the basic and additional amounts being paid. Dates default to the case's valuation date. Someone with no date of birth, or no sex recorded where it matters, is told what to add under People.
-- **Under Income**, each State Pension shows as a read-only row marked *From Pensions*, with the tax year it starts. Clicking it opens the record in Pensions (`&pension=<id>`).
-- **In the year drill-down**, State Pension is an income row ("Income tax · pension, no NI") and part of non-savings income on the tax card.
+- **Defined benefit scheme** (`DbPensionForm`), any number per client. Scheme name, the pension a year at normal retirement age and its date, the age it's taken (years and months; blank for the normal retirement age), early and late retirement factors, revaluation and increases (CPI, RPI, a fixed rate or none, with an optional cap, suggested 2.5%), tax-free cash (none, the most allowed, or an amount, with the commutation factor), and optional survivor's pension and transfer value. *Already being paid* hides the start, factors, revaluation and tax-free cash.
+- **Under Income**, each State Pension and DB scheme shows as a read-only row marked *From Pensions*, with the tax year it starts. Clicking it opens the record in Pensions (`&pension=<id>`).
+- **In the year drill-down**, State Pension and DB pensions are income rows ("Income tax · pension, no NI") and part of non-savings income on the tax card. DB tax-free cash is a "Tax-free" row in its start year, shown in the tax-free part of the band bar.
 
-How the engine works it out is in `packages/core/src/cashflow/statePension/income.ts`; the statutory rules (35 years for the full rate, 10 minimum, 52 weeks, deferral steps of 9 weeks, who gets the new State Pension) are data in `statePension/rules.ts`.
+How the engine works it out is in `packages/core/src/cashflow/statePension/income.ts`; the statutory rules (35 years for the full rate, 10 minimum, 52 weeks, deferral steps of 9 weeks, who gets the new State Pension) are data in `statePension/rules.ts`. DB pensions: `dbPension/income.ts`, with the HMRC figures (25%, 20 × pension) in `dbPension/rules.ts`.
 
 ## Numbers
 

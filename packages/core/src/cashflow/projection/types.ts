@@ -94,6 +94,8 @@ export interface AuditLine {
   incomeId?: string;
   /** The State Pension record a line comes from (FAT-63). */
   statePensionId?: string;
+  /** The defined benefit pension a line comes from (FAT-64). */
+  dbPensionId?: string;
   assetId?: string;
   liabilityId?: string;
   explanation?: string;

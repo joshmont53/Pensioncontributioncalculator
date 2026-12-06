@@ -3,7 +3,7 @@
 // lines, tax from each person's tax detail. No components here, so Vite can
 // hot-reload the screens.
 
-import { statePensionScheme, type IncomeWithDetails, type Person, type ProjectionYear } from '@calc/core/cashflow';
+import { statePensionScheme, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear } from '@calc/core/cashflow';
 import { formatPounds, formatRate } from '../format';
 import { INCOME_TYPE_LABELS, TAX_TREATMENT, type IncomeKind } from './labels';
 
@@ -19,6 +19,8 @@ export interface IncomeSourceRow {
   escalation: string;
   /** The State Pension record a State Pension row comes from. */
   statePensionId?: string;
+  /** The defined benefit scheme a DB pension or tax-free cash row comes from. */
+  dbPensionId?: string;
 }
 
 /** How an income rose this year, e.g. "Salary growth 3.5%". */
@@ -33,12 +35,39 @@ export function escalationText(income: Pick<IncomeWithDetails, 'escalationType' 
   }
 }
 
-/** The year's incomes, one row per income line, in the order of the clients. State Pension rows say how it rises, from the person's scheme. */
-export function incomeSourceRows(year: ProjectionYear, incomes: IncomeWithDetails[], people: Pick<Person, 'id' | 'dateOfBirth' | 'sex'>[] = []): IncomeSourceRow[] {
+/** How a DB pension rises once paid, e.g. "CPI 2.0% (cap 2.5%)". */
+export function dbIncreaseText(d: Pick<DbPension, 'increaseType' | 'increaseRate' | 'increaseCap'>, economic: ProjectionYear['economic']): string {
+  const cap = d.increaseCap == null ? '' : ` (cap ${formatRate(d.increaseCap)})`;
+  switch (d.increaseType) {
+    case 'none': return '—';
+    case 'cpi': return `CPI ${formatRate(economic.cpi)}${cap}`;
+    case 'rpi': return `RPI ${formatRate(economic.rpi)}${cap}`;
+    case 'fixed': return `Fixed ${formatRate(d.increaseRate ?? 0)}`;
+  }
+}
+
+/**
+ * The year's incomes, one row per income line, in the order of the clients.
+ * State Pension rows say how it rises, from the person's scheme; DB pension
+ * rows from the scheme's increases.
+ */
+export function incomeSourceRows(
+  year: ProjectionYear, incomes: IncomeWithDetails[], people: Pick<Person, 'id' | 'dateOfBirth' | 'sex'>[] = [], dbPensions: DbPension[] = [],
+): IncomeSourceRow[] {
   const order = new Map(year.people.map((p, i) => [p.personId, i]));
   return year.lines
-    .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId) && l.personId)
+    .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId || l.dbPensionId) && l.personId)
     .map((l): IncomeSourceRow => {
+      if (l.dbPensionId) {
+        const d = dbPensions.find((x) => x.id === l.dbPensionId);
+        if (!d) throw new Error(`Defined benefit scheme ${l.dbPensionId} isn’t loaded`);
+        const cash = l.id.includes(':db-tax-free-cash:');
+        const kind = cash ? 'db_tax_free_cash' : 'db_pension';
+        return {
+          lineId: l.id, personId: l.personId!, incomeType: kind, category: cash ? 'Tax-free cash' : 'DB pension', description: d.schemeName, amount: l.amount,
+          treatment: TAX_TREATMENT[kind], escalation: cash ? 'One-off' : dbIncreaseText(d, year.economic), dbPensionId: d.id,
+        };
+      }
       if (l.statePensionId) {
         const person = people.find((p) => p.id === l.personId);
         const pre2016 = person && statePensionScheme(person.dateOfBirth, person.sex) === 'pre2016';
@@ -78,6 +107,7 @@ export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], pe
     ['Trading profit', sum(['self_employment']) - allowance],
     ['Partnership', sum(['partnership'])],
     ['State Pension', sum(['state_pension'])],
+    ['DB pension', sum(['db_pension'])],
     ['Other', sum(['other_taxable'])],
   ];
   const used = parts.filter(([, v]) => v > 0);
@@ -171,7 +201,9 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
     .sort((a, b) => a - b);
 
   const taxFreeParts = [
-    ...mine.filter((r) => r.treatment.tone === 'free').map((r) => ({ label: r.description !== '—' ? r.description : r.category, amount: r.amount })),
+    ...mine.filter((r) => r.treatment.tone === 'free').map((r) => ({
+      label: r.incomeType === 'db_tax_free_cash' ? `Tax-free cash, ${r.description}` : r.description !== '—' ? r.description : r.category, amount: r.amount,
+    })),
     ...(allowance > 0 ? [{ label: 'Trading allowance', amount: allowance }] : []),
   ];
   const end = Math.max(p.grossIncome, ...zones.map((z) => z.to), taper?.to ?? 0);

@@ -10,8 +10,8 @@ Every value below can be overridden as an adviser default, for a case, or for a 
 
 | Key | Setting | Default | Basis | Allowed | Used by |
 |---|---|---|---|---|---|
-| `economic.cpi` | CPI inflation | 2% from 2026/27 | Bank of England inflation target | -20% to 20% | Tax table projection; Income escalation; Real terms |
-| `economic.rpi` | RPI inflation | 3% from 2026/27; same as CPI inflation from 2030/31 | About CPI + 1% until RPI’s method is aligned with CPIH from February 2030; the same as CPI from 2030/31 | -20% to 20% | Tax table projection; Income escalation |
+| `economic.cpi` | CPI inflation | 2% from 2026/27 | Bank of England inflation target | -20% to 20% | Tax table projection; Income escalation; Real terms; Defined benefit pensions |
+| `economic.rpi` | RPI inflation | 3% from 2026/27; same as CPI inflation from 2030/31 | About CPI + 1% until RPI’s method is aligned with CPIH from February 2030; the same as CPI from 2030/31 | -20% to 20% | Tax table projection; Income escalation; Defined benefit pensions |
 | `economic.earnings` | Average earnings growth | 3.5% from 2026/27 | Long-run earnings growth assumption | -20% to 20% | Tax table projection; Income escalation |
 | `economic.salaryGrowth` | Salary growth | 3.5% from 2026/27 | In line with average earnings growth | -20% to 20% | Income escalation |
 | `economic.investmentReturn` | Investment return (ISA, GIA) | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Phase 5: asset growth |
@@ -139,10 +139,10 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | `pensions.taperThresholdIncome` | Tapered AA: threshold income | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `pensions.taperAdjustedIncome` | Tapered AA: adjusted income | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `pensions.taperMinimumAllowance` | Tapered AA: minimum | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
-| `pensions.lumpSumAllowance` | Lump sum allowance (max tax-free cash) | £ a year | £0 to £100,000,000 | yes | Phase 3b: DC pension withdrawals |
+| `pensions.lumpSumAllowance` | Lump sum allowance (max tax-free cash) | £ a year | £0 to £100,000,000 | yes | Defined benefit pensions; planned: Phase 3b: DC pension withdrawals |
 | `pensions.lumpSumDeathBenefitAllowance` | Lump sum and death benefit allowance | £ a year | £0 to £100,000,000 | yes | Phase 3b: DC pension withdrawals |
 | `pensions.reliefBasicAmount` | Gross contributions relievable with no earnings | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
-| `pensions.normalMinimumPensionAge` | Normal minimum pension age | age | 16 to 100, whole |  | Phase 3b: DC pension withdrawals |
+| `pensions.normalMinimumPensionAge` | Normal minimum pension age | age | 16 to 100, whole |  | Defined benefit pensions; planned: Phase 3b: DC pension withdrawals |
 | `pensions.pensionTaxAllowanceThreshold` | Pension Tax Allowance: income up to which the full credit applies | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `pensions.pensionTaxAllowanceTaperEnd` | Pension Tax Allowance: income at which the credit is fully withdrawn | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 

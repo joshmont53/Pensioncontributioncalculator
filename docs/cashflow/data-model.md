@@ -411,7 +411,25 @@ One-to-one detail tables (PK = FK = `asset_id`, plus `owner_id`):
 
 Checks: a forecast and pre-2016 amounts are never both set, and there is always a weekly amount or qualifying years. Which scheme applies comes from date of birth and sex (men born from 6 April 1951, women from 6 April 1953, get the new State Pension), not from a column. The income is worked out by the engine (`statePension/income.ts`) and never stored.
 
-**`db_pensions`**: `person_id`, `scheme_name`, `annual_pension`, `pension_as_at date`, `normal_retirement_age`, `revaluation_type` (cpi, rpi, fixed, none) + rate + cap, `escalation_type` + rate, `early_retirement_factor`, `late_retirement_factor`, `commutation_factor`, `spouse_pension_rate`, `cetv` (shown on the balance sheet only), `in_payment boolean`.
+**`db_pensions`** (FAT-64, built): any number per person per case, copied by `clone_case`.
+
+| Column | Type | Notes |
+|---|---|---|
+| scheme_name | text 1–200 | |
+| annual_pension | numeric(14,2) | Deferred: the pension a year at normal retirement age, before any tax-free cash. Being paid: the amount being paid |
+| pension_as_at | date | When that amount applied: revaluation (or increases) run from its tax year |
+| in_payment | boolean | Already being paid: only the increases apply; no start age and no tax-free cash |
+| normal_retirement_age | smallint 50–75 | |
+| start_age_years / start_age_months | smallint 50–80 / 0–11 | When it's taken; null years means the normal retirement age. The default choice; a scenario will be able to change it (FAT-159) |
+| revaluation_type / _rate / _cap | text (cpi, rpi, fixed, none) / numeric(7,6) / numeric(7,6) | While deferred. A rate only with fixed; a cap only with CPI or RPI. CPI and RPI never go below 0 |
+| increase_type / _rate / _cap | as revaluation | Once paid, each April after it starts |
+| early_retirement_factor / late_retirement_factor | numeric(7,6) | % a year, simple, pro rata by month |
+| commutation_factor | numeric(6,2) > 0 | £ of cash per £1 a year of pension given up. Needed for tax-free cash |
+| tax_free_cash | text (none, maximum, amount) + `tax_free_cash_amount` | Maximum is the HMRC limit, 25% of (20 × the pension left + the cash). Every choice is capped at the Lump Sum Allowance setting, with a warning |
+| survivor_rate | numeric 0–1 | Used from Phase 8 |
+| cetv / cetv_as_at | numeric(14,2) / date | Both or neither. Shown on the balance sheet only |
+
+The income is worked out by the engine (`dbPension/income.ts`) and never stored: revalued from the amount's tax year to the start year, adjusted for early or late retirement, less the pension given up for cash, then increased each year. The first year pays the whole months to 6 April. A start before the normal minimum pension age is projected with a warning; a scheme not marked as being paid whose start has passed is left out with a warning. The pension is taxed as non-savings income with no NI; the tax-free cash is tax-free.
 
 **`annuities`**: `person_id`, `provider`, `annual_amount`, `start_date`, `escalation_type` + rate, `guarantee_years`, `joint_life_person_id`, `joint_life_rate`. These are annuities *already in payment*. Future purchases are scenario events.
 
@@ -514,7 +532,7 @@ A single table with a few category-specific nullable columns (with check constra
 | 1b | FAT-19 | assumption_overrides |
 | 2b | FAT-152 | client_opens, mark_client_opened() |
 | 2 | FAT-20 | incomes, employment_details, self_employment_details, save_income() |
-| 3a | FAT-21 | state_pensions (FAT-63, built), db_pensions, annuities |
+| 3a | FAT-21 | state_pensions (FAT-63, built), db_pensions (FAT-64, built), annuities |
 | 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details; profile columns (LSA, protection, MPAA) |
 | 3c | FAT-23 | cash_details |
 | 3d | FAT-24 | investment_details |

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { taxYearLabel, type IncomeWithDetails, type Person, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
+import { taxYearLabel, type DbPension, type IncomeWithDetails, type Person, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
 import { agesText, incomeSourceRows, nonSavingsText, type IncomeSourceRow } from '../drilldown';
 import { formatPounds, formatRate } from '../../format';
 import type { Basis } from '../projection';
@@ -79,6 +79,8 @@ interface Props {
   /** Living people, clients first. */
   people: Person[];
   incomes: IncomeWithDetails[];
+  /** The schemes behind any DB pension rows (FAT-64). */
+  dbPensions?: DbPension[];
   householdName: string;
   scenarioName: string;
   basis: Basis;
@@ -91,14 +93,14 @@ interface Props {
   onStep?: (by: -1 | 1) => void;
 }
 
-export function YearDrillDown({ year, people, incomes, householdName, scenarioName, basis, onBasisChange, firstYear, onBack, hasPrevious, hasNext, onStep }: Props) {
+export function YearDrillDown({ year, people, incomes, dbPensions = [], householdName, scenarioName, basis, onBasisChange, firstYear, onBack, hasPrevious, hasNext, onStep }: Props) {
   const [tab, setTab] = useState<Tab>('summary');
   const k = basis === 'real' ? year.cpiIndex : 1;
   const money = (v: number) => formatPounds(v / k);
   const clients = people.filter((p) => p.isClient);
   const name = (id: string) => people.find((p) => p.id === id)?.firstName ?? 'Unknown';
   const avatarIndex = (id: string) => Math.max(0, clients.findIndex((c) => c.id === id));
-  const rows = incomeSourceRows(year, incomes, people);
+  const rows = incomeSourceRows(year, incomes, people, dbPensions);
   const h = year.household;
   const net = h.externalIncome - h.tax;
   const surplus = h.assetContributions - h.assetWithdrawals;

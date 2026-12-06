@@ -15,6 +15,7 @@ export const CONFIG_CONSUMERS = {
   tradingProfit: 'Taxable trading profit: the trading allowance (FAT-57)',
   nationalInsurance: 'National Insurance: employee Class 1 and self-employed Class 4 (FAT-58)',
   statePension: 'State Pension: amount paid, deferral, and qualifying years from earnings (FAT-63)',
+  dbPension: 'Defined benefit pensions: revaluation, increases, tax-free cash and the minimum pension age check (FAT-64)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
 
@@ -26,8 +27,8 @@ export interface ConfigUse {
 }
 
 export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
-  'economic.cpi': { usedBy: ['taxTableProjection', 'incomeEscalation', 'realTermsDeflator'], planned: [] },
-  'economic.rpi': { usedBy: ['taxTableProjection', 'incomeEscalation'], planned: [] },
+  'economic.cpi': { usedBy: ['taxTableProjection', 'incomeEscalation', 'realTermsDeflator', 'dbPension'], planned: [] },
+  'economic.rpi': { usedBy: ['taxTableProjection', 'incomeEscalation', 'dbPension'], planned: [] },
   'economic.earnings': { usedBy: ['taxTableProjection', 'incomeEscalation'], planned: [] },
   'economic.tripleLockMinimum': { usedBy: ['taxTableProjection'], planned: [] },
   'economic.salaryGrowth': { usedBy: ['incomeEscalation'], planned: [] },
@@ -105,10 +106,10 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'pensions.taperThresholdIncome': { usedBy: [], planned: ['Phase 4: contribution checks'] },
   'pensions.taperAdjustedIncome': { usedBy: [], planned: ['Phase 4: contribution checks'] },
   'pensions.taperMinimumAllowance': { usedBy: [], planned: ['Phase 4: contribution checks'] },
-  'pensions.lumpSumAllowance': { usedBy: [], planned: ['Phase 3b: DC pension withdrawals'] },
+  'pensions.lumpSumAllowance': { usedBy: ['dbPension'], planned: ['Phase 3b: DC pension withdrawals'] },
   'pensions.lumpSumDeathBenefitAllowance': { usedBy: [], planned: ['Phase 3b: DC pension withdrawals'] },
   'pensions.reliefBasicAmount': { usedBy: [], planned: ['Phase 3f: reliefs'] },
-  'pensions.normalMinimumPensionAge': { usedBy: [], planned: ['Phase 3b: DC pension withdrawals'] },
+  'pensions.normalMinimumPensionAge': { usedBy: ['dbPension'], planned: ['Phase 3b: DC pension withdrawals'] },
   'pensions.pensionTaxAllowanceThreshold': { usedBy: [], planned: ['Phase 4: contribution checks'] },
   'pensions.pensionTaxAllowanceTaperEnd': { usedBy: [], planned: ['Phase 4: contribution checks'] },
   'statePension.newFullWeekly': { usedBy: ['statePension'], planned: [] },
