@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useRoutes } from 'react-router';
+import { MemoryRouter, useLocation, useRoutes } from 'react-router';
 import { RepositoryError } from '../src/app/cashflow/data/errors';
 import { hasStoredSession } from '../src/app/layout/TopBar';
 import { appRoutes } from '../src/app/routes';
@@ -27,8 +27,8 @@ describe('signed out, on the public pages', () => {
 
   it.each([
     ['/', 'Calculator Suite'],
-    ['/pension-calculator', 'Pension Contribution Calculator'],
-    ['/student-loan-calculator', 'Student Loan Repayment Calculator'],
+    ['/pension-calculator', 'Pension contribution calculator'],
+    ['/student-loan-calculator', 'Student loan calculator'],
   ])('%s still opens, under the top bar', async (path, heading) => {
     renderApp(path);
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy();
@@ -41,17 +41,29 @@ describe('signed out, on the public pages', () => {
     expect(within(bar).queryByRole('button', { name: 'Account' })).toBeNull();
   });
 
+  it.each([
+    ['/pension-calculator/results', '/pension-calculator', 'Pension contribution calculator'],
+    ['/student-loan-calculator/results', '/student-loan-calculator', 'Student loan calculator'],
+  ])('the old results address %s lands on the one-page calculator (FAT-157)', async (from, to, heading) => {
+    function Where() {
+      return <p data-testid="where">{useLocation().pathname}</p>;
+    }
+    render(<MemoryRouter initialEntries={[from]}><App /><Where /></MemoryRouter>);
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy();
+    expect(screen.getByTestId('where').textContent).toBe(to);
+  });
+
   it('the Tools menu opens the two calculators, and only those', async () => {
     renderApp('/');
     fireEvent.click(await screen.findByRole('button', { name: 'Tools' }));
     const menu = await screen.findByRole('menu', { name: 'Tools' });
     const items = within(menu).getAllByRole('menuitem');
     expect(items.map((i) => [i.textContent, i.getAttribute('href')])).toEqual([
-      ['Pension Contribution Calculator', '/pension-calculator'],
-      ['Student Loan Repayment Calculator', '/student-loan-calculator'],
+      ['Pension contribution calculator', '/pension-calculator'],
+      ['Student loan calculator', '/student-loan-calculator'],
     ]);
     fireEvent.click(items[1]);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Student Loan Repayment Calculator' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Student loan calculator' })).toBeTruthy();
     expect(screen.queryByRole('menu')).toBeNull();
   });
 

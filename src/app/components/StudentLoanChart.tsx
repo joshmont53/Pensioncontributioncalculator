@@ -3,9 +3,11 @@ import {
   Tooltip, Legend, ReferenceLine,
 } from 'recharts';
 import type { MonthlyPoint, Crossover } from '@calc/core';
+import { color } from '../kit';
 
-const OVERPAY_COLOR = '#1d4e3a';
-const INVEST_COLOR = '#4a90a4';
+// Series colours as in the FAT-149 mockup.
+const OVERPAY_COLOR = color.seriesTax;
+const INVEST_COLOR = color.seriesNet;
 
 function formatCurrencyShort(value: number): string {
   const abs = Math.abs(value);
@@ -27,12 +29,20 @@ function tickMonths(totalMonths: number): number[] {
 }
 
 export function StudentLoanChart({
-  monthly, showRealTerms, crossover,
+  monthly, showRealTerms, crossover, investClearedMonth = null, overpayClearedMonth = null,
 }: {
   monthly: MonthlyPoint[];
   showRealTerms: boolean;
   crossover: Crossover | null;
+  /** The month each option clears the loan; null if it never does (written off). */
+  investClearedMonth?: number | null;
+  overpayClearedMonth?: number | null;
 }) {
+  const cleared = [
+    { month: overpayClearedMonth, text: 'Loan cleared by overpaying', position: 'insideTopRight' as const },
+    { month: investClearedMonth, text: 'Loan cleared if you invest', position: 'insideBottomRight' as const },
+  ].filter((c): c is { month: number; text: string; position: 'insideTopRight' | 'insideBottomRight' } => c.month != null && c.month > 0);
+
   const data = monthly.map(p => ({
     month: p.month,
     year: p.year,
@@ -78,8 +88,14 @@ export function StudentLoanChart({
             label={{ value: 'Crossover', position: 'insideTopLeft', fontSize: 10, fill: '#8a8a84' }}
           />
         )}
-        <Line type="monotone" dataKey="invest" stroke={INVEST_COLOR} strokeWidth={2} dot={false} name="invest" />
-        <Line type="monotone" dataKey="overpay" stroke={OVERPAY_COLOR} strokeWidth={2} dot={false} name="overpay" />
+        {cleared.map((c) => (
+          <ReferenceLine
+            key={c.text} x={c.month} stroke="#9ca3af" strokeDasharray="4 3"
+            label={{ value: c.text, position: c.position, fontSize: 11, fill: '#374151' }}
+          />
+        ))}
+        <Line type="monotone" dataKey="invest" stroke={INVEST_COLOR} strokeWidth={2} dot={false} name="invest" isAnimationActive={false} />
+        <Line type="monotone" dataKey="overpay" stroke={OVERPAY_COLOR} strokeWidth={2} dot={false} name="overpay" isAnimationActive={false} />
       </LineChart>
     </ResponsiveContainer>
   );

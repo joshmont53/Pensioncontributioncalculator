@@ -1,14 +1,12 @@
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter, type RouteObject } from 'react-router';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 import AppShell from './layout/AppShell';
 import { PensionCalculatorLayout } from './context/CalculatorContext';
 import { StudentLoanCalculatorLayout } from './context/StudentLoanContext';
 import HomePage from './pages/HomePage';
 import { hasStoredSession } from './layout/TopBar';
-import StudentLoanInput from './pages/StudentLoanInput';
-import StudentLoanResults from './pages/StudentLoanResults';
-import PensionCalculatorInput from './Home';
-import PensionCalculatorResults from './App';
+import StudentLoanCalculator from './pages/StudentLoanCalculator';
+import PensionCalculator from './pages/PensionCalculator';
 import PensionCalculatorAdmin from './Admin';
 
 // Loaded on demand so the public calculators don't download the Supabase client.
@@ -37,15 +35,16 @@ export const appRoutes: RouteObject[] = [
       {
         element: <StudentLoanCalculatorLayout />,
         children: [
-          { path: '/student-loan-calculator', element: <StudentLoanInput /> },
-          { path: '/student-loan-calculator/results', element: <StudentLoanResults /> },
+          { path: '/student-loan-calculator', element: <StudentLoanCalculator /> },
+          // One page since FAT-157; old links to the results page land on it.
+          { path: '/student-loan-calculator/results', element: <Navigate to="/student-loan-calculator" replace /> },
         ],
       },
       {
         element: <PensionCalculatorLayout />,
         children: [
-          { path: '/pension-calculator', element: <PensionCalculatorInput /> },
-          { path: '/pension-calculator/results', element: <PensionCalculatorResults /> },
+          { path: '/pension-calculator', element: <PensionCalculator /> },
+          { path: '/pension-calculator/results', element: <Navigate to="/pension-calculator" replace /> },
           { path: '/admin', element: <PensionCalculatorAdmin /> },
         ],
       },

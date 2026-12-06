@@ -15,7 +15,6 @@ function useCalculatorStateInternal() {
   const [dividendIncome, setDividendIncome] = useState(0);
   const [hasStudentLoan, setHasStudentLoan] = useState(false);
   const [studentLoanPlan, setStudentLoanPlan] = useState<LoanPlan>(2);
-  const [showDetails, setShowDetails] = useState(true);
 
   // ─── Goal planner state ───────────────────────────────────────────────────
   const [goalMode, setGoalMode] = useState<GoalMode>('take-home');
@@ -24,9 +23,9 @@ function useCalculatorStateInternal() {
   const [goalTaxBandIdx, setGoalTaxBandIdx] = useState(0);
   const [goalPsaIdx, setGoalPsaIdx] = useState(0);
 
-  // ─── Panel collapse state ─────────────────────────────────────────────────
-  const [plannerOpen, setPlannerOpen] = useState(true);
-  const [scenariosOpen, setScenariosOpen] = useState(true);
+  // ─── Panel collapse state (closed to start, as in the FAT-149 mockup) ──────
+  const [plannerOpen, setPlannerOpen] = useState(false);
+  const [scenariosOpen, setScenariosOpen] = useState(false);
 
   // ─── Scenario comparison state ────────────────────────────────────────────
   const [scenarios, setScenarios] = useState<Scenario[]>([
@@ -40,7 +39,7 @@ function useCalculatorStateInternal() {
   const [salarySacrifice, setSalarySacrifice] = useState(0);
 
   // ─── Carry forward state ──────────────────────────────────────────────────
-  const [carryForwardOpen, setCarryForwardOpen] = useState(true);
+  const [carryForwardOpen, setCarryForwardOpen] = useState(false);
   const [carryForward, setCarryForward] = useState<CarryForwardYear[]>([
     { allowance: 60000, used: 0 },
     { allowance: 60000, used: 0 },
@@ -57,7 +56,6 @@ function useCalculatorStateInternal() {
     dividendIncome, setDividendIncome,
     hasStudentLoan, setHasStudentLoan,
     studentLoanPlan, setStudentLoanPlan,
-    showDetails, setShowDetails,
     goalMode, setGoalMode,
     goalTargetMonthly, setGoalTargetMonthly,
     goalFloorMonthly, setGoalFloorMonthly,

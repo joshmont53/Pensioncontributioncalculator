@@ -159,6 +159,26 @@ The projections run in the browser (`home.ts`) from read-only bulk reads
 kept in the same order as the per-case reads, so Home's figures are exactly
 the workspace's. No figure is made up.
 
+## The calculators on one page (FAT-157)
+
+`/pension-calculator` and `/student-loan-calculator` are single pages, laid out as
+in the FAT-149 mockups:
+
+- Inputs sit in a column on the left (`src/app/calculators/CalcLayout.tsx`), and
+  results on the right update as you type. The old `/results` addresses redirect
+  to the page.
+- Every section of the old results pages is kept and open. The contribution
+  planner, the comparison and the carry forward inputs start closed.
+- The student loan page starts in today's money. A switch gives future (nominal)
+  amounts.
+- The pension page keeps its detailed income and tax bands chart, with today's
+  logic. FAT-158 brings it in line with the cash flow drill-down's chart later.
+
+The figures are the same as before. `tests/fixtures/calculators-before` holds the
+snapshots recorded against the old pages. For each recorded case, the result tests
+check that every figure the old page showed (money, percentages and years) is still
+on the new page. The tests then snapshot the new page.
+
 ## Numbers
 
 `src/app/format.ts` is the one place that turns numbers, money and dates into

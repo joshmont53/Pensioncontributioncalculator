@@ -17,8 +17,8 @@ function useStudentLoanStateInternal() {
   const [lumpSumAmount, setLumpSumAmount] = useState(0);
   const [extraMonthlyReal, setExtraMonthlyReal] = useState(0);
 
-  const [showDetails, setShowDetails] = useState(true);
-  const [showRealTerms, setShowRealTerms] = useState(false);
+  // Amounts start in today's money, as in the FAT-149 mockup (FAT-157).
+  const [showRealTerms, setShowRealTerms] = useState(true);
 
   const [useAdvancedSalary, setUseAdvancedSalary] = useState(false);
   const [salaryOverrides, setSalaryOverrides] = useState<Record<number, number>>({});
@@ -34,7 +34,6 @@ function useStudentLoanStateInternal() {
     debtAmount, setDebtAmount,
     lumpSumAmount, setLumpSumAmount,
     extraMonthlyReal, setExtraMonthlyReal,
-    showDetails, setShowDetails,
     showRealTerms, setShowRealTerms,
     useAdvancedSalary, setUseAdvancedSalary,
     salaryOverrides, setSalaryOverrides,

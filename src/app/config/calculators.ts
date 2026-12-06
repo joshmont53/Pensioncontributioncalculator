@@ -13,7 +13,7 @@ export interface CalculatorNavItem {
 export const calculators: CalculatorNavItem[] = [
   {
     id: 'pension',
-    label: 'Pension Contribution Calculator',
+    label: 'Pension contribution calculator',
     description: 'Work out the tax relief, National Insurance and student loan impact of pension contributions and gift aid.',
     path: '/pension-calculator',
     icon: Calculator,
@@ -21,7 +21,7 @@ export const calculators: CalculatorNavItem[] = [
   },
   {
     id: 'student-loan',
-    label: 'Student Loan Repayment Calculator',
+    label: 'Student loan calculator',
     description: 'Compare overpaying a student loan against investing the difference.',
     path: '/student-loan-calculator',
     icon: GraduationCap,
