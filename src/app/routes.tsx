@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter } from 'react-router';
+import { createBrowserRouter, type RouteObject } from 'react-router';
 import AppShell from './layout/AppShell';
 import { PensionCalculatorLayout } from './context/CalculatorContext';
 import { StudentLoanCalculatorLayout } from './context/StudentLoanContext';
@@ -13,7 +13,8 @@ import PensionCalculatorAdmin from './Admin';
 // Loaded on demand so the public calculators don't download the Supabase client.
 const CashFlowApp = lazy(() => import('./cashflow/CashFlowApp'));
 
-export const router = createBrowserRouter([
+/** Every page sits under AppShell, the one top bar (FAT-151). */
+export const appRoutes: RouteObject[] = [
   {
     element: <AppShell />,
     children: [
@@ -43,4 +44,6 @@ export const router = createBrowserRouter([
       },
     ],
   },
-]);
+];
+
+export const router = createBrowserRouter(appRoutes);

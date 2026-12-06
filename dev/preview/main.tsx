@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider } from '../../src/app/cashflow/auth/AuthProvider';
 import { CashFlowRoutes } from '../../src/app/cashflow/CashFlowApp';
 import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvider';
+import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { signedIn } from '../../tests/cashflow/renderCashFlow';
 import {
   fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario,
@@ -45,11 +46,16 @@ createRoot(document.getElementById('root')!).render(
   <BrowserRouter>
     <AuthProvider auth={signedIn()}>
       <RepositoryProvider repository={fake.repository}>
-        <Routes>
-          <Route path="/cash-flow/*" element={<CashFlowRoutes />} />
-          <Route path="/kit" element={<KitGallery />} />
-          <Route path="*" element={<Navigate to="/cash-flow" replace />} />
-        </Routes>
+        <div className="flex h-full flex-col">
+          <AccountBar />
+          <div className="min-h-0 flex-1 overflow-auto">
+            <Routes>
+              <Route path="/cash-flow/*" element={<CashFlowRoutes />} />
+              <Route path="/kit" element={<KitGallery />} />
+              <Route path="*" element={<Navigate to="/cash-flow" replace />} />
+            </Routes>
+          </div>
+        </div>
       </RepositoryProvider>
     </AuthProvider>
   </BrowserRouter>,

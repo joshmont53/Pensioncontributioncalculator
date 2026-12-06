@@ -1,11 +1,12 @@
 // Renders the signed-in cash flow area at a path, with a fake auth client and
 // an in-memory repository. Returns the fake so tests can inspect "the database".
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import type { Session } from '@supabase/supabase-js';
 import { AuthProvider, type AuthClient } from '../../src/app/cashflow/auth/AuthProvider';
 import { CashFlowRoutes } from '../../src/app/cashflow/CashFlowApp';
 import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvider';
+import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { fakeRepository, type FakeData } from './fakeRepository';
 
 export function signedIn(): AuthClient {
@@ -34,6 +35,7 @@ export function renderCashFlow(path: string, data: FakeData | ReturnType<typeof 
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider auth={signedIn()}>
         <RepositoryProvider repository={fake.repository}>
+          <AccountBar />
           <Routes>
             <Route path="/cash-flow/*" element={<CashFlowRoutes />} />
           </Routes>
@@ -48,3 +50,9 @@ export function renderCashFlow(path: string, data: FakeData | ReturnType<typeof 
 export const currentPath = () => screen.getByTestId('path').textContent;
 /** The query string, e.g. "?money=real". */
 export const currentSearch = () => screen.getByTestId('search').textContent;
+
+/** Opens the top bar's account menu (signed in), where the email, Adviser settings and Sign out are. */
+export async function openAccountMenu() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Account' }));
+  return screen.findByRole('menu', { name: 'Account' });
+}

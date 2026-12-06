@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import type { Session } from '@supabase/supabase-js';
 import { AuthProvider, type AuthClient } from '../src/app/cashflow/auth/AuthProvider';
@@ -8,6 +8,8 @@ import { CashFlowRoutes } from '../src/app/cashflow/CashFlowApp';
 import { safeNext } from '../src/app/cashflow/auth/safeNext';
 import { RepositoryProvider } from '../src/app/cashflow/data/RepositoryProvider';
 import { fakeRepository } from './cashflow/fakeRepository';
+import { openAccountMenu } from './cashflow/renderCashFlow';
+import { AccountBar } from '../src/app/cashflow/shell/AccountBar';
 
 // FAT-39: the cash flow area is only reachable when signed in. Supabase is
 // replaced with a fake auth client, so these tests never touch the network.
@@ -47,6 +49,7 @@ function renderAt(path: string | { pathname: string; search?: string; state?: un
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider auth={client}>
         <RepositoryProvider repository={fakeRepository().repository}>
+          <AccountBar />
           <Routes>
             <Route path="/cash-flow/*" element={<CashFlowRoutes />} />
           </Routes>
@@ -71,7 +74,7 @@ describe('cash flow route guard', () => {
 
   it('shows the cash flow home page when signed in', async () => {
     renderAt('/cash-flow', fakeAuth(fakeSession()).client);
-    expect(await screen.findByText('adviser@example.com')).toBeTruthy();
+    expect(within(await openAccountMenu()).getByText('adviser@example.com')).toBeTruthy();
     expect(path()).toBe('/cash-flow');
   });
 
@@ -79,12 +82,12 @@ describe('cash flow route guard', () => {
     renderAt('/cash-flow', fakeAuth('pending').client);
     expect(screen.getByText('Checking sign-in…')).toBeTruthy();
     expect(screen.queryByText('Email me a sign-in link')).toBeNull();
-    expect(screen.queryByText('Sign out')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Account' })).toBeNull();
   });
 
   it('redirects unknown cash flow paths to the cash flow home', async () => {
     renderAt('/cash-flow/nowhere', fakeAuth(fakeSession()).client);
-    expect(await screen.findByText('Sign out')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Account' })).toBeTruthy();
     expect(path()).toBe('/cash-flow');
   });
 
@@ -95,7 +98,7 @@ describe('cash flow route guard', () => {
 
   it('leaves the cash flow area when the user signs out', async () => {
     renderAt('/cash-flow', fakeAuth(fakeSession()).client);
-    fireEvent.click(await screen.findByText('Sign out'));
+    fireEvent.click(within(await openAccountMenu()).getByRole('menuitem', { name: 'Sign out' }));
     expect(await screen.findByText('Email me a sign-in link')).toBeTruthy();
     expect(path()).toBe('/cash-flow/login');
   });
@@ -105,7 +108,7 @@ describe('cash flow route guard', () => {
     renderAt('/cash-flow/login', client);
     await screen.findByText('Email me a sign-in link');
     act(() => emit(fakeSession()));
-    expect(await screen.findByText('Sign out')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Account' })).toBeTruthy();
     expect(path()).toBe('/cash-flow');
   });
 });
@@ -150,14 +153,14 @@ describe('magic link request', () => {
     await screen.findByText(/Check your inbox/);
     expect(localStorage.getItem('cashflow.auth.next')).toBe('/cash-flow?case=42');
     act(() => emit(fakeSession()));
-    expect(await screen.findByText('Sign out')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Account' })).toBeTruthy();
     expect(path()).toBe('/cash-flow');
   });
 
   it('ignores a stored redirect that points outside the cash flow area', async () => {
     localStorage.setItem('cashflow.auth.next', 'https://evil.example');
     renderAt('/cash-flow/login', fakeAuth(fakeSession()).client);
-    expect(await screen.findByText('Sign out')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Account' })).toBeTruthy();
     expect(path()).toBe('/cash-flow');
   });
 

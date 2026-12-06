@@ -5,7 +5,7 @@ import { CONFIG_REGISTRY } from '@calc/core/cashflow';
 import { RepositoryError } from '../src/app/cashflow/data/errors';
 import { allowedText, parseInput, settingGroups, toInput } from '../src/app/cashflow/settings';
 import { makeCase, makeClient, makeOverride, makePerson, makeScenario, type FakeData } from './cashflow/fakeRepository';
-import { currentPath, renderCashFlow } from './cashflow/renderCashFlow';
+import { currentPath, openAccountMenu, renderCashFlow } from './cashflow/renderCashFlow';
 
 // FAT-51: the settings panel (simple view) at adviser, case and scenario level.
 
@@ -65,9 +65,9 @@ describe('helpers', () => {
 });
 
 describe('adviser defaults (Settings page)', () => {
-  it('is linked from the header', async () => {
+  it('is linked from the account menu', async () => {
     renderCashFlow('/cash-flow', data());
-    fireEvent.click(await screen.findByRole('link', { name: 'Settings' }));
+    fireEvent.click(within(await openAccountMenu()).getByRole('menuitem', { name: 'Adviser settings' }));
     await waitFor(() => expect(currentPath()).toBe('/cash-flow/settings'));
   });
 

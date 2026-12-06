@@ -14,3 +14,4 @@ export { ConfirmDialog, FormDialog } from './Dialog';
 export { SlideOver } from './SlideOver';
 export { Switch } from './Switch';
 export { Popover, PopoverAnchor, PopoverContent } from '../components/ui/popover';
+export { Menu, MenuItem, MenuLink, MenuNote } from './Menu';

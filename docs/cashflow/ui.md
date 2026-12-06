@@ -33,6 +33,16 @@ Import from `src/app/kit`, never from `components/ui` directly:
 | Forms | `Field`, `Input`, `Textarea`, `NativeSelect`, `Switch`, `Label` |
 | Dialogs | `FormDialog`, `ConfirmDialog` |
 | Editor panel | `SlideOver` (480px, from the right) |
+| Short list of links or actions | `Menu`, `MenuLink`, `MenuItem`, `MenuNote` |
+
+## The top bar (FAT-151)
+
+Every page sits under `AppShell` (`src/app/layout`). Signed out, the bar shows
+the logo, Tools and Sign in, so the calculators stay public. Signed in, it adds
+Home, Clients, client search ("/" to jump to it) and the account menu (Adviser
+settings, Sign out). The signed-in parts are in `src/app/cashflow/shell` and
+load on demand, only for someone who has signed in before or is in the cash
+flow area, so the public pages never download Supabase.
 
 ## Numbers
 

@@ -1,7 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Button, ErrorState, LoadingState } from '../../kit';
-import { useAuth } from '../auth/AuthProvider';
+import { ErrorState, LoadingState } from '../../kit';
 import type { LoadState } from '../hooks/useLoad';
 
 export interface Crumb {
@@ -10,30 +9,12 @@ export interface Crumb {
   to?: string;
 }
 
-/** Page frame for every signed-in cash flow screen: title, breadcrumbs, user and sign out. */
+/** Page frame for every signed-in cash flow screen: breadcrumbs, then the page. The top bar (account, sign out) is the app shell's. */
 export function CashFlowLayout({ crumbs = [], children }: { crumbs?: Crumb[]; children: ReactNode }) {
-  const { user, signOut } = useAuth();
-
   return (
-    <div className="min-h-full bg-surface px-6 py-10 font-app text-ink md:px-10">
+    <div className="min-h-full bg-surface px-6 py-8 font-app text-ink md:px-10">
       <div className="max-w-5xl mx-auto">
-        <header className="flex flex-wrap items-center justify-between gap-4 mb-2">
-          <Link to="/cash-flow" className="text-2xl font-semibold tracking-[-0.02em] text-ink hover:underline underline-offset-4">
-            Cash Flow Modeller
-          </Link>
-          <div className="flex items-center gap-3 text-sm text-ink-muted">
-            <Link to="/cash-flow/settings" className="text-ink hover:underline underline-offset-4">
-              Settings
-            </Link>
-            <span>
-              Signed in as <span className="text-ink">{user?.email}</span>
-            </span>
-            <Button variant="secondary" size="sm" onClick={() => signOut()}>
-              Sign out
-            </Button>
-          </div>
-        </header>
-        <nav aria-label="Breadcrumb" className="text-sm text-ink-muted mb-8 min-h-5">
+        <nav aria-label="Breadcrumb" className="text-sm text-ink-muted mb-6 min-h-5">
           {crumbs.map((c, i) => (
             <Fragment key={i}>
               {i > 0 && <span className="mx-2">›</span>}
