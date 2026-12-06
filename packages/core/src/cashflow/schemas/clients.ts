@@ -25,3 +25,11 @@ export type ClientCreate = z.input<typeof ClientCreateSchema>;
 
 export const ClientUpdateSchema = z.object(clientFields).partial();
 export type ClientUpdate = z.input<typeof ClientUpdateSchema>;
+
+/** When the adviser last opened a client (FAT-152). Written by mark_client_opened. */
+export const ClientOpenSchema = z.object({
+  clientId: id,
+  ownerId: id,
+  lastOpenedAt: timestamp,
+});
+export type ClientOpen = z.infer<typeof ClientOpenSchema>;

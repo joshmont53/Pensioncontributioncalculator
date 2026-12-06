@@ -6,7 +6,7 @@ import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvid
 import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { signedIn } from '../../tests/cashflow/renderCashFlow';
 import {
-  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario,
+  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, OWNER,
 } from '../../tests/cashflow/fakeRepository';
 import '../../src/styles/index.css';
 import { KitGallery } from './KitGallery';
@@ -17,20 +17,21 @@ const id = (n: number) => `00000000-0000-4000-8000-1000000000${String(n).padStar
 const smith = makeClient({ id: id(1), name: 'Smith household', adviserReference: 'SMI-001' });
 const ann = makePerson(smith.id, { id: id(2), firstName: 'Ann', lastName: 'Smith', dateOfBirth: '1981-03-14', sex: 'female', isClient: true });
 const bob = makePerson(smith.id, { id: id(3), firstName: 'Bob', lastName: 'Smith', dateOfBirth: '1978-09-02', sex: 'male', isClient: true });
-const model = makeCase(smith.id, { id: id(4), name: 'Model 2026' });
+const model = makeCase(smith.id, { id: id(4), name: 'Model 2026', status: 'active' });
 const base = makeScenario(model.id, { id: id(5) });
 const retireEarly = makeScenario(model.id, { id: id(6), name: 'Retire at 60', isBase: false, sortOrder: 1 });
 
+const patel = makeClient({ id: id(7), name: 'Patel household', adviserReference: 'PAT-002' });
+const ravi = makePerson(patel.id, { id: id(8), firstName: 'Ravi', lastName: 'Patel', dateOfBirth: '1963-06-21', sex: 'male', isClient: true });
+const patelCase = makeCase(patel.id, { id: id(9), name: 'Review 2026', status: 'draft' });
+
 const data = {
-  clients: [
-    smith,
-    makeClient({ name: 'Patel household', adviserReference: 'PAT-002' }),
-    makeClient({ name: 'Okafor household', adviserReference: 'OKA-003' }),
-  ],
-  people: [ann, bob],
+  clients: [smith, patel, makeClient({ name: 'Okafor household', adviserReference: 'OKA-003' })],
+  people: [ann, bob, ravi],
   relationships: [makeRelationship(smith.id, ann.id, bob.id)],
-  cases: [model],
-  scenarios: [base, retireEarly],
+  cases: [model, patelCase],
+  scenarios: [base, retireEarly, makeScenario(patelCase.id, { id: id(10) })],
+  clientOpens: [{ clientId: patel.id, ownerId: OWNER, lastOpenedAt: '2026-11-24T15:00:00Z' }],
   profiles: [makeProfile(model, ann.id, { ageAtDeath: 95 }), makeProfile(model, bob.id, { ageAtDeath: 92 })],
   incomes: [
     makeIncome(model, ann.id, { description: 'Acme Ltd salary', amount: 60_000, endTaxYear: 2045, employment: {} }),

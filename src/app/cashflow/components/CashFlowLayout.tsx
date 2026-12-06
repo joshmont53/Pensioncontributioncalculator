@@ -10,11 +10,11 @@ export interface Crumb {
 }
 
 /** Page frame for every signed-in cash flow screen: breadcrumbs, then the page. The top bar (account, sign out) is the app shell's. */
-export function CashFlowLayout({ crumbs = [], children }: { crumbs?: Crumb[]; children: ReactNode }) {
+export function CashFlowLayout({ crumbs = [], wide = false, children }: { crumbs?: Crumb[]; /** Use the full width (tables). */ wide?: boolean; children: ReactNode }) {
   return (
     <div className="min-h-full bg-surface px-6 py-8 font-app text-ink md:px-10">
-      <div className="max-w-5xl mx-auto">
-        <nav aria-label="Breadcrumb" className="text-sm text-ink-muted mb-6 min-h-5">
+      <div className={wide ? undefined : 'max-w-5xl mx-auto'}>
+        {crumbs.length > 0 && <nav aria-label="Breadcrumb" className="text-sm text-ink-muted mb-6 min-h-5">
           {crumbs.map((c, i) => (
             <Fragment key={i}>
               {i > 0 && <span className="mx-2">›</span>}
@@ -29,7 +29,7 @@ export function CashFlowLayout({ crumbs = [], children }: { crumbs?: Crumb[]; ch
               )}
             </Fragment>
           ))}
-        </nav>
+        </nav>}
         {children}
       </div>
     </div>

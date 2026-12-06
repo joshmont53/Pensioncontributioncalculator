@@ -12,7 +12,7 @@ import {
   AgeAtDeathSetSchema, type AgeAtDeathSet, type CasePersonProfile,
   CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioUpdateSchema,
-  type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
+  type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientOpen, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
   type Relationship, type RelationshipCreate, type RelationshipUpdate, type Scenario,
   type ScenarioCreate, type ScenarioDuplicate, type ScenarioUpdate,
   IncomeSaveSchema, type IncomeSave, type IncomeWithDetails,
@@ -155,6 +155,7 @@ export interface FakeData {
   profiles?: CasePersonProfile[];
   overrides?: AssumptionOverride[];
   incomes?: IncomeWithDetails[];
+  clientOpens?: ClientOpen[];
 }
 
 function check<T>(schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } }, v: unknown): T {
@@ -173,6 +174,7 @@ export function fakeRepository(initial: FakeData = {}) {
     profiles: [...(initial.profiles ?? [])],
     overrides: [...(initial.overrides ?? [])],
     incomes: [...(initial.incomes ?? [])],
+    clientOpens: [...(initial.clientOpens ?? [])],
   };
 
   const findClient = (id: string) => {
@@ -215,7 +217,24 @@ export function fakeRepository(initial: FakeData = {}) {
       archive: vi.fn(async (id: string) => patchClient(id, { archivedAt: tick() })),
       restore: vi.fn(async (id: string) => patchClient(id, { archivedAt: null })),
     },
+    clientOpens: {
+      list: vi.fn(async () => [...db.clientOpens].sort((a, b) => b.lastOpenedAt.localeCompare(a.lastOpenedAt)).map((o) => ({ ...o }))),
+      markOpened: vi.fn(async (clientId: string) => {
+        const c = findClient(clientId);
+        const at = tick();
+        const row = db.clientOpens.find((o) => o.clientId === clientId);
+        if (row) row.lastOpenedAt = at;
+        else db.clientOpens.push({ clientId, ownerId: c.ownerId, lastOpenedAt: at });
+        return { clientId, ownerId: c.ownerId, lastOpenedAt: at };
+      }),
+    },
     people: {
+      listAll: vi.fn(async ({ includeArchived = false } = {}) =>
+        db.people
+          .filter((p) => includeArchived || !p.archivedAt)
+          .sort((a, b) => Number(b.isClient) - Number(a.isClient) || a.createdAt.localeCompare(b.createdAt))
+          .map((p) => ({ ...p })),
+      ),
       listByClient: vi.fn(async (clientId: string, { includeArchived = false } = {}) =>
         db.people.filter((p) => p.clientId === clientId && (includeArchived || !p.archivedAt)).map((p) => ({ ...p })),
       ),
@@ -247,6 +266,12 @@ export function fakeRepository(initial: FakeData = {}) {
       }),
     },
     cases: {
+      listAll: vi.fn(async ({ includeArchived = false } = {}) =>
+        db.cases
+          .filter((c) => includeArchived || !c.archivedAt)
+          .sort((a, b) => b.valuationDate.localeCompare(a.valuationDate))
+          .map((c) => ({ ...c })),
+      ),
       listByClient: vi.fn(async (clientId: string, { includeArchived = false } = {}) =>
         db.cases
           .filter((c) => c.clientId === clientId && (includeArchived || !c.archivedAt))
@@ -291,6 +316,12 @@ export function fakeRepository(initial: FakeData = {}) {
       }),
     },
     scenarios: {
+      listAll: vi.fn(async ({ includeArchived = false } = {}) =>
+        db.scenarios
+          .filter((x) => includeArchived || !x.archivedAt)
+          .sort((a, b) => Number(b.isBase) - Number(a.isBase) || a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))
+          .map((x) => ({ ...x })),
+      ),
       listByCase: vi.fn(async (caseId: string, { includeArchived = false } = {}) =>
         db.scenarios
           .filter((x) => x.caseId === caseId && (includeArchived || !x.archivedAt))

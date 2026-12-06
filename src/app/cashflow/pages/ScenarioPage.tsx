@@ -17,6 +17,7 @@ import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { formatDate } from '../../format';
 import { useLoad } from '../hooks/useLoad';
+import { useMarkClientOpened } from '../hooks/useMarkClientOpened';
 import { caseTimeline, lifeExpectancies, livingPeople } from '../lifeExpectancy';
 import { chartRows, scenarioProjection, type Basis } from '../projection';
 import { scenarioPath, sortScenarios, yearPath } from '../scenarios';
@@ -74,6 +75,7 @@ export default function ScenarioPage({ view = 'timeline' }: { view?: View }) {
 
   const data = state.status === 'ready' ? state.data : EMPTY;
   const c = data.caseRecord;
+  useMarkClientOpened(data.client?.id);
   const scenario = data.scenarios.find((s) => s.id === scenarioId);
   const projected = useMemo(() => {
     if (!c || !scenario) return null;

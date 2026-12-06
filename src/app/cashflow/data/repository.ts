@@ -6,12 +6,12 @@ import {
   AgeAtDeathSetSchema, CasePersonProfileSchema, type AgeAtDeathSet, type CasePersonProfile,
   EmploymentDetailsSchema, IncomeSaveSchema, IncomeSchema, SelfEmploymentDetailsSchema, type IncomeSave, type IncomeWithDetails,
   CaseCloneSchema, CaseCreateSchema, CaseSchema, CaseUpdateSchema,
-  ClientCreateSchema, ClientSchema, ClientUpdateSchema,
+  ClientCreateSchema, ClientOpenSchema, ClientSchema, ClientUpdateSchema,
   PersonCreateSchema, PersonSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipSchema, RelationshipUpdateSchema,
   ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioSchema, ScenarioUpdateSchema,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate,
-  type Client, type ClientCreate, type ClientUpdate,
+  type Client, type ClientCreate, type ClientOpen, type ClientUpdate,
   type Person, type PersonCreate, type PersonUpdate,
   type Relationship, type RelationshipCreate, type RelationshipUpdate,
   type Scenario, type ScenarioCreate, type ScenarioDuplicate, type ScenarioUpdate,
@@ -138,7 +138,23 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       restore: (id: string) => run(() => clientsT.update(id, { archived_at: null })),
     },
 
+    /** When each client was last opened (FAT-152), for the Clients table and Home. */
+    clientOpens: {
+      list: (): Promise<ClientOpen[]> =>
+        run(async () => rows(ClientOpenSchema, await db.from('client_opens').select('*').order('last_opened_at', { ascending: false }))),
+      /** Stamps the client as opened now (the database's clock). */
+      markOpened: (clientId: string): Promise<ClientOpen> =>
+        run(async () => one(ClientOpenSchema, await db.rpc('mark_client_opened', { p_client_id: clientId }))),
+    },
+
     people: {
+      /** Everyone in every household, for the Clients table (one request, not one per client). */
+      listAll: ({ includeArchived = false }: ListOptions = {}): Promise<Person[]> =>
+        run(async () => {
+          let q = db.from('people').select('*');
+          if (!includeArchived) q = q.is('archived_at', null);
+          return rows(PersonSchema, await q.order('is_client', { ascending: false }).order('created_at'));
+        }),
       listByClient: (clientId: string, { includeArchived = false }: ListOptions = {}): Promise<Person[]> =>
         run(async () => {
           let q = db.from('people').select('*').eq('client_id', clientId);
@@ -180,6 +196,13 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
     },
 
     cases: {
+      /** Every case for every client, newest valuation first, for the Clients table. */
+      listAll: ({ includeArchived = false }: ListOptions = {}): Promise<Case[]> =>
+        run(async () => {
+          let q = db.from('cases').select('*');
+          if (!includeArchived) q = q.is('archived_at', null);
+          return rows(CaseSchema, await q.order('valuation_date', { ascending: false }));
+        }),
       listByClient: (clientId: string, { includeArchived = false }: ListOptions = {}): Promise<Case[]> =>
         run(async () => {
           let q = db.from('cases').select('*').eq('client_id', clientId);
@@ -228,6 +251,13 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
     },
 
     scenarios: {
+      /** Every scenario in every case, base first, for the Clients table. */
+      listAll: ({ includeArchived = false }: ListOptions = {}): Promise<Scenario[]> =>
+        run(async () => {
+          let q = db.from('scenarios').select('*');
+          if (!includeArchived) q = q.is('archived_at', null);
+          return rows(ScenarioSchema, await q.order('is_base', { ascending: false }).order('sort_order').order('created_at'));
+        }),
       listByCase: (caseId: string, { includeArchived = false }: ListOptions = {}): Promise<Scenario[]> =>
         run(async () => {
           let q = db.from('scenarios').select('*').eq('case_id', caseId);

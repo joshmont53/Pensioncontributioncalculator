@@ -40,7 +40,12 @@ const calls = (r: CashFlowRepository): Calls => ({
     archive: () => r.clients.archive(ID),
     restore: () => r.clients.restore(ID),
   },
+  clientOpens: {
+    list: () => r.clientOpens.list(),
+    markOpened: () => r.clientOpens.markOpened(ID),
+  },
   people: {
+    listAll: () => r.people.listAll({ includeArchived: true }),
     listByClient: () => r.people.listByClient(ID, { includeArchived: true }),
     get: () => r.people.get(ID),
     create: () => r.people.create({ clientId: ID, firstName: 'Live' }),
@@ -55,6 +60,7 @@ const calls = (r: CashFlowRepository): Calls => ({
     delete: () => r.relationships.delete(ID),
   },
   cases: {
+    listAll: () => r.cases.listAll({ includeArchived: true }),
     listByClient: () => r.cases.listByClient(ID, { includeArchived: true }),
     get: () => r.cases.get(ID),
     create: () => r.cases.create({ clientId: ID, name: 'Live check', valuationDate: '2026-12-01', notes: 'Live check' }),
@@ -64,6 +70,7 @@ const calls = (r: CashFlowRepository): Calls => ({
     restore: () => r.cases.restore(ID),
   },
   scenarios: {
+    listAll: () => r.scenarios.listAll({ includeArchived: true }),
     listByCase: () => r.scenarios.listByCase(ID, { includeArchived: true }),
     get: () => r.scenarios.get(ID),
     create: () => r.scenarios.create({ caseId: ID, name: 'Live check' }),

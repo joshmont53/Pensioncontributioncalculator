@@ -228,6 +228,18 @@ The forms check the same rules first, with names in the message (`relationshipIs
 - **Death convention:** a person dies in the tax year in which they reach their age at death (a 29 February birthday counts as 1 March in non-leap years). The lowest allowed override is the age reached in the first projected tax year.
 - **Axis:** tax years from the case's start tax year to the last client's final year. Ages are shown on 6 April for every living person with a date of birth; only clients set the length. Scenario-level changes come with the Phase 8 `death` event.
 
+**`client_opens` (FAT-152, Phase 2b):** when the adviser last opened each household, for the Clients table and Home's "Recently opened".
+
+| Column | Type | Notes |
+|---|---|---|
+| client_id | uuid PK | FK `(client_id, owner_id)` → `clients(id, owner_id)`, on delete cascade |
+| owner_id | uuid | default `auth.uid()` |
+| last_opened_at | timestamptz | default `now()` (the database clock) |
+
+- One row per client, written only by `mark_client_opened(p_client_id)` (security invoker, so RLS applies): insert, or on conflict set `last_opened_at = now()`. Opening a client never touches the `clients` row, so its `updated_at` still means "last edited".
+- RLS: the owner can select, insert and update; no delete (rows go with the client). anon has no access. Index on `(owner_id, last_opened_at desc)`.
+- Not case data: `clone_case()` ignores it.
+
 ### 4.3 Configuration: **Phase 1b** (FAT-19)
 
 **`assumption_overrides`**: one table for adviser defaults, case overrides and scenario overrides, for both economic assumptions and tax figures.
@@ -488,6 +500,7 @@ A single table with a few category-specific nullable columns (with check constra
 | 0 | FAT-40 | clients, people, relationships, cases, scenarios + shared triggers (updated_at, owner checks) |
 | 1 | FAT-18 | case_person_profiles (age_at_death), clone_case() |
 | 1b | FAT-19 | assumption_overrides |
+| 2b | FAT-152 | client_opens, mark_client_opened() |
 | 2 | FAT-20 | incomes, employment_details, self_employment_details, save_income() |
 | 3a | FAT-21 | state_pensions, db_pensions, annuities |
 | 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details; profile columns (LSA, protection, MPAA) |

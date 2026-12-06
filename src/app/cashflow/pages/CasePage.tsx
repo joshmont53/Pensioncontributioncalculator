@@ -12,6 +12,7 @@ import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { formatDate } from '../../format';
 import { useLoad } from '../hooks/useLoad';
+import { useMarkClientOpened } from '../hooks/useMarkClientOpened';
 import { CASE_STATUS_LABELS } from '../labels';
 
 interface CasePageData {
@@ -51,6 +52,7 @@ export default function CasePage() {
 
   const data = state.status === 'ready' ? state.data : EMPTY;
   const c = data.caseRecord;
+  useMarkClientOpened(data.client?.id);
   const crumbs = [
     { label: 'Clients', to: '/cash-flow' },
     ...(data.client ? [{ label: data.client.name, to: clientPath(data.client.id) }] : []),

@@ -11,6 +11,7 @@ import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { formatDate } from '../../format';
 import { useLoad } from '../hooks/useLoad';
+import { useMarkClientOpened } from '../hooks/useMarkClientOpened';
 
 interface ClientPageData {
   client: Client | null;
@@ -44,6 +45,7 @@ export default function ClientPage() {
   }, [repo, clientId]);
 
   const client = state.status === 'ready' ? state.data.client : null;
+  useMarkClientOpened(client?.id);
   const crumbs = [{ label: 'Clients', to: '/cash-flow' }, { label: client?.name ?? 'Client' }];
 
   async function act(fn: () => Promise<unknown>, after?: () => void) {

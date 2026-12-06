@@ -44,6 +44,20 @@ settings, Sign out). The signed-in parts are in `src/app/cashflow/shell` and
 load on demand, only for someone who has signed in before or is in the cash
 flow area, so the public pages never download Supabase.
 
+## The Clients table (FAT-152)
+
+`/cash-flow` lists every household across the full page width: household,
+reference, people (living clients with their ages today), current case
+(not archived; active before draft, then the latest valuation date) with its
+status, base scenario (and how many others), and last opened. Household,
+current case and last opened sort (blanks always last); the filter matches
+name or reference. The rules are in `src/app/cashflow/clientsTable.ts`.
+
+"Last opened" is stored in Supabase (`client_opens`): opening a client, a
+case or a scenario records it through `useMarkClientOpened`. The page loads
+everything in five reads (`listAll` on people, cases and scenarios), not one
+per household.
+
 ## Numbers
 
 `src/app/format.ts` is the one place that turns numbers, money and dates into

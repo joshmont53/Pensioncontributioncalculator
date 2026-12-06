@@ -52,6 +52,20 @@ export function todayIso(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(now);
 }
 
+/** A moment as a day: "Today", "Yesterday" or "6 Apr 2026" (UK time). null → "Never". */
+export function formatDay(value: string | null, now: Date = new Date()): string {
+  if (!value) return 'Never';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '—';
+  const day = todayIso(d);
+  const today = todayIso(now);
+  if (day === today) return 'Today';
+  const yesterday = new Date(`${today}T12:00:00Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  if (day === yesterday.toISOString().slice(0, 10)) return 'Yesterday';
+  return dateFormat.format(d);
+}
+
 /** "1 Jun 1988 – 1 Mar 1999", "since 5 May 2001", "ended 1 Mar 1999" or "—". */
 export function formatPeriod(start: string | null, end: string | null): string {
   if (start && end) return `${formatDate(start)} – ${formatDate(end)}`;

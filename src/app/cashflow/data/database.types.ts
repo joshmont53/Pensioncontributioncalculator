@@ -195,6 +195,33 @@ export type Database = {
           },
         ]
       }
+      client_opens: {
+        Row: {
+          client_id: string
+          last_opened_at: string
+          owner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          last_opened_at?: string
+          owner_id?: string
+        }
+        Update: {
+          client_id?: string
+          last_opened_at?: string
+          owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_opens_client_id_owner_id_fkey"
+            columns: ["client_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
       clients: {
         Row: {
           adviser_reference: string | null
@@ -693,6 +720,20 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "scenarios"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      mark_client_opened: {
+        Args: { p_client_id: string }
+        Returns: {
+          client_id: string
+          last_opened_at: string
+          owner_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "client_opens"
           isOneToOne: true
           isSetofReturn: false
         }
