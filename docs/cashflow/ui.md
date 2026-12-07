@@ -168,7 +168,8 @@ in the FAT-149 mockups:
   results on the right update as you type. The old `/results` addresses redirect
   to the page.
 - Every section of the old results pages is kept and open. The contribution
-  planner, the comparison and the carry forward inputs start closed.
+  planner, the comparison and the carry forward inputs start closed; the planner
+  and the comparison sit at the top of the pension page, above the results.
 - The student loan page starts in today's money. A switch gives future (nominal)
   amounts.
 - The pension page keeps its detailed income and tax bands chart, with today's

@@ -59,6 +59,14 @@ export default function PensionCalculator() {
 
   return (
     <CalcPage title="Pension contribution calculator" subtitle={`Tax year ${config.TAX_YEAR}`} inputs={<Inputs s={s} p={p} />}>
+      <div className="mb-[18px] space-y-3.5">
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+          <Disclosure large label="Contribution planner" description="Find the contribution for a take-home target, a tax band or a student loan" open={s.plannerOpen} onToggle={() => s.setPlannerOpen((v) => !v)} />
+          <Disclosure large label="Compare contributions" description="Side by side, up to three amounts" open={s.scenariosOpen} onToggle={() => s.setScenariosOpen((v) => !v)} />
+        </div>
+        {s.plannerOpen && <Planner s={s} p={p} result={plannerResult} />}
+        {s.scenariosOpen && <Compare s={s} results={scenarioResults} />}
+      </div>
       <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
         <Tile
           tone="brand" label="In your bank" value={money(p.takeHomePay)}
@@ -105,13 +113,6 @@ export default function PensionCalculator() {
 
         <TakeHome p={p} s={s} />
         <AllowanceDetail p={p} s={s} config={config} />
-
-        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-          <Disclosure large label="Contribution planner" description="Find the contribution for a take-home target, a tax band or a student loan" open={s.plannerOpen} onToggle={() => s.setPlannerOpen((v) => !v)} />
-          <Disclosure large label="Compare contributions" description="Side by side, up to three amounts" open={s.scenariosOpen} onToggle={() => s.setScenariosOpen((v) => !v)} />
-        </div>
-        {s.plannerOpen && <Planner s={s} p={p} result={plannerResult} />}
-        {s.scenariosOpen && <Compare s={s} results={scenarioResults} />}
 
         <AIComparison inputs={p.inputs} config={config} />
       </div>
