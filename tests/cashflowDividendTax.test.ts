@@ -181,11 +181,11 @@ describe('the least-tax split is the least of every split', () => {
 
 describe('matches the pension calculator’s computeTax where they overlap', () => {
   // computeTax sets the allowance against non-dividend income first, as from 2027/28, so compare in that order.
-  // It isn't compared where the allowance tapers and dividends fall below £50,270: computeTax keeps the ordinary rate to £50,270 of
-  // gross income there, rather than to £37,700 of taxable income.
+  // Including where the allowance tapers and dividends fall below £50,270 of income (FAT-161).
   it.each([
     [0, 600], [0, 20_000], [5_000, 10_000], [12_570, 50_000], [30_000, 5_000], [40_000, 20_000], [50_000, 10_000], [60_000, 30_000],
     [90_000, 10_000], [105_000, 5_000], [120_000, 10_000], [150_000, 40_000], [12_570, 0], [80_000, 0],
+    [12_570, 100_000], [30_000, 80_000], [0, 130_000], [45_000, 70_000], [5_000, 120_000],
   ])('£%i non-dividend income, £%i dividends', (n, d) => {
     const old = computeTax(DEFAULT_CONFIG, n, d);
     const r = stackedIncomeTax({ nonSavingsIncome: n, savingsIncome: 0, dividendIncome: d }, Y26.s, Y26.ss, Y26.ds, { allowancesAgainstOtherIncomeFirst: true });

@@ -68,6 +68,34 @@ describe('computeTax', () => {
   });
 });
 
+describe('computeTax: dividends when the allowance tapers (FAT-161)', () => {
+  // The basic rate band is £37,700 of taxable income (ITA 2007 s10), so with a tapered allowance the ordinary rate ends at the allowance + £37,700.
+  it('£12,570 salary and £100,000 dividends: allowance £6,285, ordinary rate to £43,985', () => {
+    const r = computeTax(DEFAULT_CONFIG, 12_570, 100_000);
+    expect(r.taperedPA).toBe(6_285);
+    expect(r.nonDivTax).toBeCloseTo(1_257, 9);
+    // dividends from £12,570 of income: £500 at 0%, £30,915 × 10.75% (to £43,985), £68,585 × 35.75%
+    expect(r.divTax).toBeCloseTo(27_842.5, 9);
+    const ordinary = r.divBands.find((b) => b.label === 'Ordinary dividend rate')!;
+    expect(ordinary).toMatchObject({ from: 12_570, to: 43_985, amount: 31_415, allowanceUsed: 500, taxable: 30_915 });
+    expect(r.divBands.find((b) => b.label === 'Upper dividend rate')).toMatchObject({ from: 43_985, to: 112_570, amount: 68_585 });
+  });
+
+  it('£30,000 salary and £80,000 dividends: allowance £7,570, ordinary rate to £45,270', () => {
+    // salary: £22,430 × 20% = £4,486. Dividends from £30,000: £500 at 0%, £14,770 × 10.75% (to £45,270), £64,730 × 35.75%
+    const r = computeTax(DEFAULT_CONFIG, 30_000, 80_000);
+    expect(r.nonDivTax).toBeCloseTo(4_486, 9);
+    expect(r.divTax).toBeCloseTo(14_770 * 0.1075 + 64_730 * 0.3575, 9);
+  });
+
+  it('no allowance left: ordinary rate to £37,700, additional from £125,140', () => {
+    // £0 salary, £130,000 dividends: no allowance. £500 at 0%, £37,200 × 10.75%, £87,440 × 35.75%, £4,860 × 39.35%
+    const r = computeTax(DEFAULT_CONFIG, 0, 130_000);
+    expect(r.taperedPA).toBe(0);
+    expect(r.divTax).toBeCloseTo(37_200 * 0.1075 + 87_440 * 0.3575 + 4_860 * 0.3935, 9);
+  });
+});
+
 describe('calculateAdditionalRelief', () => {
   it('contribution grid', () => {
     const rows = INCOMES.flatMap(top => [0, 5000, 20000, 60000].flatMap(reduction => DIVIDENDS.map(div => {
