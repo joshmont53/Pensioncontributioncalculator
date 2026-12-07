@@ -65,5 +65,8 @@
     "Gross receipts = £40,000 + £5,940 + £52,800 tax-free cash = £98,740; net = £98,740 − £8,868.40 = £89,871.60."
   ],
   "source": "Scheme rules as entered: early retirement reduction 4% a year pro rata by month; commutation £12 of cash per £1 a year of pension. Most tax-free cash: FA 2004 Sch 29 para 3 (25% of the value at 20:1, ignoring the cash taken, i.e. L ≤ ¼(20(P − L/c) + L)); Lump Sum Allowance £268,275 (FA 2004 s637P). Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% (SSCBA 1992 s8). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). No Class 1 or Class 4 NI after State Pension age (SSCBA 1992 s6(1)(c) and s11/15(3)(b)).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-07"
+  }
 }

@@ -57,5 +57,8 @@
     "Net = £53,466.65 − £8,818.66 = £44,647.99."
   ],
   "source": "Annuity increases: RPI 3% a year 2026/27 to 2029/30 (docs/cashflow/tax-tables.md), capped where the annuity says, applied each tax year. Purchased pension annuities are taxed as pension income (ITEPA 2003 s579A, s683). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). No Class 1 or Class 4 NI after State Pension age (SSCBA 1992 s6(1)(c) and s11/15(3)(b)).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-07"
+  }
 }
