@@ -1,4 +1,4 @@
--- FAT-69: lump sum allowances on case_person_profiles. Run against DEV only: pnpm db:test
+-- FAT-69: lump sum allowances on case_person_profiles; FAT-70: the MPAA trigger date. Run against DEV only: pnpm db:test
 -- One transaction, rolled back at the end. Failed assertions raise and abort.
 
 begin;
@@ -69,8 +69,16 @@ begin
     raise exception 'FAIL: unknown protection';
   exception when check_violation then null;
   end;
-  insert into public.case_person_profiles (case_id, client_id, person_id, pension_protection, protected_lsa, protected_lsdba)
-  values (c.id, c.client_id, ann, 'enhanced', 640000, 1600000);
+  begin
+    insert into public.case_person_profiles (case_id, client_id, person_id, mpaa_triggered_on) values (c.id, c.client_id, ann, '2015-04-05');
+    raise exception 'FAIL: MPAA triggered before it existed';
+  exception when check_violation then null;
+  end;
+  insert into public.case_person_profiles (case_id, client_id, person_id, pension_protection, protected_lsa, protected_lsdba, mpaa_triggered_on)
+  values (c.id, c.client_id, ann, 'enhanced', 640000, 1600000, '2022-05-01');
+  if (select mpaa_triggered_on from public.case_person_profiles where case_id = c.id and person_id = bob) is not null then
+    raise exception 'FAIL: MPAA trigger should default to null';
+  end if;
 
   -- clone_case copies them
   c2 := public.clone_case(c.id, 'Model 2027', '2027-12-01', 2027::smallint);
@@ -80,7 +88,8 @@ begin
     raise exception 'FAIL: clone_case didn''t copy Bob''s allowances';
   end if;
   select * into p from public.case_person_profiles where case_id = c2.id and person_id = ann;
-  if row(p.pension_protection, p.protected_lsa, p.protected_lsdba) is distinct from row('enhanced'::text, 640000::numeric(14,2), 1600000::numeric(14,2)) then
+  if row(p.pension_protection, p.protected_lsa, p.protected_lsdba, p.mpaa_triggered_on)
+     is distinct from row('enhanced'::text, 640000::numeric(14,2), 1600000::numeric(14,2), '2022-05-01'::date) then
     raise exception 'FAIL: clone_case didn''t copy Ann''s protection';
   end if;
 end;

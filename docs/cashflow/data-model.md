@@ -212,7 +212,7 @@ The forms check the same rules first, with names in the message (`relationshipIs
 | pension_protection | text not null default 'none', check in ('none','fp2012','fp2014','fp2016','ip2014','ip2016','primary','enhanced','other') | 3b | FAT-69, built |
 | protected_amount | numeric(14,2) > 0 | 3b | individual protection only: the protected amount on the certificate (FAT-69, built) |
 | protected_lsa, protected_lsdba | numeric(14,2) > 0 | 3b | primary, enhanced and other only: both allowances from the certificate, LSDBA ≥ LSA (FAT-69, built) |
-| mpaa_triggered_on | date | 3b | if already triggered before the model |
+| mpaa_triggered_on | date, ≥ 2015-04-06 | 3b | if triggered before the model (FAT-70, built) |
 | section24_finance_costs_bf | numeric(14,2) default 0 | 3e | unused finance costs brought forward |
 | capital_losses_bf | numeric(14,2) default 0 | 3h | |
 | nrb_used_by_late_spouse_pct / rnrb_used_by_late_spouse_pct | numeric(7,6) | 8 | only if the person's spouse has already died |
@@ -230,6 +230,7 @@ The forms check the same rules first, with names in the message (`relationshipIs
 - Every tax-free lump sum uses the same amount of both allowances, so the most still available is the lower of what's left of each, starting from what was used before the model. A person's pensions use it in date order: DC withdrawals at the start of the year (pots in the order they were added), then DB tax-free cash at each scheme's start date.
 - Over the allowance: tax-free cash on crystallising is cut to what's left and the rest of the amount goes into drawdown (none when nothing's left); an UFPLS is taxed on the part of its tax-free quarter not covered; a DB scheme's tax-free cash is cut to what's left, so less pension is given up. Each is explained on its lines, with a warning the first time, and a "Lump Sum Allowance" note in each year tax-free cash is paid says what's used and left.
 - No UFPLS for someone with primary or enhanced protection whose protected lump sum is over £375,000 (PTM063300): their UFPLS plans aren't used, with a warning.
+- **MPAA trigger (FAT-70,** migration `20261207040000_mpaa_trigger.sql`**):** `mpaa_triggered_on` (null: not triggered before the model), saved with the allowances and copied by `clone_case`. The engine (`dcPension/mpaa.ts`) sets `PersonYear.mpaa` ({ triggeredOn, how }) from the tax year it applies: from the profile date, or from 6 April of the first year a DC withdrawal pays drawdown income or an UFPLS (HMRC PTM056520), with a "Triggers the MPAA" event and a warning. Tax-free cash alone, the State Pension, DB pensions and annuities don't trigger it; small pot lump sums aren't modelled yet (FAT-160). Phase 4 checks contributions against it; nothing is stored.
 - Not modelled: transitional tax-free amount certificates (enter the certificate's figure as the amount used), scheme-specific tax-free cash above the allowance, and lump sum death benefits (Phase 8).
 
 **Life expectancy and the year axis (FAT-48,** `packages/core/src/cashflow/lifeExpectancy/`, `timeline.ts`**):**
@@ -591,7 +592,7 @@ Phase 7's planned design:
 | 2b | FAT-152 | client_opens, mark_client_opened() |
 | 2 | FAT-20 | incomes, employment_details, self_employment_details, save_income() |
 | 3a | FAT-21 | state_pensions (FAT-63, built), db_pensions (FAT-64, built), annuities (FAT-65, built) |
-| 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details, save_dc_pension() (FAT-67, built); profile columns (LSA, protection: FAT-69, built; MPAA) |
+| 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details, save_dc_pension() (FAT-67, built); profile columns (LSA, protection: FAT-69, built; MPAA trigger: FAT-70, built) |
 | 3c | FAT-23 | cash_details |
 | 3d | FAT-24 | investment_details |
 | 3e | FAT-25 | rental_details, property_details; profile column (Section 24 b/f) |

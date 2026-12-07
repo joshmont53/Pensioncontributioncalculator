@@ -6,7 +6,9 @@ import { fieldErrors, invalid } from '../formHelpers';
 import { parseMoney } from '../incomes';
 import { PROTECTION_LABELS, isCertificate, isIp, type AllowanceFields } from '../lumpSumAllowance';
 
-type Fields = { lsaUsed: string; lsdbaUsed: string; pensionProtection: PensionProtection; protectedAmount: string; protectedLsa: string; protectedLsdba: string };
+type Fields = {
+  lsaUsed: string; lsdbaUsed: string; pensionProtection: PensionProtection; protectedAmount: string; protectedLsa: string; protectedLsdba: string; mpaaTriggeredOn: string;
+};
 type ErrorKey = keyof PensionAllowancesSet;
 
 const num = (n: number | null | undefined) => (n == null || n === 0 ? '' : String(n));
@@ -22,13 +24,15 @@ interface Props {
 }
 
 /**
- * A person's Lump Sum Allowance and Lump Sum and Death Benefit Allowance (FAT-69): what they used before the
- * case's first year, and any protection that raises them. Saved on their case profile.
+ * A person's pension allowances, saved on their case profile: the Lump Sum Allowance and Lump Sum and Death Benefit
+ * Allowance used before the case's first year, and any protection that raises them (FAT-69); and when the money
+ * purchase annual allowance was triggered before then, if it was (FAT-70).
  */
 export function PensionAllowancesForm({ caseId, clientId, personId, name, profile, onSave, onDone }: Props) {
   const [fields, setFields] = useState<Fields>({
     lsaUsed: num(profile?.lsaUsed), lsdbaUsed: num(profile?.lsdbaUsed), pensionProtection: profile?.pensionProtection ?? 'none',
     protectedAmount: num(profile?.protectedAmount), protectedLsa: num(profile?.protectedLsa), protectedLsdba: num(profile?.protectedLsdba),
+    mpaaTriggeredOn: profile?.mpaaTriggeredOn ?? '',
   });
   const [errors, setErrors] = useState<Partial<Record<ErrorKey, string>>>({});
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +51,7 @@ export function PensionAllowancesForm({ caseId, clientId, personId, name, profil
     protectedAmount: isIp(p) ? required(fields.protectedAmount) : null,
     protectedLsa: isCertificate(p) ? required(fields.protectedLsa) : null,
     protectedLsdba: isCertificate(p) ? required(fields.protectedLsdba) : null,
+    mpaaTriggeredOn: fields.mpaaTriggeredOn || null,
   };
 
   async function submit(e: FormEvent) {
@@ -73,7 +78,7 @@ export function PensionAllowancesForm({ caseId, clientId, personId, name, profil
   );
 
   return (
-    <InlineForm label={`Lump sum allowance, ${name}`} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel="Save allowances">
+    <InlineForm label={`Pension allowances, ${name}`} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel="Save allowances">
       <p className="text-sm text-ink-muted">
         Tax-free cash from every pension uses up both allowances. Anything over what’s left isn’t paid tax-free: on crystallising, the rest goes into drawdown; with an UFPLS, it’s taxed.
       </p>
@@ -92,6 +97,12 @@ export function PensionAllowancesForm({ caseId, clientId, personId, name, profil
         {isIp(p) && box('lsa-protected-amount', 'protectedAmount', 'Protected amount (£)', 'From the certificate. The allowances are a quarter of it and all of it, up to the caps.')}
         {isCertificate(p) && box('lsa-protected-lsa', 'protectedLsa', 'Lump Sum Allowance (£)', 'From the certificate.')}
         {isCertificate(p) && box('lsa-protected-lsdba', 'protectedLsdba', 'Lump Sum and Death Benefit Allowance (£)', 'From the certificate.')}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field id="mpaa-triggered-on" label="MPAA triggered on (optional)" error={errors.mpaaTriggeredOn}
+          hint="If they’ve already taken drawdown income or an UFPLS (since 6 April 2015), the date: the money purchase annual allowance then applies. Blank: not yet; the projection finds when their withdrawals trigger it.">
+          <Input id="mpaa-triggered-on" type="date" value={fields.mpaaTriggeredOn} onChange={set('mpaaTriggeredOn')} {...invalid('mpaa-triggered-on', errors.mpaaTriggeredOn)} />
+        </Field>
       </div>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </InlineForm>

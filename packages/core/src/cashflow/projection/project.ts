@@ -41,6 +41,7 @@ import { longDate, statePensionAge, type StatePensionAge } from '../statePension
 import {
   canAccrueIn, planStatePension, qualifiesForYear, statePensionInYear, statePensionScheme, type SettingLookup, type StatePensionFacts, type StatePensionPlan,
 } from '../statePension/income.js';
+import { mpaaTrigger, type MpaaStatus } from '../dcPension/mpaa.js';
 import { AllowanceAccount, NO_ALLOWANCE_FACTS, ufplsBarred, type AllowanceFacts } from '../lumpSumAllowance/index.js';
 import { UFPLS_PROTECTED_LUMP_SUM_LIMIT } from '../lumpSumAllowance/rules.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
@@ -74,7 +75,7 @@ export interface CaseFacts {
   caseRecord: Pick<Case, 'id' | 'startTaxYear' | 'valuationDate'>;
   people: readonly ProjectPerson[];
   /** Each person's case profile; the lump sum allowance facts (FAT-69) default to none used and no protection. */
-  profiles: readonly (Pick<CasePersonProfile, 'personId' | 'ageAtDeath'> & Partial<AllowanceFacts>)[];
+  profiles: readonly (Pick<CasePersonProfile, 'personId' | 'ageAtDeath'> & Partial<AllowanceFacts> & Partial<Pick<CasePersonProfile, 'mpaaTriggeredOn'>>)[];
   incomes: readonly ProjectIncome[];
   /** State Pension records (FAT-63); none if left out. */
   statePensions?: readonly StatePensionFacts[];
@@ -548,6 +549,12 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   }));
   const cappedPlans = new Set<string>();
   const allowanceWarned = new Set<string>();
+  // the money purchase annual allowance (FAT-70): since when it applies to each person
+  const mpaa = new Map<string, MpaaStatus>();
+  for (const p of plans) {
+    const on = choices.facts.profiles.find((x) => x.personId === p.person.id)?.mpaaTriggeredOn;
+    if (on) mpaa.set(p.person.id, { triggeredOn: on, how: 'before the projection' });
+  }
   const isAlive = (p: PersonPlan, year: number) => {
     const last = timeline.finalYear[p.person.id];
     if (last !== undefined && year > last) return false;
@@ -632,9 +639,33 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         cappedPlans.add(c.planId);
         warnings.push(c.warning);
       }
+      const trigger = mpaaTrigger(w);
+      if (trigger && !mpaa.has(personId)) {
+        const plan = pot.plans.find((x) => x.plan.id === trigger.planId)!.plan;
+        const what = trigger.kind === 'drawdown' ? `drawdown income from ${pot.facts.provider}` : `UFPLS from ${pot.facts.provider}`;
+        const status: MpaaStatus = { triggeredOn: `${year}-04-06`, how: `the first ${what}` };
+        mpaa.set(personId, status);
+        lines.push({
+          id: `${year}:event:${personId}:mpaa`, category: 'event', personId, dcPensionId: pot.facts.id, amount: 0, label: 'Triggers the MPAA',
+          explanation: `${fullName(pot.holder.person)}’s first ${what}, on ${longDate(status.triggeredOn)}, triggers the money purchase annual allowance: from ${taxYearLabel(year)}, their money purchase pension contributions are limited to it (checked from Phase 4).`,
+        });
+        warnings.push(`${planName(plan, fullName(pot.holder.person), pot.facts.provider)} triggers the money purchase annual allowance in ${taxYearLabel(year)}: pension contributions from then are limited to it.`);
+      }
       if (w.steps.some((r) => r.taxFree < r.taxFreeDue) && !allowanceWarned.has(personId)) {
         allowanceWarned.add(personId);
         warnings.push(`${fullName(pot.holder.person)}’s Lump Sum Allowance runs out in ${taxYearLabel(year)}: from then, crystallising a DC pension pays tax-free cash only up to what’s left (the rest goes into drawdown), and an UFPLS is taxed on the part it doesn’t cover.`);
+      }
+    }
+
+    // an MPAA triggered before the projection: said once, in the first year
+    if (year === base) {
+      for (const p of plans) {
+        const m = mpaa.get(p.person.id);
+        if (m?.how !== 'before the projection') continue;
+        lines.push({
+          id: `${year}:note:${p.person.id}:mpaa`, category: 'note', personId: p.person.id, amount: 0, label: 'Money purchase annual allowance',
+          explanation: `Triggered on ${longDate(m.triggeredOn)}, before the projection: ${taxYearOf(m.triggeredOn) <= year ? 'it applies' : `it applies from ${taxYearLabel(taxYearOf(m.triggeredOn))}`} to their money purchase pension contributions (checked from Phase 4).`,
+        });
       }
     }
 
@@ -650,7 +681,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       };
       const { py, earnings } = personYear(p, year, ty.ages[p.person.id], base, rates, cfg, lines, pensions);
       accrueStatePension(p, year, earnings, cfg, lines);
-      return py;
+      const m = mpaa.get(p.person.id);
+      return m && taxYearOf(m.triggeredOn) <= year ? { ...py, mpaa: m } : py;
     });
 
     // what each person's tax-free cash used of their Lump Sum Allowance this year (FAT-69)

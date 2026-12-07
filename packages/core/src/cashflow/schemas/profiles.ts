@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, timestamp } from './common.js';
+import { id, isoDate, timestamp } from './common.js';
 
 export const MIN_AGE_AT_DEATH = 1;
 export const MAX_AGE_AT_DEATH = 125; // not-config: input limit
@@ -33,6 +33,7 @@ export const CasePersonProfileSchema = z.object({
   protectedAmount: z.number().nullable(),
   protectedLsa: z.number().nullable(),
   protectedLsdba: z.number().nullable(),
+  mpaaTriggeredOn: z.string().nullable(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -50,6 +51,8 @@ export type AgeAtDeathSet = z.input<typeof AgeAtDeathSetSchema>;
 // FAT-69: each person's lump sum allowances, on their case profile.
 
 const MAX_MONEY = 999_999_999_999.99; // not-config: numeric(14,2) column
+/** The money purchase annual allowance began on 6 April 2015 (Taxation of Pensions Act 2014). */
+export const MPAA_FIRST_DATE = '2015-04-06';
 const used = (what: string) =>
   z.number({ error: `Enter the ${what} used, or 0` }).min(0, `The ${what} used can’t be negative`).max(MAX_MONEY, `The ${what} used is too large`);
 const positive = (what: string) => z.number({ error: `Enter the ${what}` }).gt(0, `Enter the ${what}`).max(MAX_MONEY, `The ${what} is too large`);
@@ -66,6 +69,8 @@ export const PensionAllowancesSetSchema = z
     protectedAmount: positive('protected amount').nullable(),
     protectedLsa: positive('lump sum allowance').nullable(),
     protectedLsdba: positive('lump sum and death benefit allowance').nullable(),
+    /** When the MPAA was triggered before the projection, if it was (FAT-70). */
+    mpaaTriggeredOn: isoDate.refine((d) => d >= MPAA_FIRST_DATE, 'The MPAA began on 6 April 2015').nullable(),
   })
   .superRefine((v, ctx) => {
     const ip = (IP_PROTECTIONS as readonly string[]).includes(v.pensionProtection);

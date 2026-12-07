@@ -135,7 +135,7 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
 | `pensions.annualAllowance` | Annual allowance | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
-| `pensions.moneyPurchaseAnnualAllowance` | Money purchase annual allowance | £ a year | £0 to £100,000,000 | yes | Phase 3b: DC pension withdrawals |
+| `pensions.moneyPurchaseAnnualAllowance` | Money purchase annual allowance | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks (FAT-70 finds when it applies) |
 | `pensions.taperThresholdIncome` | Tapered AA: threshold income | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `pensions.taperAdjustedIncome` | Tapered AA: adjusted income | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `pensions.taperMinimumAllowance` | Tapered AA: minimum | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |

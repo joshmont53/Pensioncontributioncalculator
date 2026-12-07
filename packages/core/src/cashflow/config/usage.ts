@@ -104,7 +104,7 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'iht.annualExemption': { usedBy: [], planned: ['Phase 8: inheritance tax'] },
   'iht.smallGiftsExemption': { usedBy: [], planned: ['Phase 8: inheritance tax'] },
   'pensions.annualAllowance': { usedBy: [], planned: ['Phase 4: contribution checks'] },
-  'pensions.moneyPurchaseAnnualAllowance': { usedBy: [], planned: ['Phase 3b: DC pension withdrawals'] },
+  'pensions.moneyPurchaseAnnualAllowance': { usedBy: [], planned: ['Phase 4: contribution checks (FAT-70 finds when it applies)'] },
   'pensions.taperThresholdIncome': { usedBy: [], planned: ['Phase 4: contribution checks'] },
   'pensions.taperAdjustedIncome': { usedBy: [], planned: ['Phase 4: contribution checks'] },
   'pensions.taperMinimumAllowance': { usedBy: [], planned: ['Phase 4: contribution checks'] },

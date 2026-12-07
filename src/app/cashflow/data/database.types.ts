@@ -345,6 +345,7 @@ export type Database = {
           id: string
           lsa_used: number
           lsdba_used: number
+          mpaa_triggered_on: string | null
           owner_id: string
           pension_protection: string
           person_id: string
@@ -362,6 +363,7 @@ export type Database = {
           id?: string
           lsa_used?: number
           lsdba_used?: number
+          mpaa_triggered_on?: string | null
           owner_id?: string
           pension_protection?: string
           person_id: string
@@ -378,6 +380,7 @@ export type Database = {
           id?: string
           lsa_used?: number
           lsdba_used?: number
+          mpaa_triggered_on?: string | null
           owner_id?: string
           pension_protection?: string
           person_id?: string

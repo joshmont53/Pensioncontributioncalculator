@@ -250,8 +250,8 @@ export function PensionsPanel({ caseId, clientId, valuationDate, people, statePe
               })}
               {person?.isClient && !person.archivedAt && !person.dateOfDeath && (dcPensions.some((d) => d.personId === personId) || dbPensions.some((d) => d.personId === personId && !d.inPayment)) && (() => {
                 const profile = profiles.find((x) => x.personId === personId);
-                const label = `Lump sum allowance, ${nameOf(personId)}`;
-                return row(`allowances:${personId}`, label, 'Lump sum allowance', null, allowanceSummary(profile), (
+                const label = `Pension allowances, ${nameOf(personId)}`;
+                return row(`allowances:${personId}`, label, 'Pension allowances', null, allowanceSummary(profile), (
                   <PensionAllowancesForm caseId={caseId} clientId={clientId} personId={personId} name={nameOf(personId)} profile={profile} onSave={saveAllowances} onDone={() => setOpen(null)} />
                 ));
               })()}
@@ -264,7 +264,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, people, statePe
         {scenario?.isBase && (statePensions.length > 0 || dbPensions.some((d) => !d.inPayment)) && (
           <>The base scenario uses each pension’s own choices. To try a different deferral or retirement age, open another scenario: its choices show under each pension. </>
         )}
-        The income each pension and annuity pays is worked out in the projection and shown under Income. It’s taxed as income, with no National Insurance; tax-free cash isn’t taxed. Pension pots grow in the projection; their year-by-year values are in the year drill-down. Money is taken from a pot by the withdrawals under it, which belong to the scenario: drawdown, UFPLS or tax-free cash only, from an age. Tax-free cash from all of a client’s pensions is limited by their lump sum allowance, in the order it’s paid. Buying an annuity with a pension pot is a scenario decision, from Phase 7.
+        The income each pension and annuity pays is worked out in the projection and shown under Income. It’s taxed as income, with no National Insurance; tax-free cash isn’t taxed. Pension pots grow in the projection; their year-by-year values are in the year drill-down. Money is taken from a pot by the withdrawals under it, which belong to the scenario: drawdown, UFPLS or tax-free cash only, from an age. Tax-free cash from all of a client’s pensions is limited by their lump sum allowance, in the order it’s paid, and their first drawdown income or UFPLS triggers the money purchase annual allowance. Buying an annuity with a pension pot is a scenario decision, from Phase 7.
       </p>
 
       <ConfirmDialog
