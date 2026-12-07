@@ -1,74 +1,76 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`student loan results page > advanced salary path 1`] = `
-"Home
-Your inputs
-Loan plan
-Plan
-2
-Plan
-5
+exports[`student loan calculator > advanced salary path 1`] = `
+"Student loan calculator
+Overpay the loan, or invest the money instead?
+Loan
+Plan 2
+Plan 5
 Start year
+The tax year to start modelling from
 [input:2026]
 Graduation year
+Repayments start the following April
 [input:2025]
+Balance now
+[input:£50,000]
+Earnings and rates
 Annual salary
-£
-[input:38,000]
+Gross salary in year 1
+[input:£38,000]
 Salary growth
-[input:3]
-%
+[input:3%]
 Inflation (RPI)
-[input:4]
-%
+Sets the loan interest, threshold and today’s money
+[input:4%]
 Savings growth
-[input:5]
-%
-Debt amount
-£
-[input:50,000]
-Lump sum
-ⓘ
-£
-[input:0]
-Extra monthly
-ⓘ
-£
-[input:0]
-Calculated
+If the money is invested instead
+[input:5%]
+Overpaying
+One-off lump sum
+Invested, or paid off the loan
+[input:£0]
+Extra each month
+In today’s money; rises with inflation
+[input:£0]
+Salary year by year (advanced)
+−
+Show amounts
+Today’s money
+Future (nominal) £
+Plan 2 and Plan 5 only. Uses simplified interest and threshold assumptions; check current SLC rates before relying on this for client advice.
+Result
+Both options finish about level after 30 years — the choice comes down to your appetite for risk and flexibility.
+If you invest the spare money:
+written off in 2056 (£108,541 forgiven)
+.
+If you overpay:
+written off in 2056 (£108,541 forgiven)
+.
+Wealth at the end if you invest
+£0
+in future (nominal) £
+Wealth at the end if you overpay
+£0
+in future (nominal) £
 Interest saved by overpaying
-ⓘ
-Not meaningful — see write-off note below
-Loan cleared — Overpay
-ⓘ
-£108,541
-Loan cleared — Invest
-ⓘ
-£108,541
-[checkbox:true]
-Advanced
-ⓘ
-Nominal
-Real (today's £)
-Hide details
-Plan 2/5 only — check current SLC rates
-Headline verdict
-Both options finish about level after
-30
-years — the choice comes down to your appetite for risk and flexibility.
+Not shown: one or both options end in the loan being written off, so some of the interest charged would never be paid.
 Loan payoff status
 If you invest the spare money
 Written off in 2056 (£108,541 forgiven)
+Balance left at the end
+£108,541
 If you overpay the loan
 Written off in 2056 (£108,541 forgiven)
-A written-off balance is forgiven, not repaid — overpaying a loan that would be written off anyway reduces the amount forgiven rather than saving you money.
+Balance left at the end
+£108,541
+A written-off balance is forgiven, not repaid: overpaying a loan that would be written off anyway reduces the amount forgiven rather than saving you money.
 Break-even point
 Neither option takes a lasting lead over the modelled term.
-Advanced salary path
-Nominal
-Hide
-Edit any year to pin it to an exact salary — every later year (without its own edit) keeps compounding the salary growth rate above from that point on, rather than from year 1. Use "Reset" to let a year go back to auto-calculated.
-Figures here are nominal (future) £ — switch to Real above to enter/view in today's money.
+Salary year by year
+Edit any year to pin it to an exact salary. Later years without their own figure grow at the salary growth rate from that point on. Use “Reset” to let a year go back to the calculated figure. Figures here are
+nominal (future) £
+.
 Year
 Salary
 (nominal)
@@ -165,17 +167,16 @@ Reset
 £
 [input:121,968]
 Wealth over time
-Accumulated investment value under each scenario —
-in future (nominal) £
-.
-Year-by-year breakdown
+What each option leaves you with, in future (nominal) £.
+Year by year
+Wealth is in future (nominal) £.
 Year
 Salary
 Interest rate
-Base repayment
-Extra monthly
-Debt (invest)
-Debt (overpay)
+Repayment a month
+Extra a month
+Owed (invest)
+Owed (overpay)
 Wealth (invest)
 Wealth (overpay)
 2026
@@ -479,28 +480,18 @@ Wealth (overpay)
 £0
 £0
 How much does the growth-rate gap matter?
-Growth-rate gap
-= your assumed investment growth rate
-minus
-the loan's own interest rate. The loan's year-1 rate here is
+The growth-rate gap is your assumed investment growth minus the loan’s own interest rate. The loan’s year-1 rate here is
 5.26
 %
-— so, for example, the
-"+4%"
-line below assumes investments growing at
+, so the “+4%” line assumes investments growing at
 9.26
-%/year
-, and
-"−2%"
-assumes
+%
+a year, and “−2%” assumes
 3.26
-%/year
-.
-How to read this chart
-— orange lines favour overpaying, green lines favour investing, grey (0%) is a dead heat. The dots mark where a line crosses £0 — the point that scenario's advantage flips from one option to the other.
-Each line holds everything else — salary, debt, lump sum, extra monthly — exactly as you entered it, and only changes the assumed investment growth rate. The dashed line is your actual inputs. Above zero, investing is ahead; below zero, overpaying is ahead.
+%
+. Each line keeps everything else as you entered it; the dashed line is your inputs. Above zero, investing is ahead; below zero, overpaying is. Orange lines favour overpaying, green lines investing, grey (0%) is level; the dots mark where a line crosses £0.
 Does salary growth change the picture?
-Salary growth mainly affects how fast the loan clears, not the underlying rate race — so its effect is smaller than the growth-rate gap above. Each cell is the final £ advantage at the end of the term for that combination.
+Salary growth mainly changes how fast the loan clears, not the race between the rates, so it matters less than the growth-rate gap. Each cell is the final advantage at the end of the term.
 Salary growth ↓ / Rate gap →
 -4%
 -2%
@@ -553,82 +544,84 @@ leads by
 . Green cells favour investing, orange cells favour overpaying."
 `;
 
-exports[`student loan results page > defaults 1`] = `
-"Home
-Your inputs
-Loan plan
-Plan
-2
-Plan
-5
+exports[`student loan calculator > defaults 1`] = `
+"Student loan calculator
+Overpay the loan, or invest the money instead?
+Loan
+Plan 2
+Plan 5
 Start year
+The tax year to start modelling from
 [input:2026]
 Graduation year
+Repayments start the following April
 [input:2025]
+Balance now
+[input:£50,000]
+Earnings and rates
 Annual salary
-£
-[input:38,000]
+Gross salary in year 1
+[input:£38,000]
 Salary growth
-[input:3]
-%
+[input:3%]
 Inflation (RPI)
-[input:4]
-%
+Sets the loan interest, threshold and today’s money
+[input:4%]
 Savings growth
-[input:5]
-%
-Debt amount
-£
-[input:50,000]
-Lump sum
-ⓘ
-£
-[input:0]
-Extra monthly
-ⓘ
-£
-[input:0]
-Calculated
+If the money is invested instead
+[input:5%]
+Overpaying
+One-off lump sum
+Invested, or paid off the loan
+[input:£0]
+Extra each month
+In today’s money; rises with inflation
+[input:£0]
+Salary year by year (advanced)
++
+Show amounts
+Today’s money
+Future (nominal) £
+Plan 2 and Plan 5 only. Uses simplified interest and threshold assumptions; check current SLC rates before relying on this for client advice.
+Result
+Both options finish about level after 30 years — the choice comes down to your appetite for risk and flexibility.
+If you invest the spare money:
+written off in 2056 (£143,672 forgiven)
+.
+If you overpay:
+written off in 2056 (£143,672 forgiven)
+.
+Wealth at the end if you invest
+£0
+in future (nominal) £
+Wealth at the end if you overpay
+£0
+in future (nominal) £
 Interest saved by overpaying
-ⓘ
-Not meaningful — see write-off note below
-Loan cleared — Overpay
-ⓘ
-£143,672
-Loan cleared — Invest
-ⓘ
-£143,672
-[checkbox:false]
-Advanced
-ⓘ
-Nominal
-Real (today's £)
-Hide details
-Plan 2/5 only — check current SLC rates
-Headline verdict
-Both options finish about level after
-30
-years — the choice comes down to your appetite for risk and flexibility.
+Not shown: one or both options end in the loan being written off, so some of the interest charged would never be paid.
 Loan payoff status
 If you invest the spare money
 Written off in 2056 (£143,672 forgiven)
+Balance left at the end
+£143,672
 If you overpay the loan
 Written off in 2056 (£143,672 forgiven)
-A written-off balance is forgiven, not repaid — overpaying a loan that would be written off anyway reduces the amount forgiven rather than saving you money.
+Balance left at the end
+£143,672
+A written-off balance is forgiven, not repaid: overpaying a loan that would be written off anyway reduces the amount forgiven rather than saving you money.
 Break-even point
 Neither option takes a lasting lead over the modelled term.
 Wealth over time
-Accumulated investment value under each scenario —
-in future (nominal) £
-.
-Year-by-year breakdown
+What each option leaves you with, in future (nominal) £.
+Year by year
+Wealth is in future (nominal) £.
 Year
 Salary
 Interest rate
-Base repayment
-Extra monthly
-Debt (invest)
-Debt (overpay)
+Repayment a month
+Extra a month
+Owed (invest)
+Owed (overpay)
 Wealth (invest)
 Wealth (overpay)
 2026
@@ -932,28 +925,18 @@ Wealth (overpay)
 £0
 £0
 How much does the growth-rate gap matter?
-Growth-rate gap
-= your assumed investment growth rate
-minus
-the loan's own interest rate. The loan's year-1 rate here is
+The growth-rate gap is your assumed investment growth minus the loan’s own interest rate. The loan’s year-1 rate here is
 5.26
 %
-— so, for example, the
-"+4%"
-line below assumes investments growing at
+, so the “+4%” line assumes investments growing at
 9.26
-%/year
-, and
-"−2%"
-assumes
+%
+a year, and “−2%” assumes
 3.26
-%/year
-.
-How to read this chart
-— orange lines favour overpaying, green lines favour investing, grey (0%) is a dead heat. The dots mark where a line crosses £0 — the point that scenario's advantage flips from one option to the other.
-Each line holds everything else — salary, debt, lump sum, extra monthly — exactly as you entered it, and only changes the assumed investment growth rate. The dashed line is your actual inputs. Above zero, investing is ahead; below zero, overpaying is ahead.
+%
+. Each line keeps everything else as you entered it; the dashed line is your inputs. Above zero, investing is ahead; below zero, overpaying is. Orange lines favour overpaying, green lines investing, grey (0%) is level; the dots mark where a line crosses £0.
 Does salary growth change the picture?
-Salary growth mainly affects how fast the loan clears, not the underlying rate race — so its effect is smaller than the growth-rate gap above. Each cell is the final £ advantage at the end of the term for that combination.
+Salary growth mainly changes how fast the loan clears, not the race between the rates, so it matters less than the growth-rate gap. Each cell is the final advantage at the end of the term.
 Salary growth ↓ / Rate gap →
 -4%
 -2%
@@ -1006,117 +989,46 @@ leads by
 . Green cells favour investing, orange cells favour overpaying."
 `;
 
-exports[`student loan results page > details hidden 1`] = `
-"Home
-Your inputs
-Loan plan
-Plan
-2
-Plan
-5
+exports[`student loan calculator > high earner clears the loan, real terms 1`] = `
+"Student loan calculator
+Overpay the loan, or invest the money instead?
+Loan
+Plan 2
+Plan 5
 Start year
+The tax year to start modelling from
 [input:2026]
 Graduation year
+Repayments start the following April
 [input:2025]
+Balance now
+[input:£30,000]
+Earnings and rates
 Annual salary
-£
-[input:38,000]
+Gross salary in year 1
+[input:£80,000]
 Salary growth
-[input:3]
-%
+[input:3%]
 Inflation (RPI)
-[input:4]
-%
+Sets the loan interest, threshold and today’s money
+[input:4%]
 Savings growth
-[input:5]
-%
-Debt amount
-£
-[input:50,000]
-Lump sum
-ⓘ
-£
-[input:0]
-Extra monthly
-ⓘ
-£
-[input:0]
-Calculated
-Interest saved by overpaying
-ⓘ
-Not meaningful — see write-off note below
-Loan cleared — Overpay
-ⓘ
-£143,672
-Loan cleared — Invest
-ⓘ
-£143,672
-[checkbox:false]
-Advanced
-ⓘ
-Nominal
-Real (today's £)
-Show details
-Plan 2/5 only — check current SLC rates
-Headline verdict
-Both options finish about level after
-30
-years — the choice comes down to your appetite for risk and flexibility."
-`;
-
-exports[`student loan results page > high earner clears the loan, real terms 1`] = `
-"Home
-Your inputs
-Loan plan
-Plan
-2
-Plan
-5
-Start year
-[input:2026]
-Graduation year
-[input:2025]
-Annual salary
-£
-[input:80,000]
-Salary growth
-[input:3]
-%
-Inflation (RPI)
-[input:4]
-%
-Savings growth
-[input:5]
-%
-Debt amount
-£
-[input:30,000]
-Lump sum
-ⓘ
-£
-[input:0]
-Extra monthly
-ⓘ
-£
-[input:400]
-Calculated
-Interest saved by overpaying
-ⓘ
-£5,186
-Loan cleared — Overpay (2029)
-ⓘ
-£0
-Loan cleared — Invest (2033)
-ⓘ
-£0
-[checkbox:false]
-Advanced
-ⓘ
-Nominal
-Real (today's £)
-Hide details
-Plan 2/5 only — check current SLC rates
-Headline verdict
+If the money is invested instead
+[input:5%]
+Overpaying
+One-off lump sum
+Invested, or paid off the loan
+[input:£0]
+Extra each month
+In today’s money; rises with inflation
+[input:£400]
+Salary year by year (advanced)
++
+Show amounts
+Today’s money
+Future (nominal) £
+Plan 2 and Plan 5 only. Uses simplified interest and threshold assumptions; check current SLC rates before relying on this for client advice.
+Result
 Overpaying the loan
 leaves you
 £1,695
@@ -1125,11 +1037,30 @@ better off after
 years
 (in today’s money)
 .
+If you invest the spare money:
+cleared in 2033
+.
+If you overpay:
+cleared in 2029
+.
+Wealth at the end if you invest
+£256,732
+in today’s money
+Wealth at the end if you overpay
+£258,427
+in today’s money
+Interest saved by overpaying
+£5,186
+Both options repay the loan in full, so this is a real saving
 Loan payoff status
 If you invest the spare money
 Cleared in 2033
+Balance left at the end
+£0
 If you overpay the loan
 Cleared in 2029
+Balance left at the end
+£0
 Break-even point
 Investing
 leads until
@@ -1138,17 +1069,16 @@ leads until
 overpaying
 takes over and stays ahead for the rest of the term.
 Wealth over time
-Accumulated investment value under each scenario —
-in today's money (inflation-adjusted)
-.
-Year-by-year breakdown
+What each option leaves you with, in today’s money.
+Year by year
+Wealth is in today’s money.
 Year
 Salary
 Interest rate
-Base repayment
-Extra monthly
-Debt (invest)
-Debt (overpay)
+Repayment a month
+Extra a month
+Owed (invest)
+Owed (overpay)
 Wealth (invest)
 Wealth (overpay)
 2026
@@ -1452,28 +1382,18 @@ Wealth (overpay)
 £256,732
 £258,427
 How much does the growth-rate gap matter?
-Growth-rate gap
-= your assumed investment growth rate
-minus
-the loan's own interest rate. The loan's year-1 rate here is
+The growth-rate gap is your assumed investment growth minus the loan’s own interest rate. The loan’s year-1 rate here is
 7.00
 %
-— so, for example, the
-"+4%"
-line below assumes investments growing at
+, so the “+4%” line assumes investments growing at
 11.00
-%/year
-, and
-"−2%"
-assumes
+%
+a year, and “−2%” assumes
 5.00
-%/year
-.
-How to read this chart
-— orange lines favour overpaying, green lines favour investing, grey (0%) is a dead heat. The dots mark where a line crosses £0 — the point that scenario's advantage flips from one option to the other.
-Each line holds everything else — salary, debt, lump sum, extra monthly — exactly as you entered it, and only changes the assumed investment growth rate. The dashed line is your actual inputs. Above zero, investing is ahead; below zero, overpaying is ahead.
+%
+. Each line keeps everything else as you entered it; the dashed line is your inputs. Above zero, investing is ahead; below zero, overpaying is. Orange lines favour overpaying, green lines investing, grey (0%) is level; the dots mark where a line crosses £0.
 Does salary growth change the picture?
-Salary growth mainly affects how fast the loan clears, not the underlying rate race — so its effect is smaller than the growth-rate gap above. Each cell is the final £ advantage at the end of the term for that combination.
+Salary growth mainly changes how fast the loan clears, not the race between the rates, so it matters less than the growth-rate gap. Each cell is the final advantage at the end of the term.
 Salary growth ↓ / Rate gap →
 -4%
 -2%
@@ -1526,114 +1446,88 @@ leads by
 . Green cells favour investing, orange cells favour overpaying."
 `;
 
-exports[`student loan results page > invalid years 1`] = `
-"Home
-Your inputs
-Loan plan
-Plan
-2
-Plan
-5
+exports[`student loan calculator > invalid years 1`] = `
+"Student loan calculator
+Overpay the loan, or invest the money instead?
+Loan
+Plan 2
+Plan 5
 Start year
+The tax year to start modelling from
 [input:2026]
 Graduation year
+Repayments start the following April
 [input:1980]
+Balance now
+[input:£50,000]
+Earnings and rates
 Annual salary
-£
-[input:38,000]
+Gross salary in year 1
+[input:£38,000]
 Salary growth
-[input:3]
-%
+[input:3%]
 Inflation (RPI)
-[input:4]
-%
+Sets the loan interest, threshold and today’s money
+[input:4%]
 Savings growth
-[input:5]
-%
-Debt amount
-£
-[input:50,000]
-Lump sum
-ⓘ
-£
-[input:0]
-Extra monthly
-ⓘ
-£
-[input:0]
-Calculated
-Interest saved by overpaying
-ⓘ
-Not meaningful — see write-off note below
-Loan cleared — Overpay (2026)
-ⓘ
-£0
-Loan cleared — Invest (2026)
-ⓘ
-£0
-[checkbox:false]
-Advanced
-ⓘ
-Nominal
-Real (today's £)
-Hide details
-Plan 2/5 only — check current SLC rates
+If the money is invested instead
+[input:5%]
+Overpaying
+One-off lump sum
+Invested, or paid off the loan
+[input:£0]
+Extra each month
+In today’s money; rises with inflation
+[input:£0]
+Salary year by year (advanced)
++
+Show amounts
+Today’s money
+Future (nominal) £
+Plan 2 and Plan 5 only. Uses simplified interest and threshold assumptions; check current SLC rates before relying on this for client advice.
 The loan's write-off year (2011) is not after the start year (2026) — check the graduation year and start year."
 `;
 
-exports[`student loan results page > lump sum exceeds debt 1`] = `
-"Home
-Your inputs
-Loan plan
-Plan
-2
-Plan
-5
+exports[`student loan calculator > lump sum exceeds debt 1`] = `
+"Student loan calculator
+Overpay the loan, or invest the money instead?
+Loan
+Plan 2
+Plan 5
 Start year
+The tax year to start modelling from
 [input:2026]
 Graduation year
+Repayments start the following April
 [input:2025]
+Balance now
+[input:£8,000]
+Earnings and rates
 Annual salary
-£
-[input:38,000]
+Gross salary in year 1
+[input:£38,000]
 Salary growth
-[input:3]
-%
+[input:3%]
 Inflation (RPI)
-[input:4]
-%
+Sets the loan interest, threshold and today’s money
+[input:4%]
 Savings growth
-[input:5]
-%
-Debt amount
-£
-[input:8,000]
-Lump sum
-ⓘ
-£
-[input:12,000]
-Extra monthly
-ⓘ
-£
-[input:0]
-Calculated
-Interest saved by overpaying
-ⓘ
-£2,412
-Loan cleared — Overpay (immediately)
-ⓘ
-£0
-Loan cleared — Invest (2036)
-ⓘ
-£0
-[checkbox:false]
-Advanced
-ⓘ
-Nominal
-Real (today's £)
-Hide details
-Plan 2/5 only — check current SLC rates
-Headline verdict
+If the money is invested instead
+[input:5%]
+Overpaying
+One-off lump sum
+Invested, or paid off the loan
+[input:£12,000]
+Extra each month
+In today’s money; rises with inflation
+[input:£0]
+Salary year by year (advanced)
++
+Show amounts
+Today’s money
+Future (nominal) £
+Plan 2 and Plan 5 only. Uses simplified interest and threshold assumptions; check current SLC rates before relying on this for client advice.
+Result
 Overpaying the loan
 leaves you
 £355
@@ -1641,11 +1535,30 @@ better off after
 30
 years
 .
+If you invest the spare money:
+cleared in 2036
+.
+If you overpay:
+cleared immediately
+.
+Wealth at the end if you invest
+£79,481
+in future (nominal) £
+Wealth at the end if you overpay
+£79,836
+in future (nominal) £
+Interest saved by overpaying
+£2,412
+Both options repay the loan in full, so this is a real saving
 Loan payoff status
 If you invest the spare money
 Cleared in 2036
+Balance left at the end
+£0
 If you overpay the loan
 Cleared immediately
+Balance left at the end
+£0
 Break-even point
 Investing
 leads until
@@ -1654,17 +1567,16 @@ leads until
 overpaying
 takes over and stays ahead for the rest of the term.
 Wealth over time
-Accumulated investment value under each scenario —
-in future (nominal) £
-.
-Year-by-year breakdown
+What each option leaves you with, in future (nominal) £.
+Year by year
+Wealth is in future (nominal) £.
 Year
 Salary
 Interest rate
-Base repayment
-Extra monthly
-Debt (invest)
-Debt (overpay)
+Repayment a month
+Extra a month
+Owed (invest)
+Owed (overpay)
 Wealth (invest)
 Wealth (overpay)
 2026
@@ -1968,28 +1880,18 @@ Wealth (overpay)
 £79,481
 £79,836
 How much does the growth-rate gap matter?
-Growth-rate gap
-= your assumed investment growth rate
-minus
-the loan's own interest rate. The loan's year-1 rate here is
+The growth-rate gap is your assumed investment growth minus the loan’s own interest rate. The loan’s year-1 rate here is
 5.26
 %
-— so, for example, the
-"+4%"
-line below assumes investments growing at
+, so the “+4%” line assumes investments growing at
 9.26
-%/year
-, and
-"−2%"
-assumes
+%
+a year, and “−2%” assumes
 3.26
-%/year
-.
-How to read this chart
-— orange lines favour overpaying, green lines favour investing, grey (0%) is a dead heat. The dots mark where a line crosses £0 — the point that scenario's advantage flips from one option to the other.
-Each line holds everything else — salary, debt, lump sum, extra monthly — exactly as you entered it, and only changes the assumed investment growth rate. The dashed line is your actual inputs. Above zero, investing is ahead; below zero, overpaying is ahead.
+%
+. Each line keeps everything else as you entered it; the dashed line is your inputs. Above zero, investing is ahead; below zero, overpaying is. Orange lines favour overpaying, green lines investing, grey (0%) is level; the dots mark where a line crosses £0.
 Does salary growth change the picture?
-Salary growth mainly affects how fast the loan clears, not the underlying rate race — so its effect is smaller than the growth-rate gap above. Each cell is the final £ advantage at the end of the term for that combination.
+Salary growth mainly changes how fast the loan clears, not the race between the rates, so it matters less than the growth-rate gap. Each cell is the final advantage at the end of the term.
 Salary growth ↓ / Rate gap →
 -4%
 -2%
@@ -2042,59 +1944,46 @@ leads by
 . Green cells favour investing, orange cells favour overpaying."
 `;
 
-exports[`student loan results page > plan 5 with lump sum and extra monthly 1`] = `
-"Home
-Your inputs
-Loan plan
-Plan
-2
-Plan
-5
+exports[`student loan calculator > plan 5 with lump sum and extra monthly 1`] = `
+"Student loan calculator
+Overpay the loan, or invest the money instead?
+Loan
+Plan 2
+Plan 5
 Start year
+The tax year to start modelling from
 [input:2026]
 Graduation year
+Repayments start the following April
 [input:2025]
+Balance now
+[input:£50,000]
+Earnings and rates
 Annual salary
-£
-[input:38,000]
+Gross salary in year 1
+[input:£38,000]
 Salary growth
-[input:3]
-%
+[input:3%]
 Inflation (RPI)
-[input:4]
-%
+Sets the loan interest, threshold and today’s money
+[input:4%]
 Savings growth
-[input:5]
-%
-Debt amount
-£
-[input:50,000]
-Lump sum
-ⓘ
-£
-[input:5,000]
-Extra monthly
-ⓘ
-£
-[input:200]
-Calculated
-Interest saved by overpaying
-ⓘ
-Not meaningful — see write-off note below
-Loan cleared — Overpay (2039)
-ⓘ
-£0
-Loan cleared — Invest
-ⓘ
-£131,997
-[checkbox:false]
-Advanced
-ⓘ
-Nominal
-Real (today's £)
-Hide details
-Plan 2/5 only — check current SLC rates
-Headline verdict
+If the money is invested instead
+[input:5%]
+Overpaying
+One-off lump sum
+Invested, or paid off the loan
+[input:£5,000]
+Extra each month
+In today’s money; rises with inflation
+[input:£200]
+Salary year by year (advanced)
++
+Show amounts
+Today’s money
+Future (nominal) £
+Plan 2 and Plan 5 only. Uses simplified interest and threshold assumptions; check current SLC rates before relying on this for client advice.
+Result
 Investing the spare money
 leaves you
 £197,418
@@ -2102,26 +1991,43 @@ better off after
 40
 years
 .
+If you invest the spare money:
+written off in 2066 (£131,997 forgiven)
+.
+If you overpay:
+cleared in 2039
+.
+Wealth at the end if you invest
+£601,798
+in future (nominal) £
+Wealth at the end if you overpay
+£404,380
+in future (nominal) £
+Interest saved by overpaying
+Not shown: one or both options end in the loan being written off, so some of the interest charged would never be paid.
 Loan payoff status
 If you invest the spare money
 Written off in 2066 (£131,997 forgiven)
+Balance left at the end
+£131,997
 If you overpay the loan
 Cleared in 2039
-A written-off balance is forgiven, not repaid — overpaying a loan that would be written off anyway reduces the amount forgiven rather than saving you money.
+Balance left at the end
+£0
+A written-off balance is forgiven, not repaid: overpaying a loan that would be written off anyway reduces the amount forgiven rather than saving you money.
 Break-even point
 Investing the spare money leads for the entire modelled term — no crossover point.
 Wealth over time
-Accumulated investment value under each scenario —
-in future (nominal) £
-.
-Year-by-year breakdown
+What each option leaves you with, in future (nominal) £.
+Year by year
+Wealth is in future (nominal) £.
 Year
 Salary
 Interest rate
-Base repayment
-Extra monthly
-Debt (invest)
-Debt (overpay)
+Repayment a month
+Extra a month
+Owed (invest)
+Owed (overpay)
 Wealth (invest)
 Wealth (overpay)
 2026
@@ -2525,28 +2431,18 @@ Wealth (overpay)
 £601,798
 £404,380
 How much does the growth-rate gap matter?
-Growth-rate gap
-= your assumed investment growth rate
-minus
-the loan's own interest rate. The loan's year-1 rate here is
+The growth-rate gap is your assumed investment growth minus the loan’s own interest rate. The loan’s year-1 rate here is
 4.00
 %
-— so, for example, the
-"+4%"
-line below assumes investments growing at
+, so the “+4%” line assumes investments growing at
 8.00
-%/year
-, and
-"−2%"
-assumes
+%
+a year, and “−2%” assumes
 2.00
-%/year
-.
-How to read this chart
-— orange lines favour overpaying, green lines favour investing, grey (0%) is a dead heat. The dots mark where a line crosses £0 — the point that scenario's advantage flips from one option to the other.
-Each line holds everything else — salary, debt, lump sum, extra monthly — exactly as you entered it, and only changes the assumed investment growth rate. The dashed line is your actual inputs. Above zero, investing is ahead; below zero, overpaying is ahead.
+%
+. Each line keeps everything else as you entered it; the dashed line is your inputs. Above zero, investing is ahead; below zero, overpaying is. Orange lines favour overpaying, green lines investing, grey (0%) is level; the dots mark where a line crosses £0.
 Does salary growth change the picture?
-Salary growth mainly affects how fast the loan clears, not the underlying rate race — so its effect is smaller than the growth-rate gap above. Each cell is the final £ advantage at the end of the term for that combination.
+Salary growth mainly changes how fast the loan clears, not the race between the rates, so it matters less than the growth-rate gap. Each cell is the final advantage at the end of the term.
 Salary growth ↓ / Rate gap →
 -4%
 -2%

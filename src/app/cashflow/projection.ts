@@ -1,0 +1,138 @@
+// Running the engine for the scenario screen, and shaping its output for the
+// chart (FAT-59). No components here, so Vite can hot-reload the screens.
+
+import {
+  cashReserveId, deathTaxYear, project, statePensionAge, taxYearLabel, taxYearOf,
+  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type ScenarioEvent,
+} from '@calc/core/cashflow';
+
+export interface ProjectionInputs {
+  caseRecord: Case;
+  scenario: Scenario;
+  people: Person[];
+  profiles: CasePersonProfile[];
+  incomes: IncomeWithDetails[];
+  statePensions: StatePension[];
+  dbPensions: DbPension[];
+  annuities?: Annuity[];
+  /** The case's scenario decisions; the scenario's own are used (never the base's: FAT-159). */
+  events?: ScenarioEvent[];
+  overrides: AssumptionOverride[];
+}
+
+/** The scenario's projection. */
+export function scenarioProjection(d: ProjectionInputs): Projection {
+  return project(
+    { caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions, dbPensions: d.dbPensions, annuities: d.annuities ?? [] },
+    { id: d.scenario.id, caseId: d.scenario.caseId, isBase: d.scenario.isBase, events: (d.events ?? []).filter((e) => e.scenarioId === d.scenario.id) },
+    { overrides: d.overrides },
+  );
+}
+
+/** Nominal: the money of each year. Real: today's money (the first projected year's prices). */
+export type Basis = 'nominal' | 'real';
+
+export interface ChartRow {
+  year: number;
+  label: string;
+  /** Living clients' ages on 6 April, e.g. "Ann 61, Bob 63". */
+  ages: string;
+  /** Just the ages, for the axis: "61 / 63". */
+  agesShort: string;
+  gross: number;
+  tax: number;
+  net: number;
+}
+
+/** One row per projected year, straight from the engine (divided by the year's CPI index for today's money). */
+export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName' | 'isClient'>[], basis: Basis): ChartRow[] {
+  const clients = people.filter((x) => x.isClient);
+  return p.years.map((y) => {
+    const k = basis === 'real' ? y.cpiIndex : 1;
+    const sum = (f: (py: Projection['years'][number]['people'][number]) => number) => y.people.reduce((t, py) => t + f(py), 0) / k;
+    const ages = clients
+      .map((c) => ({ c, age: y.people.find((py) => py.personId === c.id && py.alive)?.age ?? null }))
+      .filter((a) => a.age != null);
+    return {
+      year: y.year,
+      label: taxYearLabel(y.year),
+      ages: ages.map((a) => `${a.c.firstName} ${a.age}`).join(', '),
+      agesShort: ages.map((a) => a.age).join(' / '),
+      gross: sum((py) => py.grossIncome),
+      tax: sum((py) => py.tax),
+      net: sum((py) => py.netIncome),
+    };
+  });
+}
+
+/** One year's headline figures, for the key figures and the year panel under the chart (FAT-154). */
+export interface YearSummary {
+  year: number;
+  label: string;
+  /** Living clients' ages on 6 April, e.g. "Ann 61, Bob 63". */
+  ages: string;
+  gross: number;
+  tax: number;
+  net: number;
+  /** Tax and NI as a share of gross income; null with no income. */
+  taxRate: number | null;
+  /** Saved to the cash reserves this year (Σ contributions). */
+  saved: number;
+  /** Taken from the cash reserves this year (Σ withdrawals). */
+  drawn: number;
+  /** Shortfall nothing could fund. */
+  unfunded: number;
+  /** The clients' cash reserves at the end of the year. */
+  reserves: number;
+}
+
+/** A year's figures from the engine; today's money divides by the year's CPI index, as the chart does. */
+export function yearSummary(y: ProjectionYear, people: Pick<Person, 'id' | 'firstName' | 'isClient'>[], basis: Basis): YearSummary {
+  const k = basis === 'real' ? y.cpiIndex : 1;
+  const [row] = chartRows({ years: [y], warnings: [] }, people, basis);
+  const reserveIds = new Set(people.filter((p) => p.isClient).map((p) => cashReserveId(p.id)));
+  const h = y.household;
+  return {
+    year: y.year,
+    label: row.label,
+    ages: row.ages,
+    gross: row.gross,
+    tax: row.tax,
+    net: row.net,
+    taxRate: row.gross > 0 ? row.tax / row.gross : null,
+    saved: h.assetContributions / k,
+    drawn: h.assetWithdrawals / k,
+    unfunded: h.unfundedShortfall / k,
+    reserves: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.closing, 0) / k,
+  };
+}
+
+/** A life event marked along the bottom of the chart. */
+export interface LifeEvent {
+  year: number;
+  personId: string;
+  kind: 'statePension' | 'finalYear';
+  text: string;
+}
+
+/**
+ * Each client's State Pension age and final modelled year, within the projected years.
+ * `ageAtDeath` is what the projection uses (the override, else the ONS default).
+ */
+export function lifeEvents(
+  clients: { person: Pick<Person, 'id' | 'firstName' | 'dateOfBirth'>; ageAtDeath: number | null }[],
+  firstYear: number,
+  lastYear: number,
+): LifeEvent[] {
+  const out: LifeEvent[] = [];
+  for (const { person: p, ageAtDeath } of clients) {
+    if (!p.dateOfBirth) continue;
+    const spa = statePensionAge(p.dateOfBirth).date;
+    const final = ageAtDeath != null ? deathTaxYear(p.dateOfBirth, ageAtDeath) : null;
+    if (spa && (final == null || taxYearOf(spa) <= final)) {
+      out.push({ year: taxYearOf(spa), personId: p.id, kind: 'statePension', text: `${p.firstName}’s State Pension age` });
+    }
+    if (final != null) out.push({ year: final, personId: p.id, kind: 'finalYear', text: `${p.firstName}’s final year` });
+  }
+  return out.filter((e) => e.year >= firstYear && e.year <= lastYear).sort((a, b) => a.year - b.year || a.text.localeCompare(b.text));
+}

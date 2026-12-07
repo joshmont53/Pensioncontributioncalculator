@@ -1,6 +1,6 @@
 import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { CarryForwardYear, GoalMode, Scenario } from '@calc/core';
+import type { CarryForwardYear, GoalMode, LoanPlan, Scenario } from '@calc/core';
 
 // Same state shape and defaults as the web app's CalculatorContext (minus the
 // web-only panel open/closed flags — mobile cards manage their own).
@@ -13,6 +13,7 @@ function usePensionStateInternal() {
   const [rentalProfit, setRentalProfit] = useState(0);
   const [dividendIncome, setDividendIncome] = useState(0);
   const [hasStudentLoan, setHasStudentLoan] = useState(false);
+  const [studentLoanPlan, setStudentLoanPlan] = useState<LoanPlan>(2);
 
   const [goalMode, setGoalMode] = useState<GoalMode>('take-home');
   const [goalTargetMonthly, setGoalTargetMonthly] = useState(3000);
@@ -44,6 +45,7 @@ function usePensionStateInternal() {
     rentalProfit, setRentalProfit,
     dividendIncome, setDividendIncome,
     hasStudentLoan, setHasStudentLoan,
+    studentLoanPlan, setStudentLoanPlan,
     goalMode, setGoalMode,
     goalTargetMonthly, setGoalTargetMonthly,
     goalFloorMonthly, setGoalFloorMonthly,

@@ -1,0 +1,406 @@
+import { useState, type ReactNode } from 'react';
+import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
+import { taxYearLabel, type Annuity, type DbPension, type IncomeWithDetails, type Person, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
+import { agesText, incomeSourceRows, nonSavingsText, type IncomeSourceRow } from '../drilldown';
+import { formatPounds, formatRate } from '../../format';
+import type { Basis } from '../projection';
+import { Button, color, SegmentedControl, TabList } from '../../kit';
+import { TaxBandChart } from './TaxBandChart';
+
+// The year drill-down (FAT-60), laid out as in the prototype: Summary and
+// Income detail tabs, with the later tabs as placeholders until their phases.
+// Every figure comes from the engine's projection for the year.
+
+const TX = { pri: color.ink, sec: color.ink3, hint: color.inkMuted };
+const NET_BLUE = '#185FA5';
+const GOOD = color.brand;
+const BAD = color.danger;
+
+/** Client avatar colours, by order (as in the prototype). */
+const AVATARS = ['bg-[#E6F1FB] text-[#0C447C]', 'bg-[#EAF3DE] text-[#3B6D11]'];
+const PILLS = { earned: 'bg-[#E6F1FB] text-[#0C447C]', dividend: 'bg-[#EAF3DE] text-[#3B6D11]', free: 'bg-[#E1F5EE] text-[#0F6E56]' };
+
+type Tab = 'summary' | 'income' | 'outflow' | 'assets' | 'iht';
+const TABS: { id: Tab; label: string; icon: ReactNode; phase?: string }[] = [
+  { id: 'summary', label: 'Summary', icon: <LayoutDashboard className="size-[13px]" /> },
+  { id: 'income', label: 'Income detail', icon: <TrendingUp className="size-[13px]" /> },
+  { id: 'outflow', label: 'Outflow detail', icon: <TrendingDown className="size-[13px]" />, phase: 'Spending, debts and commitments arrive in Phase 4.' },
+  { id: 'assets', label: 'Assets & liabilities', icon: <Landmark className="size-[13px]" />, phase: 'Assets, the balance sheet and pension plans arrive in Phase 5.' },
+  { id: 'iht', label: 'Inheritance', icon: <ShieldCheck className="size-[13px]" />, phase: 'Estates and inheritance tax arrive in Phase 8.' },
+];
+
+// ------------------------------------------------------------------ building blocks
+
+function Card({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) {
+  return (
+    <section aria-label={title} className={`rounded-xl border-[0.5px] border-line bg-white px-5 py-4 ${className}`}>
+      <h3 className="mb-2.5 border-b-[0.5px] border-line pb-2 text-[10.5px] font-medium uppercase tracking-[.07em]" style={{ color: TX.hint }}>{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function SectionLabel({ children }: { children: ReactNode }) {
+  return <div className="mb-0.5 border-b-[0.5px] border-line pt-2.5 pb-1 text-[10px] font-medium uppercase tracking-[.07em]" style={{ color: TX.hint }}>{children}</div>;
+}
+
+type RowKind = 'plain' | 'total' | 'grand';
+function Row({ label, note, value, kind = 'plain', valueColor, dim, labelColor }: {
+  label: ReactNode; note?: ReactNode; value?: ReactNode; kind?: RowKind; valueColor?: string; dim?: boolean; labelColor?: string;
+}) {
+  const k = kind === 'total' ? 'font-semibold border-t border-black/15 pt-2 mt-1 border-b-0'
+    : kind === 'grand' ? 'font-bold text-[13px] border-t-2 border-black/20 pt-2.5 mt-1.5 border-b-0'
+      : 'border-b-[0.5px] border-black/6 last:border-b-0';
+  return (
+    <div className={`flex items-baseline justify-between gap-1.5 py-[5px] text-[12.5px] ${k}`}>
+      <span className="flex-1" style={{ color: labelColor ?? (kind === 'plain' ? TX.sec : TX.pri) }}>
+        {label}
+        {note && <span className="ml-1 text-[10px] font-normal" style={{ color: TX.hint }}>{note}</span>}
+      </span>
+      {value !== undefined && (
+        <span className={`shrink-0 tabular-nums ${dim ? 'font-normal' : 'font-medium'}`} style={{ color: dim ? TX.hint : valueColor ?? TX.pri }}>{value}</span>
+      )}
+    </div>
+  );
+}
+
+function Avatar({ name, index }: { name: string; index: number }) {
+  return (
+    <span aria-hidden className={`inline-flex size-4 shrink-0 items-center justify-center rounded-full text-[8px] font-semibold ${AVATARS[index % AVATARS.length]}`}>
+      {name[0]}
+    </span>
+  );
+}
+
+// ------------------------------------------------------------------ the drill-down
+
+interface Props {
+  year: ProjectionYear;
+  /** Living people, clients first. */
+  people: Person[];
+  incomes: IncomeWithDetails[];
+  /** The schemes behind any DB pension rows (FAT-64). */
+  dbPensions?: DbPension[];
+  /** The annuities behind any annuity rows (FAT-65). */
+  annuities?: Annuity[];
+  householdName: string;
+  scenarioName: string;
+  basis: Basis;
+  onBasisChange: (basis: Basis) => void;
+  firstYear: number;
+  onBack: () => void;
+  /** Previous and next projected years, beside the title (FAT-154). */
+  hasPrevious?: boolean;
+  hasNext?: boolean;
+  onStep?: (by: -1 | 1) => void;
+}
+
+export function YearDrillDown({ year, people, incomes, dbPensions = [], annuities = [], householdName, scenarioName, basis, onBasisChange, firstYear, onBack, hasPrevious, hasNext, onStep }: Props) {
+  const [tab, setTab] = useState<Tab>('summary');
+  const k = basis === 'real' ? year.cpiIndex : 1;
+  const money = (v: number) => formatPounds(v / k);
+  const clients = people.filter((p) => p.isClient);
+  const name = (id: string) => people.find((p) => p.id === id)?.firstName ?? 'Unknown';
+  const avatarIndex = (id: string) => Math.max(0, clients.findIndex((c) => c.id === id));
+  const rows = incomeSourceRows(year, incomes, people, dbPensions, annuities);
+  const h = year.household;
+  const net = h.externalIncome - h.tax;
+  const surplus = h.assetContributions - h.assetWithdrawals;
+  const ages = agesText(year, people);
+  const placeholder = TABS.find((t) => t.id === tab)?.phase;
+
+  return (
+    <div>
+      <div className="flex items-center gap-3 pb-1">
+        <Button variant="secondary" size="sm" onClick={onBack}>
+          <ArrowLeft className="size-3.5" aria-hidden /> Back to cash flow
+        </Button>
+        <div>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-lg font-medium" style={{ color: TX.pri }}>{taxYearLabel(year.year)}</h1>
+            {onStep && (
+              <>
+                <Button variant="ghost" size="sm" aria-label="Previous year" disabled={!hasPrevious} onClick={() => onStep(-1)}><ChevronLeft className="size-4" aria-hidden /></Button>
+                <Button variant="ghost" size="sm" aria-label="Next year" disabled={!hasNext} onClick={() => onStep(1)}><ChevronRight className="size-4" aria-hidden /></Button>
+              </>
+            )}
+          </div>
+          <p className="mt-px text-xs" style={{ color: TX.sec }}>{[householdName, scenarioName, ages].filter(Boolean).join(' · ')}</p>
+          {basis === 'real' && (
+            <p className="mt-1"><span className="rounded-full border-[0.5px] border-brand-line bg-brand-soft px-2.5 py-0.5 text-[11px] text-brand">▼ Today’s money (inflation-adjusted to {taxYearLabel(firstYear)} prices)</span></p>
+          )}
+        </div>
+        <SegmentedControl label="Money" className="ml-auto" value={basis} onChange={onBasisChange} options={[{ value: 'nominal', label: 'Money of each year' }, { value: 'real', label: 'Today’s money' }]} />
+      </div>
+
+      <TabList label="Year detail" className="mt-4 mb-[18px]" value={tab} onChange={setTab} tabs={TABS.map((t) => ({ id: t.id, label: <>{t.icon} {t.label}</> }))} />
+
+      {tab === 'summary' && (
+        <div role="tabpanel" aria-label="Summary" className="space-y-3.5">
+          <div className="grid gap-3.5 md:grid-cols-3">
+            <Card title="Net income vs outflows">
+              <Row label="Gross income" value={money(h.externalIncome)} />
+              <Row label="Tax & NI" value={`-${money(h.tax)}`} />
+              <Row label="Net income" kind="total" value={money(net)} valueColor={NET_BLUE} />
+              <div className="h-2" />
+              <Row label="Total outflows" note="spending from Phase 4" value={`-${money(h.outgoings)}`} />
+              {h.assetWithdrawals > 0 && <Row label="From cash reserve" labelColor={GOOD} value={`+${money(h.assetWithdrawals)}`} valueColor={GOOD} />}
+              <Row
+                label={h.unfundedShortfall > 0 ? 'Unfunded shortfall' : surplus > 0 ? 'Surplus' : '✔ Fully funded'} kind="grand"
+                value={<span className="text-lg">{h.unfundedShortfall > 0 ? `-${money(h.unfundedShortfall)}` : surplus > 0 ? `+${money(surplus)}` : '£0'}</span>}
+                valueColor={h.unfundedShortfall > 0 ? BAD : GOOD}
+              />
+              {h.assetContributions > 0 && <Row label={<span className="text-[11px]">Surplus saved to cash reserve</span>} labelColor={NET_BLUE} value={<span className="text-[11px]">{money(h.assetContributions)}</span>} valueColor={NET_BLUE} />}
+            </Card>
+            <Card title="Outflows by category">
+              <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No outflow records for this year. Spending arrives in Phase 4.</p>
+            </Card>
+            <Card title="Surplus / shortfall">
+              <SurplusBox surplus={net - h.outgoings} money={money} />
+              <div className="mt-3">
+                <Row label="Monthly equivalent" value={`${net - h.outgoings >= 0 ? '+' : '-'}${money(Math.abs(net - h.outgoings) / 12)}`} valueColor={net - h.outgoings >= 0 ? GOOD : BAD} />
+                <div className="h-2" />
+                <Row label={<span className="font-medium">Cash reserves (end of year)</span>} />
+                {year.assets.map((a) => {
+                  const owner = a.assetId.replace('cash-reserve:', '');
+                  return <Row key={a.assetId} label={`${name(owner)}’s cash reserve`} value={money(a.closing)} valueColor={NET_BLUE} />;
+                })}
+                <Row label="Total" kind="total" value={money(year.assets.reduce((t, a) => t + a.closing, 0))} />
+              </div>
+            </Card>
+          </div>
+          <Card title="At a glance">
+            <AtAGlance year={year} name={name} money={money} />
+          </Card>
+        </div>
+      )}
+
+      {tab === 'income' && (
+        <div role="tabpanel" aria-label="Income detail" className="space-y-3.5">
+          <Card title="Income sources this tax year">
+            <IncomeSources rows={rows} basis={basis} firstYear={firstYear} money={money} name={name} avatarIndex={avatarIndex} />
+          </Card>
+          <Card title="Income and tax bands">
+            <TaxBandChart year={year} rows={rows} clients={clients} k={k} avatar={(id) => <Avatar name={name(id)} index={avatarIndex(id)} />} />
+          </Card>
+          <div className="grid items-start gap-3.5 md:grid-cols-3">
+            <Card title="Total tax liability">
+              <TaxCards year={year} rows={rows} clients={clients} money={money} k={k} />
+            </Card>
+            <Card title="Tax relief on contributions">
+              <div className="mb-2.5 text-[11px] font-medium uppercase tracking-[.05em]" style={{ color: TX.hint }}>Pension contribution relief</div>
+              <p className="py-2.5 text-[11.5px]" style={{ color: TX.hint }}>No pension contributions yet. Contributions and their tax relief arrive in Phase 3f.</p>
+            </Card>
+            <Card title="Surplus / shortfall">
+              <Row label="Projected gross income" value={money(h.externalIncome)} />
+              <Row label="Total tax & NI" value={`−${money(h.tax)}`} valueColor={BAD} />
+              <Row label="Projected net income" kind="total" value={money(net)} valueColor={GOOD} />
+              <Row label="Total outflows" note="spending from Phase 4" value={`−${money(h.outgoings)}`} />
+              <Row label={net - h.outgoings >= 0 ? 'Surplus' : 'Shortfall'} kind="grand" value={<span className="text-base">{net - h.outgoings >= 0 ? '+' : '−'}{money(Math.abs(net - h.outgoings))}</span>} valueColor={net - h.outgoings >= 0 ? GOOD : BAD} />
+              {net - h.outgoings > 0 && (
+                <div className="mt-3 rounded-lg border-[0.5px] border-[rgba(99,153,34,.3)] bg-[#EAF3DE] px-4 py-3.5 text-[12.5px] leading-[1.65] text-[#173404]">
+                  <strong className="mb-1 flex items-center gap-1.5 text-[13px]"><CircleCheck className="size-3.5" aria-hidden /> Surplus — {money(net - h.outgoings)}</strong>
+                  Net income is {money(net - h.outgoings)} a year ({money((net - h.outgoings) / 12)} a month) more than outgoings, and is saved to the cash reserve.
+                </div>
+              )}
+            </Card>
+          </div>
+          <Card title="Net income summary">
+            <NetIncomeSummary year={year} money={money} />
+          </Card>
+        </div>
+      )}
+
+      {placeholder && (
+        <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)!.label} className="rounded-xl border-[0.5px] border-line bg-white px-5 py-8 text-center text-[13px]" style={{ color: TX.hint }}>
+          {placeholder}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ cards
+
+function SurplusBox({ surplus, money }: { surplus: number; money: (v: number) => string }) {
+  const ok = surplus >= 0;
+  return (
+    <div className="rounded-[10px] p-4 text-center" style={{ background: ok ? color.brandSoft : color.dangerSoft, color: ok ? color.brand : color.danger }}>
+      <div className="mb-1.5 flex items-center justify-center gap-1 text-[13px] font-medium">{ok ? <><CircleCheck className="size-3.5" aria-hidden /> Surplus</> : <><TriangleAlert className="size-3.5" aria-hidden /> Shortfall</>}</div>
+      <div className="text-[28px] font-bold tabular-nums">{ok ? '+' : '-'}{money(Math.abs(surplus))}</div>
+      <div className="mt-1.5 text-[11px] opacity-80">Net income vs total outflows</div>
+    </div>
+  );
+}
+
+function AtAGlance({ year, name, money }: { year: ProjectionYear; name: (id: string) => string; money: (v: number) => string }) {
+  const items = year.lines.filter((l) => l.category === 'event' || l.category === 'note');
+  if (items.length === 0) return <p className="py-1 text-[13px]" style={{ color: TX.hint }}>Nothing to note this year.</p>;
+  return (
+    <ul>
+      {items.map((l) => (
+        <li key={l.id} className="flex items-start gap-2 border-b-[0.5px] border-black/6 py-[7px] text-[13px] last:border-b-0" style={{ color: TX.pri }}>
+          <Info className="mt-0.5 size-3.5 shrink-0 text-[#185FA5]" aria-hidden />
+          <span>
+            {l.category === 'note' && l.personId ? `${name(l.personId)}: ` : ''}
+            {l.category === 'note' && l.label !== 'Note' ? `${l.label} ${money(l.amount)}. ` : ''}
+            {l.explanation ?? l.label}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function IncomeSources({ rows, basis, firstYear, money, name, avatarIndex }: {
+  rows: IncomeSourceRow[]; basis: Basis; firstYear: number; money: (v: number) => string; name: (id: string) => string; avatarIndex: (id: string) => number;
+}) {
+  if (rows.length === 0) return <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No active income records for this tax year.</p>;
+  const th = 'px-2 py-1.5 text-left text-[11px] font-medium';
+  const td = 'px-2 py-[7px] border-b-[0.5px] border-black/6';
+  return (
+    <>
+      <table className="w-full text-[12.5px]" aria-label="Income sources">
+        <thead style={{ color: TX.sec }}>
+          <tr>
+            <th className={th}>Person</th><th className={th}>Category</th><th className={th}>Description</th>
+            <th className={`${th} text-right`}>Gross ({basis === 'real' ? `today’s money` : 'nominal'})</th>
+            <th className={th}>Tax treatment</th><th className={th}>Escalation</th>
+          </tr>
+        </thead>
+        <tbody style={{ color: TX.pri }}>
+          {rows.map((r) => (
+            <tr key={r.lineId}>
+              <td className={td}><span className="inline-flex items-center gap-1.5"><Avatar name={name(r.personId)} index={avatarIndex(r.personId)} />{name(r.personId)}</span></td>
+              <td className={td}>{r.category}</td>
+              <td className={td}>{r.description}</td>
+              <td className={`${td} text-right tabular-nums`}>{money(r.amount)}</td>
+              <td className={td}><span className={`inline-block whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[10px] ${PILLS[r.treatment.tone]}`}>{r.treatment.label}</span></td>
+              <td className={`${td} text-[11px]`} style={{ color: TX.hint }}>{r.escalation}</td>
+            </tr>
+          ))}
+          <tr className="font-semibold">
+            <td className="px-2 pt-2" colSpan={3}>Total gross income</td>
+            <td className="px-2 pt-2 text-right tabular-nums">{money(rows.reduce((t, r) => t + r.amount, 0))}</td>
+            <td /><td />
+          </tr>
+        </tbody>
+      </table>
+      {basis === 'real' && (
+        <div className="mt-2 rounded-md bg-brand-soft px-3 py-[7px] text-[11px] text-brand">Today’s money: amounts divided by CPI inflation since {taxYearLabel(firstYear)}, year by year from the settings.</div>
+      )}
+    </>
+  );
+}
+
+function TaxCard({ p, year, rows, label, index, money, k }: {
+  p: PersonYear; year: ProjectionYear; rows: IncomeSourceRow[]; label: string; index: number; money: (v: number) => string; k: number;
+}) {
+  const d = p.taxDetail!;
+  const it = d.incomeTax;
+  const ni = d.nationalInsurance;
+  const s = d.nationalInsuranceSettings;
+  const nonSavings = nonSavingsText(year, rows, p.personId, k);
+  const bandNames = { basic: 'Basic rate', higher: 'Higher rate', additional: 'Additional rate' } as const;
+  const jobs = ni.class1.jobs.reduce((t, j) => t + j.chargeableEarnings, 0);
+  return (
+    <div>
+      <div className="mb-2.5 flex items-center gap-1.5">
+        <Avatar name={label} index={index} />
+        <span className="text-xs font-medium" style={{ color: TX.sec }}>{label} — gross {money(p.grossIncome)}</span>
+      </div>
+      <SectionLabel>Non-savings income tax</SectionLabel>
+      <Row
+        label="Personal allowance (0%)" dim value="—"
+        note={it.personalAllowanceLost > 0
+          ? `${money(it.personalAllowance)} exempt (${money(it.personalAllowanceLost)} lost to the allowance taper)`
+          : `${money(it.personalAllowance)} exempt`}
+      />
+      {nonSavings && <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>{nonSavings}</div>}
+      {it.bands.filter((b) => b.amount > 0).map((b) => (
+        <Row key={b.band} label={`${bandNames[b.band]} (${formatRate(b.rate)})`} note={`on ${money(b.amount)}`} value={money(b.tax)} />
+      ))}
+      {it.taxableIncome === 0 && nonSavings && <Row label="All within personal allowance" note="no income tax on non-savings income" dim value="—" />}
+      <Row label="Total income tax" kind="total" value={money(it.tax)} />
+
+      <SectionLabel>National Insurance</SectionLabel>
+      {ni.class1.total > 0 && (
+        <Row label={`Class 1 (${formatRate(s.employeeMainRate)} / ${formatRate(s.employeeUpperRate)})`} note={`employee, on earnings ${money(jobs)}`} value={money(ni.class1.total)} />
+      )}
+      {ni.class1.annualMaximumReduction > 0 && <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>Includes {money(ni.class1.annualMaximumReduction)} off for the annual maximum (more than one job)</div>}
+      {ni.class4.total > 0 && (
+        <Row label={`Class 4 (${formatRate(s.class4MainRate)} / ${formatRate(s.class4UpperRate)})`} note={`self-employed, on profits ${money(ni.class4.profits)}`} value={money(ni.class4.total)} />
+      )}
+      {ni.class4.annualMaximumReduction > 0 && <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>Includes {money(ni.class4.annualMaximumReduction)} off for the annual maximum (Class 1 paid too)</div>}
+      {ni.total === 0 && <Row label="No National Insurance" note={ni.class4.overStatePensionAge ? 'over State Pension age' : 'no earnings or profits above the thresholds'} dim value="—" />}
+      <Row label="Total NI" kind="total" value={money(ni.total)} />
+
+      <Row label="Total tax & NI" kind="grand" value={money(p.tax)} />
+      {p.grossIncome > 0 && (
+        <div className="text-right text-[10.5px]" style={{ color: TX.hint }}>
+          {formatRate(Number((p.tax / p.grossIncome).toFixed(3)))} effective rate on gross income ({formatRate(Number((ni.total / p.grossIncome).toFixed(3)))} is NI)
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TaxCards({ year, rows, clients, money, k }: { year: ProjectionYear; rows: IncomeSourceRow[]; clients: Person[]; money: (v: number) => string; k: number }) {
+  const taxed = clients
+    .map((c, i) => ({ c, i, p: year.people.find((x) => x.personId === c.id) }))
+    .filter(({ p }) => p?.taxDetail);
+  if (taxed.length === 0) return <p className="py-1 text-[13px]" style={{ color: TX.hint }}>No income this year, so no tax.</p>;
+  const gross = year.household.externalIncome;
+  return (
+    <div>
+      {taxed.map(({ c, i, p }, n) => (
+        <div key={c.id}>
+          {n > 0 && <div className="my-3 h-px bg-black/8" />}
+          <TaxCard p={p!} year={year} rows={rows} label={c.firstName} index={i} money={money} k={k} />
+        </div>
+      ))}
+      <div className="mt-2.5 border-t-2 border-black/20 pt-2.5">
+        <Row label="Combined tax liability" kind="grand" value={<span className="text-base">{money(year.household.tax)}</span>} />
+        <div className="mt-0.5 text-right text-[10.5px]" style={{ color: TX.hint }}>
+          {gross > 0 ? formatRate(Number((year.household.tax / gross).toFixed(3))) : '0%'} effective rate on total gross income
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NetIncomeSummary({ year, money }: { year: ProjectionYear; money: (v: number) => string }) {
+  const gross = year.household.externalIncome;
+  const incomeTax = year.people.reduce((t, p) => t + (p.taxDetail?.incomeTax.tax ?? 0), 0);
+  const ni = year.people.reduce((t, p) => t + (p.taxDetail?.nationalInsurance.total ?? 0), 0);
+  const net = gross - year.household.tax;
+  const pct = (v: number) => (gross > 0 ? `${((v / gross) * 100).toFixed(1)}% of gross` : '');
+  const wrow = 'flex items-baseline justify-between gap-1.5 border-b-[0.5px] border-black/5 py-[5px] text-[12.5px] last:border-b-0';
+  return (
+    <div className="grid gap-7 md:grid-cols-2">
+      <div>
+        <div className={wrow}><span style={{ color: TX.sec }}>Total gross income</span><span className="font-medium tabular-nums text-brand">+{money(gross)}</span></div>
+        {incomeTax > 0 && <div className={wrow}><span style={{ color: TX.sec }}>Income tax</span><span className="font-medium tabular-nums text-danger">−{money(incomeTax)}</span></div>}
+        {ni > 0 && <div className={wrow}><span style={{ color: TX.sec }}>National Insurance</span><span className="font-medium tabular-nums text-danger">−{money(ni)}</span></div>}
+        <div className="mt-2 flex items-baseline justify-between border-t-2 border-black/15 pt-2 text-sm font-bold">
+          <span>Projected net income</span><span className="tabular-nums text-brand">{money(net)}</span>
+        </div>
+      </div>
+      <div>
+        <div className="mb-2.5 text-[10px] uppercase tracking-[.07em]" style={{ color: TX.hint }}>Where gross income goes</div>
+        {net > 0 && (
+          <div className="mb-2 flex items-center justify-between rounded-[10px] bg-ink px-4 py-2.5 text-white">
+            <div><div className="text-[13px] font-semibold">In your bank</div><div className="mt-0.5 text-[10px] opacity-70">projected net income</div></div>
+            <div className="text-right"><div className="text-[19px] font-bold tabular-nums">{money(net)}</div><div className="mt-px text-[10px] opacity-70">{pct(net)}</div></div>
+          </div>
+        )}
+        {year.household.tax > 0 && (
+          <div className="flex items-center justify-between rounded-[10px] bg-[#f0efeb] px-4 py-2.5 text-ink">
+            <div><div className="text-[13px] font-semibold">Tax &amp; NI</div><div className="mt-0.5 text-[10px] opacity-70">income tax + NI combined</div></div>
+            <div className="text-right"><div className="text-[19px] font-bold tabular-nums">{money(year.household.tax)}</div><div className="mt-px text-[10px] opacity-70">{pct(year.household.tax)}</div></div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

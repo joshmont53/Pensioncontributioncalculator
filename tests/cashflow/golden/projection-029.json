@@ -1,0 +1,59 @@
+{
+  "id": "projection-029",
+  "title": "Scenario defers the State Pension a year: first year paid (50 weeks) with the deferral extra, plus £20,000 salary",
+  "phase": "3a",
+  "calculator": "projection.year",
+  "taxYear": 2029,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "bob",
+        "dateOfBirth": "1961-04-20",
+        "sex": "male"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "bob",
+        "type": "employment",
+        "amount": 20000
+      }
+    ],
+    "statePensions": [
+      {
+        "person": "bob",
+        "forecastWeekly": 241.3,
+        "weeklyAsAt": "2026-06-01"
+      }
+    ],
+    "scenarioChoices": [
+      {
+        "type": "defer_state_pension",
+        "person": "bob",
+        "deferralYears": 1
+      }
+    ]
+  },
+  "expected": {
+    "bob.statePension": 14203.31,
+    "bob.grossIncome": 34203.31,
+    "bob.incomeTax": 4326.66,
+    "bob.class1": 0,
+    "bob.totalTax": 4326.66,
+    "bob.netIncome": 29876.65
+  },
+  "workings": [
+    "Bob, born 20 April 1961, reaches State Pension age (67) on 20 April 2028. The record’s default is no deferral; this scenario defers it 1 year (a FAT-159 scenario choice), so it’s claimed on 20 April 2029, after 52 whole weeks deferred.",
+    "Deferral extra: 52 / 9 × 1% = 5.7778%, fixed on the 2029/30 weekly amount when claimed.",
+    "Weekly amount in 2029/30: the full-rate forecast (£241.30 at 1 June 2026) rises with the full rate to £268.55 (see projection-026). Extra £268.55 × 52/900 = £15.516222; £284.066222 a week.",
+    "Whole weeks from 20 April 2029 to 6 April 2030: 351 days, 50 weeks. £284.066222 × 50 = £14,203.311111 → £14,203.31. (Without the choice: £268.55 × 52 = £13,964.60.)",
+    "Gross = £20,000 + £14,203.311111 = £34,203.311111. Income tax (£34,203.311111 − £12,570) × 20% = £4,326.662222 → £4,326.66.",
+    "Over State Pension age all year, so no Class 1. Net = £34,203.311111 − £4,326.662222 = £29,876.648889 → £29,876.65."
+  ],
+  "source": "New State Pension: full rate £241.30 a week in 2026/27, £250.70 in 2027/28, then the triple lock (highest of CPI 2%, earnings 3.5% and 2.5%) rounded to the nearest 5p: £259.45 in 2028/29, £268.55 in 2029/30 (docs/cashflow/tax-tables.md). Pensions Act 2014 ss3-4 (full rate × qualifying years / 35, minimum 10 years) and s17 + SI 2015/173 reg 10 (deferral: 1% for each 9 weeks). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). No Class 1 or Class 4 NI after State Pension age (SSCBA 1992 s6(1)(c) and s11/15(3)(b)).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-07"
+  }
+}

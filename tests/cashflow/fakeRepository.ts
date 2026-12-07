@@ -1,0 +1,589 @@
+// In-memory stand-in for createCashFlowRepository(), for screen tests.
+// Validates with the same Zod schemas and throws RepositoryError like the real
+// one. Every method is a vi.fn, so a test can make one fail with
+// mockRejectedValueOnce. Household rules (two clients, one current partner,
+// parent/child) are NOT enforced here: the forms check them first, and the
+// database triggers are tested in supabase/tests/household_rules.sql.
+
+import { vi } from 'vitest';
+import {
+  AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideUpdateSchema, checkOverrideValue,
+  type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
+  AgeAtDeathSetSchema, type AgeAtDeathSet, type CasePersonProfile,
+  CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
+  RelationshipCreateSchema, RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioUpdateSchema,
+  type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientOpen, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
+  type Relationship, type RelationshipCreate, type RelationshipUpdate, type Scenario,
+  type ScenarioCreate, type ScenarioDuplicate, type ScenarioUpdate,
+  IncomeSaveSchema, type IncomeSave, type IncomeWithDetails,
+  StatePensionSaveSchema, type StatePension, type StatePensionSave,
+  DbPensionSaveSchema, type DbPension, type DbPensionSave,
+  AnnuitySaveSchema, type Annuity, type AnnuitySave,
+  ScenarioEventSaveSchema, type ScenarioEvent, type ScenarioEventSave,
+} from '@calc/core/cashflow';
+import { RepositoryError, toRepositoryError } from '../../src/app/cashflow/data/errors';
+import type { CashFlowRepository } from '../../src/app/cashflow/data/repository';
+
+export const OWNER = '00000000-0000-4000-8000-000000000001';
+let seq = 0;
+export const newId = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
+let clock = Date.parse('2026-12-01T09:00:00Z');
+const tick = () => new Date((clock += 60_000)).toISOString();
+
+export function makeClient(over: Partial<Client> = {}): Client {
+  const t = tick();
+  return { id: newId(), ownerId: OWNER, name: 'Client', adviserReference: null, notes: null, archivedAt: null, createdAt: t, updatedAt: t, ...over };
+}
+
+export function makePerson(clientId: string, over: Partial<Person> = {}): Person {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, clientId, firstName: 'Person', lastName: null, dateOfBirth: null, sex: null,
+    taxResidency: 'ruk', isClient: false, dateOfDeath: null, notes: null, archivedAt: null, createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+export function makeCase(clientId: string, over: Partial<Case> = {}): Case {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, clientId, name: 'Model 2026', valuationDate: '2026-12-01', startTaxYear: 2026,
+    status: 'draft', clonedFromCaseId: null, notes: null, archivedAt: null, createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+export function makeRelationship(clientId: string, personId: string, relatedPersonId: string, over: Partial<Relationship> = {}): Relationship {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, clientId, personId, relatedPersonId, relationshipType: 'spouse',
+    startDate: null, endDate: null, notes: null, createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+export function makeScenario(caseId: string, over: Partial<Scenario> = {}): Scenario {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId, name: 'Base', isBase: true, description: null, sortOrder: 0,
+    clonedFromScenarioId: null, archivedAt: null, createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+export function makeProfile(c: Pick<Case, 'id' | 'clientId'>, personId: string, over: Partial<CasePersonProfile> = {}): CasePersonProfile {
+  const t = tick();
+  return { id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, ageAtDeath: null, createdAt: t, updatedAt: t, ...over };
+}
+
+export function makeStatePension(c: Pick<Case, 'id' | 'clientId'>, personId: string, over: Partial<StatePension> = {}): StatePension {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, forecastWeekly: null, basicWeekly: null, additionalWeekly: null,
+    weeklyAsAt: null, qualifyingYears: null, qualifyingYearsAsAt: null, continueAccruing: false, deferralYears: 0, createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+export function makeDbPension(c: Pick<Case, 'id' | 'clientId'>, personId: string, over: Partial<DbPension> = {}): DbPension {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, schemeName: 'Acme pension scheme', annualPension: 10_000,
+    pensionAsAt: '2026-06-01', inPayment: false, normalRetirementAge: 65, startAgeYears: null, startAgeMonths: 0,
+    revaluationType: 'cpi', revaluationRate: null, revaluationCap: null, increaseType: 'cpi', increaseRate: null, increaseCap: null,
+    earlyRetirementFactor: 0, lateRetirementFactor: 0, commutationFactor: null, taxFreeCash: 'none', taxFreeCashAmount: null,
+    survivorRate: null, cetv: null, cetvAsAt: null, createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+export function makeAnnuity(c: Pick<Case, 'id' | 'clientId'>, personId: string, over: Partial<Annuity> = {}): Annuity {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, provider: 'Acme Life', annualAmount: 6_000, amountAsAt: '2026-06-01',
+    increaseType: 'none', increaseRate: null, increaseCap: null, endDate: null, guaranteeYears: null, jointLifePersonId: null, jointLifeRate: null,
+    createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+export function makeScenarioEvent(s: Pick<Scenario, 'id' | 'caseId'>, over: Partial<ScenarioEvent> & Pick<ScenarioEvent, 'eventType' | 'params'>): ScenarioEvent {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: s.caseId, scenarioId: s.id, personId: null, statePensionId: null, dbPensionId: null,
+    triggerKind: null, triggerValue: null, sortOrder: 0, createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+export function makeOverride(over: Partial<AssumptionOverride> & Pick<AssumptionOverride, 'key' | 'value'>): AssumptionOverride {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, scope: 'global', caseId: null, scenarioId: null, fromTaxYear: null, toTaxYear: null, note: null, uprateBy: null,
+    createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+/** An income; pass employment / selfEmployment details as partial overrides (null = none saved). */
+export function makeIncome(
+  c: Pick<Case, 'id' | 'clientId'>,
+  personId: string | null,
+  over: Partial<Omit<IncomeWithDetails, 'employment' | 'selfEmployment'>> & {
+    employment?: Partial<NonNullable<IncomeWithDetails['employment']>> | null;
+    selfEmployment?: Partial<NonNullable<IncomeWithDetails['selfEmployment']>> | null;
+  } = {},
+): IncomeWithDetails {
+  const t = tick();
+  const { employment, selfEmployment, ...rest } = over;
+  const id = rest.id ?? newId();
+  return {
+    ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, incomeType: 'employment', description: null, amount: 50_000,
+    frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'salary', escalationRate: null, certainty: 'confirmed',
+    updatedAt: t, ...rest, id, createdAt: rest.createdAt ?? t,
+    employment: employment
+      ? { incomeId: id, ownerId: OWNER, incomeType: 'employment', employmentBasis: 'paye', bonusAmount: 0, isDirector: false, createdAt: t, updatedAt: t, ...employment }
+      : null,
+    selfEmployment: selfEmployment
+      ? { incomeId: id, ownerId: OWNER, incomeType: 'self_employment', usesTradingAllowance: false, createdAt: t, updatedAt: t, ...selfEmployment }
+      : null,
+  };
+}
+
+type Target = Pick<AssumptionOverride, 'scope' | 'caseId' | 'scenarioId' | 'key' | 'fromTaxYear' | 'toTaxYear'>;
+const isRule = (o: Pick<AssumptionOverride, 'uprateBy'>) => o.uprateBy != null;
+
+/** Same rule as the database's exclusion constraint: values and rules are kept apart. */
+function overlaps(a: AssumptionOverride, b: Target & Pick<AssumptionOverride, 'uprateBy'>) {
+  const lo = (x: number | null) => x ?? 2000;
+  const hi = (x: number | null) => x ?? 2100;
+  return a.scope === b.scope && a.caseId === b.caseId && a.scenarioId === b.scenarioId && a.key === b.key && isRule(a) === isRule(b)
+    && lo(a.fromTaxYear) <= hi(b.toTaxYear) && lo(b.fromTaxYear) <= hi(a.toTaxYear);
+}
+/**
+ * Same as the database's set_assumption_override / clear_assumption_override:
+ * cut [from, to] out of one level's values (or rules) for a key, optionally
+ * insert one, then join touching rows with the same value, rule and note.
+ */
+function paint(
+  rows: AssumptionOverride[],
+  t: Target,
+  rules: boolean,
+  set?: { value: number; note: string | null; uprateBy: AssumptionOverride['uprateBy'] },
+) {
+  const lo = t.fromTaxYear ?? 2000;
+  const hi = t.toTaxYear ?? 2100;
+  const same = (o: AssumptionOverride) =>
+    o.scope === t.scope && o.caseId === t.caseId && o.scenarioId === t.scenarioId && o.key === t.key && isRule(o) === rules;
+  for (const o of rows.filter((x) => same(x) && (x.fromTaxYear ?? 2000) <= hi && (x.toTaxYear ?? 2100) >= lo)) {
+    rows.splice(rows.indexOf(o), 1);
+    if ((o.fromTaxYear ?? 2000) < lo) rows.push(makeOverride({ ...o, id: newId(), toTaxYear: lo - 1 }));
+    if ((o.toTaxYear ?? 2100) > hi) rows.push(makeOverride({ ...o, id: newId(), fromTaxYear: hi + 1 }));
+  }
+  if (!set) return;
+  rows.push(makeOverride({ ...t, id: newId(), value: set.value, note: set.note?.trim() || null, uprateBy: rules ? set.uprateBy : null }));
+  const mine = rows.filter(same).sort((a, b) => (a.fromTaxYear ?? 2000) - (b.fromTaxYear ?? 2000));
+  for (let i = 1; i < mine.length; i++) {
+    const prev = mine[i - 1], cur = mine[i];
+    if ((prev.toTaxYear ?? 2100) + 1 === (cur.fromTaxYear ?? 2000) && prev.value === cur.value && prev.note === cur.note && prev.uprateBy === cur.uprateBy) {
+      prev.toTaxYear = cur.toTaxYear;
+      rows.splice(rows.indexOf(cur), 1);
+      mine.splice(i--, 1);
+    }
+  }
+}
+
+const OVERLAP = 'This setting already has an override at this level covering some of those years. Change or remove that one first.';
+
+export interface FakeData {
+  clients?: Client[];
+  people?: Person[];
+  relationships?: Relationship[];
+  cases?: Case[];
+  scenarios?: Scenario[];
+  profiles?: CasePersonProfile[];
+  overrides?: AssumptionOverride[];
+  incomes?: IncomeWithDetails[];
+  statePensions?: StatePension[];
+  dbPensions?: DbPension[];
+  annuities?: Annuity[];
+  scenarioEvents?: ScenarioEvent[];
+  clientOpens?: ClientOpen[];
+}
+
+function check<T>(schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } }, v: unknown): T {
+  const r = schema.safeParse(v);
+  if (!r.success) throw toRepositoryError(r.error);
+  return r.data;
+}
+
+export function fakeRepository(initial: FakeData = {}) {
+  const db = {
+    clients: [...(initial.clients ?? [])],
+    people: [...(initial.people ?? [])],
+    relationships: [...(initial.relationships ?? [])],
+    cases: [...(initial.cases ?? [])],
+    scenarios: [...(initial.scenarios ?? [])],
+    profiles: [...(initial.profiles ?? [])],
+    overrides: [...(initial.overrides ?? [])],
+    incomes: [...(initial.incomes ?? [])],
+    statePensions: [...(initial.statePensions ?? [])],
+    dbPensions: [...(initial.dbPensions ?? [])],
+    annuities: [...(initial.annuities ?? [])],
+    scenarioEvents: [...(initial.scenarioEvents ?? [])],
+    clientOpens: [...(initial.clientOpens ?? [])],
+  };
+
+  const findClient = (id: string) => {
+    const c = db.clients.find((x) => x.id === id);
+    if (!c) throw new RepositoryError('not_found', 'Record not found.');
+    return c;
+  };
+  const patchClient = (id: string, patch: Partial<Client>) => {
+    const c = findClient(id);
+    Object.assign(c, patch, { updatedAt: tick() });
+    return { ...c };
+  };
+
+  const patch = <T extends { id: string; updatedAt: string }>(rows: T[], id: string, values: Partial<T>): T => {
+    const row = rows.find((x) => x.id === id);
+    if (!row) throw new RepositoryError('not_found', 'Record not found.');
+    Object.assign(row, values, { updatedAt: tick() });
+    return { ...row };
+  };
+
+  const repo = {
+    clients: {
+      list: vi.fn(async ({ includeArchived = false } = {}) =>
+        db.clients
+          .filter((c) => includeArchived || !c.archivedAt)
+          .map((c) => ({ ...c }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      ),
+      get: vi.fn(async (id: string) => {
+        const c = db.clients.find((x) => x.id === id);
+        return c ? { ...c } : null;
+      }),
+      create: vi.fn(async (input: ClientCreate) => {
+        const v = check(ClientCreateSchema, input);
+        const c = makeClient(v);
+        db.clients.push(c);
+        return { ...c };
+      }),
+      update: vi.fn(async (id: string, patch: ClientUpdate) => patchClient(id, check(ClientUpdateSchema, patch))),
+      archive: vi.fn(async (id: string) => patchClient(id, { archivedAt: tick() })),
+      restore: vi.fn(async (id: string) => patchClient(id, { archivedAt: null })),
+    },
+    clientOpens: {
+      list: vi.fn(async () => [...db.clientOpens].sort((a, b) => b.lastOpenedAt.localeCompare(a.lastOpenedAt)).map((o) => ({ ...o }))),
+      markOpened: vi.fn(async (clientId: string) => {
+        const c = findClient(clientId);
+        const at = tick();
+        const row = db.clientOpens.find((o) => o.clientId === clientId);
+        if (row) row.lastOpenedAt = at;
+        else db.clientOpens.push({ clientId, ownerId: c.ownerId, lastOpenedAt: at });
+        return { clientId, ownerId: c.ownerId, lastOpenedAt: at };
+      }),
+    },
+    people: {
+      listAll: vi.fn(async ({ includeArchived = false } = {}) =>
+        db.people
+          .filter((p) => includeArchived || !p.archivedAt)
+          .sort((a, b) => Number(b.isClient) - Number(a.isClient) || a.createdAt.localeCompare(b.createdAt))
+          .map((p) => ({ ...p })),
+      ),
+      listByClient: vi.fn(async (clientId: string, { includeArchived = false } = {}) =>
+        db.people.filter((p) => p.clientId === clientId && (includeArchived || !p.archivedAt)).map((p) => ({ ...p })),
+      ),
+      create: vi.fn(async (input: PersonCreate) => {
+        const v = check(PersonCreateSchema, input);
+        const p = makePerson(v.clientId, v as Partial<Person>);
+        db.people.push(p);
+        return { ...p };
+      }),
+      update: vi.fn(async (id: string, values: PersonUpdate) => patch(db.people, id, check(PersonUpdateSchema, values) as Partial<Person>)),
+      archive: vi.fn(async (id: string) => patch(db.people, id, { archivedAt: tick() })),
+      restore: vi.fn(async (id: string) => patch(db.people, id, { archivedAt: null })),
+    },
+    relationships: {
+      listByClient: vi.fn(async (clientId: string) => db.relationships.filter((r) => r.clientId === clientId).map((r) => ({ ...r }))),
+      create: vi.fn(async (input: RelationshipCreate) => {
+        const v = check(RelationshipCreateSchema, input);
+        const r = makeRelationship(v.clientId, v.personId, v.relatedPersonId, v as Partial<Relationship>);
+        db.relationships.push(r);
+        return { ...r };
+      }),
+      update: vi.fn(async (id: string, values: RelationshipUpdate) =>
+        patch(db.relationships, id, check(RelationshipUpdateSchema, values) as Partial<Relationship>),
+      ),
+      delete: vi.fn(async (id: string) => {
+        const i = db.relationships.findIndex((r) => r.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.relationships.splice(i, 1);
+      }),
+    },
+    cases: {
+      listAll: vi.fn(async ({ includeArchived = false } = {}) =>
+        db.cases
+          .filter((c) => includeArchived || !c.archivedAt)
+          .sort((a, b) => b.valuationDate.localeCompare(a.valuationDate))
+          .map((c) => ({ ...c })),
+      ),
+      listByClient: vi.fn(async (clientId: string, { includeArchived = false } = {}) =>
+        db.cases
+          .filter((c) => c.clientId === clientId && (includeArchived || !c.archivedAt))
+          .sort((a, b) => b.valuationDate.localeCompare(a.valuationDate))
+          .map((c) => ({ ...c })),
+      ),
+      get: vi.fn(async (id: string) => {
+        const c = db.cases.find((x) => x.id === id);
+        return c ? { ...c } : null;
+      }),
+      /** Like create_case: the case plus its Base scenario. */
+      create: vi.fn(async (input: CaseCreate) => {
+        const v = check(CaseCreateSchema, input);
+        const c = makeCase(v.clientId, { name: v.name, valuationDate: v.valuationDate, startTaxYear: v.startTaxYear, notes: v.notes });
+        db.cases.push(c);
+        db.scenarios.push(makeScenario(c.id, { name: v.baseScenarioName }));
+        return { ...c };
+      }),
+      update: vi.fn(async (id: string, values: CaseUpdate) => patch(db.cases, id, check(CaseUpdateSchema, values) as Partial<Case>)),
+      archive: vi.fn(async (id: string) => patch(db.cases, id, { archivedAt: tick() })),
+      restore: vi.fn(async (id: string) => patch(db.cases, id, { archivedAt: null })),
+      /** Like clone_case: a draft copy plus copies of the current (and base) scenarios. */
+      clone: vi.fn(async (sourceId: string, input: CaseClone) => {
+        const v = check(CaseCloneSchema, input);
+        const src = db.cases.find((x) => x.id === sourceId);
+        if (!src) throw new RepositoryError('not_found', 'Record not found.');
+        const c = makeCase(src.clientId, { ...v, status: 'draft', clonedFromCaseId: src.id, notes: src.notes });
+        db.cases.push(c);
+        const newScenario = new Map<string, string>();
+        for (const s of db.scenarios.filter((x) => x.caseId === src.id && (!x.archivedAt || x.isBase))) {
+          const copy = makeScenario(c.id, { ...s, id: newId(), caseId: c.id, clonedFromScenarioId: s.id, archivedAt: null });
+          db.scenarios.push(copy);
+          newScenario.set(s.id, copy.id);
+        }
+        for (const o of db.overrides.filter((x) => x.caseId === src.id && (x.scope === 'case' || newScenario.has(x.scenarioId!)))) {
+          db.overrides.push(makeOverride({ ...o, id: newId(), caseId: c.id, scenarioId: o.scenarioId ? newScenario.get(o.scenarioId)! : null }));
+        }
+        for (const p of db.profiles.filter((x) => x.caseId === src.id)) {
+          db.profiles.push(makeProfile(c, p.personId, { ageAtDeath: p.ageAtDeath }));
+        }
+        const newPension = new Map<string, string>();
+        for (const sp of db.statePensions.filter((x) => x.caseId === src.id)) {
+          const copy = makeStatePension(c, sp.personId, { ...sp, id: newId(), caseId: c.id });
+          db.statePensions.push(copy);
+          newPension.set(sp.id, copy.id);
+        }
+        for (const d of db.dbPensions.filter((x) => x.caseId === src.id)) {
+          const copy = makeDbPension(c, d.personId, { ...d, id: newId(), caseId: c.id });
+          db.dbPensions.push(copy);
+          newPension.set(d.id, copy.id);
+        }
+        // scenario choices, pointing at the copied scenarios and pensions
+        for (const e of db.scenarioEvents.filter((x) => x.caseId === src.id && newScenario.has(x.scenarioId))) {
+          db.scenarioEvents.push(makeScenarioEvent({ id: newScenario.get(e.scenarioId)!, caseId: c.id }, {
+            ...e, id: newId(), statePensionId: e.statePensionId && newPension.get(e.statePensionId)!, dbPensionId: e.dbPensionId && newPension.get(e.dbPensionId)!,
+            caseId: c.id, scenarioId: newScenario.get(e.scenarioId)!,
+          }));
+        }
+        for (const a of db.annuities.filter((x) => x.caseId === src.id)) {
+          db.annuities.push(makeAnnuity(c, a.personId, { ...a, id: newId(), caseId: c.id }));
+        }
+        return { ...c };
+      }),
+    },
+    scenarios: {
+      listAll: vi.fn(async ({ includeArchived = false } = {}) =>
+        db.scenarios
+          .filter((x) => includeArchived || !x.archivedAt)
+          .sort((a, b) => Number(b.isBase) - Number(a.isBase) || a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))
+          .map((x) => ({ ...x })),
+      ),
+      listByCase: vi.fn(async (caseId: string, { includeArchived = false } = {}) =>
+        db.scenarios
+          .filter((x) => x.caseId === caseId && (includeArchived || !x.archivedAt))
+          .sort((a, b) => Number(b.isBase) - Number(a.isBase) || a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))
+          .map((x) => ({ ...x })),
+      ),
+      create: vi.fn(async (input: ScenarioCreate) => {
+        const v = check(ScenarioCreateSchema, input);
+        const sc = makeScenario(v.caseId, { ...v, isBase: false });
+        db.scenarios.push(sc);
+        return { ...sc };
+      }),
+      update: vi.fn(async (id: string, values: ScenarioUpdate) => patch(db.scenarios, id, check(ScenarioUpdateSchema, values) as Partial<Scenario>)),
+      /** Like the database rule: the base can't be archived. */
+      archive: vi.fn(async (id: string) => {
+        if (db.scenarios.find((x) => x.id === id)?.isBase) {
+          throw new RepositoryError('constraint', 'A case must always have one base scenario. Make another scenario the base first.');
+        }
+        return patch(db.scenarios, id, { archivedAt: tick() });
+      }),
+      restore: vi.fn(async (id: string) => patch(db.scenarios, id, { archivedAt: null })),
+      duplicate: vi.fn(async (id: string, input: ScenarioDuplicate) => {
+        const v = check(ScenarioDuplicateSchema, input);
+        const src = db.scenarios.find((x) => x.id === id);
+        if (!src) throw new RepositoryError('not_found', 'Record not found.');
+        const max = Math.max(0, ...db.scenarios.filter((x) => x.caseId === src.caseId).map((x) => x.sortOrder));
+        const sc = makeScenario(src.caseId, {
+          name: v.name, isBase: false, description: src.description, sortOrder: max + 1, clonedFromScenarioId: src.id,
+        });
+        db.scenarios.push(sc);
+        for (const o of db.overrides.filter((x) => x.scenarioId === src.id)) db.overrides.push(makeOverride({ ...o, id: newId(), scenarioId: sc.id }));
+        for (const e of db.scenarioEvents.filter((x) => x.scenarioId === src.id)) db.scenarioEvents.push(makeScenarioEvent(sc, { ...e, id: newId(), scenarioId: sc.id }));
+        return { ...sc };
+      }),
+      setBase: vi.fn(async (id: string) => {
+        const target = db.scenarios.find((x) => x.id === id);
+        if (!target) throw new RepositoryError('not_found', 'Record not found.');
+        for (const x of db.scenarios) if (x.caseId === target.caseId && x.isBase && x.id !== id) patch(db.scenarios, x.id, { isBase: false });
+        return patch(db.scenarios, id, { isBase: true });
+      }),
+    },
+    profiles: {
+      listAll: vi.fn(async () => db.profiles.map((p) => ({ ...p }))),
+      listByCase: vi.fn(async (caseId: string) => db.profiles.filter((p) => p.caseId === caseId).map((p) => ({ ...p }))),
+      /** Upsert on (case, person), like the real one. */
+      setAgeAtDeath: vi.fn(async (input: AgeAtDeathSet) => {
+        const v = check(AgeAtDeathSetSchema, input);
+        const existing = db.profiles.find((p) => p.caseId === v.caseId && p.personId === v.personId);
+        if (existing) return patch(db.profiles, existing.id, { ageAtDeath: v.ageAtDeath });
+        const p = makeProfile({ id: v.caseId, clientId: v.clientId }, v.personId, { ageAtDeath: v.ageAtDeath });
+        db.profiles.push(p);
+        return { ...p };
+      }),
+    },
+    incomes: {
+      listAll: vi.fn(async () => db.incomes.map((i) => structuredClone(i))),
+      listByCase: vi.fn(async (caseId: string) => db.incomes.filter((i) => i.caseId === caseId).map((i) => structuredClone(i))),
+      /** Like save_income: the whole record and its details are replaced; details of another type are dropped. */
+      save: vi.fn(async (id: string | null, input: IncomeSave) => {
+        const { employment, selfEmployment, ...v } = check(IncomeSaveSchema, input);
+        const old = id ? db.incomes.find((i) => i.id === id) : undefined;
+        if (id && !old) throw new RepositoryError('not_found', 'Record not found.');
+        const row = makeIncome({ id: v.caseId, clientId: v.clientId }, v.personId, {
+          ...v, id: old?.id, createdAt: old?.createdAt, employment, selfEmployment,
+        });
+        if (old) db.incomes.splice(db.incomes.indexOf(old), 1, row);
+        else db.incomes.push(row);
+        return structuredClone(row);
+      }),
+      delete: vi.fn(async (id: string) => {
+        const i = db.incomes.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.incomes.splice(i, 1);
+      }),
+    },
+    dbPensions: {
+      listAll: vi.fn(async () => db.dbPensions.map((x) => ({ ...x }))),
+      listByCase: vi.fn(async (caseId: string) => db.dbPensions.filter((x) => x.caseId === caseId).map((x) => ({ ...x }))),
+      /** Like the real one: every field is replaced. */
+      save: vi.fn(async (id: string | null, input: DbPensionSave) => {
+        const v = check(DbPensionSaveSchema, input);
+        if (id) return patch(db.dbPensions, id, v);
+        const row = makeDbPension({ id: v.caseId, clientId: v.clientId }, v.personId, v);
+        db.dbPensions.push(row);
+        return { ...row };
+      }),
+      delete: vi.fn(async (id: string) => {
+        const i = db.dbPensions.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.dbPensions.splice(i, 1);
+        // the database cascades to the scenario choices about it
+        for (let j = db.scenarioEvents.length - 1; j >= 0; j--) if (db.scenarioEvents[j].dbPensionId === id) db.scenarioEvents.splice(j, 1);
+      }),
+    },
+    annuities: {
+      listAll: vi.fn(async () => db.annuities.map((x) => ({ ...x }))),
+      listByCase: vi.fn(async (caseId: string) => db.annuities.filter((x) => x.caseId === caseId).map((x) => ({ ...x }))),
+      /** Like the real one: every field is replaced. */
+      save: vi.fn(async (id: string | null, input: AnnuitySave) => {
+        const v = check(AnnuitySaveSchema, input);
+        if (id) return patch(db.annuities, id, v);
+        const row = makeAnnuity({ id: v.caseId, clientId: v.clientId }, v.personId, v);
+        db.annuities.push(row);
+        return { ...row };
+      }),
+      delete: vi.fn(async (id: string) => {
+        const i = db.annuities.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.annuities.splice(i, 1);
+      }),
+    },
+    scenarioEvents: {
+      listAll: vi.fn(async () => db.scenarioEvents.map((x) => ({ ...x }))),
+      listByCase: vi.fn(async (caseId: string) => db.scenarioEvents.filter((x) => x.caseId === caseId).map((x) => ({ ...x }))),
+      /** Like the real one: every field is replaced; one choice per pension per scenario. */
+      save: vi.fn(async (id: string | null, input: ScenarioEventSave) => {
+        const v = check(ScenarioEventSaveSchema, input);
+        const row = {
+          statePensionId: null, dbPensionId: null, ...v, params: { ...v.params } as Record<string, unknown>,
+        };
+        if (id) return patch(db.scenarioEvents, id, row);
+        const clash = db.scenarioEvents.some((x) => x.scenarioId === row.scenarioId
+          && ((row.statePensionId && x.statePensionId === row.statePensionId) || (row.dbPensionId && x.dbPensionId === row.dbPensionId)));
+        if (clash) throw new RepositoryError('conflict', 'This scenario already has a choice for this pension.');
+        const made = makeScenarioEvent({ id: row.scenarioId, caseId: row.caseId }, row);
+        db.scenarioEvents.push(made);
+        return { ...made };
+      }),
+      delete: vi.fn(async (id: string) => {
+        const i = db.scenarioEvents.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.scenarioEvents.splice(i, 1);
+      }),
+    },
+    statePensions: {
+      listAll: vi.fn(async () => db.statePensions.map((x) => ({ ...x }))),
+      listByCase: vi.fn(async (caseId: string) => db.statePensions.filter((x) => x.caseId === caseId).map((x) => ({ ...x }))),
+      /** Upsert on (case, person), like the real one: every field is replaced. */
+      save: vi.fn(async (input: StatePensionSave) => {
+        const v = check(StatePensionSaveSchema, input);
+        const existing = db.statePensions.find((x) => x.caseId === v.caseId && x.personId === v.personId);
+        if (existing) return patch(db.statePensions, existing.id, v);
+        const row = makeStatePension({ id: v.caseId, clientId: v.clientId }, v.personId, v);
+        db.statePensions.push(row);
+        return { ...row };
+      }),
+      delete: vi.fn(async (id: string) => {
+        const i = db.statePensions.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.statePensions.splice(i, 1);
+        // the database cascades to the scenario choices about it
+        for (let j = db.scenarioEvents.length - 1; j >= 0; j--) if (db.scenarioEvents[j].statePensionId === id) db.scenarioEvents.splice(j, 1);
+      }),
+    },
+    overrides: {
+      listAll: vi.fn(async () => db.overrides.map((o) => ({ ...o }))),
+      listGlobal: vi.fn(async () => db.overrides.filter((o) => o.scope === 'global').map((o) => ({ ...o }))),
+      listForCase: vi.fn(async (caseId: string) => db.overrides.filter((o) => o.scope === 'global' || o.caseId === caseId).map((o) => ({ ...o }))),
+      create: vi.fn(async (input: AssumptionOverrideCreate) => {
+        const v = check(AssumptionOverrideCreateSchema, input);
+        if (db.overrides.some((o) => overlaps(o, v))) throw new RepositoryError('conflict', OVERLAP);
+        const o = makeOverride(v);
+        db.overrides.push(o);
+        return { ...o };
+      }),
+      set: vi.fn(async (input: AssumptionOverrideCreate) => {
+        const v = check(AssumptionOverrideCreateSchema, input);
+        paint(db.overrides, v, v.uprateBy != null, { value: v.value, note: v.note, uprateBy: v.uprateBy });
+      }),
+      clear: vi.fn(async (input: AssumptionOverrideClear) => {
+        const v = check(AssumptionOverrideClearSchema, input);
+        paint(db.overrides, v, v.rules);
+      }),
+      update: vi.fn(async (id: string, values: AssumptionOverrideUpdate) => {
+        const v = check(AssumptionOverrideUpdateSchema, values);
+        const row = db.overrides.find((o) => o.id === id);
+        if (!row) throw new RepositoryError('not_found', 'Record not found.');
+        const problem =
+          v.uprateBy !== undefined && row.uprateBy == null ? 'A value can’t be changed into an uprating rule'
+          : v.value === undefined && v.uprateBy === undefined ? null
+          : checkOverrideValue(row.key, v.uprateBy ?? row.uprateBy, v.value ?? row.value);
+        if (problem) throw new RepositoryError('validation', problem);
+        const next = { ...row, ...v };
+        if (db.overrides.some((o) => o.id !== id && overlaps(o, next))) throw new RepositoryError('conflict', OVERLAP);
+        return patch(db.overrides, id, v as Partial<AssumptionOverride>);
+      }),
+      delete: vi.fn(async (id: string) => {
+        const i = db.overrides.findIndex((o) => o.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.overrides.splice(i, 1);
+      }),
+    },
+  };
+
+  return { repo, db, repository: repo as unknown as CashFlowRepository };
+}

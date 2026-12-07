@@ -1,7 +1,7 @@
 import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Outlet } from 'react-router';
-import type { Scenario, CarryForwardYear, GoalMode } from '@calc/core';
+import type { Scenario, CarryForwardYear, GoalMode, LoanPlan } from '@calc/core';
 
 export type { Scenario, CarryForwardYear };
 
@@ -14,7 +14,7 @@ function useCalculatorStateInternal() {
   const [rentalProfit, setRentalProfit] = useState(0);
   const [dividendIncome, setDividendIncome] = useState(0);
   const [hasStudentLoan, setHasStudentLoan] = useState(false);
-  const [showDetails, setShowDetails] = useState(true);
+  const [studentLoanPlan, setStudentLoanPlan] = useState<LoanPlan>(2);
 
   // ─── Goal planner state ───────────────────────────────────────────────────
   const [goalMode, setGoalMode] = useState<GoalMode>('take-home');
@@ -23,9 +23,9 @@ function useCalculatorStateInternal() {
   const [goalTaxBandIdx, setGoalTaxBandIdx] = useState(0);
   const [goalPsaIdx, setGoalPsaIdx] = useState(0);
 
-  // ─── Panel collapse state ─────────────────────────────────────────────────
-  const [plannerOpen, setPlannerOpen] = useState(true);
-  const [scenariosOpen, setScenariosOpen] = useState(true);
+  // ─── Panel collapse state (closed to start, as in the FAT-149 mockup) ──────
+  const [plannerOpen, setPlannerOpen] = useState(false);
+  const [scenariosOpen, setScenariosOpen] = useState(false);
 
   // ─── Scenario comparison state ────────────────────────────────────────────
   const [scenarios, setScenarios] = useState<Scenario[]>([
@@ -39,7 +39,7 @@ function useCalculatorStateInternal() {
   const [salarySacrifice, setSalarySacrifice] = useState(0);
 
   // ─── Carry forward state ──────────────────────────────────────────────────
-  const [carryForwardOpen, setCarryForwardOpen] = useState(true);
+  const [carryForwardOpen, setCarryForwardOpen] = useState(false);
   const [carryForward, setCarryForward] = useState<CarryForwardYear[]>([
     { allowance: 60000, used: 0 },
     { allowance: 60000, used: 0 },
@@ -55,7 +55,7 @@ function useCalculatorStateInternal() {
     rentalProfit, setRentalProfit,
     dividendIncome, setDividendIncome,
     hasStudentLoan, setHasStudentLoan,
-    showDetails, setShowDetails,
+    studentLoanPlan, setStudentLoanPlan,
     goalMode, setGoalMode,
     goalTargetMonthly, setGoalTargetMonthly,
     goalFloorMonthly, setGoalFloorMonthly,

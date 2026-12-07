@@ -44,7 +44,7 @@ export default function Admin() {
               }
               onFocus={e => { if (Number(e.target.value) === 0) e.target.select(); }}
               className="w-28 text-right border border-black/15 rounded-lg px-3 py-1.5 text-sm text-[#1a1a18] outline-none focus:border-[#1d4e3a] focus:ring-1 focus:ring-[#1d4e3a]/20 bg-white"
-              step={isString ? undefined : key.startsWith('C') || key === 'SL_R' || key.startsWith('TR') ? '0.1' : '1'}
+              step={isString ? undefined : key.startsWith('C') || key === 'SL_R' || key === 'SL5_R' || key.startsWith('TR') ? '0.1' : '1'}
             />
           )}
           {suffix && <span className="text-sm text-[#4a4a46]">{suffix}</span>}
@@ -108,7 +108,6 @@ export default function Admin() {
         <section className="bg-white rounded-2xl border border-black/10 p-6 shadow-sm">
           <h2 className="text-xs uppercase tracking-wider text-[#8a8a84] mb-4">General</h2>
           {field('TAX_YEAR', 'Tax year', 'The tax year this configuration applies to, e.g. 2024/25')}
-          {field('SL_PLAN', 'Student loan plan name', 'Display name for the student loan plan, e.g. Plan 2')}
         </section>
 
         <section className="bg-white rounded-2xl border border-black/10 p-6 shadow-sm">
@@ -146,8 +145,10 @@ export default function Admin() {
 
         <section className="bg-white rounded-2xl border border-black/10 p-6 shadow-sm">
           <h2 className="text-xs uppercase tracking-wider text-[#8a8a84] mb-4">Student Loan</h2>
-          {field('SL_T', 'Repayment threshold', 'Annual earnings above which student loan repayments begin', '£')}
-          {field('SL_R', 'Repayment rate', 'Percentage of earnings above the threshold that is repaid', undefined, '%')}
+          {field('SL_T', 'Plan 2 repayment threshold', 'Annual earnings above which Plan 2 student loan repayments begin', '£')}
+          {field('SL_R', 'Plan 2 repayment rate', 'Percentage of earnings above the Plan 2 threshold that is repaid', undefined, '%')}
+          {field('SL5_T', 'Plan 5 repayment threshold', 'Annual earnings above which Plan 5 student loan repayments begin', '£')}
+          {field('SL5_R', 'Plan 5 repayment rate', 'Percentage of earnings above the Plan 5 threshold that is repaid', undefined, '%')}
           {field('SL_UNEARNED_THRESHOLD', 'Unearned income de minimis', 'If combined unearned income (savings interest + rental profit) exceeds this, the entire amount counts toward student loan repayment income (not just the excess)', '£')}
         </section>
 

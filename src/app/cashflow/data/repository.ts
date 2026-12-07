@@ -1,0 +1,558 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { z } from 'zod';
+import {
+  AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideSchema, AssumptionOverrideUpdateSchema, checkOverrideValue,
+  type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
+  AgeAtDeathSetSchema, CasePersonProfileSchema, type AgeAtDeathSet, type CasePersonProfile,
+  EmploymentDetailsSchema, IncomeSaveSchema, IncomeSchema, SelfEmploymentDetailsSchema, type IncomeSave, type IncomeWithDetails,
+  CaseCloneSchema, CaseCreateSchema, CaseSchema, CaseUpdateSchema,
+  ClientCreateSchema, ClientOpenSchema, ClientSchema, ClientUpdateSchema,
+  PersonCreateSchema, PersonSchema, PersonUpdateSchema,
+  RelationshipCreateSchema, RelationshipSchema, RelationshipUpdateSchema,
+  ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioSchema, ScenarioUpdateSchema,
+  StatePensionSaveSchema, StatePensionSchema, type StatePension, type StatePensionSave,
+  DbPensionSaveSchema, DbPensionSchema, type DbPension, type DbPensionSave,
+  AnnuitySaveSchema, AnnuitySchema, type Annuity, type AnnuitySave,
+  ScenarioEventSaveSchema, ScenarioEventSchema, type ScenarioEvent, type ScenarioEventSave,
+  type Case, type CaseClone, type CaseCreate, type CaseUpdate,
+  type Client, type ClientCreate, type ClientOpen, type ClientUpdate,
+  type Person, type PersonCreate, type PersonUpdate,
+  type Relationship, type RelationshipCreate, type RelationshipUpdate,
+  type Scenario, type ScenarioCreate, type ScenarioDuplicate, type ScenarioUpdate,
+} from '@calc/core/cashflow';
+import type { Database } from './database.types';
+import { camelize, snakeize } from './caseConvert';
+import { fromDatabaseError, RepositoryError, toRepositoryError } from './errors';
+import { getSupabase } from './supabaseClient';
+
+type Db = SupabaseClient<Database>;
+type Table = keyof Database['public']['Tables'];
+type Result = { data: unknown; error: { code?: string; message?: string } | null };
+
+export interface ListOptions {
+  /** Include archived records (hidden by default). */
+  includeArchived?: boolean;
+}
+
+/** Validate input before anything is sent. */
+function validate<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
+  const result = schema.safeParse(input);
+  if (!result.success) throw toRepositoryError(result.error);
+  return result.data;
+}
+
+function ensureChanges(patch: object) {
+  if (Object.values(patch).every((v) => v === undefined)) {
+    throw new RepositoryError('validation', 'Nothing to update.');
+  }
+}
+
+/** Check a Supabase result and convert rows to camelCase domain objects. */
+function rows<T>(schema: z.ZodType<T>, { data, error }: Result): T[] {
+  if (error) throw fromDatabaseError(error);
+  return ((data as object[] | null) ?? []).map((r) => schema.parse(camelize(r)));
+}
+
+function one<T>(schema: z.ZodType<T>, { data, error }: Result): T {
+  if (error) throw fromDatabaseError(error);
+  if (!data) throw new RepositoryError('not_found', 'Record not found.');
+  return schema.parse(camelize(data as object));
+}
+
+function maybeOne<T>(schema: z.ZodType<T>, { data, error }: Result): T | null {
+  if (error) throw fromDatabaseError(error);
+  return data ? schema.parse(camelize(data as object)) : null;
+}
+
+/** Wrap so callers only ever see RepositoryError. */
+async function run<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    throw toRepositoryError(e);
+  }
+}
+
+// Shared create / get / update / archive for the simple tables.
+function crud<T>(db: Db, table: Table, schema: z.ZodType<T>) {
+  // Casts: the generic table name loses supabase-js's per-table typing; the
+  // schemas and the drift check (driftCheck.ts) keep the shapes honest.
+  const from = () => db.from(table) as unknown as ReturnType<Db['from']>;
+  return {
+    async insert(values: Record<string, unknown>): Promise<T> {
+      return one(schema, await from().insert(values as never).select().single());
+    },
+    async get(id: string): Promise<T | null> {
+      return maybeOne(schema, await from().select('*').eq('id', id).maybeSingle());
+    },
+    async update(id: string, values: Record<string, unknown>): Promise<T> {
+      return one(schema, await from().update(values as never).eq('id', id).select().single());
+    },
+  };
+}
+
+/**
+ * An income with its details. Each details table has two foreign keys to
+ * incomes, (id, owner_id) and (id, income_type), so the embed must name one
+ * or PostgREST refuses the query (PGRST201). Checked against the live API by
+ * tests/live/cashflowLiveQueries.test.ts.
+ */
+export const INCOME_SELECT =
+  '*, employment_details!employment_details_income_id_owner_id_fkey(*), self_employment_details!self_employment_details_income_id_owner_id_fkey(*)';
+
+/** A row from incomes with its embedded 1:1 details (PostgREST returns an object, or null). */
+function toIncomeWithDetails(row: Record<string, unknown>): IncomeWithDetails {
+  const { employment_details: e, self_employment_details: se, ...income } = row;
+  const embedded = (v: unknown) => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null)) as object | null;
+  const emp = embedded(e);
+  const self = embedded(se);
+  return {
+    ...IncomeSchema.parse(camelize(income)),
+    employment: emp ? EmploymentDetailsSchema.parse(camelize(emp)) : null,
+    selfEmployment: self ? SelfEmploymentDetailsSchema.parse(camelize(self)) : null,
+  };
+}
+
+export function createCashFlowRepository(db: Db = getSupabase()) {
+  const clientsT = crud(db, 'clients', ClientSchema);
+  const peopleT = crud(db, 'people', PersonSchema);
+  const relationshipsT = crud(db, 'relationships', RelationshipSchema);
+  const casesT = crud(db, 'cases', CaseSchema);
+  const scenariosT = crud(db, 'scenarios', ScenarioSchema);
+  const overridesT = crud(db, 'assumption_overrides', AssumptionOverrideSchema);
+  const now = () => new Date().toISOString();
+
+  return {
+    clients: {
+      list: ({ includeArchived = false }: ListOptions = {}): Promise<Client[]> =>
+        run(async () => {
+          let q = db.from('clients').select('*');
+          if (!includeArchived) q = q.is('archived_at', null);
+          return rows(ClientSchema, await q.order('name'));
+        }),
+      get: (id: string) => run(() => clientsT.get(id)),
+      create: (input: ClientCreate) => run(() => clientsT.insert(snakeize(validate(ClientCreateSchema, input)))),
+      update: (id: string, patch: ClientUpdate) =>
+        run(() => {
+          const v = validate(ClientUpdateSchema, patch);
+          ensureChanges(v);
+          return clientsT.update(id, snakeize(v));
+        }),
+      archive: (id: string) => run(() => clientsT.update(id, { archived_at: now() })),
+      restore: (id: string) => run(() => clientsT.update(id, { archived_at: null })),
+    },
+
+    /** When each client was last opened (FAT-152), for the Clients table and Home. */
+    clientOpens: {
+      list: (): Promise<ClientOpen[]> =>
+        run(async () => rows(ClientOpenSchema, await db.from('client_opens').select('*').order('last_opened_at', { ascending: false }))),
+      /** Stamps the client as opened now (the database's clock). */
+      markOpened: (clientId: string): Promise<ClientOpen> =>
+        run(async () => one(ClientOpenSchema, await db.rpc('mark_client_opened', { p_client_id: clientId }))),
+    },
+
+    people: {
+      /** Everyone in every household, for the Clients table (one request, not one per client). */
+      listAll: ({ includeArchived = false }: ListOptions = {}): Promise<Person[]> =>
+        run(async () => {
+          let q = db.from('people').select('*');
+          if (!includeArchived) q = q.is('archived_at', null);
+          return rows(PersonSchema, await q.order('is_client', { ascending: false }).order('created_at'));
+        }),
+      listByClient: (clientId: string, { includeArchived = false }: ListOptions = {}): Promise<Person[]> =>
+        run(async () => {
+          let q = db.from('people').select('*').eq('client_id', clientId);
+          if (!includeArchived) q = q.is('archived_at', null);
+          return rows(PersonSchema, await q.order('is_client', { ascending: false }).order('created_at'));
+        }),
+      get: (id: string) => run(() => peopleT.get(id)),
+      create: (input: PersonCreate) => run(() => peopleT.insert(snakeize(validate(PersonCreateSchema, input)))),
+      update: (id: string, patch: PersonUpdate) =>
+        run(() => {
+          const v = validate(PersonUpdateSchema, patch);
+          ensureChanges(v);
+          return peopleT.update(id, snakeize(v));
+        }),
+      archive: (id: string) => run(() => peopleT.update(id, { archived_at: now() })),
+      restore: (id: string) => run(() => peopleT.update(id, { archived_at: null })),
+    },
+
+    relationships: {
+      listByClient: (clientId: string): Promise<Relationship[]> =>
+        run(async () =>
+          rows(RelationshipSchema, await db.from('relationships').select('*').eq('client_id', clientId).order('created_at')),
+        ),
+      create: (input: RelationshipCreate) =>
+        run(() => relationshipsT.insert(snakeize(validate(RelationshipCreateSchema, input)))),
+      update: (id: string, patch: RelationshipUpdate) =>
+        run(() => {
+          const v = validate(RelationshipUpdateSchema, patch);
+          ensureChanges(v);
+          return relationshipsT.update(id, snakeize(v));
+        }),
+      /** Relationships are deleted outright (no archive). */
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('relationships').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    cases: {
+      /** Every case for every client, newest valuation first, for the Clients table. */
+      listAll: ({ includeArchived = false }: ListOptions = {}): Promise<Case[]> =>
+        run(async () => {
+          let q = db.from('cases').select('*');
+          if (!includeArchived) q = q.is('archived_at', null);
+          return rows(CaseSchema, await q.order('valuation_date', { ascending: false }));
+        }),
+      listByClient: (clientId: string, { includeArchived = false }: ListOptions = {}): Promise<Case[]> =>
+        run(async () => {
+          let q = db.from('cases').select('*').eq('client_id', clientId);
+          if (!includeArchived) q = q.is('archived_at', null);
+          return rows(CaseSchema, await q.order('valuation_date', { ascending: false }));
+        }),
+      get: (id: string) => run(() => casesT.get(id)),
+      /** Creates the case and its Base scenario in one transaction. */
+      create: (input: CaseCreate): Promise<Case> =>
+        run(async () => {
+          const v = validate(CaseCreateSchema, input);
+          return one(
+            CaseSchema,
+            await db.rpc('create_case', {
+              p_client_id: v.clientId,
+              p_name: v.name,
+              p_valuation_date: v.valuationDate,
+              p_start_tax_year: v.startTaxYear,
+              p_base_scenario_name: v.baseScenarioName,
+              ...(v.notes ? { p_notes: v.notes } : {}),
+            }),
+          );
+        }),
+      update: (id: string, patch: CaseUpdate) =>
+        run(() => {
+          const v = validate(CaseUpdateSchema, patch);
+          ensureChanges(v);
+          return casesT.update(id, snakeize(v));
+        }),
+      /** Deep-copies a case (as a draft) and its current scenarios into a new case, in one transaction. */
+      clone: (sourceCaseId: string, input: CaseClone): Promise<Case> =>
+        run(async () => {
+          const v = validate(CaseCloneSchema, input);
+          return one(
+            CaseSchema,
+            await db.rpc('clone_case', {
+              p_source_case_id: sourceCaseId,
+              p_name: v.name,
+              p_valuation_date: v.valuationDate,
+              p_start_tax_year: v.startTaxYear,
+            }),
+          );
+        }),
+      archive: (id: string) => run(() => casesT.update(id, { archived_at: now() })),
+      restore: (id: string) => run(() => casesT.update(id, { archived_at: null })),
+    },
+
+    scenarios: {
+      /** Every scenario in every case, base first, for the Clients table. */
+      listAll: ({ includeArchived = false }: ListOptions = {}): Promise<Scenario[]> =>
+        run(async () => {
+          let q = db.from('scenarios').select('*');
+          if (!includeArchived) q = q.is('archived_at', null);
+          return rows(ScenarioSchema, await q.order('is_base', { ascending: false }).order('sort_order').order('created_at'));
+        }),
+      listByCase: (caseId: string, { includeArchived = false }: ListOptions = {}): Promise<Scenario[]> =>
+        run(async () => {
+          let q = db.from('scenarios').select('*').eq('case_id', caseId);
+          if (!includeArchived) q = q.is('archived_at', null);
+          return rows(ScenarioSchema, await q.order('is_base', { ascending: false }).order('sort_order').order('created_at'));
+        }),
+      get: (id: string) => run(() => scenariosT.get(id)),
+      create: (input: ScenarioCreate) =>
+        run(() => scenariosT.insert(snakeize(validate(ScenarioCreateSchema, input)))),
+      update: (id: string, patch: ScenarioUpdate) =>
+        run(() => {
+          const v = validate(ScenarioUpdateSchema, patch);
+          ensureChanges(v);
+          return scenariosT.update(id, snakeize(v));
+        }),
+      /** The base scenario can't be archived (make another the base first). */
+      archive: (id: string) => run(() => scenariosT.update(id, { archived_at: now() })),
+      restore: (id: string) => run(() => scenariosT.update(id, { archived_at: null })),
+      /** Copies a scenario and its decisions into the same case, at the end (never as the base). */
+      duplicate: (id: string, input: ScenarioDuplicate): Promise<Scenario> =>
+        run(async () => {
+          const v = validate(ScenarioDuplicateSchema, input);
+          return one(ScenarioSchema, await db.rpc('duplicate_scenario', { p_source_scenario_id: id, p_name: v.name }));
+        }),
+      /** Makes this scenario the case's base; the previous base becomes an ordinary scenario. */
+      setBase: (id: string): Promise<Scenario> =>
+        run(async () => one(ScenarioSchema, await db.rpc('set_base_scenario', { p_scenario_id: id }))),
+    },
+
+    /** Per-case facts about people (FAT-48: age at death). A row exists only once something is overridden. */
+    profiles: {
+      /** Every case's profiles, for Home's projections (FAT-156); read-only, ordered as listByCase. */
+      listAll: (): Promise<CasePersonProfile[]> =>
+        run(async () => rows(CasePersonProfileSchema, await db.from('case_person_profiles').select('*').order('created_at'))),
+      listByCase: (caseId: string): Promise<CasePersonProfile[]> =>
+        run(async () =>
+          rows(CasePersonProfileSchema, await db.from('case_person_profiles').select('*').eq('case_id', caseId).order('created_at')),
+        ),
+      /** Sets the age at death, or clears it (null) to go back to the ONS default. */
+      setAgeAtDeath: (input: AgeAtDeathSet): Promise<CasePersonProfile> =>
+        run(async () => {
+          const v = validate(AgeAtDeathSetSchema, input);
+          return one(
+            CasePersonProfileSchema,
+            await db
+              .from('case_person_profiles')
+              .upsert(snakeize(v) as never, { onConflict: 'case_id,person_id' })
+              .select()
+              .single(),
+          );
+        }),
+    },
+
+    /** Income facts (FAT-20). An income and its type's details are saved together, atomically. */
+    incomes: {
+      /** Every case's incomes with their details, for Home's projections (FAT-156); read-only, ordered as listByCase. */
+      listAll: (): Promise<IncomeWithDetails[]> =>
+        run(async () => {
+          const { data, error } = await db.from('incomes').select(INCOME_SELECT).order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return ((data as Record<string, unknown>[] | null) ?? []).map(toIncomeWithDetails);
+        }),
+      listByCase: (caseId: string): Promise<IncomeWithDetails[]> =>
+        run(async () => {
+          const { data, error } = await db
+            .from('incomes')
+            .select(INCOME_SELECT)
+            .eq('case_id', caseId)
+            .order('created_at')
+            .order('id');
+          if (error) throw fromDatabaseError(error);
+          return ((data as Record<string, unknown>[] | null) ?? []).map(toIncomeWithDetails);
+        }),
+      /** Creates (id null) or replaces an income and its details. */
+      save: (id: string | null, input: IncomeSave): Promise<IncomeWithDetails> =>
+        run(async () => {
+          const { employment, selfEmployment, ...income } = validate(IncomeSaveSchema, input);
+          const details = employment ?? selfEmployment;
+          const saved = one(
+            IncomeSchema,
+            await db.rpc('save_income', {
+              p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
+              p_income: snakeize(income) as never,
+              ...(details ? { p_details: snakeize(details) as never } : {}),
+            }),
+          );
+          const { data, error } = await db
+            .from('incomes')
+            .select(INCOME_SELECT)
+            .eq('id', saved.id)
+            .single();
+          if (error) throw fromDatabaseError(error);
+          return toIncomeWithDetails(data as Record<string, unknown>);
+        }),
+      /** Incomes are deleted outright (a cloned case is the history); details go with them. */
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('incomes').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /** State Pension facts (FAT-63): one per person per case. The engine works out the income. */
+    statePensions: {
+      /** Every case's State Pensions, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<StatePension[]> =>
+        run(async () => rows(StatePensionSchema, await db.from('state_pensions').select('*').order('created_at').order('id'))),
+      listByCase: (caseId: string): Promise<StatePension[]> =>
+        run(async () =>
+          rows(StatePensionSchema, await db.from('state_pensions').select('*').eq('case_id', caseId).order('created_at').order('id')),
+        ),
+      /** Creates or replaces the person's State Pension for the case (every field is saved). */
+      save: (input: StatePensionSave): Promise<StatePension> =>
+        run(async () => {
+          const v = validate(StatePensionSaveSchema, input);
+          return one(
+            StatePensionSchema,
+            await db.from('state_pensions').upsert(snakeize(v) as never, { onConflict: 'case_id,person_id' }).select().single(),
+          );
+        }),
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('state_pensions').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /** Defined benefit pensions (FAT-64): several per person per case. The engine works out the income and tax-free cash. */
+    dbPensions: {
+      /** Every case's schemes, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<DbPension[]> =>
+        run(async () => rows(DbPensionSchema, await db.from('db_pensions').select('*').order('created_at').order('id'))),
+      listByCase: (caseId: string): Promise<DbPension[]> =>
+        run(async () => rows(DbPensionSchema, await db.from('db_pensions').select('*').eq('case_id', caseId).order('created_at').order('id'))),
+      /** Creates (id null) or replaces a scheme (every field is saved). */
+      save: (id: string | null, input: DbPensionSave): Promise<DbPension> =>
+        run(async () => {
+          const v = snakeize(validate(DbPensionSaveSchema, input));
+          return id
+            ? one(DbPensionSchema, await db.from('db_pensions').update(v as never).eq('id', id).select().single())
+            : one(DbPensionSchema, await db.from('db_pensions').insert(v as never).select().single());
+        }),
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('db_pensions').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /** Annuities already being paid (FAT-65): several per person per case. The engine works out the income. */
+    annuities: {
+      /** Every case's annuities, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<Annuity[]> =>
+        run(async () => rows(AnnuitySchema, await db.from('annuities').select('*').order('created_at').order('id'))),
+      listByCase: (caseId: string): Promise<Annuity[]> =>
+        run(async () => rows(AnnuitySchema, await db.from('annuities').select('*').eq('case_id', caseId).order('created_at').order('id'))),
+      /** Creates (id null) or replaces an annuity (every field is saved). */
+      save: (id: string | null, input: AnnuitySave): Promise<Annuity> =>
+        run(async () => {
+          const v = snakeize(validate(AnnuitySaveSchema, input));
+          return id
+            ? one(AnnuitySchema, await db.from('annuities').update(v as never).eq('id', id).select().single())
+            : one(AnnuitySchema, await db.from('annuities').insert(v as never).select().single());
+        }),
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('annuities').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /** Scenario decisions (FAT-159): for now a scenario's pension choices, one per pension. params are checked per event type. */
+    scenarioEvents: {
+      /** Every case's events, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<ScenarioEvent[]> =>
+        run(async () => rows(ScenarioEventSchema, await db.from('scenario_events').select('*').order('created_at').order('id'))),
+      listByCase: (caseId: string): Promise<ScenarioEvent[]> =>
+        run(async () => rows(ScenarioEventSchema, await db.from('scenario_events').select('*').eq('case_id', caseId).order('created_at').order('id'))),
+      /** Creates (id null) or replaces an event (every field is saved). */
+      save: (id: string | null, input: ScenarioEventSave): Promise<ScenarioEvent> =>
+        run(async () => {
+          const v = snakeize(validate(ScenarioEventSaveSchema, input));
+          return id
+            ? one(ScenarioEventSchema, await db.from('scenario_events').update(v as never).eq('id', id).select().single())
+            : one(ScenarioEventSchema, await db.from('scenario_events').insert(v as never).select().single());
+        }),
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('scenario_events').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /**
+     * Assumption overrides (FAT-49): the adviser's defaults (scope global), and
+     * case and scenario overrides. Keys and values are checked against the
+     * config registry before anything is sent.
+     */
+    overrides: {
+      /** Every override (defaults, and every case's and scenario's), for Home's projections (FAT-156); read-only, ordered as listForCase. */
+      listAll: (): Promise<AssumptionOverride[]> =>
+        run(async () =>
+          rows(AssumptionOverrideSchema, await db.from('assumption_overrides').select('*').order('key').order('from_tax_year', { nullsFirst: true })),
+        ),
+      listGlobal: (): Promise<AssumptionOverride[]> =>
+        run(async () =>
+          rows(AssumptionOverrideSchema, await db.from('assumption_overrides').select('*').eq('scope', 'global').order('key').order('from_tax_year', { nullsFirst: true })),
+        ),
+      /** The adviser's defaults plus every case and scenario override for the case: all the resolver needs. */
+      listForCase: (caseId: string): Promise<AssumptionOverride[]> =>
+        run(async () =>
+          rows(
+            AssumptionOverrideSchema,
+            await db
+              .from('assumption_overrides')
+              .select('*')
+              .or(`scope.eq.global,case_id.eq.${validate(CaseSchema.shape.id, caseId)}`)
+              .order('key')
+              .order('from_tax_year', { nullsFirst: true }),
+          ),
+        ),
+      create: (input: AssumptionOverrideCreate) =>
+        run(() => overridesT.insert(snakeize(validate(AssumptionOverrideCreateSchema, input)))),
+      /**
+       * Sets a value for a range of years at one level, replacing (splitting)
+       * that level's existing overrides for those years, in one step (FAT-52).
+       * With uprateBy, sets an uprating rule instead, replacing that level's
+       * rules (values at the level stay, and beat the rule) (FAT-145).
+       */
+      set: (input: AssumptionOverrideCreate): Promise<void> =>
+        run(async () => {
+          const v = validate(AssumptionOverrideCreateSchema, input);
+          const { error } = await db.rpc('set_assumption_override', {
+            p_scope: v.scope,
+            p_case_id: v.caseId as string,
+            p_scenario_id: v.scenarioId as string,
+            p_key: v.key,
+            p_from: v.fromTaxYear as number,
+            p_to: v.toTaxYear as number,
+            p_value: v.value,
+            ...(v.note ? { p_note: v.note } : {}),
+            ...(v.uprateBy ? { p_uprate_by: v.uprateBy } : {}),
+          });
+          if (error) throw fromDatabaseError(error);
+        }),
+      /** Removes one level's values (or, with rules: true, its rules) for a range of years, splitting as needed. */
+      clear: (input: AssumptionOverrideClear): Promise<void> =>
+        run(async () => {
+          const v = validate(AssumptionOverrideClearSchema, input);
+          const { error } = await db.rpc('clear_assumption_override', {
+            p_scope: v.scope,
+            p_case_id: v.caseId as string,
+            p_scenario_id: v.scenarioId as string,
+            p_key: v.key,
+            p_from: v.fromTaxYear as number,
+            p_to: v.toTaxYear as number,
+            p_rules: v.rules,
+          });
+          if (error) throw fromDatabaseError(error);
+        }),
+      update: (id: string, patch: AssumptionOverrideUpdate) =>
+        run(async () => {
+          const v = validate(AssumptionOverrideUpdateSchema, patch);
+          ensureChanges(v);
+          if (v.value !== undefined || v.uprateBy !== undefined) {
+            // the range depends on the stored key, and whether the row is a rule
+            const { data, error } = await db.from('assumption_overrides').select('key, uprate_by, value').eq('id', id).maybeSingle();
+            if (error) throw fromDatabaseError(error);
+            if (!data) throw new RepositoryError('not_found', 'Record not found.');
+            const stored = AssumptionOverrideSchema.shape.uprateBy.parse(data.uprate_by ?? null);
+            const problem =
+              v.uprateBy !== undefined && stored == null ? 'A value can’t be changed into an uprating rule'
+              : checkOverrideValue(data.key, v.uprateBy ?? stored, v.value ?? Number(data.value));
+            if (problem) throw new RepositoryError('validation', problem, [{ path: 'value', message: problem }]);
+          }
+          return overridesT.update(id, snakeize(v));
+        }),
+      /** Removing an override goes back to the inherited value. */
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('assumption_overrides').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+  };
+}
+
+export type CashFlowRepository = ReturnType<typeof createCashFlowRepository>;

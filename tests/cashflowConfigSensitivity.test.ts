@@ -1,0 +1,318 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CONFIG_CONSUMERS, CONFIG_KEYS, CONFIG_REGISTRY, CONFIG_USAGE, ECONOMIC_KEYS, TAX_KEYS, TAX_TABLE, UPRATE_METHODS,
+  canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
+  incomeTax, incomeTaxSettings, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
+  planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
+  dbPensionInYear, planDbPension, type DbPensionFacts, annuityInYear, type AnnuityFacts,
+  type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
+} from '@calc/core/cashflow';
+
+// FAT-53: no hard-coded values. Every setting, changed at every level, must
+// change what the resolver hands to the calculations; economic assumptions must
+// move exactly the figures that rise with them; uprating rules must give the
+// figure worked out here independently. Settings used by a calculation must
+// change its output (probes below); later phases add their own probes.
+
+const CASE = '00000000-0000-4000-8000-0000000000c1';
+const SCEN = '00000000-0000-4000-8000-0000000000d1';
+const YEAR = 2032; // a projected year for every setting
+const LAST = 2045;
+const LEVELS: OverrideLevel[] = ['global', 'case', 'scenario'];
+
+type Row = Pick<AssumptionOverride, 'id' | 'scope' | 'caseId' | 'scenarioId' | 'key' | 'fromTaxYear' | 'toTaxYear' | 'value' | 'note' | 'uprateBy'>;
+let n = 0;
+const row = (scope: OverrideLevel, key: string, value: number, from: number | null, to: number | null, uprateBy: UprateMethod | null = null): Row => ({
+  id: `r${++n}`, scope, key, value, fromTaxYear: from, toTaxYear: to, note: null, uprateBy,
+  caseId: scope === 'global' ? null : CASE, scenarioId: scope === 'scenario' ? SCEN : null,
+});
+const resolve = (overrides: Row[], toYear = YEAR + 1, levels: OverrideLevel[] = LEVELS) =>
+  resolveConfig({ fromYear: 2026, toYear, overrides, caseId: CASE, scenarioId: SCEN, levels });
+const at = (r: ReturnType<typeof resolve>, year: number) => r.years.find((y) => y.year === year)!;
+const asNumber = (v: unknown) => (typeof v === 'boolean' ? Number(v) : (v as number));
+
+const base = resolve([], LAST);
+
+/** A different allowed value, in the setting's own units. */
+function testValue(key: ConfigKey, current: number): number {
+  const d = CONFIG_REGISTRY[key];
+  switch (d.unit) {
+    case 'flag': return 1 - current;
+    case 'age': return current < d.max ? current + 1 : current - 1;
+    case 'rate': {
+      const step = d.kind === 'economic' ? 0.03 : 0.05;
+      return Number((current + step <= d.max ? current + step : current - step).toFixed(6));
+    }
+    default: return Math.round((current * 1.1 + 7) * 100) / 100;
+  }
+}
+const outOfRange = (key: ConfigKey) => {
+  const d = CONFIG_REGISTRY[key];
+  return d.unit === 'flag' ? 2 : d.max + (d.unit === 'rate' ? 0.01 : 1);
+};
+
+describe('every setting changes at every level', () => {
+  it.each(CONFIG_KEYS)('%s', (key) => {
+    const b = asNumber(at(base, YEAR).values[key] ?? 0);
+    const v1 = testValue(key, b);
+    const v2 = testValue(key, v1);
+    const v3 = testValue(key, v2);
+    for (const v of [v1, v2, v3]) expect(checkConfigValue(key, v), `${key} = ${v}`).toBeNull();
+    const rows = [row('global', key, v1, YEAR, YEAR), row('case', key, v2, YEAR, YEAR), row('scenario', key, v3, YEAR, YEAR)];
+
+    // each level alone
+    for (const [i, level] of LEVELS.entries()) {
+      const y = at(resolve([rows[i]]), YEAR);
+      expect(asNumber(y.values[key])).toBeCloseTo([v1, v2, v3][i], 6);
+      expect(y.sources[key]).toMatchObject({ kind: 'override', level });
+    }
+    // stacked: the most specific level wins, and each level sees only itself and below
+    expect(asNumber(at(resolve(rows), YEAR).values[key])).toBeCloseTo(v3, 6);
+    expect(asNumber(at(resolve(rows, YEAR, ['global', 'case']), YEAR).values[key])).toBeCloseTo(v2, 6);
+    expect(asNumber(at(resolve(rows, YEAR, ['global']), YEAR).values[key])).toBeCloseTo(v1, 6);
+
+    // out of range: refused, and ignored if stored
+    const bad = outOfRange(key);
+    expect(checkConfigValue(key, bad)).not.toBeNull();
+    const r = resolve([row('case', key, bad, YEAR, YEAR)]);
+    expect(r.ignored.map((i) => i.key)).toEqual([key]);
+    expect(at(r, YEAR).values[key]).toEqual(at(base, YEAR).values[key]);
+  });
+});
+
+// ------------------------------------------------------------ economic drivers
+
+const def = (key: string) => (TAX_TABLE as Record<string, TaxKeyDef>)[key];
+type Driver = 'cpi' | 'rpi' | 'earnings' | 'tripleLock';
+/** Which uprating indices an economic assumption moves (RPI is the same as CPI from 2030/31). */
+const DRIVES: Partial<Record<EconomicKey, Driver[]>> = {
+  'economic.cpi': ['cpi', 'rpi', 'tripleLock'],
+  'economic.rpi': ['rpi'],
+  'economic.earnings': ['earnings', 'tripleLock'],
+  'economic.tripleLockMinimum': ['tripleLock'],
+};
+
+/** Tax figures expected to move, worked out from the table definitions: indexed by a driver, or summing one that moves. */
+function expectedMoves(drivers: Driver[]): Set<string> {
+  const moved = new Set<string>();
+  for (const k of TAX_KEYS) {
+    const p = def(k).projection;
+    if (def(k).knownTo < LAST && p.kind === 'index' && drivers.includes(p.by)) moved.add(k);
+  }
+  for (const k of TAX_KEYS) {
+    const p = def(k).projection;
+    if (def(k).knownTo < LAST && p.kind === 'sum' && p.of.some((x) => moved.has(x))) moved.add(k);
+  }
+  return moved;
+}
+
+describe('economic assumptions move exactly the figures that rise with them', () => {
+  it.each(Object.keys(DRIVES) as EconomicKey[])('%s', (key) => {
+    // +3% a year from 2026/27 makes each the highest of the triple lock's three
+    const r = resolve([row('case', key, asNumber(at(base, 2026).values[key]) + 0.03, null, null)], LAST);
+    const moved = new Set(TAX_KEYS.filter((k) => r.years.some((y, i) => y.values[k] !== base.years[i].values[k])));
+    expect([...moved].sort()).toEqual([...expectedMoves(DRIVES[key]!)].sort());
+    expect(moved.size).toBeGreaterThan(0);
+  });
+
+  it('every economic assumption is used now (drivers here are used by the tax tables) or planned for a later phase', () => {
+    for (const key of ECONOMIC_KEYS) {
+      const use = CONFIG_USAGE[key];
+      if (key in DRIVES) expect(use.usedBy, key).toContain('taxTableProjection');
+      expect(use.usedBy.length + use.planned.length, key).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('an override for one year changes no other year (FAT-147)', () => {
+  const ONE = 2033; // a projected year for every setting
+  // CPI, RPI, earnings and the triple lock minimum are left out on purpose: a
+  // one-year change in them is a real change in prices or pay, so the figures
+  // that rise with them stay changed afterwards (tested in the resolver tests).
+  it.each(CONFIG_KEYS.filter((k) => !(k in DRIVES)))('%s', (key) => {
+    const r = resolve([row('case', key, testValue(key, asNumber(at(base, ONE).values[key] ?? 0)), ONE, ONE)], LAST);
+    for (const [i, y] of r.years.entries()) {
+      if (y.year === ONE) continue;
+      // every setting, not just this one: nothing it feeds may move in another year either
+      for (const k of TAX_KEYS) expect(y.values[k], `${k} in ${y.year}`).toEqual(base.years[i].values[k]);
+    }
+  });
+});
+
+// ------------------------------------------------------------ uprating rules
+
+const RATE_IN_YEAR: Record<UprateMethod, number> = {
+  // shipped defaults in YEAR: CPI 2%, RPI = CPI from 2030/31, earnings 3.5%, triple lock = max(2%, 3.5%, 2.5%)
+  none: 0, cpi: 0.02, rpi: 0.02, earnings: 0.035, tripleLock: 0.035, fixed: 0.03,
+};
+const roundUp = (v: number, step: number) => Math.ceil(v / step - 1e-9) * step;
+const roundTo = (v: number, step: number) => Math.round(v / step + 1e-9) * step;
+/** The figure's statutory rounding if it has one, else nearest £1, or 1p for weekly figures. */
+function expectedRound(key: string, v: number): number {
+  const p = def(key).projection;
+  const rule = p.kind === 'index' ? p.round : def(key).unit === 'gbpWeekly' ? 'nearest0.01' : 'nearest1';
+  switch (rule) {
+    case 'none': return v;
+    case 'up1': return roundUp(v, 1);
+    case 'up10': return roundUp(v, 10);
+    case 'up100': return roundUp(v, 100);
+    case 'up1000': return roundUp(v, 1000);
+    case 'nearest5': return roundTo(v, 5);
+    case 'nearest0.05': return Number(roundTo(v, 0.05).toFixed(2));
+    case 'nearest1': return roundTo(v, 1);
+    case 'nearest0.01': return Number(roundTo(v, 0.01).toFixed(2));
+  }
+}
+
+const RULE_KEYS = TAX_KEYS.filter((k) => canHaveUpratingRule(k));
+const MONEY_KEYS = RULE_KEYS.filter((k) => typeof at(base, YEAR - 1).values[k] === 'number');
+/** £ figures with no value yet (a policy not in force): a rule leaves them blank. */
+const BLANK_KEYS = RULE_KEYS.filter((k) => !MONEY_KEYS.includes(k));
+
+describe('uprating rules: every £ figure, every method, every level', () => {
+  it('covers every £ figure', () => {
+    expect(MONEY_KEYS.length).toBeGreaterThan(50);
+    expect(BLANK_KEYS).toEqual(['pensions.pensionTaxAllowanceThreshold', 'pensions.pensionTaxAllowanceTaperEnd']);
+    for (const key of BLANK_KEYS) {
+      const r = resolve([row('case', key, 0.1, YEAR, null, 'fixed')]);
+      expect([at(r, YEAR).values[key], at(r, YEAR + 1).values[key]]).toEqual([null, null]);
+    }
+    expect(canHaveUpratingRule('economic.cpi')).toBe(false);
+  });
+
+  it.each(MONEY_KEYS)('%s', (key) => {
+    const prev = at(base, YEAR - 1).values[key] as number;
+    for (const method of UPRATE_METHODS) {
+      const rate = RATE_IN_YEAR[method];
+      const y1 = expectedRound(key, prev * (1 + rate));
+      const y2 = expectedRound(key, y1 * (1 + rate));
+      for (const level of LEVELS) {
+        const r = resolve([row(level, key, method === 'fixed' ? rate : 0, YEAR, null, method)]);
+        expect(at(r, YEAR - 1).values[key], `${method} at ${level}: year before`).toBe(prev);
+        expect(at(r, YEAR).values[key], `${method} at ${level}`).toBeCloseTo(y1, 6);
+        expect(at(r, YEAR + 1).values[key], `${method} at ${level}, next year`).toBeCloseTo(y2, 6);
+        expect(at(r, YEAR).sources[key]).toMatchObject({ kind: 'rule', level, uprateBy: method });
+      }
+    }
+
+    // within a level a value beats a rule, and the rule carries on from it
+    const value = testValue(key, prev);
+    const r = resolve([row('case', key, value, YEAR, YEAR), row('case', key, 0.1, YEAR, null, 'fixed')]);
+    expect(at(r, YEAR).values[key]).toBe(value);
+    expect(at(r, YEAR + 1).values[key]).toBeCloseTo(expectedRound(key, value * 1.1), 6);
+    // a more specific level's rule beats a lower level's value
+    const s = resolve([row('case', key, value, YEAR, YEAR), row('scenario', key, 0, YEAR, null, 'none')]);
+    expect([at(s, YEAR).values[key], at(s, YEAR + 1).values[key]]).toEqual([prev, prev]);
+    // a rule from the first year leaves that year alone
+    const first = resolve([row('case', key, 0.1, 2026, null, 'fixed')], 2026);
+    expect(at(first, 2026).values[key]).toBe(at(base, 2026).values[key]);
+  });
+
+  it('rules on figures that aren’t £ are ignored', () => {
+    const others = CONFIG_KEYS.filter((k) => !canHaveUpratingRule(k));
+    const r = resolve(others.map((k) => row('case', k, 0, YEAR, null, 'cpi')));
+    expect(r.ignored).toHaveLength(others.length);
+    expect(new Set(r.ignored.map((i) => i.reason))).toEqual(new Set(['Only £ figures can have an uprating rule']));
+  });
+});
+
+// ------------------------------------------------------------ usage map and probes
+
+/** What each calculation produces from the settings; changing a setting it uses must change this. */
+const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
+  taxTableProjection: (overrides) => resolve(overrides, LAST).years.map((y) => TAX_KEYS.map((k) => y.values[k])),
+  // every index-linked escalation's factors, 2026/27 to LAST
+  incomeEscalation: (overrides) => {
+    const rates = ratesFromConfig(resolve(overrides, LAST).years);
+    return (Object.keys(ESCALATION_RATE_KEYS) as (keyof typeof ESCALATION_RATE_KEYS)[]).map((t) =>
+      escalationFactors({ escalationType: t, escalationRate: null }, 2026, LAST, rates));
+  },
+  realTermsDeflator: (overrides) => {
+    const rates = ratesFromConfig(resolve(overrides, LAST).years);
+    return Array.from({ length: LAST - 2026 + 1 }, (_, i) => cpiDeflator(2026, 2026 + i, rates));
+  },
+  // incomes either side of every threshold, every year
+  incomeTax: (overrides) =>
+    resolve(overrides, LAST).years.map((y) =>
+      [5_000, 20_000, 60_000, 110_000, 130_000, 200_000].map((income) => incomeTax({ nonSavingsIncome: income }, incomeTaxSettings(y)).tax)),
+  tradingProfit: (overrides) =>
+    resolve(overrides, LAST).years.map((y) =>
+      [500, 2_500, 10_000].map((amount) => tradingProfit([{ amount, usesTradingAllowance: true }], settingNumber(y, 'trading.tradingAllowance')).profit)),
+  // earnings and profits either side of every threshold, alone and together, every year
+  nationalInsurance: (overrides) =>
+    resolve(overrides, LAST).years.map((y) =>
+      [[5_000, 0], [20_000, 0], [60_000, 0], [0, 5_000], [0, 20_000], [0, 60_000], [30_000, 40_000]].map(([earnings, profits]) =>
+        nationalInsurance({ taxYear: y.year, employmentEarnings: [earnings], class4Profits: profits, statePensionAge: { date: '2060-01-01', description: '68' } }, nationalInsuranceSettings(y)).total)),
+  // a forecast, a deferred part pension from years, a pre-2016 pension, and earnings and profits either side of the thresholds, every year
+  statePension: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const settings = (y: number) => years[y - 2026];
+    const sp = (over: Partial<StatePensionFacts>): StatePensionFacts => ({
+      id: 'sp', personId: 'p', forecastWeekly: null, basicWeekly: null, additionalWeekly: null, weeklyAsAt: null,
+      qualifyingYears: null, qualifyingYearsAsAt: null, continueAccruing: false, deferralYears: 0, ...over,
+    });
+    const spa = { date: '2027-06-01', description: '67' };
+    const plans = [
+      planStatePension(sp({ forecastWeekly: 200, weeklyAsAt: '2026-06-01' }), 'new', spa, 2026, 'A', []),
+      planStatePension(sp({ qualifyingYears: 30, qualifyingYearsAsAt: '2026-06-01', deferralYears: 2 }), 'new', spa, 2026, 'B', []),
+      planStatePension(sp({ basicWeekly: 150, additionalWeekly: 40, weeklyAsAt: '2026-06-01' }), 'pre2016', null, 2026, 'C', []),
+    ];
+    return years.map((y) => [
+      ...plans.map((plan) => statePensionInYear(plan!, y.year, settings, rates, 2026).amount),
+      ...[[7_000, 0], [7_500, 0], [8_000, 0], [0, 7_000], [0, 7_500], [0, 8_000]].map(([employment, selfEmployedProfits]) =>
+        qualifiesForYear({ employment, selfEmployedProfits }, y).qualifies),
+    ]);
+  },
+  // deferred schemes revalued by CPI and RPI and taken early (at 54, under the minimum pension age) with the most tax-free cash,
+  // one big enough to hit the Lump Sum Allowance, and one in payment rising with RPI; amounts and warnings, every year
+  dbPension: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const settings = (y: number) => years[y - 2026];
+    const db = (over: Partial<DbPensionFacts>): DbPensionFacts => ({
+      id: 'db', personId: 'p', schemeName: 'Acme', annualPension: 20_000, pensionAsAt: '2026-06-01', inPayment: false, normalRetirementAge: 60,
+      startAgeYears: 54, startAgeMonths: 0, revaluationType: 'cpi', revaluationRate: null, revaluationCap: null, increaseType: 'rpi', increaseRate: null,
+      increaseCap: null, earlyRetirementFactor: 0.03, lateRetirementFactor: 0, commutationFactor: 15, taxFreeCash: 'maximum', taxFreeCashAmount: null, ...over,
+    });
+    const warnings: string[] = [];
+    const plans = [
+      planDbPension(db({}), '1980-01-01', 2026, 'A', warnings)!,
+      planDbPension(db({ revaluationType: 'rpi', annualPension: 200_000 }), '1980-01-01', 2026, 'B', warnings)!,
+      planDbPension(db({ inPayment: true, startAgeYears: null, taxFreeCash: 'none' }), '1950-01-01', 2026, 'C', warnings)!,
+    ];
+    const amounts = years.map((y) => plans.map((plan) => { const r = dbPensionInYear(plan, y.year, settings, rates, 2026, warnings, 'x'); return [r.pension, r.lumpSum]; }));
+    return [amounts, warnings];
+  },
+  // annuities rising with CPI and with RPI (uncapped, so every rate change shows), every year
+  annuity: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const a = (increaseType: AnnuityFacts['increaseType']): AnnuityFacts => ({
+      id: 'a', personId: 'p', provider: 'Acme', annualAmount: 6_000, amountAsAt: '2026-06-01', increaseType, increaseRate: null, increaseCap: null, endDate: null,
+    });
+    return years.map((y) => [annuityInYear(a('cpi'), y.year, rates, 2026).amount, annuityInYear(a('rpi'), y.year, rates, 2026).amount]);
+  },
+};
+
+describe('which calculations use each setting', () => {
+  it('lists every setting, each used now or planned for a phase', () => {
+    expect(Object.keys(CONFIG_USAGE).sort()).toEqual([...CONFIG_KEYS].sort());
+    for (const key of CONFIG_KEYS) {
+      const use = CONFIG_USAGE[key];
+      expect(use.usedBy.length + use.planned.length, key).toBeGreaterThan(0);
+      for (const p of use.planned) expect(p, key).toMatch(/^Phase \d+[a-z]?: /);
+    }
+  });
+
+  it('every consumer has a probe', () => {
+    expect(Object.keys(PROBES).sort()).toEqual(Object.keys(CONFIG_CONSUMERS).sort());
+  });
+
+  const used = CONFIG_KEYS.flatMap((key) => CONFIG_USAGE[key].usedBy.map((c) => [key, c] as const));
+  it.each(used)('changing %s changes %s', (key, consumer) => {
+    const current = asNumber(at(base, 2026).values[key]);
+    const changed = PROBES[consumer]([row('case', key, testValue(key, current), null, null)]);
+    expect(changed).not.toEqual(PROBES[consumer]([]));
+  });
+});

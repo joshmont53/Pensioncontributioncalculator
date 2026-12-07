@@ -1,0 +1,24 @@
+import { createContext, useContext, type ReactNode } from 'react';
+import { createCashFlowRepository, type CashFlowRepository } from './repository';
+
+// Screens get the repository from here rather than importing Supabase, so
+// tests can pass an in-memory fake and never touch the network.
+
+const DEFAULT = 'default' as const;
+const RepositoryContext = createContext<CashFlowRepository | typeof DEFAULT | null>(null);
+
+let defaultRepository: CashFlowRepository | null = null;
+
+export function RepositoryProvider({ repository, children }: { repository?: CashFlowRepository; children: ReactNode }) {
+  return <RepositoryContext.Provider value={repository ?? DEFAULT}>{children}</RepositoryContext.Provider>;
+}
+
+export function useRepository(): CashFlowRepository {
+  const value = useContext(RepositoryContext);
+  if (value === null) throw new Error('useRepository must be used inside <RepositoryProvider>');
+  if (value !== DEFAULT) return value;
+  // Created on first use (only signed-in pages ask), so an unconfigured
+  // Supabase never breaks the login page.
+  defaultRepository ??= createCashFlowRepository();
+  return defaultRepository;
+}

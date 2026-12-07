@@ -9,9 +9,10 @@ export interface TaxConfig {
   TR_A: number;
   SL_T: number;
   SL_R: number;
+  SL5_T: number;
+  SL5_R: number;
   SL_UNEARNED_THRESHOLD: number;
   TAX_YEAR: string;
-  SL_PLAN: string;
   NI_L: number;
   NI_U: number;
   C1_Main: number;
@@ -41,9 +42,10 @@ export const DEFAULT_CONFIG: TaxConfig = {
   TR_A: 25,
   SL_T: 29385,
   SL_R: 9,
+  SL5_T: 25000,
+  SL5_R: 9,
   SL_UNEARNED_THRESHOLD: 2000,
   TAX_YEAR: '2026/27',
-  SL_PLAN: 'Plan 2',
   NI_L: 12570,
   NI_U: 50270,
   C1_Main: 8,

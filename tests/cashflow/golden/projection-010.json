@@ -1,0 +1,50 @@
+{
+  "id": "projection-010",
+  "title": "Two jobs, £50,270 and £30,000, 2026/27: Class 1 annual maximum",
+  "phase": "2",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 50270
+      },
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 30000
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 80270,
+    "ann.taxableIncome": 67700,
+    "ann.basicRateTax": 7540,
+    "ann.higherRateTax": 12000,
+    "ann.incomeTax": 19540,
+    "ann.class1": 3408.1,
+    "ann.class1AnnualMaximumReduction": 1002.3,
+    "ann.totalTax": 22948.1,
+    "ann.netIncome": 57321.9
+  },
+  "workings": [
+    "Income tax: taxable £80,270 − £12,570 = £67,700: basic £7,540; higher £30,000 × 40% = £12,000. £19,540.",
+    "Class 1 per job: £37,700 × 8% = £3,016; (£30,000 − £12,570) £17,430 × 8% = £1,394.40. Normal total £4,410.40.",
+    "Annual maximum (SSCR 2001 reg 21): weekly UEL £967 (£50,270 ÷ 52 rounded up), weekly PT £242. Step 1: 53 × (£967 − £242) = £38,425. Step 2: × 8% = £3,074.",
+    "Step 3: main-rate earnings across jobs £37,700 + £17,430 = £55,130. Step 5: (£55,130 − £38,425) £16,705 × 2% = £334.10. Step 7: nothing above the UEL in either job.",
+    "Maximum = £3,074 + £334.10 = £3,408.10, which is less than £4,410.40, so Class 1 is £3,408.10 (reduced by £1,002.30).",
+    "Total tax £22,948.10; net £57,321.90."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15). Annual maximum: Social Security (Contributions) Regulations 2001 reg 21; HMRC NIM01100.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-05"
+  }
+}

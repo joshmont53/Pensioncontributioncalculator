@@ -1,0 +1,159 @@
+import { createClient } from '@supabase/supabase-js';
+import { loadEnv } from 'vite';
+import { describe, expect, it } from 'vitest';
+import type { Database } from '../../src/app/cashflow/data/database.types';
+import { RepositoryError } from '../../src/app/cashflow/data/errors';
+import { createCashFlowRepository, type CashFlowRepository } from '../../src/app/cashflow/data/repository';
+
+// Runs every repository method against the REAL Supabase API in .env (the dev
+// project), signed out. The other tests use a stand-in for the database, so
+// they can't tell whether PostgREST accepts the app's requests; this one can.
+// That gap let an ambiguous embed (PGRST201) through in FAT-56.
+//
+// Signed out, every table and function refuses with "permission denied"
+// (42501), and nothing is read or written. PostgREST checks the request
+// first, so any other answer means the app is asking for something that
+// doesn't exist or can't be resolved: an ambiguous or unknown embed
+// (PGRST200/201), a missing column (42703) or table (PGRST205), or a function
+// with different argument names (PGRST202).
+//
+// Run with: pnpm test:live (skipped in the normal test run: it needs the network).
+
+const live = process.env.CASHFLOW_LIVE === '1';
+const env = loadEnv('development', process.cwd(), 'VITE_');
+const url = env.VITE_SUPABASE_URL;
+const key = env.VITE_SUPABASE_PUBLISHABLE_KEY;
+
+// Well-formed ids that match nothing
+const ID = '00000000-0000-4000-8000-00000000f001';
+const ID2 = '00000000-0000-4000-8000-00000000f002';
+
+type Calls = { [G in keyof CashFlowRepository]: { [M in keyof CashFlowRepository[G]]: () => Promise<unknown> } };
+
+/** One call per repository method, with input that passes the app's own checks (so it reaches the API). */
+const calls = (r: CashFlowRepository): Calls => ({
+  clients: {
+    list: () => r.clients.list({ includeArchived: true }),
+    get: () => r.clients.get(ID),
+    create: () => r.clients.create({ name: 'Live check' }),
+    update: () => r.clients.update(ID, { name: 'Live check' }),
+    archive: () => r.clients.archive(ID),
+    restore: () => r.clients.restore(ID),
+  },
+  clientOpens: {
+    list: () => r.clientOpens.list(),
+    markOpened: () => r.clientOpens.markOpened(ID),
+  },
+  people: {
+    listAll: () => r.people.listAll({ includeArchived: true }),
+    listByClient: () => r.people.listByClient(ID, { includeArchived: true }),
+    get: () => r.people.get(ID),
+    create: () => r.people.create({ clientId: ID, firstName: 'Live' }),
+    update: () => r.people.update(ID, { firstName: 'Live' }),
+    archive: () => r.people.archive(ID),
+    restore: () => r.people.restore(ID),
+  },
+  relationships: {
+    listByClient: () => r.relationships.listByClient(ID),
+    create: () => r.relationships.create({ clientId: ID, personId: ID, relatedPersonId: ID2, relationshipType: 'spouse' }),
+    update: () => r.relationships.update(ID, { notes: 'Live check' }),
+    delete: () => r.relationships.delete(ID),
+  },
+  cases: {
+    listAll: () => r.cases.listAll({ includeArchived: true }),
+    listByClient: () => r.cases.listByClient(ID, { includeArchived: true }),
+    get: () => r.cases.get(ID),
+    create: () => r.cases.create({ clientId: ID, name: 'Live check', valuationDate: '2026-12-01', notes: 'Live check' }),
+    update: () => r.cases.update(ID, { name: 'Live check' }),
+    clone: () => r.cases.clone(ID, { name: 'Live check', valuationDate: '2026-12-01' }),
+    archive: () => r.cases.archive(ID),
+    restore: () => r.cases.restore(ID),
+  },
+  scenarios: {
+    listAll: () => r.scenarios.listAll({ includeArchived: true }),
+    listByCase: () => r.scenarios.listByCase(ID, { includeArchived: true }),
+    get: () => r.scenarios.get(ID),
+    create: () => r.scenarios.create({ caseId: ID, name: 'Live check' }),
+    update: () => r.scenarios.update(ID, { name: 'Live check' }),
+    archive: () => r.scenarios.archive(ID),
+    restore: () => r.scenarios.restore(ID),
+    duplicate: () => r.scenarios.duplicate(ID, { name: 'Live check' }),
+    setBase: () => r.scenarios.setBase(ID),
+  },
+  profiles: {
+    listAll: () => r.profiles.listAll(),
+    listByCase: () => r.profiles.listByCase(ID),
+    setAgeAtDeath: () => r.profiles.setAgeAtDeath({ caseId: ID, clientId: ID, personId: ID2, ageAtDeath: 90 }),
+  },
+  incomes: {
+    listAll: () => r.incomes.listAll(),
+    listByCase: () => r.incomes.listByCase(ID),
+    save: () =>
+      r.incomes.save(null, {
+        caseId: ID, clientId: ID, personId: ID2, incomeType: 'employment', amount: 1, frequency: 'annual', escalationType: 'salary',
+        employment: { bonusAmount: 1, isDirector: false },
+      }),
+    delete: () => r.incomes.delete(ID),
+  },
+  dbPensions: {
+    listAll: () => r.dbPensions.listAll(),
+    listByCase: () => r.dbPensions.listByCase(ID),
+    save: () => r.dbPensions.save(null, { caseId: ID, clientId: ID, personId: ID2, schemeName: 'Live check', annualPension: 1, pensionAsAt: '2026-11-01', normalRetirementAge: 65 }),
+    delete: () => r.dbPensions.delete(ID),
+  },
+  annuities: {
+    listAll: () => r.annuities.listAll(),
+    listByCase: () => r.annuities.listByCase(ID),
+    save: () => r.annuities.save(null, { caseId: ID, clientId: ID, personId: ID2, provider: 'Live check', annualAmount: 1, amountAsAt: '2026-11-01' }),
+    delete: () => r.annuities.delete(ID),
+  },
+  scenarioEvents: {
+    listAll: () => r.scenarioEvents.listAll(),
+    listByCase: () => r.scenarioEvents.listByCase(ID),
+    save: () => r.scenarioEvents.save(null, { caseId: ID, scenarioId: ID, eventType: 'defer_state_pension', statePensionId: ID2, params: { deferralYears: 1 } }),
+    delete: () => r.scenarioEvents.delete(ID),
+  },
+  statePensions: {
+    listAll: () => r.statePensions.listAll(),
+    listByCase: () => r.statePensions.listByCase(ID),
+    save: () => r.statePensions.save({ caseId: ID, clientId: ID, personId: ID2, forecastWeekly: 221.2, weeklyAsAt: '2026-11-01', deferralYears: 1 }),
+    delete: () => r.statePensions.delete(ID),
+  },
+  overrides: {
+    listAll: () => r.overrides.listAll(),
+    listGlobal: () => r.overrides.listGlobal(),
+    listForCase: () => r.overrides.listForCase(ID),
+    create: () => r.overrides.create({ scope: 'case', caseId: ID, key: 'economic.cpi', value: 0.02 }),
+    set: () => r.overrides.set({ scope: 'case', caseId: ID, key: 'economic.cpi', fromTaxYear: 2027, toTaxYear: 2028, value: 0.02, note: 'Live check' }),
+    clear: () => r.overrides.clear({ scope: 'case', caseId: ID, key: 'economic.cpi', fromTaxYear: 2027, toTaxYear: 2028 }),
+    update: () => r.overrides.update(ID, { value: 0.02 }),
+    delete: () => r.overrides.delete(ID),
+  },
+});
+
+describe.skipIf(!live)(`repository requests against the live API (${url ? new URL(url).host : 'no VITE_SUPABASE_URL'})`, () => {
+  // vitest still runs a skipped describe's body to collect its tests, and
+  // createClient throws without a URL (as in CI, which has no .env)
+  if (!live) return;
+  const repo = createCashFlowRepository(
+    createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } }),
+  );
+  const all = calls(repo);
+
+  it('has a call for every repository method', () => {
+    const methods = (o: object) => Object.entries(o).flatMap(([g, v]) => Object.keys(v as object).map((m) => `${g}.${m}`)).sort();
+    expect(methods(all)).toEqual(methods(repo));
+  });
+
+  const cases = Object.entries(all).flatMap(([g, ms]) => Object.entries(ms).map(([m, fn]) => [`${g}.${m}`, fn] as const));
+  it.each(cases)('%s is accepted by the API (refused only for being signed out)', async (_name, fn) => {
+    const outcome = await fn().then(
+      () => 'succeeded signed out',
+      (e: unknown) => {
+        const cause = (e as RepositoryError).cause as { code?: string; message?: string } | undefined;
+        return e instanceof RepositoryError && e.code === 'permission' ? 'permission denied' : `${cause?.code ?? (e as Error).name}: ${cause?.message ?? (e as Error).message}`;
+      },
+    );
+    expect(outcome).toBe('permission denied');
+  });
+});

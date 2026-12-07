@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { calculateStudentLoanRepayment, computeTax, calculateAdditionalRelief, DEFAULT_CONFIG } from '@calc/core';
-import type { StudentLoanInputs } from '@calc/core';
+import { calculatePension, calculateStudentLoanRepayment, computeTax, calculateAdditionalRelief, DEFAULT_CONFIG } from '@calc/core';
+import type { PensionInputs, StudentLoanInputs } from '@calc/core';
 
 // Regression snapshots recorded against the original engine code. They must
 // keep passing unchanged when the engines move into packages/core.
@@ -75,5 +75,32 @@ describe('calculateAdditionalRelief', () => {
       return { top, reduction, div, relief };
     })));
     expect(rows).toMatchSnapshot();
+  });
+});
+
+describe('calculatePension student loan plans', () => {
+  const base: PensionInputs = {
+    employedEarnings: 40000, selfEmployedEarnings: 0, netContribution: 0, netGiftAid: 0,
+    savingsInterest: 0, rentalProfit: 0, dividendIncome: 0, hasStudentLoan: true, studentLoanPlan: 2,
+    employerContribution: 0, salarySacrifice: 0,
+    carryForward: [{ allowance: 60000, used: 0 }, { allowance: 60000, used: 0 }, { allowance: 60000, used: 0 }],
+  };
+
+  it('uses the Plan 2 threshold and rate', () => {
+    const r = calculatePension(base, DEFAULT_CONFIG);
+    expect(r.slThreshold).toBe(29385);
+    expect(r.slPlanLabel).toBe('Plan 2');
+    expect(r.studentLoan).toBeCloseTo((40000 - 29385) * 0.09, 2);
+  });
+
+  it('uses the Plan 5 threshold and rate', () => {
+    const r = calculatePension({ ...base, studentLoanPlan: 5 }, DEFAULT_CONFIG);
+    expect(r.slThreshold).toBe(25000);
+    expect(r.slPlanLabel).toBe('Plan 5');
+    expect(r.studentLoan).toBeCloseTo(1350, 2);
+  });
+
+  it('charges nothing when the student loan is off, whatever the plan', () => {
+    expect(calculatePension({ ...base, hasStudentLoan: false, studentLoanPlan: 5 }, DEFAULT_CONFIG).studentLoan).toBe(0);
   });
 });

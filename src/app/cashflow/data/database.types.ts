@@ -1,0 +1,1306 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "17.1"
+  }
+  public: {
+    Tables: {
+      annuities: {
+        Row: {
+          amount_as_at: string
+          annual_amount: number
+          case_id: string
+          client_id: string
+          created_at: string
+          end_date: string | null
+          guarantee_years: number | null
+          id: string
+          increase_cap: number | null
+          increase_rate: number | null
+          increase_type: string
+          joint_life_person_id: string | null
+          joint_life_rate: number | null
+          owner_id: string
+          person_id: string
+          provider: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_as_at: string
+          annual_amount: number
+          case_id: string
+          client_id: string
+          created_at?: string
+          end_date?: string | null
+          guarantee_years?: number | null
+          id?: string
+          increase_cap?: number | null
+          increase_rate?: number | null
+          increase_type?: string
+          joint_life_person_id?: string | null
+          joint_life_rate?: number | null
+          owner_id?: string
+          person_id: string
+          provider: string
+          updated_at?: string
+        }
+        Update: {
+          amount_as_at?: string
+          annual_amount?: number
+          case_id?: string
+          client_id?: string
+          created_at?: string
+          end_date?: string | null
+          guarantee_years?: number | null
+          id?: string
+          increase_cap?: number | null
+          increase_rate?: number | null
+          increase_type?: string
+          joint_life_person_id?: string | null
+          joint_life_rate?: number | null
+          owner_id?: string
+          person_id?: string
+          provider?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "annuities_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "annuities_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "annuities_joint_life_person_id_client_id_fkey"
+            columns: ["joint_life_person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "annuities_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
+      assumption_overrides: {
+        Row: {
+          case_id: string | null
+          created_at: string
+          from_tax_year: number | null
+          id: string
+          key: string
+          note: string | null
+          owner_id: string
+          scenario_id: string | null
+          scope: string
+          to_tax_year: number | null
+          updated_at: string
+          uprate_by: string | null
+          value: number
+        }
+        ComputedFields: never
+        Insert: {
+          case_id?: string | null
+          created_at?: string
+          from_tax_year?: number | null
+          id?: string
+          key: string
+          note?: string | null
+          owner_id?: string
+          scenario_id?: string | null
+          scope: string
+          to_tax_year?: number | null
+          updated_at?: string
+          uprate_by?: string | null
+          value: number
+        }
+        Update: {
+          case_id?: string | null
+          created_at?: string
+          from_tax_year?: number | null
+          id?: string
+          key?: string
+          note?: string | null
+          owner_id?: string
+          scenario_id?: string | null
+          scope?: string
+          to_tax_year?: number | null
+          updated_at?: string
+          uprate_by?: string | null
+          value?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assumption_overrides_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "assumption_overrides_scenario_id_case_id_fkey"
+            columns: ["scenario_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "scenarios"
+            referencedColumns: ["id", "case_id"]
+          },
+        ]
+      }
+      case_person_profiles: {
+        Row: {
+          age_at_death: number | null
+          case_id: string
+          client_id: string
+          created_at: string
+          id: string
+          owner_id: string
+          person_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          age_at_death?: number | null
+          case_id: string
+          client_id: string
+          created_at?: string
+          id?: string
+          owner_id?: string
+          person_id: string
+          updated_at?: string
+        }
+        Update: {
+          age_at_death?: number | null
+          case_id?: string
+          client_id?: string
+          created_at?: string
+          id?: string
+          owner_id?: string
+          person_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "case_person_profiles_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "case_person_profiles_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "case_person_profiles_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
+      cases: {
+        Row: {
+          archived_at: string | null
+          client_id: string
+          cloned_from_case_id: string | null
+          created_at: string
+          id: string
+          name: string
+          notes: string | null
+          owner_id: string
+          start_tax_year: number
+          status: string
+          updated_at: string
+          valuation_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          client_id: string
+          cloned_from_case_id?: string | null
+          created_at?: string
+          id?: string
+          name: string
+          notes?: string | null
+          owner_id?: string
+          start_tax_year: number
+          status?: string
+          updated_at?: string
+          valuation_date: string
+        }
+        Update: {
+          archived_at?: string | null
+          client_id?: string
+          cloned_from_case_id?: string | null
+          created_at?: string
+          id?: string
+          name?: string
+          notes?: string | null
+          owner_id?: string
+          start_tax_year?: number
+          status?: string
+          updated_at?: string
+          valuation_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cases_client_id_owner_id_fkey"
+            columns: ["client_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "cases_cloned_from_case_id_owner_id_fkey"
+            columns: ["cloned_from_case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
+      client_opens: {
+        Row: {
+          client_id: string
+          last_opened_at: string
+          owner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          last_opened_at?: string
+          owner_id?: string
+        }
+        Update: {
+          client_id?: string
+          last_opened_at?: string
+          owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_opens_client_id_owner_id_fkey"
+            columns: ["client_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
+      clients: {
+        Row: {
+          adviser_reference: string | null
+          archived_at: string | null
+          created_at: string
+          id: string
+          name: string
+          notes: string | null
+          owner_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          adviser_reference?: string | null
+          archived_at?: string | null
+          created_at?: string
+          id?: string
+          name: string
+          notes?: string | null
+          owner_id?: string
+          updated_at?: string
+        }
+        Update: {
+          adviser_reference?: string | null
+          archived_at?: string | null
+          created_at?: string
+          id?: string
+          name?: string
+          notes?: string | null
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      db_pensions: {
+        Row: {
+          annual_pension: number
+          case_id: string
+          cetv: number | null
+          cetv_as_at: string | null
+          client_id: string
+          commutation_factor: number | null
+          created_at: string
+          early_retirement_factor: number
+          id: string
+          in_payment: boolean
+          increase_cap: number | null
+          increase_rate: number | null
+          increase_type: string
+          late_retirement_factor: number
+          normal_retirement_age: number
+          owner_id: string
+          pension_as_at: string
+          person_id: string
+          revaluation_cap: number | null
+          revaluation_rate: number | null
+          revaluation_type: string
+          scheme_name: string
+          start_age_months: number
+          start_age_years: number | null
+          survivor_rate: number | null
+          tax_free_cash: string
+          tax_free_cash_amount: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          annual_pension: number
+          case_id: string
+          cetv?: number | null
+          cetv_as_at?: string | null
+          client_id: string
+          commutation_factor?: number | null
+          created_at?: string
+          early_retirement_factor?: number
+          id?: string
+          in_payment?: boolean
+          increase_cap?: number | null
+          increase_rate?: number | null
+          increase_type?: string
+          late_retirement_factor?: number
+          normal_retirement_age: number
+          owner_id?: string
+          pension_as_at: string
+          person_id: string
+          revaluation_cap?: number | null
+          revaluation_rate?: number | null
+          revaluation_type?: string
+          scheme_name: string
+          start_age_months?: number
+          start_age_years?: number | null
+          survivor_rate?: number | null
+          tax_free_cash?: string
+          tax_free_cash_amount?: number | null
+          updated_at?: string
+        }
+        Update: {
+          annual_pension?: number
+          case_id?: string
+          cetv?: number | null
+          cetv_as_at?: string | null
+          client_id?: string
+          commutation_factor?: number | null
+          created_at?: string
+          early_retirement_factor?: number
+          id?: string
+          in_payment?: boolean
+          increase_cap?: number | null
+          increase_rate?: number | null
+          increase_type?: string
+          late_retirement_factor?: number
+          normal_retirement_age?: number
+          owner_id?: string
+          pension_as_at?: string
+          person_id?: string
+          revaluation_cap?: number | null
+          revaluation_rate?: number | null
+          revaluation_type?: string
+          scheme_name?: string
+          start_age_months?: number
+          start_age_years?: number | null
+          survivor_rate?: number | null
+          tax_free_cash?: string
+          tax_free_cash_amount?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "db_pensions_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "db_pensions_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "db_pensions_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
+      employment_details: {
+        Row: {
+          bonus_amount: number
+          created_at: string
+          employment_basis: string
+          income_id: string
+          income_type: string
+          is_director: boolean
+          owner_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          bonus_amount?: number
+          created_at?: string
+          employment_basis?: string
+          income_id: string
+          income_type?: string
+          is_director?: boolean
+          owner_id?: string
+          updated_at?: string
+        }
+        Update: {
+          bonus_amount?: number
+          created_at?: string
+          employment_basis?: string
+          income_id?: string
+          income_type?: string
+          is_director?: boolean
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employment_details_income_id_income_type_fkey"
+            columns: ["income_id", "income_type"]
+            isOneToOne: false
+            referencedRelation: "incomes"
+            referencedColumns: ["id", "income_type"]
+          },
+          {
+            foreignKeyName: "employment_details_income_id_owner_id_fkey"
+            columns: ["income_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "incomes"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
+      incomes: {
+        Row: {
+          amount: number
+          case_id: string
+          certainty: string
+          client_id: string
+          created_at: string
+          description: string | null
+          end_tax_year: number | null
+          escalation_rate: number | null
+          escalation_type: string
+          frequency: string
+          id: string
+          income_type: string
+          owner_id: string
+          person_id: string | null
+          start_tax_year: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          case_id: string
+          certainty?: string
+          client_id: string
+          created_at?: string
+          description?: string | null
+          end_tax_year?: number | null
+          escalation_rate?: number | null
+          escalation_type: string
+          frequency: string
+          id?: string
+          income_type: string
+          owner_id?: string
+          person_id?: string | null
+          start_tax_year?: number | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          case_id?: string
+          certainty?: string
+          client_id?: string
+          created_at?: string
+          description?: string | null
+          end_tax_year?: number | null
+          escalation_rate?: number | null
+          escalation_type?: string
+          frequency?: string
+          id?: string
+          income_type?: string
+          owner_id?: string
+          person_id?: string | null
+          start_tax_year?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incomes_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "incomes_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "incomes_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
+      people: {
+        Row: {
+          archived_at: string | null
+          client_id: string
+          created_at: string
+          date_of_birth: string | null
+          date_of_death: string | null
+          first_name: string
+          id: string
+          is_client: boolean
+          last_name: string | null
+          notes: string | null
+          owner_id: string
+          sex: string | null
+          tax_residency: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          client_id: string
+          created_at?: string
+          date_of_birth?: string | null
+          date_of_death?: string | null
+          first_name: string
+          id?: string
+          is_client?: boolean
+          last_name?: string | null
+          notes?: string | null
+          owner_id?: string
+          sex?: string | null
+          tax_residency?: string
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          client_id?: string
+          created_at?: string
+          date_of_birth?: string | null
+          date_of_death?: string | null
+          first_name?: string
+          id?: string
+          is_client?: boolean
+          last_name?: string | null
+          notes?: string | null
+          owner_id?: string
+          sex?: string | null
+          tax_residency?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "people_client_id_owner_id_fkey"
+            columns: ["client_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
+      relationships: {
+        Row: {
+          client_id: string
+          created_at: string
+          end_date: string | null
+          id: string
+          notes: string | null
+          owner_id: string
+          person_id: string
+          related_person_id: string
+          relationship_type: string
+          start_date: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          created_at?: string
+          end_date?: string | null
+          id?: string
+          notes?: string | null
+          owner_id?: string
+          person_id: string
+          related_person_id: string
+          relationship_type: string
+          start_date?: string | null
+          updated_at?: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          end_date?: string | null
+          id?: string
+          notes?: string | null
+          owner_id?: string
+          person_id?: string
+          related_person_id?: string
+          relationship_type?: string
+          start_date?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "relationships_client_id_owner_id_fkey"
+            columns: ["client_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "relationships_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "relationships_related_person_id_client_id_fkey"
+            columns: ["related_person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
+      scenario_events: {
+        Row: {
+          case_id: string
+          created_at: string
+          db_pension_id: string | null
+          event_type: string
+          id: string
+          owner_id: string
+          params: NonNullable<Json>
+          person_id: string | null
+          scenario_id: string
+          sort_order: number
+          state_pension_id: string | null
+          trigger_kind: string | null
+          trigger_value: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          case_id: string
+          created_at?: string
+          db_pension_id?: string | null
+          event_type: string
+          id?: string
+          owner_id?: string
+          params?: NonNullable<Json>
+          person_id?: string | null
+          scenario_id: string
+          sort_order?: number
+          state_pension_id?: string | null
+          trigger_kind?: string | null
+          trigger_value?: number | null
+          updated_at?: string
+        }
+        Update: {
+          case_id?: string
+          created_at?: string
+          db_pension_id?: string | null
+          event_type?: string
+          id?: string
+          owner_id?: string
+          params?: NonNullable<Json>
+          person_id?: string | null
+          scenario_id?: string
+          sort_order?: number
+          state_pension_id?: string | null
+          trigger_kind?: string | null
+          trigger_value?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scenario_events_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "scenario_events_db_pension_id_case_id_fkey"
+            columns: ["db_pension_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "db_pensions"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "scenario_events_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scenario_events_scenario_id_case_id_fkey"
+            columns: ["scenario_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "scenarios"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "scenario_events_state_pension_id_case_id_fkey"
+            columns: ["state_pension_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "state_pensions"
+            referencedColumns: ["id", "case_id"]
+          },
+        ]
+      }
+      scenarios: {
+        Row: {
+          archived_at: string | null
+          case_id: string
+          cloned_from_scenario_id: string | null
+          created_at: string
+          description: string | null
+          id: string
+          is_base: boolean
+          name: string
+          owner_id: string
+          sort_order: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          case_id: string
+          cloned_from_scenario_id?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_base?: boolean
+          name: string
+          owner_id?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          case_id?: string
+          cloned_from_scenario_id?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_base?: boolean
+          name?: string
+          owner_id?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scenarios_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "scenarios_cloned_from_scenario_id_owner_id_fkey"
+            columns: ["cloned_from_scenario_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "scenarios"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
+      self_employment_details: {
+        Row: {
+          created_at: string
+          income_id: string
+          income_type: string
+          owner_id: string
+          updated_at: string
+          uses_trading_allowance: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          income_id: string
+          income_type?: string
+          owner_id?: string
+          updated_at?: string
+          uses_trading_allowance?: boolean
+        }
+        Update: {
+          created_at?: string
+          income_id?: string
+          income_type?: string
+          owner_id?: string
+          updated_at?: string
+          uses_trading_allowance?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "self_employment_details_income_id_income_type_fkey"
+            columns: ["income_id", "income_type"]
+            isOneToOne: false
+            referencedRelation: "incomes"
+            referencedColumns: ["id", "income_type"]
+          },
+          {
+            foreignKeyName: "self_employment_details_income_id_owner_id_fkey"
+            columns: ["income_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "incomes"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
+      state_pensions: {
+        Row: {
+          additional_weekly: number | null
+          basic_weekly: number | null
+          case_id: string
+          client_id: string
+          continue_accruing: boolean
+          created_at: string
+          deferral_years: number
+          forecast_weekly: number | null
+          id: string
+          owner_id: string
+          person_id: string
+          qualifying_years: number | null
+          qualifying_years_as_at: string | null
+          updated_at: string
+          weekly_as_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          additional_weekly?: number | null
+          basic_weekly?: number | null
+          case_id: string
+          client_id: string
+          continue_accruing?: boolean
+          created_at?: string
+          deferral_years?: number
+          forecast_weekly?: number | null
+          id?: string
+          owner_id?: string
+          person_id: string
+          qualifying_years?: number | null
+          qualifying_years_as_at?: string | null
+          updated_at?: string
+          weekly_as_at?: string | null
+        }
+        Update: {
+          additional_weekly?: number | null
+          basic_weekly?: number | null
+          case_id?: string
+          client_id?: string
+          continue_accruing?: boolean
+          created_at?: string
+          deferral_years?: number
+          forecast_weekly?: number | null
+          id?: string
+          owner_id?: string
+          person_id?: string
+          qualifying_years?: number | null
+          qualifying_years_as_at?: string | null
+          updated_at?: string
+          weekly_as_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "state_pensions_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "state_pensions_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "state_pensions_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      _paint_assumption_override: {
+        Args: {
+          p_case_id: string
+          p_from: number
+          p_key: string
+          p_note: string
+          p_rules: boolean
+          p_scenario_id: string
+          p_scope: string
+          p_set: boolean
+          p_to: number
+          p_uprate_by: string
+          p_value: number
+        }
+        Returns: undefined
+      }
+      clear_assumption_override: {
+        Args: {
+          p_case_id: string
+          p_from: number
+          p_key: string
+          p_rules?: boolean
+          p_scenario_id: string
+          p_scope: string
+          p_to: number
+        }
+        Returns: undefined
+      }
+      clone_case: {
+        Args: {
+          p_name: string
+          p_source_case_id: string
+          p_start_tax_year: number
+          p_valuation_date: string
+        }
+        Returns: {
+          archived_at: string | null
+          client_id: string
+          cloned_from_case_id: string | null
+          created_at: string
+          id: string
+          name: string
+          notes: string | null
+          owner_id: string
+          start_tax_year: number
+          status: string
+          updated_at: string
+          valuation_date: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cases"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_case: {
+        Args: {
+          p_base_scenario_name?: string
+          p_client_id: string
+          p_name: string
+          p_notes?: string
+          p_start_tax_year: number
+          p_valuation_date: string
+        }
+        Returns: {
+          archived_at: string | null
+          client_id: string
+          cloned_from_case_id: string | null
+          created_at: string
+          id: string
+          name: string
+          notes: string | null
+          owner_id: string
+          start_tax_year: number
+          status: string
+          updated_at: string
+          valuation_date: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "cases"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      duplicate_scenario: {
+        Args: { p_name: string; p_source_scenario_id: string }
+        Returns: {
+          archived_at: string | null
+          case_id: string
+          cloned_from_scenario_id: string | null
+          created_at: string
+          description: string | null
+          id: string
+          is_base: boolean
+          name: string
+          owner_id: string
+          sort_order: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "scenarios"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      mark_client_opened: {
+        Args: { p_client_id: string }
+        Returns: {
+          client_id: string
+          last_opened_at: string
+          owner_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "client_opens"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_income: {
+        Args: { p_details?: Json; p_id: string; p_income: Json }
+        Returns: {
+          amount: number
+          case_id: string
+          certainty: string
+          client_id: string
+          created_at: string
+          description: string | null
+          end_tax_year: number | null
+          escalation_rate: number | null
+          escalation_type: string
+          frequency: string
+          id: string
+          income_type: string
+          owner_id: string
+          person_id: string | null
+          start_tax_year: number | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "incomes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      set_assumption_override: {
+        Args: {
+          p_case_id: string
+          p_from: number
+          p_key: string
+          p_note?: string
+          p_scenario_id: string
+          p_scope: string
+          p_to: number
+          p_uprate_by?: string
+          p_value: number
+        }
+        Returns: undefined
+      }
+      set_base_scenario: {
+        Args: { p_scenario_id: string }
+        Returns: {
+          archived_at: string | null
+          case_id: string
+          cloned_from_scenario_id: string | null
+          created_at: string
+          description: string | null
+          id: string
+          is_base: boolean
+          name: string
+          owner_id: string
+          sort_order: number
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "scenarios"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const

@@ -1,0 +1,127 @@
+// The engine's output contract, version 1 (FAT-43, decision A).
+// `project(caseFacts, scenario, config)` (Phase 2) returns a Projection. The
+// year drill-down, charts, invariant checks and later the AI all read this.
+// Phase 2+ will extend it (more detail per person/asset), but these totals
+// and identities stay.
+//
+// All amounts are £ for the tax year, at full precision (rounded for display).
+
+import type { IncomeTaxResult, IncomeTaxSettings } from '../tax/incomeTax.js';
+import type { NationalInsuranceResult, NationalInsuranceSettings } from '../tax/nationalInsurance.js';
+
+export interface PersonYear {
+  personId: string;
+  /** Age on 6 April of the tax year; null if no date of birth. */
+  age: number | null;
+  alive: boolean;
+  /** All taxable and non-taxable income attributed to the person, incl. taxable asset withdrawals. */
+  grossIncome: number;
+  /** Income tax + NI + student loan repayments. */
+  tax: number;
+  netIncome: number;
+  /** How the tax was worked out (people with income; FAT-61's tax-band visual reads this). */
+  taxDetail?: PersonTaxDetail;
+}
+
+export interface PersonTaxDetail {
+  /** Income tax on non-savings income. */
+  incomeTax: IncomeTaxResult;
+  /** The income tax settings used (allowance, taper limit, bands), for the tax-band visual. */
+  incomeTaxSettings: IncomeTaxSettings;
+  nationalInsurance: NationalInsuranceResult;
+  /** The NI rates and thresholds used, for showing them beside the figures. */
+  nationalInsuranceSettings: NationalInsuranceSettings;
+}
+
+/** One asset (cash, ISA, GIA, pension, property, ...) for one year. */
+export interface AssetYear {
+  assetId: string;
+  /** Liquid assets can fund a shortfall (cash, ISA, GIA, accessible pension). */
+  liquid: boolean;
+  opening: number;
+  /** Investment growth, interest or revaluation; negative in a fall. */
+  growth: number;
+  /** Product and platform charges (≥ 0). */
+  charges: number;
+  /** Money paid in from household cash (contributions, saved surplus). */
+  contributions: number;
+  /** Money paid out to household cash (withdrawals, sale proceeds). */
+  withdrawals: number;
+  /** Moved in from another asset (e.g. pension → annuity, cash → ISA). */
+  transfersIn: number;
+  transfersOut: number;
+  closing: number;
+}
+
+export interface LiabilityYear {
+  liabilityId: string;
+  /** Amount owed at the start of the year. */
+  opening: number;
+  interest: number;
+  /** Paid from household cash (part of outgoings). */
+  repayments: number;
+  /** New money borrowed into household cash. */
+  newBorrowing: number;
+  closing: number;
+}
+
+/** Household cash for the year: where money came from and where it went. */
+export interface HouseholdYear {
+  /** Income not drawn from a modelled asset: earnings, State/DB pensions, annuities, rent, gifts received. */
+  externalIncome: number;
+  /** Σ person tax. */
+  tax: number;
+  /** Spending incl. loan repayments and premiums (not contributions to assets). */
+  outgoings: number;
+  /** Σ asset contributions. */
+  assetContributions: number;
+  /** Σ asset withdrawals. */
+  assetWithdrawals: number;
+  /** Σ liability new borrowing. */
+  newBorrowing: number;
+  /** Shortfall that no asset could fund (≥ 0); shown in red. */
+  unfundedShortfall: number;
+}
+
+/** One line of the audit trail: explains a figure for the drill-down and the AI. */
+export interface AuditLine {
+  id: string;
+  category: 'income' | 'tax' | 'outgoing' | 'asset' | 'liability' | 'event' | 'note';
+  label: string;
+  amount: number;
+  personId?: string;
+  /** The income record an income line comes from. */
+  incomeId?: string;
+  /** The State Pension record a line comes from (FAT-63). */
+  statePensionId?: string;
+  /** The defined benefit pension a line comes from (FAT-64). */
+  dbPensionId?: string;
+  /** The annuity a line comes from (FAT-65). */
+  annuityId?: string;
+  assetId?: string;
+  liabilityId?: string;
+  explanation?: string;
+}
+
+export interface ProjectionYear {
+  /** Tax year start year (2026 = 2026/27). */
+  year: number;
+  /**
+   * Prices this year relative to the first projected year: CPI compounded
+   * year by year (1 in the first year). Divide an amount by it for today's money.
+   */
+  cpiIndex: number;
+  /** The year's escalation rates from the settings (0.035 = 3.5%), for showing how incomes rose. */
+  economic: { cpi: number; rpi: number; earnings: number; salaryGrowth: number };
+  people: PersonYear[];
+  assets: AssetYear[];
+  liabilities: LiabilityYear[];
+  household: HouseholdYear;
+  lines: AuditLine[];
+}
+
+export interface Projection {
+  years: ProjectionYear[];
+  /** About the whole projection: data left out, settings that couldn't be used. */
+  warnings: string[];
+}

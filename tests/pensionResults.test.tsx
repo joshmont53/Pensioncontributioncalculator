@@ -1,24 +1,34 @@
 // @vitest-environment jsdom
 import { useLayoutEffect } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import App from '../src/app/App';
+import PensionCalculator from '../src/app/pages/PensionCalculator';
 import { CalculatorProvider, useCalculatorState } from '../src/app/context/CalculatorContext';
 import { DEFAULT_CONFIG } from '../src/app/hooks/useTaxConfig';
 import { visibleText } from './helpers';
+import { beforeTexts, missingFigures } from './calculators/beforeFigures';
 
-// Renders the real pension results page with a range of inputs and snapshots
-// every figure and sentence it shows. Recorded against the original App.tsx,
-// so it proves the calculations behave identically after they move into
-// packages/core.
+// Renders the pension calculator with a range of inputs and snapshots every
+// figure and sentence it shows. Since FAT-157 it is one page; each case also
+// checks that every figure the old results page showed for the same inputs
+// (tests/fixtures/calculators-before) is still shown.
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+});
 
 type CalculatorState = ReturnType<typeof useCalculatorState>;
 type Inputs = (s: CalculatorState) => void;
 
 function Apply({ inputs }: { inputs: Inputs }) {
   const state = useCalculatorState();
-  useLayoutEffect(() => inputs(state), []);
+  useLayoutEffect(() => {
+    // The old page showed the planner and comparison open; they now start closed.
+    state.setPlannerOpen(true);
+    state.setScenariosOpen(true);
+    inputs(state);
+  }, []);
   return null;
 }
 
@@ -27,7 +37,7 @@ function renderResults(inputs: Inputs) {
     <MemoryRouter>
       <CalculatorProvider>
         <Apply inputs={inputs} />
-        <App />
+        <PensionCalculator />
       </CalculatorProvider>
     </MemoryRouter>,
   );
@@ -71,6 +81,13 @@ const PROFILES: Record<string, Inputs> = {
     s.setNetContribution(2000);
     s.setHasStudentLoan(true);
   },
+  'plan 5 student loan with salary sacrifice': s => {
+    s.setEmployedEarnings(42000);
+    s.setNetContribution(1500);
+    s.setSalarySacrifice(2000);
+    s.setHasStudentLoan(true);
+    s.setStudentLoanPlan(5);
+  },
   'low income with savings': s => {
     s.setEmployedEarnings(14000);
     s.setSavingsInterest(1500);
@@ -97,19 +114,31 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe('pension results page', () => {
+const before = beforeTexts('pension');
+const sameFigures = (name: string, text: string) => expect(missingFigures(before.get(`pension results page > ${name}`)!, text)).toEqual([]);
+
+describe('pension calculator', () => {
   for (const [profileName, profile] of Object.entries(PROFILES)) {
     for (const [goalName, goal] of Object.entries(GOALS)) {
-      it(`${profileName} — ${goalName}`, () => {
-        expect(renderResults(s => { profile(s); goal(s); SCENARIOS(s); })).toMatchSnapshot();
+      const name = `${profileName} — ${goalName}`;
+      it(name, () => {
+        const text = renderResults(s => { profile(s); goal(s); SCENARIOS(s); });
+        sameFigures(name, text);
+        expect(text).toMatchSnapshot();
       });
     }
   }
 
   it('custom tax config from the admin page', () => {
     localStorage.setItem('pension-calc-tax-config', JSON.stringify({
-      ...DEFAULT_CONFIG, B1: 45000, TR_H: 21, SL_T: 25000, SL_PLAN: 'Plan 1', TAX_YEAR: '2025/26',
+      ...DEFAULT_CONFIG, B1: 45000, TR_H: 21, SL_T: 25000, SL5_T: 26000, TAX_YEAR: '2025/26',
     }));
-    expect(renderResults(PROFILES['taper zone with mixed income'])).toMatchSnapshot();
+    const text = renderResults(PROFILES['taper zone with mixed income']);
+    sameFigures('custom tax config from the admin page', text);
+    expect(text).toMatchSnapshot();
+  });
+
+  it('every old case is still checked', () => {
+    expect(before.size).toBe(Object.keys(PROFILES).length * Object.keys(GOALS).length + 1);
   });
 });

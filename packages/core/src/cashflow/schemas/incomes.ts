@@ -1,0 +1,162 @@
+import { z } from 'zod';
+import { id, optionalText, taxYear, timestamp } from './common.js';
+
+// FAT-20 (Phase 2): income facts. The lists must match the database check
+// constraints (tests/cashflowSchemas.test.ts compares them).
+
+export const INCOME_TYPES = [
+  'employment', 'self_employment', 'partnership', 'company_dividend', 'rental',
+  'other_taxable', 'other_tax_free', 'gift_received', 'inheritance_received',
+] as const;
+export const FREQUENCIES = ['weekly', 'monthly', 'quarterly', 'semi_annual', 'annual', 'one_off'] as const;
+export const ESCALATION_TYPES = ['none', 'cpi', 'rpi', 'earnings', 'salary', 'fixed'] as const;
+export const CERTAINTIES = ['confirmed', 'expected', 'possible'] as const;
+
+export type IncomeType = (typeof INCOME_TYPES)[number];
+export type Frequency = (typeof FREQUENCIES)[number];
+export type EscalationType = (typeof ESCALATION_TYPES)[number];
+export type Certainty = (typeof CERTAINTIES)[number];
+
+/** Payments a year for each frequency; a one-off is paid once, in its start year. */
+export const PAYMENTS_PER_YEAR: Record<Frequency, number> = {
+  weekly: 52, // not-config: calendar fact
+  monthly: 12, // not-config: calendar fact
+  quarterly: 4, // not-config: calendar fact
+  semi_annual: 2,
+  annual: 1,
+  one_off: 1,
+};
+
+/**
+ * Types the Phase 2 screen offers. Rental needs a property (Phase 3e).
+ * Company dividends are stored now and taxed from Phase 3d.
+ */
+export const INCOME_TYPES_ENTERABLE = INCOME_TYPES.filter((t) => t !== 'rental');
+
+/** The escalation a new income of each type starts with. */
+export const DEFAULT_ESCALATION: Record<IncomeType, EscalationType> = {
+  employment: 'salary',
+  self_employment: 'earnings',
+  partnership: 'earnings',
+  company_dividend: 'cpi',
+  rental: 'cpi',
+  other_taxable: 'cpi',
+  other_tax_free: 'cpi',
+  gift_received: 'none',
+  inheritance_received: 'none',
+};
+
+/** Income types whose recipient pays income tax on them (company dividends from Phase 3d). */
+export const TAXABLE_INCOME_TYPES: readonly IncomeType[] = ['employment', 'self_employment', 'partnership', 'company_dividend', 'rental', 'other_taxable'];
+
+const MAX_MONEY = 999_999_999_999.99; // not-config: numeric(14,2) column
+const money = (label: string) =>
+  z
+    .number({ error: `Enter ${label}` })
+    .min(0, `${label[0].toUpperCase()}${label.slice(1)} can’t be negative`)
+    .max(MAX_MONEY, `${label[0].toUpperCase()}${label.slice(1)} is too large`);
+const amount = money('an amount');
+
+export const IncomeSchema = z.object({
+  id,
+  ownerId: id,
+  caseId: id,
+  clientId: id,
+  personId: id.nullable(),
+  incomeType: z.enum(INCOME_TYPES),
+  description: z.string().nullable(),
+  amount: z.number(),
+  frequency: z.enum(FREQUENCIES),
+  startTaxYear: z.number().int().nullable(),
+  endTaxYear: z.number().int().nullable(),
+  escalationType: z.enum(ESCALATION_TYPES),
+  escalationRate: z.number().nullable(),
+  certainty: z.enum(CERTAINTIES),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+export type Income = z.infer<typeof IncomeSchema>;
+
+export const EmploymentDetailsSchema = z.object({
+  incomeId: id,
+  ownerId: id,
+  incomeType: z.literal('employment'),
+  employmentBasis: z.literal('paye'),
+  bonusAmount: z.number(),
+  isDirector: z.boolean(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+export type EmploymentDetails = z.infer<typeof EmploymentDetailsSchema>;
+
+export const SelfEmploymentDetailsSchema = z.object({
+  incomeId: id,
+  ownerId: id,
+  incomeType: z.literal('self_employment'),
+  usesTradingAllowance: z.boolean(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+export type SelfEmploymentDetails = z.infer<typeof SelfEmploymentDetailsSchema>;
+
+/** An income with its type's details (null = none saved, so the defaults apply). */
+export type IncomeWithDetails = Income & {
+  employment: EmploymentDetails | null;
+  selfEmployment: SelfEmploymentDetails | null;
+};
+
+export const EmploymentDetailsInputSchema = z.object({
+  bonusAmount: money('a bonus').default(0),
+  isDirector: z.boolean().default(false),
+});
+export const SelfEmploymentDetailsInputSchema = z.object({
+  usesTradingAllowance: z.boolean().default(false),
+});
+
+/**
+ * Create or replace an income and its details (save_income). The whole record
+ * is sent each time. Same rules as the database constraints, so the form can
+ * show them before saving.
+ */
+export const IncomeSaveSchema = z
+  .object({
+    caseId: id,
+    clientId: id,
+    personId: id.nullish().transform((v) => v ?? null),
+    incomeType: z.enum(INCOME_TYPES, { error: 'Choose a type of income' }),
+    description: optionalText,
+    amount,
+    frequency: z.enum(FREQUENCIES, { error: 'Choose how often it is received' }),
+    startTaxYear: taxYear.nullish().transform((v) => v ?? null),
+    endTaxYear: taxYear.nullish().transform((v) => v ?? null),
+    escalationType: z.enum(ESCALATION_TYPES, { error: 'Choose how it increases' }),
+    /** Decimal fraction a year (0.03 = 3%), only for a fixed escalation. */
+    escalationRate: z.number().min(-1, 'Rate must be -100% or more').max(1, 'Rate must be 100% or less').nullish().transform((v) => v ?? null),
+    certainty: z.enum(CERTAINTIES).default('confirmed'),
+    employment: EmploymentDetailsInputSchema.nullish().transform((v) => v ?? null),
+    selfEmployment: SelfEmploymentDetailsInputSchema.nullish().transform((v) => v ?? null),
+  })
+  .superRefine((v, ctx) => {
+    if (v.incomeType !== 'rental' && v.personId == null) {
+      ctx.addIssue({ code: 'custom', path: ['personId'], message: 'Choose who receives this income' });
+    }
+    if (v.startTaxYear != null && v.endTaxYear != null && v.endTaxYear < v.startTaxYear) {
+      ctx.addIssue({ code: 'custom', path: ['endTaxYear'], message: 'The last year can’t be before the first year' });
+    }
+    if (v.frequency === 'one_off' && v.endTaxYear != null && v.endTaxYear !== v.startTaxYear) {
+      ctx.addIssue({ code: 'custom', path: ['endTaxYear'], message: 'A one-off is received in a single tax year' });
+    }
+    if (v.escalationType === 'fixed' && v.escalationRate == null) {
+      ctx.addIssue({ code: 'custom', path: ['escalationRate'], message: 'Enter the yearly increase' });
+    }
+    if (v.escalationType !== 'fixed' && v.escalationRate != null) {
+      ctx.addIssue({ code: 'custom', path: ['escalationRate'], message: 'A rate is only used for a fixed increase' });
+    }
+    if (v.employment && v.incomeType !== 'employment') {
+      ctx.addIssue({ code: 'custom', path: ['employment'], message: 'Employment details are only for employment income' });
+    }
+    if (v.selfEmployment && v.incomeType !== 'self_employment') {
+      ctx.addIssue({ code: 'custom', path: ['selfEmployment'], message: 'Self-employment details are only for self-employment income' });
+    }
+  });
+export type IncomeSave = z.input<typeof IncomeSaveSchema>;

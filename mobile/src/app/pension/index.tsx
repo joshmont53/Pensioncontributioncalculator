@@ -2,7 +2,7 @@ import { KeyboardAvoidingView, ScrollView, StyleSheet, Text } from 'react-native
 import { router } from 'expo-router';
 import { usePensionState } from '@/state/PensionContext';
 import { useTaxConfig } from '@/state/TaxConfigContext';
-import { Body, Card, NumberField, PrimaryButton, SecondaryButton, ToggleRow } from '@/components/ui';
+import { Body, Card, NumberField, PrimaryButton, SecondaryButton, Segmented, ToggleRow } from '@/components/ui';
 import { useTheme } from '@/theme';
 
 export default function PensionInputScreen() {
@@ -51,11 +51,19 @@ export default function PensionInputScreen() {
 
         <Card title="Student loan" accent={t.warning}>
           <ToggleRow
-            label={`I have a student loan (${config.SL_PLAN})`}
-            hint="Repayments are calculated purely from income above the threshold; outstanding balance isn't taken into account."
+            label="I have a student loan"
+            hint="Plan 2 and Plan 5 only. Repayments are calculated purely from income above the threshold; outstanding balance isn't taken into account."
             value={s.hasStudentLoan}
             onChange={s.setHasStudentLoan}
           />
+          {s.hasStudentLoan ? (
+            <Segmented
+              label="Loan plan"
+              options={[{ label: 'Plan 2', value: 2 }, { label: 'Plan 5', value: 5 }]}
+              value={s.studentLoanPlan}
+              onChange={s.setStudentLoanPlan}
+            />
+          ) : null}
         </Card>
 
         <PrimaryButton title="See results" onPress={() => router.push('/pension/results')} />

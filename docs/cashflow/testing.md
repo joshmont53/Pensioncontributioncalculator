@@ -1,0 +1,72 @@
+# Cash flow modeller: how calculations are tested
+
+Every calculation phase closes only when all four layers pass, and the adviser has signed off that phase's golden fixtures.
+
+| Layer | Where | What it proves |
+|---|---|---|
+| Unit tests | `tests/cashflow*.test.ts` | Each rule at every edge (£1 below, at and above each threshold) |
+| Golden fixtures | `tests/cashflow/golden/*.json` | Whole worked examples match an independent hand or HMRC calculation to the penny |
+| Invariants | `checkInvariants()` in `@calc/core/cashflow` | Every projection reconciles and conserves money, whatever the inputs |
+| Property tests | `fast-check` in `tests/cashflowInvariants.test.ts` and later engine tests | The invariants hold across thousands of random households |
+
+## Money
+The engine calculates at full precision and rounds only for display. Two amounts are equal if they round to the same penny (`moneyEqual`, `roundPence` in `money.ts`).
+
+## Golden fixtures
+One JSON file per worked example, named `<id>.json`:
+
+```json
+{
+  "id": "income-tax-001",
+  "title": "£60,000 employment income, 2026/27, rUK, income tax only",
+  "phase": "0",
+  "calculator": "incomeTax.computeTax",
+  "taxYear": 2026,
+  "input": { "nonDividendIncome": 60000 },
+  "expected": { "personalAllowance": 12570, "totalTax": 11432 },
+  "workings": ["step-by-step hand calculation"],
+  "source": "where the method and figures come from",
+  "signedOff": null
+}
+```
+
+- `calculator` names an adapter in `tests/cashflow/golden/calculators.ts` (input object in, named £ lines out).
+  - `projection.year` (Phase 2 on) runs the whole engine, `project()`, on a case built from the input with the shipped settings, and reports the fixture's tax year. Lines are per person, `<key>.grossIncome`, `.tradingAllowance`, `.personalAllowance`, `.taxableIncome`, `.basicRateTax`, `.higherRateTax`, `.additionalRateTax`, `.incomeTax`, `.class1`, `.class1AnnualMaximumReduction`, `.class4`, `.class4AnnualMaximumReduction`, `.nationalInsurance`, `.totalTax`, `.netIncome` and `.cashReserve`, and for the household, `household.externalIncome`, `.tax`, `.netIncome` and `.cashReserves`. People need a date of birth for a fixture after the first projected year.
+- `expected` lists the lines to check. Each one is compared to the penny.
+- `workings` and `source` must let someone reproduce the figures without the code.
+- `signedOff` stays `null` until the adviser approves: `{ "by": "adviser", "date": "YYYY-MM-DD" }`. Unsigned fixtures still run; `pnpm test` lists them.
+
+If a fixture fails, the test prints a per-line diff:
+
+```
+income-tax-001: £60,000 employment income, 2026/27, rUK, income tax only
+ line                expected         actual           diff
+ higherRateTax      £3,892.00      £3,891.20         -£0.80   ✗
+ (8 other lines match)
+```
+
+## Invariants
+`checkInvariants(projection)` returns every violation, with the year, the item and the figures. An empty list means all is well.
+
+- **years-continuous**: one entry per tax year, with no gaps.
+- **finite-numbers**: no NaN or infinity anywhere.
+- **non-negative**: balances, flows, income and tax are never below zero (growth may be negative).
+- **net-equals-gross-minus-tax**: checked for each person, each year.
+- **asset-reconciles**: closing = opening + growth − charges + contributions − withdrawals + transfers in − transfers out.
+- **asset-continuity**: opening = last year's closing. An asset only disappears at £0, and only appears at £0.
+- **liability-reconciles** and **liability-continuity**: the same rules for loans; closing = opening + interest + new borrowing − repayments.
+- **transfers-balance**: money moved between assets nets to zero.
+- **household-totals**: household tax, contributions, withdrawals and borrowing equal the sum of the items.
+- **cash-conserved**: external income + asset withdrawals + new borrowing + unfunded shortfall = tax + outgoings + asset contributions.
+- **deterministic** (`checkDeterministic(run, input)`): two runs give identical output, and the input is unchanged.
+
+The output contract these rules check is `Projection` in `packages/core/src/cashflow/projection/types.ts`.
+
+`project(caseFacts, scenario, settings)` (`projection/project.ts`, FAT-54) produces it. `tests/cashflowProject.test.ts` runs every projection it builds through `checkInvariants()`, plus 200 random households and a determinism check (`checkDeterministic`). Each year runs in a fixed order: opening → growth → incomes → tax → surplus or shortfall → closing. Each client's surplus goes to their cash reserve (asset id `cash-reserve:<personId>`), which passes to the surviving client in their final year. Anything the engine can't project yet (rent, a non-client's income) is listed in `projection.warnings`.
+
+## Data layer against the real API (`pnpm test:live`)
+The screen and repository tests use stand-ins for Supabase, so they can't tell whether the real API accepts the app's requests. `tests/live/cashflowLiveQueries.test.ts` runs every repository method against the Supabase project in `.env` (dev), **signed out**. Every table and function refuses a signed-out caller with "permission denied", and nothing is read or written. PostgREST checks the request before that, so any other answer is a bug in the app: an ambiguous or unknown embed (PGRST200/201), a missing column or table, or a function called with the wrong argument names (PGRST202).
+
+- It's skipped in `pnpm test` (it needs the network). Run `pnpm test:live` after any change to the repository or a migration, once the migration is applied to dev.
+- It fails if a repository method has no live call, so new methods can't be missed.
+- It doesn't replace trying the change signed in: it proves the requests are well-formed, not that the screens behave.

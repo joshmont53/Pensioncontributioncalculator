@@ -1,0 +1,22 @@
+{
+  // Strict typecheck for the cash flow data layer and @calc/core (no React
+  // files: the web app has no @types/react yet).
+  // Includes the schema/database drift check (src/app/cashflow/data/driftCheck.ts).
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["vite/client"]
+  },
+  "include": [
+    "src/vite-env.d.ts",
+    "src/app/cashflow/data/**/*.ts",
+    "packages/core/src/**/*.ts",
+    "tests/cashflow*.ts",
+    "tests/cashflow/**/*.ts"
+  ]
+}

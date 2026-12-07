@@ -1,0 +1,304 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { RepositoryError } from '../src/app/cashflow/data/errors';
+import { fakeRepository, makeClient, makePerson, makeRelationship, type FakeData } from './cashflow/fakeRepository';
+import { renderCashFlow } from './cashflow/renderCashFlow';
+
+// FAT-45: people and relationships, now in the workspace's People section (FAT-153), opened here on its own page.
+
+beforeEach(() => {
+  // Ages are worked out from today: pin it (only Date, so async waits still work).
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-04T12:00:00Z'));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const household = makeClient({ name: 'Smith household' });
+const at = `/cash-flow/clients/${household.id}/people`;
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const card = (name: string) => screen.getByRole('listitem', { name });
+const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const dialog = () => screen.getByRole('dialog');
+/** The inline form open under a row, e.g. "Add person" or "Edit Cat Smith". */
+const form = (name: string) => screen.getByRole('form', { name });
+
+function open(data: FakeData = {}) {
+  const fake = fakeRepository({ clients: [{ ...household }], ...data });
+  renderCashFlow(at, fake);
+  return fake;
+}
+
+async function addPerson(f: { first: string; last?: string; client?: boolean; dob?: string; sex?: string }) {
+  fireEvent.click(await screen.findByRole('button', { name: 'Add person' }));
+  if (f.client) fireEvent.click(screen.getByLabelText('Client (modelled in the cash flow)'));
+  set('First name', f.first);
+  if (f.last) set('Last name (optional)', f.last);
+  if (f.dob) set(/^Date of birth/, f.dob);
+  if (f.sex) set(/^Sex/, f.sex);
+  fireEvent.click(within(form('Add person')).getByRole('button', { name: 'Add person' }));
+  await waitFor(() => expect(screen.queryByRole('form', { name: 'Add person' })).toBeNull());
+}
+
+async function addRelationship(person: string, type: string, related: string) {
+  fireEvent.click(await screen.findByRole('button', { name: 'Add relationship' }));
+  const options = (label: string) => within(screen.getByLabelText(label)).getAllByRole('option') as HTMLOptionElement[];
+  const idOf = (label: string, name: string) => options(label).find((o) => o.textContent === name)!.value;
+  set('Person', idOf('Person', person));
+  set('is the', type);
+  set('of', idOf('of', related));
+}
+
+describe('people', () => {
+  it('shows each person with roles worked out from the data and age today; the form has the rest', async () => {
+    const ann = makePerson(household.id, { firstName: 'Ann', lastName: 'Smith', isClient: true, dateOfBirth: '1965-12-05', sex: 'female' });
+    const cat = makePerson(household.id, { firstName: 'Cat', lastName: 'Smith', dateOfBirth: '1995-02-01', taxResidency: 'scotland' });
+    const gus = makePerson(household.id, { firstName: 'Gus', dateOfBirth: '1930-01-01', dateOfDeath: '2020-03-03', sex: 'male' });
+    open({ people: [ann, cat, gus], relationships: [makeRelationship(household.id, ann.id, cat.id, { relationshipType: 'parent' })] });
+
+    const a = await screen.findByRole('listitem', { name: 'Ann Smith' });
+    expect(within(a).getByText('Client')).toBeTruthy();
+    expect(within(a).getByText('60 · born 5 Dec 1965')).toBeTruthy(); // birthday is tomorrow; no case, so no age at death
+
+    const c = card('Cat Smith');
+    expect(within(c).getByText('Child')).toBeTruthy();
+    expect(within(c).getByText('31 · born 1 Feb 1995 · not modelled')).toBeTruthy();
+
+    const g = card('Gus');
+    expect(within(g).getByText('Contact')).toBeTruthy();
+    expect(within(g).getByText('Deceased')).toBeTruthy();
+    expect(within(g).getByText('Died 3 Mar 2020')).toBeTruthy(); // no age for someone who has died
+
+    fireEvent.click(within(c).getByRole('button', { name: 'Edit Cat Smith' }));
+    const f = within(form('Edit Cat Smith'));
+    expect((f.getByLabelText('Income tax residency') as HTMLSelectElement).value).toBe('scotland');
+    expect((f.getByLabelText('Sex (optional)') as HTMLSelectElement).value).toBe('');
+  });
+
+  it('a client needs a date of birth and sex; others do not', async () => {
+    const fake = open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add person' }));
+    expect(screen.getByLabelText('Date of birth (optional)')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Client (modelled in the cash flow)'));
+    expect(screen.getByLabelText('Date of birth')).toBeTruthy();
+    set('First name', 'Ann');
+    fireEvent.click(within(form('Add person')).getByRole('button', { name: 'Add person' }));
+    expect(await screen.findByText('A client needs a date of birth')).toBeTruthy();
+    expect(screen.getByText(/A client needs a sex/)).toBeTruthy();
+    expect(fake.repo.people.create).not.toHaveBeenCalled();
+  });
+
+  it('enters a two-client household with two children, and relationships between them', async () => {
+    const fake = open();
+    await addPerson({ first: 'Ann', last: 'Smith', client: true, dob: '1965-04-06', sex: 'female' });
+    await addPerson({ first: 'Bob', last: 'Smith', client: true, dob: '1963-11-20', sex: 'male' });
+    await addPerson({ first: 'Cat', last: 'Smith', dob: '1995-02-01' });
+    await addPerson({ first: 'Dan', last: 'Smith' });
+
+    expect(fake.db.people.map((p) => [p.firstName, p.isClient, p.dateOfBirth, p.sex])).toEqual([
+      ['Ann', true, '1965-04-06', 'female'],
+      ['Bob', true, '1963-11-20', 'male'],
+      ['Cat', false, '1995-02-01', null],
+      ['Dan', false, null, null],
+    ]);
+    expect(fake.repo.people.create).toHaveBeenCalledWith({
+      clientId: household.id, firstName: 'Dan', lastName: 'Smith', dateOfBirth: null, sex: null,
+      taxResidency: 'ruk', isClient: false, dateOfDeath: null, notes: '',
+    });
+
+    await addRelationship('Ann Smith', 'spouse', 'Bob Smith');
+    expect(screen.getByText('Ann Smith is the spouse of Bob Smith')).toBeTruthy(); // live preview
+    set('Start date (optional)', '2001-05-05');
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Add relationship' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await addRelationship('Ann Smith', 'parent', 'Cat Smith');
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Add relationship' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await addRelationship('Dan Smith', 'stepchild', 'Bob Smith');
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Add relationship' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    expect(await screen.findByText('Ann Smith is the spouse of Bob Smith')).toBeTruthy();
+    expect(screen.getByText('since 5 May 2001')).toBeTruthy();
+    expect(screen.getByText('Ann Smith is the parent of Cat Smith')).toBeTruthy();
+    expect(screen.getByText('Dan Smith is the stepchild of Bob Smith')).toBeTruthy();
+    expect(fake.db.relationships).toHaveLength(3);
+    // roles follow from the relationships
+    expect(within(card('Cat Smith')).getByText('Child')).toBeTruthy();
+    expect(within(card('Dan Smith')).getByText('Child')).toBeTruthy();
+  });
+
+  it('blocks a third client before saving', async () => {
+    const fake = open({
+      people: [
+        makePerson(household.id, { firstName: 'Ann', isClient: true, dateOfBirth: '1965-04-06', sex: 'female' }),
+        makePerson(household.id, { firstName: 'Bob', isClient: true, dateOfBirth: '1963-11-20', sex: 'male' }),
+      ],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Add person' }));
+    fireEvent.click(screen.getByLabelText('Client (modelled in the cash flow)'));
+    set('First name', 'Third');
+    set('Date of birth', '1980-01-01');
+    set('Sex', 'male');
+    fireEvent.click(within(form('Add person')).getByRole('button', { name: 'Add person' }));
+    expect(await screen.findByText('A household can have at most 2 clients. Untick "Client" on someone else first.')).toBeTruthy();
+    expect(fake.repo.people.create).not.toHaveBeenCalled();
+  });
+
+  it('explains that Scottish tax is not calculated yet', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add person' }));
+    set('Income tax residency', 'scotland');
+    expect(screen.getByText(/Scottish income tax isn't calculated yet/)).toBeTruthy();
+  });
+
+  it('edits a person (the household is not sent again)', async () => {
+    const cat = makePerson(household.id, { firstName: 'Cat', lastName: 'Smith' });
+    const fake = open({ people: [cat] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Cat Smith' }));
+    expect((screen.getByLabelText('First name') as HTMLInputElement).value).toBe('Cat');
+    set('First name', 'Catherine');
+    set('Date of birth (optional)', '1995-02-01');
+    fireEvent.click(within(form('Edit Cat Smith')).getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByRole('listitem', { name: 'Catherine Smith' })).toBeTruthy();
+    const [id, patch] = fake.repo.people.update.mock.calls[0];
+    expect(id).toBe(cat.id);
+    expect(patch).not.toHaveProperty('clientId');
+    expect(patch).toMatchObject({ firstName: 'Catherine', dateOfBirth: '1995-02-01' });
+  });
+
+  it('archives after confirmation, keeps relationships, and restores', async () => {
+    const ann = makePerson(household.id, { firstName: 'Ann', isClient: true, dateOfBirth: '1965-04-06', sex: 'female' });
+    const eve = makePerson(household.id, { firstName: 'Eve' });
+    const fake = open({ people: [ann, eve], relationships: [makeRelationship(household.id, eve.id, ann.id, { relationshipType: 'executor' })] });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Eve' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Archive Eve' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Archive person' }));
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Eve' })).toBeNull());
+    expect(screen.getByText('Eve (archived) is the executor of Ann')).toBeTruthy();
+    expect(fake.db.relationships).toHaveLength(1);
+
+    fireEvent.click(screen.getByLabelText('Show archived (1)'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Eve' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore Eve' }));
+    expect(await screen.findByText('Eve is the executor of Ann')).toBeTruthy();
+    expect(fake.db.people.find((p) => p.id === eve.id)?.archivedAt).toBeNull();
+  });
+
+  it('shows a database refusal at the top of the section', async () => {
+    const bob = makePerson(household.id, { firstName: 'Bob', isClient: true, dateOfBirth: '1963-11-20', sex: 'male', archivedAt: '2026-01-01T00:00:00Z' });
+    const fake = open({ people: [bob] });
+    fake.repo.people.restore.mockRejectedValueOnce(
+      new RepositoryError('constraint', 'A household can have at most two clients. Untick "Client" on someone else first.'),
+    );
+    fireEvent.click(await screen.findByLabelText('Show archived (1)'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Bob' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore Bob' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/at most two clients/);
+  });
+});
+
+describe('relationships', () => {
+  const ann = makePerson(household.id, { firstName: 'Ann', isClient: true, dateOfBirth: '1965-04-06', sex: 'female' });
+  const bob = makePerson(household.id, { firstName: 'Bob', isClient: true, dateOfBirth: '1963-11-20', sex: 'male' });
+  const cat = makePerson(household.id, { firstName: 'Cat' });
+  const data = (): FakeData => ({
+    people: [ann, bob, cat],
+    relationships: [
+      makeRelationship(household.id, bob.id, ann.id, { relationshipType: 'spouse', startDate: '2001-05-05' }),
+      makeRelationship(household.id, ann.id, cat.id, { relationshipType: 'parent' }),
+    ],
+  });
+  const save = () => fireEvent.click(within(dialog()).getByRole('button', { name: /Add relationship|Save changes/ }));
+
+  it('needs at least two people', async () => {
+    open({ people: [ann] });
+    expect(await screen.findByText('Add at least two people to record how they are related.')).toBeTruthy();
+    expect((button('Add relationship') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('requires both people and a type', async () => {
+    const fake = open(data());
+    fireEvent.click(await screen.findByRole('button', { name: 'Add relationship' }));
+    save();
+    expect(await screen.findAllByText('Choose a person')).toHaveLength(2);
+    expect(screen.getByText('Choose a relationship type')).toBeTruthy();
+    expect(fake.repo.relationships.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Cat', 'cohabiting_partner', 'Ann', 'Ann already has a current partner (Bob). Add an end date to that relationship first.'],
+    ['Cat', 'child', 'Ann', 'Cat and Ann already have a parent/child relationship.'],
+    ['Cat', 'parent', 'Ann', 'Cat and Ann already have a parent/child relationship.'],
+    ['Ann', 'spouse', 'Bob', 'This relationship has already been recorded'],
+    ['Ann', 'sibling', 'Ann', 'Choose two different people'],
+  ])('blocks "%s is the %s of %s"', async (person, type, related, message) => {
+    const fake = open(data());
+    await addRelationship(person, type, related);
+    save();
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(fake.repo.relationships.create).not.toHaveBeenCalled();
+  });
+
+  it('blocks an end date before the start date', async () => {
+    open(data());
+    await addRelationship('Bob', 'sibling', 'Cat');
+    set('Start date (optional)', '2000-01-02');
+    set('End date (optional)', '2000-01-01');
+    save();
+    expect(await screen.findByText('End date cannot be before start date')).toBeTruthy();
+  });
+
+  it('shows the database message if it refuses', async () => {
+    const fake = open(data());
+    fake.repo.relationships.create.mockRejectedValueOnce(
+      new RepositoryError('constraint', 'Each person can have only one current partner. Add an end date to the existing partnership first.'),
+    );
+    await addRelationship('Bob', 'sibling', 'Cat');
+    save();
+    expect(await within(dialog()).findByRole('alert')).toBeTruthy();
+    expect(screen.getByText(/only one current partner/)).toBeTruthy();
+  });
+
+  it('edits type, dates and notes but not the people', async () => {
+    const fake = open(data());
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit: Bob is the spouse of Ann' }));
+    expect((screen.getByLabelText('Person') as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByLabelText('of') as HTMLSelectElement).disabled).toBe(true);
+    set('End date (optional)', '2024-01-31');
+    set('Notes (optional)', 'Divorced');
+    save();
+    expect(await screen.findByText('5 May 2001 – 31 Jan 2024 · Divorced')).toBeTruthy();
+    expect(screen.getByText('Ended')).toBeTruthy();
+    expect(fake.repo.relationships.update).toHaveBeenCalledWith(expect.any(String), {
+      relationshipType: 'spouse', startDate: '2001-05-05', endDate: '2024-01-31', notes: 'Divorced',
+    });
+  });
+
+  it('after a partnership ends, a new current partner is allowed', async () => {
+    const d = data();
+    d.relationships![0] = { ...d.relationships![0], endDate: '2024-01-31' };
+    const fake = open(d);
+    await addRelationship('Cat', 'cohabiting_partner', 'Bob');
+    save();
+    await waitFor(() => expect(fake.repo.relationships.create).toHaveBeenCalled());
+    expect(await screen.findByText('Cat is the cohabiting partner of Bob')).toBeTruthy();
+  });
+
+  it('deletes after confirmation', async () => {
+    const fake = open(data());
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete: Ann is the parent of Cat' }));
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(fake.repo.relationships.delete).not.toHaveBeenCalled();
+    fireEvent.click(button('Delete: Ann is the parent of Cat'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete relationship' }));
+    await waitFor(() => expect(screen.queryByText('Ann is the parent of Cat')).toBeNull());
+    expect(fake.db.relationships).toHaveLength(1);
+  });
+});

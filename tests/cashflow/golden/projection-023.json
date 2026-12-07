@@ -1,0 +1,63 @@
+{
+  "id": "projection-023",
+  "title": "Couple: Ann £110,000 salary; Bob £30,000 salary and £20,000 receipts with the trading allowance, 2026/27",
+  "phase": "2",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann"
+      },
+      {
+        "key": "bob"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 110000
+      },
+      {
+        "person": "bob",
+        "type": "employment",
+        "amount": 30000
+      },
+      {
+        "person": "bob",
+        "type": "self_employment",
+        "amount": 20000,
+        "usesTradingAllowance": true
+      }
+    ]
+  },
+  "expected": {
+    "ann.personalAllowance": 7570,
+    "ann.totalTax": 37642.6,
+    "bob.grossIncome": 50000,
+    "bob.tradingAllowance": 1000,
+    "bob.taxableIncome": 36430,
+    "bob.incomeTax": 7286,
+    "bob.class1": 1394.4,
+    "bob.class4": 385.8,
+    "bob.class4AnnualMaximumReduction": 0,
+    "bob.totalTax": 9066.2,
+    "bob.netIncome": 40933.8,
+    "household.externalIncome": 160000,
+    "household.tax": 46708.8,
+    "household.netIncome": 113291.2
+  },
+  "workings": [
+    "Ann as projection-006: £33,432 + £4,210.60 = £37,642.60; net £72,357.40.",
+    "Bob: profit £20,000 − £1,000 = £19,000; non-savings income £30,000 + £19,000 = £49,000; taxable £36,430 × 20% = £7,286.",
+    "Bob Class 1 = £17,430 × 8% = £1,394.40. Class 4 = (£19,000 − £12,570) £6,430 × 6% = £385.80.",
+    "Reg 100 maximum: step 4 = £2,262 − £1,394.40 = £867.60, which is more than £385.80, so no reduction.",
+    "Bob total £9,066.20; net £40,933.80. Household: income £160,000; tax £46,708.80; net £113,291.20."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15). Trading allowance: ITTOIA 2005 Part 7A. Annual maximum: SSCR 2001 reg 100.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-05"
+  }
+}

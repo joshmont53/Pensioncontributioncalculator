@@ -1,0 +1,69 @@
+// Income screen helpers (FAT-56). No components, so Vite can hot-reload.
+
+import { MAX_TAX_YEAR, taxYearLabel, type IncomeWithDetails, type Person } from '@calc/core/cashflow';
+import { ESCALATION_LABELS, PER_FREQUENCY } from './labels';
+import { formatMoney, formatRate } from '../format';
+
+/** How many tax years the first/last year dropdowns offer after the case's first year. */
+const YEARS_OFFERED = 70;
+
+/** Tax years an income can start or end in: the case's first year onwards (plus a saved year outside that). */
+export function incomeYearChoices(caseStartTaxYear: number, keep: (number | null)[] = []): number[] {
+  const last = Math.min(caseStartTaxYear + YEARS_OFFERED, MAX_TAX_YEAR);
+  const years = new Set<number>();
+  for (let y = caseStartTaxYear; y <= last; y++) years.add(y);
+  for (const k of keep) if (k != null) years.add(k);
+  return [...years].sort((a, b) => a - b);
+}
+
+/**
+ * Reads a typed £ amount: "55,000", "£1,234.50". Blank → undefined (so the
+ * schema says "Enter …"); anything that isn't a number → NaN (also rejected).
+ */
+export function parseMoney(text: string): number | undefined {
+  const cleaned = text.replace(/[£,\s]/g, '');
+  if (cleaned === '') return undefined;
+  return /^-?\d*\.?\d+$/.test(cleaned) ? Number(cleaned) : Number.NaN;
+}
+
+/** Reads a typed percentage as a decimal fraction: "3" or "3%" → 0.03. Same rules as parseMoney. */
+export function parsePercent(text: string): number | undefined {
+  const cleaned = text.replace(/[%\s]/g, '');
+  if (cleaned === '') return undefined;
+  if (!/^-?\d*\.?\d+$/.test(cleaned)) return Number.NaN;
+  return Math.round(Number(cleaned) * 10_000) / 1_000_000; // numeric(9,6) in the database
+}
+
+/** A fraction as typed into the box: 0.03 → "3". */
+export const percentInput = (rate: number | null) => (rate == null ? '' : String(Number((rate * 100).toFixed(4))));
+
+/** "2026/27 onwards", "2026/27 to 2035/36", "until 2035/36", "in 2028/29" (one-off) or "every year" (no years). */
+export function incomeYearsText(i: Pick<IncomeWithDetails, 'frequency' | 'startTaxYear' | 'endTaxYear'>, caseStartTaxYear: number): string {
+  if (i.frequency === 'one_off') return `in ${taxYearLabel(i.startTaxYear ?? caseStartTaxYear)}`;
+  if (i.startTaxYear != null && i.endTaxYear != null) return `${taxYearLabel(i.startTaxYear)} to ${taxYearLabel(i.endTaxYear)}`;
+  if (i.startTaxYear != null) return `${taxYearLabel(i.startTaxYear)} onwards`;
+  if (i.endTaxYear != null) return `until ${taxYearLabel(i.endTaxYear)}`;
+  return 'every year';
+}
+
+/** "£4,000 a month · 2026/27 onwards · rises with salary growth". */
+export function incomeSummary(i: IncomeWithDetails, caseStartTaxYear: number): string {
+  const parts = [`${formatMoney(i.amount)} ${i.frequency === 'one_off' ? '' : PER_FREQUENCY[i.frequency]}`.trim(), incomeYearsText(i, caseStartTaxYear)];
+  // a one-off in a later year is uprated to that year; "no increase" is only worth saying for regular income
+  if (i.escalationType === 'none') {
+    if (i.frequency !== 'one_off') parts.push('no increase');
+  } else if (i.escalationType === 'fixed') {
+    parts.push(`rises ${formatRate(i.escalationRate ?? 0)} a year`);
+  } else {
+    parts.push(`rises with ${ESCALATION_LABELS[i.escalationType].replace(/^[A-Z][a-z]/, (s) => s.toLowerCase())}`);
+  }
+  return parts.join(' · ');
+}
+
+/**
+ * People who can receive an income: the household's current clients (only
+ * clients are modelled), plus anyone an existing income already names.
+ */
+export function incomeRecipients(people: Person[], keepPersonId?: string | null): Person[] {
+  return people.filter((p) => (p.isClient && !p.archivedAt) || p.id === keepPersonId);
+}

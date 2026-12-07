@@ -1,0 +1,222 @@
+// What the year drill-down shows (FAT-60), worked out from one projected
+// year. Every figure comes from the engine: income amounts from its audit
+// lines, tax from each person's tax detail. No components here, so Vite can
+// hot-reload the screens.
+
+import { statePensionScheme, type Annuity, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear } from '@calc/core/cashflow';
+import { formatPounds, formatRate } from '../format';
+import { INCOME_TYPE_LABELS, TAX_TREATMENT, type IncomeKind } from './labels';
+
+export interface IncomeSourceRow {
+  /** The audit line this row shows. */
+  lineId: string;
+  personId: string;
+  incomeType: IncomeKind;
+  category: string;
+  description: string;
+  amount: number;
+  treatment: (typeof TAX_TREATMENT)[IncomeKind];
+  escalation: string;
+  /** The State Pension record a State Pension row comes from. */
+  statePensionId?: string;
+  /** The defined benefit scheme a DB pension or tax-free cash row comes from. */
+  dbPensionId?: string;
+  /** The annuity an annuity row comes from. */
+  annuityId?: string;
+}
+
+/** How an income rose this year, e.g. "Salary growth 3.5%". */
+export function escalationText(income: Pick<IncomeWithDetails, 'escalationType' | 'escalationRate'>, economic: ProjectionYear['economic']): string {
+  switch (income.escalationType) {
+    case 'none': return '—';
+    case 'cpi': return `CPI ${formatRate(economic.cpi)}`;
+    case 'rpi': return `RPI ${formatRate(economic.rpi)}`;
+    case 'earnings': return `Average earnings ${formatRate(economic.earnings)}`;
+    case 'salary': return `Salary growth ${formatRate(economic.salaryGrowth)}`;
+    case 'fixed': return `Fixed ${formatRate(income.escalationRate ?? 0)}`;
+  }
+}
+
+/** How a DB pension or annuity rises once paid, e.g. "CPI 2% (cap 2.5%)". */
+export function dbIncreaseText(d: Pick<DbPension | Annuity, 'increaseType' | 'increaseRate' | 'increaseCap'>, economic: ProjectionYear['economic']): string {
+  const cap = d.increaseCap == null ? '' : ` (cap ${formatRate(d.increaseCap)})`;
+  switch (d.increaseType) {
+    case 'none': return '—';
+    case 'cpi': return `CPI ${formatRate(economic.cpi)}${cap}`;
+    case 'rpi': return `RPI ${formatRate(economic.rpi)}${cap}`;
+    case 'fixed': return `Fixed ${formatRate(d.increaseRate ?? 0)}`;
+  }
+}
+
+/**
+ * The year's incomes, one row per income line, in the order of the clients.
+ * State Pension rows say how it rises, from the person's scheme; DB pension
+ * and annuity rows from their increases.
+ */
+export function incomeSourceRows(
+  year: ProjectionYear, incomes: IncomeWithDetails[], people: Pick<Person, 'id' | 'dateOfBirth' | 'sex'>[] = [], dbPensions: DbPension[] = [], annuities: Annuity[] = [],
+): IncomeSourceRow[] {
+  const order = new Map(year.people.map((p, i) => [p.personId, i]));
+  return year.lines
+    .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId) && l.personId)
+    .map((l): IncomeSourceRow => {
+      if (l.annuityId) {
+        const a = annuities.find((x) => x.id === l.annuityId);
+        if (!a) throw new Error(`Annuity ${l.annuityId} isn’t loaded`);
+        return {
+          lineId: l.id, personId: l.personId!, incomeType: 'annuity', category: 'Annuity', description: a.provider, amount: l.amount,
+          treatment: TAX_TREATMENT.annuity, escalation: dbIncreaseText(a, year.economic), annuityId: a.id,
+        };
+      }
+      if (l.dbPensionId) {
+        const d = dbPensions.find((x) => x.id === l.dbPensionId);
+        if (!d) throw new Error(`Defined benefit scheme ${l.dbPensionId} isn’t loaded`);
+        const cash = l.id.includes(':db-tax-free-cash:');
+        const kind = cash ? 'db_tax_free_cash' : 'db_pension';
+        return {
+          lineId: l.id, personId: l.personId!, incomeType: kind, category: cash ? 'Tax-free cash' : 'DB pension', description: d.schemeName, amount: l.amount,
+          treatment: TAX_TREATMENT[kind], escalation: cash ? 'One-off' : dbIncreaseText(d, year.economic), dbPensionId: d.id,
+        };
+      }
+      if (l.statePensionId) {
+        const person = people.find((p) => p.id === l.personId);
+        const pre2016 = person && statePensionScheme(person.dateOfBirth, person.sex) === 'pre2016';
+        return {
+          lineId: l.id, personId: l.personId!, incomeType: 'state_pension', category: 'State Pension', description: '—', amount: l.amount,
+          treatment: TAX_TREATMENT.state_pension, escalation: pre2016 ? 'Basic: triple lock; additional: CPI' : 'Full rate (triple lock)',
+          statePensionId: l.statePensionId,
+        };
+      }
+      const income = incomes.find((i) => i.id === l.incomeId);
+      if (!income) throw new Error(`Income ${l.incomeId} isn’t loaded`);
+      return {
+        lineId: l.id,
+        personId: l.personId!,
+        incomeType: income.incomeType,
+        category: INCOME_TYPE_LABELS[income.incomeType],
+        description: income.description ?? '—',
+        amount: l.amount,
+        treatment: TAX_TREATMENT[income.incomeType],
+        escalation: escalationText(income, year.economic),
+      };
+    })
+    .sort((a, b) => (order.get(a.personId) ?? 0) - (order.get(b.personId) ?? 0));
+}
+
+/**
+ * What makes up a person's non-savings income, e.g. "Employment £60,000 +
+ * Trading profit £19,000 = £79,000 non-savings income". `k` divides for
+ * today's money.
+ */
+export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], personId: string, k = 1): string | null {
+  const mine = rows.filter((r) => r.personId === personId);
+  const sum = (types: IncomeKind[]) => mine.filter((r) => types.includes(r.incomeType)).reduce((t, r) => t + r.amount, 0);
+  const allowance = year.lines.find((l) => l.personId === personId && l.label === 'Trading allowance')?.amount ?? 0;
+  const parts: [string, number][] = [
+    ['Employment', sum(['employment'])],
+    ['Trading profit', sum(['self_employment']) - allowance],
+    ['Partnership', sum(['partnership'])],
+    ['State Pension', sum(['state_pension'])],
+    ['DB pension', sum(['db_pension'])],
+    ['Annuity', sum(['annuity'])],
+    ['Other', sum(['other_taxable'])],
+  ];
+  const used = parts.filter(([, v]) => v > 0);
+  if (used.length === 0) return null;
+  const total = used.reduce((t, [, v]) => t + v, 0);
+  return `${used.map(([label, v]) => `${label} ${formatPounds(v / k)}`).join(' + ')} = ${formatPounds(total / k)} non-savings income`;
+}
+
+/** "Ann aged 45, Bob aged 48": living clients this year. */
+export function agesText(year: ProjectionYear, people: Pick<Person, 'id' | 'firstName' | 'isClient'>[]): string {
+  return people
+    .filter((p) => p.isClient)
+    .map((p) => ({ p, py: year.people.find((x) => x.personId === p.id) }))
+    .filter(({ py }) => py?.alive && py.age != null)
+    .map(({ p, py }) => `${p.firstName} aged ${py!.age}`)
+    .join(', ');
+}
+
+// ------------------------------------------------------------------ tax-band visual (FAT-61)
+
+export type ZoneKind = 'nil' | 'basic' | 'higher' | 'additional' | 'dividends' | 'taxFree';
+
+export interface BandZone {
+  kind: ZoneKind;
+  /** Where the zone starts and ends on the person's income, from £0. */
+  from: number;
+  to: number;
+  /** Income tax rate on the zone; null where none is charged yet. */
+  rate: number | null;
+  name: string;
+}
+
+export interface TaxBandPicture {
+  gross: number;
+  /** Where non-savings income (the income taxed through the bands) ends. */
+  taxedTo: number;
+  zones: BandZone[];
+  /** Where the allowance taper gives a 60% effective rate (shown over the higher band, not a band of its own). */
+  taper: { from: number; to: number } | null;
+  /** Ticks under the bar: £0, the allowance, the higher rate threshold, the taper limit, the additional rate threshold. */
+  thresholds: number[];
+  /** What makes up the tax-free zone. */
+  taxFreeParts: { label: string; amount: number }[];
+  /**
+   * Where the bar ends: the end of the last thing drawn. Every bar is drawn
+   * the same length, from £0 to here. Gross income for now; Phase 3f's relief
+   * zones extend the bands beyond it, and this must take them in.
+   */
+  end: number;
+}
+
+const BAND_NAMES = { basic: 'Basic rate', higher: 'Higher rate', additional: 'Additional rate' } as const;
+
+/**
+ * One person's income laid along a bar, from the engine's figures:
+ * non-savings income through the allowance and bands, then dividends (not
+ * taxed until Phase 3d), then tax-free income (including any trading
+ * allowance).
+ */
+export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], personId: string): TaxBandPicture | null {
+  const p = year.people.find((x) => x.personId === personId);
+  const d = p?.taxDetail;
+  if (!p || !d || p.grossIncome <= 0) return null;
+  const it = d.incomeTax;
+  const s = d.incomeTaxSettings;
+  const taxedTo = it.personalAllowanceUsed + it.taxableIncome;
+  const mine = rows.filter((r) => r.personId === personId);
+  const dividends = mine.filter((r) => r.incomeType === 'company_dividend').reduce((t, r) => t + r.amount, 0);
+  const allowance = year.lines.find((l) => l.personId === personId && l.label === 'Trading allowance')?.amount ?? 0;
+
+  const zones: BandZone[] = [];
+  if (it.personalAllowanceUsed > 0) zones.push({ kind: 'nil', from: 0, to: it.personalAllowanceUsed, rate: 0, name: 'Nil rate' });
+  let at = it.personalAllowanceUsed;
+  for (const b of it.bands) {
+    if (b.amount <= 0) continue;
+    zones.push({ kind: b.band, from: at, to: at + b.amount, rate: b.rate, name: BAND_NAMES[b.band] });
+    at += b.amount;
+  }
+  if (dividends > 0) zones.push({ kind: 'dividends', from: taxedTo, to: taxedTo + dividends, rate: null, name: 'Dividends' });
+  const taxFreeFrom = taxedTo + dividends;
+  if (p.grossIncome - taxFreeFrom > 0.005) zones.push({ kind: 'taxFree', from: taxFreeFrom, to: p.grossIncome, rate: null, name: 'Tax-free' });
+
+  const limit = s.personalAllowanceIncomeLimit;
+  const taperEnd = limit + 2 * s.personalAllowance;
+  const taper = it.adjustedNetIncome > limit && taxedTo > limit ? { from: limit, to: Math.min(taxedTo, taperEnd) } : null;
+
+  const higherFrom = it.personalAllowance + s.basicRateLimit;
+  const additionalFrom = it.personalAllowance + Math.max(s.basicRateLimit, s.additionalRateThreshold);
+  const thresholds = [0, it.personalAllowance, ...[higherFrom, taper ? limit : NaN, additionalFrom].filter((v) => v < taxedTo)]
+    .filter((v, i, all) => Number.isFinite(v) && all.indexOf(v) === i)
+    .sort((a, b) => a - b);
+
+  const taxFreeParts = [
+    ...mine.filter((r) => r.treatment.tone === 'free').map((r) => ({
+      label: r.incomeType === 'db_tax_free_cash' ? `Tax-free cash, ${r.description}` : r.description !== '—' ? r.description : r.category, amount: r.amount,
+    })),
+    ...(allowance > 0 ? [{ label: 'Trading allowance', amount: allowance }] : []),
+  ];
+  const end = Math.max(p.grossIncome, ...zones.map((z) => z.to), taper?.to ?? 0);
+  return { gross: p.grossIncome, taxedTo, zones, taper, thresholds, taxFreeParts, end };
+}

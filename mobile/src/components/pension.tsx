@@ -26,7 +26,7 @@ const PSA = '#9b7fd4';
  */
 export function IncomeBandsChart({
   earnings, salarySacrifice, grossContribution, grossGiftAid, effectiveEarnings, psaExempt,
-  dividendIncome, divBands, hasStudentLoan, config,
+  dividendIncome, divBands, hasStudentLoan, slThreshold, slPlanLabel, config,
 }: {
   earnings: number;
   salarySacrifice: number;
@@ -37,11 +37,14 @@ export function IncomeBandsChart({
   dividendIncome: number;
   divBands: DividendBand[];
   hasStudentLoan: boolean;
+  slThreshold: number;
+  slPlanLabel: string;
   config: TaxConfig;
 }) {
   const t = useTheme();
   const [width, setWidth] = useState(0);
-  const { B0, B1, B2, B3, TR_B, TR_H, TR_A, SL_T, SL_PLAN } = config;
+  const { B0, B1, B2, B3, TR_B, TR_H, TR_A } = config;
+  const SL_T = slThreshold;
 
   const total = earnings + dividendIncome;
   const domain = Math.max(total, B1 + 5000) * 1.04;
@@ -106,7 +109,7 @@ export function IncomeBandsChart({
             {hasStudentLoan ? (
               <>
                 <Line x1={x(SL_T)} x2={x(SL_T)} y1={barY + barH} y2={barY + barH + 22} stroke={t.negative} strokeDasharray="2 2" />
-                <SvgText x={x(SL_T)} y={barY + barH + 33} fontSize={9} fill={t.negative} textAnchor="middle">{`${SL_PLAN} £${Math.round(SL_T / 1000)}k`}</SvgText>
+                <SvgText x={x(SL_T)} y={barY + barH + 33} fontSize={9} fill={t.negative} textAnchor="middle">{`${slPlanLabel} £${Math.round(SL_T / 1000)}k`}</SvgText>
               </>
             ) : null}
             {ticks.map(v => x(v) - x(0) > 20 && x(domain) - x(v) > 20 ? (

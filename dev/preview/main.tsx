@@ -1,0 +1,91 @@
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { AuthProvider } from '../../src/app/cashflow/auth/AuthProvider';
+import { CashFlowRoutes } from '../../src/app/cashflow/CashFlowApp';
+import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvider';
+import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
+import { signedIn } from '../../tests/cashflow/renderCashFlow';
+import {
+  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeScenarioEvent, OWNER,
+} from '../../tests/cashflow/fakeRepository';
+import '../../src/styles/index.css';
+import { KitGallery } from './KitGallery';
+import { HomeDashboard } from '../../src/app/cashflow/home/HomeDashboard';
+
+// A sample household with fixed ids, so screens have stable addresses:
+// / (Home), /cash-flow (clients) and onwards; /kit shows every shared component.
+const id = (n: number) => `00000000-0000-4000-8000-1000000000${String(n).padStart(2, '0')}`;
+const smith = makeClient({ id: id(1), name: 'Smith household', adviserReference: 'SMI-001' });
+const ann = makePerson(smith.id, { id: id(2), firstName: 'Ann', lastName: 'Smith', dateOfBirth: '1981-03-14', sex: 'female', isClient: true });
+const bob = makePerson(smith.id, { id: id(3), firstName: 'Bob', lastName: 'Smith', dateOfBirth: '1978-09-02', sex: 'male', isClient: true });
+const model = makeCase(smith.id, { id: id(4), name: 'Model 2026', status: 'active' });
+const base = makeScenario(model.id, { id: id(5) });
+const retireEarly = makeScenario(model.id, { id: id(6), name: 'Retire at 60', isBase: false, sortOrder: 1 });
+
+const patel = makeClient({ id: id(7), name: 'Patel household', adviserReference: 'PAT-002' });
+const ravi = makePerson(patel.id, { id: id(8), firstName: 'Ravi', lastName: 'Patel', dateOfBirth: '1963-06-21', sex: 'male', isClient: true });
+const patelCase = makeCase(patel.id, { id: id(9), name: 'Review 2026', status: 'draft' });
+
+const data = {
+  clients: [smith, patel, makeClient({ name: 'Okafor household', adviserReference: 'OKA-003' })],
+  people: [ann, bob, ravi],
+  relationships: [makeRelationship(smith.id, ann.id, bob.id)],
+  cases: [model, patelCase],
+  scenarios: [base, retireEarly, makeScenario(patelCase.id, { id: id(10) })],
+  clientOpens: [
+    { clientId: smith.id, ownerId: OWNER, lastOpenedAt: '2026-12-05T17:30:00Z' },
+    { clientId: patel.id, ownerId: OWNER, lastOpenedAt: '2026-11-24T15:00:00Z' },
+  ],
+  profiles: [makeProfile(model, ann.id, { ageAtDeath: 95 }), makeProfile(model, bob.id, { ageAtDeath: 92 })],
+  incomes: [
+    makeIncome(model, ann.id, { description: 'Acme Ltd salary', amount: 60_000, endTaxYear: 2045, employment: {} }),
+    makeIncome(model, bob.id, {
+      incomeType: 'self_employment', description: 'Consultancy', amount: 20_000, escalationType: 'cpi', endTaxYear: 2042, selfEmployment: {},
+    }),
+    // rent needs a property (Phase 3), so the engine leaves it out with a warning: Home's "Needs attention"
+    makeIncome(patelCase, null, { incomeType: 'rental', description: 'Flat', amount: 9_000, escalationType: 'cpi' }),
+  ],
+  statePensions: [
+    makeStatePension(model, ann.id, { forecastWeekly: 221.2, weeklyAsAt: '2026-06-01' }),
+    makeStatePension(model, bob.id, { qualifyingYears: 24, qualifyingYearsAsAt: '2026-06-01', deferralYears: 1 }),
+  ],
+  dbPensions: [
+    makeDbPension(model, ann.id, { id: id(11),
+      schemeName: 'NHS Pension Scheme', annualPension: 14_000, startAgeYears: 62, revaluationCap: 0.025, increaseCap: 0.025,
+      earlyRetirementFactor: 0.04, commutationFactor: 12, taxFreeCash: 'maximum',
+    }),
+  ],
+  // "Retire at 60" takes Ann's NHS pension at 60 (the scheme's default: 62), with the most tax-free cash
+  scenarioEvents: [
+    makeScenarioEvent(retireEarly, {
+      eventType: 'take_db_pension', personId: ann.id, dbPensionId: id(11),
+      params: { startAgeYears: 60, startAgeMonths: 0, taxFreeCash: 'maximum', taxFreeCashAmount: null },
+    }),
+  ],
+  // Ravi (born 1963) already has an RPI annuity capped at 5%
+  annuities: [
+    makeAnnuity(patelCase, ravi.id, { provider: 'Acme Life', annualAmount: 4_800, increaseType: 'rpi', increaseCap: 0.05, guaranteeYears: 5 }),
+  ],
+};
+
+const fake = fakeRepository(data);
+
+createRoot(document.getElementById('root')!).render(
+  <BrowserRouter>
+    <AuthProvider auth={signedIn()}>
+      <RepositoryProvider repository={fake.repository}>
+        <div className="flex h-full flex-col">
+          <AccountBar />
+          <div className="min-h-0 flex-1 overflow-auto">
+            <Routes>
+              <Route path="/cash-flow/*" element={<CashFlowRoutes />} />
+              <Route path="/" element={<HomeDashboard />} />
+              <Route path="/kit" element={<KitGallery />} />
+              <Route path="*" element={<Navigate to="/cash-flow" replace />} />
+            </Routes>
+          </div>
+        </div>
+      </RepositoryProvider>
+    </AuthProvider>
+  </BrowserRouter>,
+);

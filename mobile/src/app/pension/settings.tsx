@@ -15,7 +15,6 @@ const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
     title: 'General',
     fields: [
       { key: 'TAX_YEAR', label: 'Tax year', description: 'The tax year this configuration applies to, e.g. 2024/25' },
-      { key: 'SL_PLAN', label: 'Student loan plan name', description: 'Display name for the student loan plan, e.g. Plan 2' },
     ],
   },
   {
@@ -53,8 +52,10 @@ const SECTIONS: { title: string; note?: string; fields: Field[] }[] = [
   {
     title: 'Student Loan',
     fields: [
-      { key: 'SL_T', label: 'Repayment threshold', description: 'Annual earnings above which student loan repayments begin', unit: '£' },
-      { key: 'SL_R', label: 'Repayment rate', description: 'Percentage of earnings above the threshold that is repaid', unit: '%' },
+      { key: 'SL_T', label: 'Plan 2 repayment threshold', description: 'Annual earnings above which Plan 2 student loan repayments begin', unit: '£' },
+      { key: 'SL_R', label: 'Plan 2 repayment rate', description: 'Percentage of earnings above the Plan 2 threshold that is repaid', unit: '%' },
+      { key: 'SL5_T', label: 'Plan 5 repayment threshold', description: 'Annual earnings above which Plan 5 student loan repayments begin', unit: '£' },
+      { key: 'SL5_R', label: 'Plan 5 repayment rate', description: 'Percentage of earnings above the Plan 5 threshold that is repaid', unit: '%' },
       { key: 'SL_UNEARNED_THRESHOLD', label: 'Unearned income de minimis', description: 'If combined unearned income (savings interest + rental profit) exceeds this, the entire amount counts toward student loan repayment income (not just the excess)', unit: '£' },
     ],
   },

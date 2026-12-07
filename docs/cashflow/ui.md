@@ -1,0 +1,206 @@
+# Look and components (FAT-150)
+
+The style signed off in the FAT-149 mockups, in code.
+
+## Tokens
+
+`src/styles/theme.css` holds the colours, font (Geist, self-hosted), and the
+panel and pop-up shadows as CSS variables, exposed to Tailwind as `text-ink`,
+`text-ink-muted`, `bg-surface-muted`, `border-line`, `bg-brand`,
+`bg-warn-soft`, `text-danger`, `bg-series-net`, `font-app` and so on. SVG
+charts, which can't use classes, take the same values from `src/app/kit/tokens.ts`.
+`tests/kit.test.tsx` fails if the two drift apart, and checks that text on
+each status colour meets WCAG AA contrast.
+
+Don't write hex colours in screens. The tax-band and drill-down palettes
+(`TaxBandChart.tsx`, `YearDrillDown.tsx`) are the exception for now; FAT-154
+brings them into line.
+
+## Components
+
+Import from `src/app/kit`, never from `components/ui` directly:
+
+| Need | Use |
+|---|---|
+| Container | `Card`, `CardHeader`, or `cardClass` on a `<section>` |
+| Actions | `Button` (`primary` for the one main action, `secondary` for the rest, `ghost`, `danger`, `link`) |
+| Status or type label | `Badge` (`neutral`, `outline`, `brand`, `solid`, `warn`, `danger`, `info`) |
+| Choose one of 2–4 | `SegmentedControl`; `SegmentedLinks` when each choice is a page |
+| Tabs | `TabList` within a page; `TabLinks` when each tab is a page |
+| Tables | `DataTable`, `Th`, `Td`, `Tr` (`num` right-aligns figures) |
+| Headline number | `KeyFigure` |
+| Loading, errors, nothing yet | `LoadingState`, `ErrorState`, `EmptyState`, `InlineError`, `Notice` |
+| Forms | `Field`, `Input`, `Textarea`, `NativeSelect`, `Switch`, `Label` |
+| Dialogs | `FormDialog`, `ConfirmDialog` |
+| Editor panel | `SlideOver` (480px, from the right) |
+| Short list of links or actions | `Menu`, `MenuLink`, `MenuItem`, `MenuNote` |
+
+## The top bar (FAT-151)
+
+Every page sits under `AppShell` (`src/app/layout`). Signed out, the bar shows
+the logo, Tools and Sign in, so the calculators stay public. Signed in, it adds
+Home, Clients, client search ("/" to jump to it) and the account menu (Adviser
+settings, Sign out). The signed-in parts are in `src/app/cashflow/shell` and
+load on demand, only for someone who has signed in before or is in the cash
+flow area, so the public pages never download Supabase.
+
+## The Clients table (FAT-152)
+
+`/cash-flow` lists every household across the full page width: household,
+reference, people (living clients with their ages today), current case
+(not archived; active before draft, then the latest valuation date) with its
+status, base scenario (and how many others), and last opened. Household,
+current case and last opened sort (blanks always last); the filter matches
+name or reference. The rules are in `src/app/cashflow/clientsTable.ts`.
+
+"Last opened" is stored in Supabase (`client_opens`): opening a client, a
+case or a scenario records it through `useMarkClientOpened`. The page loads
+everything in five reads (`listAll` on people, cases and scenarios), not one
+per household.
+
+## The client workspace (FAT-153)
+
+One screen per client (`src/app/cashflow/workspace`). It replaced the separate
+client, case and scenario pages; their addresses still work:
+
+| Address | Shows |
+|---|---|
+| `/cash-flow/clients/:id` | the current case's base scenario; a client with no case stays here |
+| `/cash-flow/cases/:id` | that case's base scenario |
+| `/cash-flow/cases/:id/scenarios/:id` | the scenario's chart (`/assumptions`, `/years/:year` as before) |
+| `…/scenarios/:id/people`, `…/income`, `…/pensions` | a fact section on a page of its own ("open in a new tab") |
+| `/cash-flow/clients/:id/people` | People, for a client with no case yet |
+
+The left sidebar has the household (its menu edits, archives and restores it),
+the case switcher (switch, new, edit, clone, archive, restore), the case's
+scenarios (each with a menu: rename, duplicate, make base, archive, restore),
+the fact sections and Settings. It collapses; the choice is remembered in the
+browser. Below `lg` it sits above the main area.
+
+`?panel=people` (or `income`, `pensions`, …) opens a section in the slide-over, so the
+chart stays in view and updates when a change is saved. People and Income
+edit in place: a row opens into its form. Sections for later phases open a
+placeholder naming the phase (`workspace/sections.ts`).
+
+The engine gets the household exactly as before: people who aren't archived,
+clients first. Moving to another client or case keeps the page mounted, so
+data loaded for the previous address is never used (`loadKey`).
+
+## The scenario's main screen (FAT-154)
+
+Laid out as in the prototype: the chart leads, with no life expectancy panel
+or timeline table under it.
+
+- **Header**: the scenario, its case and the Money toggle (`?money=real`).
+- **Key figures**: household income, tax and NI (with its share of income) and
+  net income for the first projected year; net worth arrives with assets.
+- **Warnings**: what the engine left out or assumed, folded under a count.
+- **Chart**: each client's age under every bar (a row per client, thinned on
+  narrow screens), a line per client with their age at death and final year,
+  and State Pension ages and final years marked along the bottom.
+- **Selected year**: clicking a bar (or a year in the figures table) selects it
+  (`?year=2030`) and shows its money in, tax and NI, and cash reserves at the
+  year end, with previous and next. *Full drill-down* opens `/years/:year`;
+  the drill-down has previous and next beside its title, and *Back* returns
+  with the year still selected.
+
+Every figure comes from `yearSummary` and `chartRows` (`projection.ts`),
+straight from the engine: today's money divides by the year's CPI index, and
+nothing is rounded until it's shown.
+
+Age at death is changed in the People panel ("In Model 2026", under each
+client's details) or in Settings and assumptions. Both use the same box
+(`AgeAtDeathForm`) and checks (`parseAgeAtDeath`).
+
+## Settings and assumptions (FAT-155)
+
+`…/scenarios/:id/assumptions`, laid out as in the Settings mockup.
+
+- **Whose settings**: the sidebar's "Settings for" picks your defaults, the
+  case or the scenario (`?level=defaults|scenario`; the case by default). A
+  scenario uses the case's settings, which use yours, unless it overrides them.
+  The account menu still opens your defaults on their own page
+  (`/cash-flow/settings`), with the same tabs except Life expectancy.
+- **Tabs**: Economic, Income tax, National Insurance, Other tax (every other
+  tax group, each collapsible), Life expectancy and Overrides (with a count).
+  `settingsTabs()` in `settings.ts` decides which group goes where; a test
+  checks every group is on exactly one tab.
+- **One year**: Economic lists each assumption's value for the year chosen,
+  where it comes from, and Override. The tax tabs show a row per figure and a
+  column per year (six from the year chosen), then "After that": the rule
+  that applies next (`afterText`). Published figures are black, projected
+  ones grey, overridden ones amber. Clicking a figure opens the override
+  dialog set to "from that year".
+- **Year by year**: the year grid, showing the open tab's groups.
+- **Life expectancy**: a card per client (ONS figure, age at death used, final
+  year, State Pension age) with the age-at-death box. Age at death is per case:
+  it applies to every scenario in the case.
+- **Overrides**: everything set at this level, with Edit and Remove and a
+  link to the setting's tab, and what it inherits from the levels below.
+
+## Home (FAT-156)
+
+Signed in, `/` shows Home; signed out it stays the public calculator page.
+Only a browser with a stored session loads the signed-in part (the same check
+as the top bar), so public visitors don't download Supabase.
+
+- **Recently opened**: the latest client from `client_opens` that is still
+  listed, with its current case's base scenario: first-year income, tax and
+  NI and net income, a small chart, and *Open cash flow*.
+- **Needs attention**: clients whose projection has warnings (or couldn't be
+  worked out), most first, each linking to its scenario.
+- **Your book**: households, and their current cases by status. Assets under
+  management and revenue are empty states until their data exists.
+- **Reviews today**: an empty state until review dates exist.
+- **Quick actions**: new client, find a client, adviser settings.
+
+The projections run in the browser (`home.ts`) from read-only bulk reads
+(`profiles`, `incomes` and `overrides` `listAll`), filtered to each case and
+kept in the same order as the per-case reads, so Home's figures are exactly
+the workspace's. No figure is made up.
+
+## The calculators on one page (FAT-157)
+
+`/pension-calculator` and `/student-loan-calculator` are single pages, laid out as
+in the FAT-149 mockups:
+
+- Inputs sit in a column on the left (`src/app/calculators/CalcLayout.tsx`), and
+  results on the right update as you type. The old `/results` addresses redirect
+  to the page.
+- Every section of the old results pages is kept and open. The contribution
+  planner, the comparison and the carry forward inputs start closed.
+- The student loan page starts in today's money. A switch gives future (nominal)
+  amounts.
+- The pension page keeps its detailed income and tax bands chart, with today's
+  logic. FAT-158 brings it in line with the cash flow drill-down's chart later.
+
+The figures are the same as before. `tests/fixtures/calculators-before` holds the
+snapshots recorded against the old pages. For each recorded case, the result tests
+check that every figure the old page showed (money, percentages and years) is still
+on the new page. The tests then snapshot the new page.
+
+## Pensions (FAT-63, FAT-64, FAT-65)
+
+A fact section of its own (`?panel=pensions`, or `…/scenarios/:id/pensions` as a page): guaranteed pension income, each kind its own record, never an income type. *Add pension* offers State Pension, defined benefit schemes and annuities being paid. Records are grouped by person: State Pension, then schemes, then annuities.
+
+- **State Pension** (`StatePensionForm`), one per client per case. The form works out which State Pension applies from date of birth and sex, and shows State Pension age. New State Pension: a DWP forecast (£ a week and its date) or qualifying years (the date they're counted to, and "gets NI credits or pays voluntary contributions"), plus years to defer. Reached State Pension age before April 2016: the basic and additional amounts being paid. Dates default to the case's valuation date. Someone with no date of birth, or no sex recorded where it matters, is told what to add under People.
+- **Defined benefit scheme** (`DbPensionForm`), any number per client. Scheme name, the pension a year at normal retirement age and its date, the age it's taken (years and months; blank for the normal retirement age), early and late retirement factors, revaluation and increases (CPI, RPI, a fixed rate or none, with an optional cap, suggested 2.5%), tax-free cash (none, the most allowed, or an amount, with the commutation factor), and optional survivor's pension and transfer value. *Already being paid* hides the start, factors, revaluation and tax-free cash.
+- **Annuity being paid** (`AnnuityForm`), any number per client. Provider, the amount being paid a year and its date, increases (level by default; CPI or RPI with an optional cap, or a fixed rate), an end date for a fixed-term annuity, and the guarantee period and joint-life person and share (stored for Phase 8). Buying an annuity with a pension pot is a scenario decision (Phase 7), not entered here.
+- **Scenario choices (FAT-159).** With a scenario other than the base open, each State Pension and DB scheme (not one already being paid) shows a strip under its row: "In Retire early: deferred 2 years (default: not deferred)", with *Change for Retire early* (years to defer; or the age taken, months and tax-free cash) and *Use default*. The record's own values stay the default; the base scenario always uses them, and says where choices are made. Deleting a pension says its scenario choices go too. The projection adds a "Scenario choice" note in the first year.
+- **On death**, a joint-life annuity or a DB survivor's pension gets a note in the person's final year: survivor income is paid from Phase 8.
+- **Under Income**, each State Pension, DB scheme and annuity shows as a read-only row marked *From Pensions*, with when it's paid. Clicking it opens the record in Pensions (`&pension=<id>`).
+- **In the year drill-down**, State Pension, DB pensions and annuities are income rows ("Income tax · pension, no NI") and part of non-savings income on the tax card. DB tax-free cash is a "Tax-free" row in its start year, shown in the tax-free part of the band bar.
+
+How the engine works it out is in `packages/core/src/cashflow/statePension/income.ts`; the statutory rules (35 years for the full rate, 10 minimum, 52 weeks, deferral steps of 9 weeks, who gets the new State Pension) are data in `statePension/rules.ts`. DB pensions: `dbPension/income.ts`, with the HMRC figures (25%, 20 × pension) in `dbPension/rules.ts`. Annuities: `annuity/income.ts`, using the same increase rules.
+
+## Numbers
+
+`src/app/format.ts` is the one place that turns numbers, money and dates into
+text. It rounds for display only; calculations never round.
+
+## Seeing it
+
+`pnpm preview:cashflow` serves the signed-in screens on a sample household
+(the tests' in-memory repository and a fake sign-in, so no Supabase) at
+http://localhost:5010/cash-flow. http://localhost:5010/kit shows every
+component. It is never built or deployed.

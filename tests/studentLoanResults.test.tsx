@@ -1,19 +1,24 @@
 // @vitest-environment jsdom
 import { useLayoutEffect } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import StudentLoanResults from '../src/app/pages/StudentLoanResults';
+import StudentLoanCalculator from '../src/app/pages/StudentLoanCalculator';
 import { StudentLoanProvider, useStudentLoanState } from '../src/app/context/StudentLoanContext';
 import { visibleText } from './helpers';
+import { beforeTexts, missingFigures } from './calculators/beforeFigures';
 
-// Renders the real student loan results page with a range of inputs and
-// snapshots every figure and sentence it shows. Recorded against the original
-// page, so it proves the results are unchanged after the analysis logic moves
-// into packages/core.
+// Renders the student loan calculator with a range of inputs and snapshots
+// every figure and sentence it shows. Since FAT-157 it is one page; each case
+// also checks that every figure the old results page showed for the same
+// inputs (tests/fixtures/calculators-before) is still shown.
 
 type StudentLoanState = ReturnType<typeof useStudentLoanState>;
 type Inputs = (s: StudentLoanState) => void;
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+});
 
 function Apply({ inputs }: { inputs: Inputs }) {
   const state = useStudentLoanState();
@@ -21,17 +26,19 @@ function Apply({ inputs }: { inputs: Inputs }) {
     // Pin the years so the snapshots don't depend on today's date.
     state.setStartYear(2026);
     state.setGraduationYear(2025);
+    // The old page started in nominal £; the recorded cases set today's money themselves.
+    state.setShowRealTerms(false);
     inputs(state);
   }, []);
   return null;
 }
 
-function renderResults(inputs: Inputs) {
+function renderPage(inputs: Inputs = () => {}) {
   const { container } = render(
     <MemoryRouter>
       <StudentLoanProvider>
         <Apply inputs={inputs} />
-        <StudentLoanResults />
+        <StudentLoanCalculator />
       </StudentLoanProvider>
     </MemoryRouter>,
   );
@@ -59,16 +66,30 @@ const CASES: Record<string, Inputs> = {
     s.setDebtAmount(8000);
     s.setLumpSumAmount(12000);
   },
-  'details hidden': s => s.setShowDetails(false),
   'invalid years': s => s.setGraduationYear(1980),
 };
 
+const before = beforeTexts('studentLoan');
+
 afterEach(cleanup);
 
-describe('student loan results page', () => {
+describe('student loan calculator', () => {
   for (const [name, inputs] of Object.entries(CASES)) {
     it(name, () => {
-      expect(renderResults(inputs)).toMatchSnapshot();
+      const text = renderPage(inputs);
+      expect(missingFigures(before.get(`student loan results page > ${name}`)!, text)).toEqual([]);
+      expect(text).toMatchSnapshot();
     });
   }
+
+  it('starts in today’s money, as in the mockup', () => {
+    render(<MemoryRouter><StudentLoanProvider><StudentLoanCalculator /></StudentLoanProvider></MemoryRouter>);
+    expect(screen.getByRole('button', { name: 'Today’s money' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getAllByText('in today’s money').length).toBe(2);
+  });
+
+  it('every old case is still checked', () => {
+    // "details hidden" went with the Hide details button: every section is now always shown.
+    expect([...before.keys()].filter((k) => !Object.keys(CASES).some((c) => k.endsWith(`> ${c}`)))).toEqual(['student loan results page > details hidden']);
+  });
 });

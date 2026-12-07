@@ -1,0 +1,40 @@
+{
+  "id": "projection-017",
+  "title": "£40,000 salary, over State Pension age all year, 2026/27",
+  "phase": "2",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1959-08-20"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 40000
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 40000,
+    "ann.incomeTax": 5486,
+    "ann.class1": 0,
+    "ann.nationalInsurance": 0,
+    "ann.totalTax": 5486,
+    "ann.netIncome": 34514
+  },
+  "workings": [
+    "Born 20 August 1959: State Pension age 66, reached 20 August 2025, before 6 April 2026 (Pensions Act 2014 timetable).",
+    "Income tax: taxable £27,430 × 20% = £5,486.",
+    "No Class 1 over State Pension age. Total tax £5,486; net £34,514."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. State Pension age: Pensions Act 1995 Sch 4 as amended (gov.uk/state-pension-age). No employee Class 1 over State Pension age: SSCBA 1992 s6(1)(c).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-05"
+  }
+}

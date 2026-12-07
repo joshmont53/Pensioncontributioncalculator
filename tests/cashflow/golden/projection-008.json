@@ -1,0 +1,47 @@
+{
+  "id": "projection-008",
+  "title": "£150,000 salary, 2026/27: additional rate",
+  "phase": "2",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 150000
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 150000,
+    "ann.personalAllowance": 0,
+    "ann.taxableIncome": 150000,
+    "ann.basicRateTax": 7540,
+    "ann.higherRateTax": 34976,
+    "ann.additionalRateTax": 11187,
+    "ann.incomeTax": 53703,
+    "ann.class1": 5010.6,
+    "ann.class4": 0,
+    "ann.nationalInsurance": 5010.6,
+    "ann.totalTax": 58713.6,
+    "ann.netIncome": 91286.4,
+    "ann.cashReserve": 91286.4
+  },
+  "workings": [
+    "No allowance (income over £125,140).",
+    "Basic £7,540; higher (£125,140 − £37,700) £87,440 × 40% = £34,976; additional £24,860 × 45% = £11,187. Income tax £53,703.",
+    "Class 1 = £3,016 + £99,730 × 2% = £1,994.60 = £5,010.60.",
+    "Total tax = £53,703.00 + £5,010.60 = £58,713.60; net income = £150,000 − £58,713.60 = £91,286.40, all saved to the cash reserve (no outgoings until Phase 4)."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-05"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "id": "projection-031",
+  "title": "State Pension age in the 1960/61 transition (66 and 7 months): part year of State Pension and of Class 1, plus £40,000 salary",
+  "phase": "3a",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "bob",
+        "dateOfBirth": "1960-10-20",
+        "sex": "male"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "bob",
+        "type": "employment",
+        "amount": 40000
+      }
+    ],
+    "statePensions": [
+      {
+        "person": "bob",
+        "forecastWeekly": 241.3,
+        "weeklyAsAt": "2026-06-01"
+      }
+    ]
+  },
+  "expected": {
+    "bob.statePension": 11532.2,
+    "bob.grossIncome": 51532.2,
+    "bob.basicRateTax": 7540,
+    "bob.higherRateTax": 504.88,
+    "bob.incomeTax": 8044.88,
+    "bob.class1": 263.81,
+    "bob.totalTax": 8308.69,
+    "bob.netIncome": 43223.51
+  },
+  "workings": [
+    "Bob, born 20 October 1960, falls in the transition to 67: State Pension age is 66 years and 7 months, 20 May 2027 (in 2027/28). Not 66 (20 October 2026) or 67 (20 October 2027).",
+    "State Pension: his full-rate forecast (£241.30 at 1 June 2026) rises to the 2027/28 full rate, £250.70 a week. Whole weeks from 20 May 2027 to 6 April 2028: 322 days, 46 weeks. £250.70 × 46 = £11,532.20.",
+    "Class 1 only on earnings before 20 May 2027: 6 April to 20 May 2027 is 44 days of the 366-day 2027/28 tax year (it includes 29 February 2028). Full-year Class 1 (£40,000 − £12,570) × 8% = £2,194.40 × 44/366 = £263.807650 → £263.81.",
+    "Gross £40,000 + £11,532.20 = £51,532.20; taxable £38,962.20. Basic rate £37,700 × 20% = £7,540; higher rate £1,262.20 × 40% = £504.88. Income tax £8,044.88.",
+    "Total tax £8,044.88 + £263.807650 = £8,308.687650 → £8,308.69. Net £51,532.20 − £8,308.687650 = £43,223.512350 → £43,223.51."
+  ],
+  "source": "New State Pension: full rate £241.30 a week in 2026/27, £250.70 in 2027/28, then the triple lock (highest of CPI 2%, earnings 3.5% and 2.5%) rounded to the nearest 5p: £259.45 in 2028/29, £268.55 in 2029/30 (docs/cashflow/tax-tables.md). Pensions Act 2014 ss3-4 (full rate × qualifying years / 35, minimum 10 years) and s17 + SI 2015/173 reg 10 (deferral: 1% for each 9 weeks). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). No Class 1 or Class 4 NI after State Pension age (SSCBA 1992 s6(1)(c) and s11/15(3)(b)). Class 1: primary threshold £12,570, 8% to the upper earnings limit (SSCBA 1992 s8), nothing on earnings from State Pension age (s6(1)), earnings taken as spread evenly through the year it is reached (agreed in FAT-58). State Pension age: Pensions Act 2007 Sch 3 Table 3 (born 6 October 1960 to 5 November 1960: 66 years and 7 months).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-07"
+  }
+}

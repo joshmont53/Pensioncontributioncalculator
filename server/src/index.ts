@@ -16,7 +16,7 @@ app.get('/api/health', (_req, res) => {
   const sample = calculatePension(
     {
       employedEarnings: 50000, selfEmployedEarnings: 0, netContribution: 0, netGiftAid: 0,
-      savingsInterest: 0, rentalProfit: 0, dividendIncome: 0, hasStudentLoan: false,
+      savingsInterest: 0, rentalProfit: 0, dividendIncome: 0, studentLoanPlan: 2, hasStudentLoan: false,
       employerContribution: 0, salarySacrifice: 0, carryForward: [],
     },
     DEFAULT_CONFIG,

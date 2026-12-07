@@ -1,0 +1,71 @@
+{
+  "id": "projection-030",
+  "title": "State Pension below the 10-year minimum (8 years: nothing) beside exactly 10 years, each with other income",
+  "phase": "3a",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1959-12-01",
+        "sex": "female"
+      },
+      {
+        "key": "bob",
+        "dateOfBirth": "1959-08-01",
+        "sex": "male"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 30000
+      },
+      {
+        "person": "bob",
+        "type": "other_taxable",
+        "amount": 20000
+      }
+    ],
+    "statePensions": [
+      {
+        "person": "ann",
+        "qualifyingYears": 8,
+        "qualifyingYearsAsAt": "2025-12-01"
+      },
+      {
+        "person": "bob",
+        "qualifyingYears": 10,
+        "qualifyingYearsAsAt": "2025-08-01"
+      }
+    ]
+  },
+  "expected": {
+    "ann.statePension": 0,
+    "ann.grossIncome": 30000,
+    "ann.incomeTax": 3486,
+    "ann.class1": 0,
+    "ann.netIncome": 26514,
+    "bob.statePension": 3585.03,
+    "bob.grossIncome": 23585.03,
+    "bob.incomeTax": 2203.01,
+    "bob.netIncome": 21382.02,
+    "household.externalIncome": 53585.03,
+    "household.tax": 5689.01
+  },
+  "workings": [
+    "Ann, born 1 December 1959, reached State Pension age (66) on 1 December 2025 with 8 qualifying years. That’s fewer than the 10 needed, so no State Pension.",
+    "Ann: income tax (£30,000 − £12,570) × 20% = £3,486. No Class 1 over State Pension age. Net £26,514.",
+    "Bob, born 1 August 1959, reached State Pension age (66) on 1 August 2025 with exactly 10 qualifying years: 10/35 × £241.30 = £68.942857 a week × 52 = £3,585.028571 → £3,585.03.",
+    "Bob: gross £23,585.028571; income tax (£23,585.028571 − £12,570) × 20% = £2,203.005714 → £2,203.01; net £21,382.022857 → £21,382.02.",
+    "Household tax £3,486 + £2,203.005714 = £5,689.005714 → £5,689.01."
+  ],
+  "source": "New State Pension: full rate £241.30 a week in 2026/27, £250.70 in 2027/28, then the triple lock (highest of CPI 2%, earnings 3.5% and 2.5%) rounded to the nearest 5p: £259.45 in 2028/29, £268.55 in 2029/30 (docs/cashflow/tax-tables.md). Pensions Act 2014 ss3-4 (full rate × qualifying years / 35, minimum 10 years) and s17 + SI 2015/173 reg 10 (deferral: 1% for each 9 weeks). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). No Class 1 or Class 4 NI after State Pension age (SSCBA 1992 s6(1)(c) and s11/15(3)(b)).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-07"
+  }
+}

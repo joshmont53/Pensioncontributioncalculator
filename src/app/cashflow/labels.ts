@@ -1,0 +1,130 @@
+import type {
+  CaseStatus, Certainty, EscalationType, Frequency, HouseholdRole, IncomeType, RelationshipType, Sex, TaxResidency,
+} from '@calc/core/cashflow';
+
+// Display text for stored codes (cash flow screens).
+
+export const SEX_LABELS: Record<Sex, string> = { female: 'Female', male: 'Male' };
+
+export const TAX_RESIDENCY_LABELS: Record<TaxResidency, string> = {
+  ruk: 'England or Northern Ireland',
+  scotland: 'Scotland',
+  wales: 'Wales',
+};
+
+export const TAX_RESIDENCY_NOTES: Partial<Record<TaxResidency, string>> = {
+  scotland: "Scottish income tax isn't calculated yet. It's planned for a later phase (FAT-36); until then projections will warn.",
+  wales: "Welsh income tax rates currently match England's.",
+};
+
+/** Dropdown text: "Ann is the ___ of Ben". */
+export const RELATIONSHIP_LABELS: Record<RelationshipType, string> = {
+  spouse: 'Spouse',
+  civil_partner: 'Civil partner',
+  cohabiting_partner: 'Cohabiting partner',
+  child: 'Child',
+  stepchild: 'Stepchild',
+  grandchild: 'Grandchild',
+  parent: 'Parent',
+  sibling: 'Sibling',
+  other_relative: 'Other relative',
+  financial_dependant: 'Financial dependant',
+  executor: 'Executor',
+  trustee: 'Trustee',
+  attorney: 'Attorney',
+  other: 'Other connection',
+};
+
+/** "Ann Smith is the parent of Ben Smith". */
+export function relationshipSentence(person: string, type: RelationshipType, related: string): string {
+  if (type === 'other') return `${person} is connected to ${related}`;
+  if (type === 'other_relative') return `${person} is a relative of ${related}`;
+  return `${person} is the ${RELATIONSHIP_LABELS[type].toLowerCase()} of ${related}`;
+}
+
+export const ROLE_LABELS: Record<HouseholdRole, string> = {
+  client: 'Client',
+  partner: 'Partner',
+  child: 'Child',
+  grandchild: 'Grandchild',
+  dependant: 'Dependant',
+  contact: 'Contact',
+  deceased: 'Deceased',
+};
+
+export const CASE_STATUS_LABELS: Record<CaseStatus, string> = { draft: 'Draft', active: 'Active', archived: 'Archived' };
+
+export const INCOME_TYPE_LABELS: Record<IncomeType, string> = {
+  employment: 'Employment (PAYE)',
+  self_employment: 'Self-employment',
+  partnership: 'Partnership share',
+  company_dividend: 'Company dividends',
+  rental: 'Rental income',
+  other_taxable: 'Other taxable income',
+  other_tax_free: 'Other tax-free income',
+  gift_received: 'Gift received',
+  inheritance_received: 'Inheritance received',
+};
+
+/** Help under the amount, by type. */
+export const INCOME_TYPE_NOTES: Partial<Record<IncomeType, string>> = {
+  employment: 'Gross salary before tax and NI. Enter any bonus separately below.',
+  self_employment: 'Taxable profit, after allowable expenses.',
+  partnership: 'Their share of the partnership’s taxable profit.',
+  company_dividend: 'Dividends from their own company. Stored now; dividend tax is added in a later phase (Phase 3d).',
+  other_tax_free: 'Not taxed, and not counted towards any allowance.',
+  gift_received: 'Not taxed for the recipient.',
+  inheritance_received: 'Received after any inheritance tax; not taxed for the recipient.',
+};
+
+/** Dropdown text. */
+export const FREQUENCY_LABELS: Record<Frequency, string> = {
+  weekly: 'Weekly',
+  monthly: 'Monthly',
+  quarterly: 'Quarterly',
+  semi_annual: 'Every six months',
+  annual: 'Yearly',
+  one_off: 'One-off',
+};
+
+/** "£1,000 a month". */
+export const PER_FREQUENCY: Record<Frequency, string> = {
+  weekly: 'a week',
+  monthly: 'a month',
+  quarterly: 'a quarter',
+  semi_annual: 'every six months',
+  annual: 'a year',
+  one_off: 'one-off',
+};
+
+export const ESCALATION_LABELS: Record<EscalationType, string> = {
+  none: 'No increase',
+  cpi: 'CPI',
+  rpi: 'RPI',
+  earnings: 'Average earnings growth',
+  salary: 'Salary growth',
+  fixed: 'A fixed % a year',
+};
+
+export const CERTAINTY_LABELS: Record<Certainty, string> = { confirmed: 'Confirmed', expected: 'Expected', possible: 'Possible' };
+
+/** Income types, plus pension income the engine works out from its own records (FAT-63, FAT-64, FAT-65). */
+export type IncomeKind = IncomeType | 'state_pension' | 'db_pension' | 'db_tax_free_cash' | 'annuity';
+
+/** How each income type is taxed, for the drill-down's "Tax treatment" pill. */
+
+export const TAX_TREATMENT: Record<IncomeKind, { label: string; tone: 'earned' | 'dividend' | 'free' }> = {
+  employment: { label: 'Income tax · earned', tone: 'earned' },
+  self_employment: { label: 'Income tax · trading', tone: 'earned' },
+  partnership: { label: 'Income tax · trading', tone: 'earned' },
+  company_dividend: { label: 'Dividend tax (from Phase 3d)', tone: 'dividend' },
+  rental: { label: 'Income tax · property', tone: 'earned' },
+  other_taxable: { label: 'Income tax', tone: 'earned' },
+  other_tax_free: { label: 'Tax-free', tone: 'free' },
+  gift_received: { label: 'Tax-free', tone: 'free' },
+  inheritance_received: { label: 'Tax-free', tone: 'free' },
+  state_pension: { label: 'Income tax · pension, no NI', tone: 'earned' },
+  db_pension: { label: 'Income tax · pension, no NI', tone: 'earned' },
+  db_tax_free_cash: { label: 'Tax-free', tone: 'free' },
+  annuity: { label: 'Income tax · pension, no NI', tone: 'earned' },
+};

@@ -1,0 +1,191 @@
+# Cash Flow Modeller: settings that can be overridden
+
+<!-- GENERATED from packages/core/src/cashflow/config by `pnpm docs:config-keys`. Do not edit by hand. -->
+
+Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
+
+109 settings.
+
+## Economic assumptions
+
+| Key | Setting | Default | Basis | Allowed | Used by |
+|---|---|---|---|---|---|
+| `economic.cpi` | CPI inflation | 2% from 2026/27 | Bank of England inflation target | -20% to 20% | Tax table projection; Income escalation; Real terms; Defined benefit pensions; Annuities in payment |
+| `economic.rpi` | RPI inflation | 3% from 2026/27; same as CPI inflation from 2030/31 | About CPI + 1% until RPI’s method is aligned with CPIH from February 2030; the same as CPI from 2030/31 | -20% to 20% | Tax table projection; Income escalation; Defined benefit pensions; Annuities in payment |
+| `economic.earnings` | Average earnings growth | 3.5% from 2026/27 | Long-run earnings growth assumption | -20% to 20% | Tax table projection; Income escalation |
+| `economic.salaryGrowth` | Salary growth | 3.5% from 2026/27 | In line with average earnings growth | -20% to 20% | Income escalation |
+| `economic.investmentReturn` | Investment return (ISA, GIA) | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Phase 5: asset growth |
+| `economic.pensionReturn` | Pension fund return | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Phase 5: asset growth |
+| `economic.cashReturn` | Cash interest | 3% from 2026/27 | Adviser assumption | -20% to 20% | Phase 5: asset growth |
+| `economic.propertyGrowth` | Property growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Phase 5: asset growth |
+| `economic.rentalGrowth` | Rental growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Phase 3e: property income |
+| `economic.businessGrowth` | Business value growth | 2% from 2026/27 | Adviser assumption | -20% to 20% | Phase 5: asset growth |
+| `economic.tripleLockMinimum` | Triple lock minimum increase | 2.5% from 2026/27 | Triple lock policy | -20% to 20% | Tax table projection |
+
+## Tax figures
+
+Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for values and sources).
+
+
+### Income tax
+
+| Key | Setting | Unit | Allowed | Rule | Used by |
+|---|---|---|---|---|---|
+| `incomeTax.personalAllowance` | Personal allowance | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
+| `incomeTax.basicRateLimit` | Basic rate band (above the personal allowance) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
+| `incomeTax.additionalRateThreshold` | Additional rate threshold (taxable income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
+| `incomeTax.personalAllowanceIncomeLimit` | Personal allowance taper starts (adjusted net income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
+| `incomeTax.basicRate` | Basic rate | rate | 0% to 100% |  | Income tax on non-savings income |
+| `incomeTax.higherRate` | Higher rate | rate | 0% to 100% |  | Income tax on non-savings income |
+| `incomeTax.additionalRate` | Additional rate | rate | 0% to 100% |  | Income tax on non-savings income |
+| `incomeTax.marriageAllowance` | Marriage allowance (transferable) | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
+| `incomeTax.blindPersonsAllowance` | Blind person's allowance | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
+
+### Savings income
+
+| Key | Setting | Unit | Allowed | Rule | Used by |
+|---|---|---|---|---|---|
+| `savings.startingRateBand` | Starting rate for savings band | £ a year | £0 to £100,000,000 | yes | Phase 3c: savings interest |
+| `savings.startingRate` | Starting rate for savings | rate | 0% to 100% |  | Phase 3c: savings interest |
+| `savings.basicRate` | Savings basic rate | rate | 0% to 100% |  | Phase 3c: savings interest |
+| `savings.higherRate` | Savings higher rate | rate | 0% to 100% |  | Phase 3c: savings interest |
+| `savings.additionalRate` | Savings additional rate | rate | 0% to 100% |  | Phase 3c: savings interest |
+| `savings.personalSavingsAllowanceBasic` | Personal savings allowance: basic rate taxpayer | £ a year | £0 to £100,000,000 | yes | Phase 3c: savings interest |
+| `savings.personalSavingsAllowanceHigher` | Personal savings allowance: higher rate taxpayer | £ a year | £0 to £100,000,000 | yes | Phase 3c: savings interest |
+| `savings.personalSavingsAllowanceAdditional` | Personal savings allowance: additional rate taxpayer | £ a year | £0 to £100,000,000 | yes | Phase 3c: savings interest |
+
+### Dividends
+
+| Key | Setting | Unit | Allowed | Rule | Used by |
+|---|---|---|---|---|---|
+| `dividends.allowance` | Dividend allowance | £ a year | £0 to £100,000,000 | yes | Phase 3d: dividends |
+| `dividends.ordinaryRate` | Dividend ordinary rate | rate | 0% to 100% |  | Phase 3d: dividends |
+| `dividends.upperRate` | Dividend upper rate | rate | 0% to 100% |  | Phase 3d: dividends |
+| `dividends.additionalRate` | Dividend additional rate | rate | 0% to 100% |  | Phase 3d: dividends |
+
+### Property income
+
+| Key | Setting | Unit | Allowed | Rule | Used by |
+|---|---|---|---|---|---|
+| `property.basicRate` | Property basic rate | rate | 0% to 100% |  | Phase 3e: property income |
+| `property.higherRate` | Property higher rate | rate | 0% to 100% |  | Phase 3e: property income |
+| `property.additionalRate` | Property additional rate | rate | 0% to 100% |  | Phase 3e: property income |
+| `property.propertyAllowance` | Property allowance | £ a year | £0 to £100,000,000 | yes | Phase 3e: property income |
+| `property.rentARoomLimit` | Rent a Room limit | £ a year | £0 to £100,000,000 | yes | Phase 3e: property income |
+
+### Trading income
+
+| Key | Setting | Unit | Allowed | Rule | Used by |
+|---|---|---|---|---|---|
+| `trading.tradingAllowance` | Trading allowance | £ a year | £0 to £100,000,000 | yes | Taxable trading profit |
+
+### National Insurance
+
+| Key | Setting | Unit | Allowed | Rule | Used by |
+|---|---|---|---|---|---|
+| `ni.primaryThreshold` | Class 1 primary threshold (employee) | £ a year | £0 to £100,000,000 | yes | National Insurance |
+| `ni.upperEarningsLimit` | Class 1 upper earnings limit | £ a year | £0 to £100,000,000 | yes | National Insurance |
+| `ni.lowerEarningsLimitWeekly` | Lower earnings limit (State Pension qualifying year) | £ a week | £0 to £100,000 | yes | State Pension |
+| `ni.employeeMainRate` | Employee rate (PT to UEL) | rate | 0% to 100% |  | National Insurance |
+| `ni.employeeUpperRate` | Employee rate (above UEL) | rate | 0% to 100% |  | National Insurance |
+| `ni.secondaryThreshold` | Employer secondary threshold | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
+| `ni.employerRate` | Employer rate | rate | 0% to 100% |  | Phase 3f: reliefs |
+| `ni.class4LowerProfitsLimit` | Class 4 lower profits limit | £ a year | £0 to £100,000,000 | yes | National Insurance |
+| `ni.class4UpperProfitsLimit` | Class 4 upper profits limit | £ a year | £0 to £100,000,000 | yes | National Insurance |
+| `ni.class4MainRate` | Class 4 main rate | rate | 0% to 100% |  | National Insurance |
+| `ni.class4UpperRate` | Class 4 rate above upper profits limit | rate | 0% to 100% |  | National Insurance |
+| `ni.class2SmallProfitsThreshold` | Class 2 small profits threshold | £ a year | £0 to £100,000,000 | yes | State Pension |
+| `ni.class2VoluntaryWeekly` | Class 2 voluntary rate | £ a week | £0 to £100,000 | yes | Phase 4: voluntary NI contributions as an outgoing |
+| `ni.class3Weekly` | Class 3 voluntary rate | £ a week | £0 to £100,000 | yes | Phase 4: voluntary NI contributions as an outgoing |
+| `ni.salarySacrificeNicExemptCap` | Salary sacrifice pension contributions free of NI (cap) | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
+
+### Capital gains tax
+
+| Key | Setting | Unit | Allowed | Rule | Used by |
+|---|---|---|---|---|---|
+| `cgt.annualExemptAmount` | Annual exempt amount | £ a year | £0 to £100,000,000 | yes | Phase 3h: capital gains |
+| `cgt.basicRate` | Rate within the basic rate band | rate | 0% to 100% |  | Phase 3h: capital gains |
+| `cgt.higherRate` | Rate above the basic rate band | rate | 0% to 100% |  | Phase 3h: capital gains |
+| `cgt.badrRate` | Business Asset Disposal Relief rate | rate | 0% to 100% |  | Phase 3h: capital gains |
+| `cgt.badrLifetimeLimit` | Business Asset Disposal Relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 3h: capital gains |
+| `cgt.investorsReliefRate` | Investors' relief rate | rate | 0% to 100% |  | Phase 3h: capital gains |
+| `cgt.investorsReliefLifetimeLimit` | Investors' relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 3h: capital gains |
+| `cgt.foundersReliefRate` | Founders' relief rate | rate | 0% to 100% |  | Phase 3h: capital gains |
+| `cgt.foundersReliefLifetimeLimit` | Founders' relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 3h: capital gains |
+
+### Inheritance tax
+
+| Key | Setting | Unit | Allowed | Rule | Used by |
+|---|---|---|---|---|---|
+| `iht.nilRateBand` | Nil rate band | £ a year | £0 to £100,000,000 | yes | Phase 8: inheritance tax |
+| `iht.residenceNilRateBand` | Residence nil rate band | £ a year | £0 to £100,000,000 | yes | Phase 8: inheritance tax |
+| `iht.rnrbTaperThreshold` | Residence nil rate band taper starts (estate value) | £ a year | £0 to £100,000,000 | yes | Phase 8: inheritance tax |
+| `iht.rate` | Death rate | rate | 0% to 100% |  | Phase 8: inheritance tax |
+| `iht.charityRate` | Reduced rate (10%+ of net estate to charity) | rate | 0% to 100% |  | Phase 8: inheritance tax |
+| `iht.lifetimeRate` | Chargeable lifetime transfers rate | rate | 0% to 100% |  | Phase 8: inheritance tax |
+| `iht.aprBprAllowance` | 100% agricultural and business property relief allowance | £ a year | £0 to £100,000,000 | yes | Phase 8: inheritance tax |
+| `iht.aprBprReliefAboveAllowance` | APR/BPR relief above the allowance | rate | 0% to 100% |  | Phase 8: inheritance tax |
+| `iht.aimSharesRelief` | BPR on AIM and other unlisted-market shares | rate | 0% to 100% |  | Phase 8: inheritance tax |
+| `iht.pensionsInEstate` | Unused pension funds and death benefits in the estate | yes/no (1/0) | 0 or 1 |  | Phase 8: inheritance tax |
+| `iht.annualExemption` | Gifts: annual exemption | £ a year | £0 to £100,000,000 | yes | Phase 8: inheritance tax |
+| `iht.smallGiftsExemption` | Gifts: small gifts per person | £ a year | £0 to £100,000,000 | yes | Phase 8: inheritance tax |
+
+### Pensions
+
+| Key | Setting | Unit | Allowed | Rule | Used by |
+|---|---|---|---|---|---|
+| `pensions.annualAllowance` | Annual allowance | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+| `pensions.moneyPurchaseAnnualAllowance` | Money purchase annual allowance | £ a year | £0 to £100,000,000 | yes | Phase 3b: DC pension withdrawals |
+| `pensions.taperThresholdIncome` | Tapered AA: threshold income | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+| `pensions.taperAdjustedIncome` | Tapered AA: adjusted income | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+| `pensions.taperMinimumAllowance` | Tapered AA: minimum | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+| `pensions.lumpSumAllowance` | Lump sum allowance (max tax-free cash) | £ a year | £0 to £100,000,000 | yes | Defined benefit pensions; planned: Phase 3b: DC pension withdrawals |
+| `pensions.lumpSumDeathBenefitAllowance` | Lump sum and death benefit allowance | £ a year | £0 to £100,000,000 | yes | Phase 3b: DC pension withdrawals |
+| `pensions.reliefBasicAmount` | Gross contributions relievable with no earnings | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
+| `pensions.normalMinimumPensionAge` | Normal minimum pension age | age | 16 to 100, whole |  | Defined benefit pensions; planned: Phase 3b: DC pension withdrawals |
+| `pensions.pensionTaxAllowanceThreshold` | Pension Tax Allowance: income up to which the full credit applies | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+| `pensions.pensionTaxAllowanceTaperEnd` | Pension Tax Allowance: income at which the credit is fully withdrawn | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+
+### State Pension
+
+| Key | Setting | Unit | Allowed | Rule | Used by |
+|---|---|---|---|---|---|
+| `statePension.newFullWeekly` | New State Pension (full rate) | £ a week | £0 to £100,000 | yes | State Pension |
+| `statePension.basicFullWeekly` | Basic State Pension (full rate, pre-2016 pensioners) | £ a week | £0 to £100,000 | yes | State Pension |
+| `statePension.deferralIncreasePer9Weeks` | Deferral increase for every 9 weeks put off (new State Pension) | rate | 0% to 100% |  | State Pension |
+
+### ISAs
+
+| Key | Setting | Unit | Allowed | Rule | Used by |
+|---|---|---|---|---|---|
+| `isa.annualLimit` | ISA subscription limit | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+| `isa.cashLimitUnder65` | Cash ISA limit (under 65) | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+| `isa.juniorLimit` | Junior ISA limit | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+| `isa.lifetimeLimit` | Lifetime ISA limit (part of the ISA limit) | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+| `isa.lifetimeBonusRate` | Lifetime ISA government bonus | rate | 0% to 100% |  | Phase 3j: LISA |
+| `isa.lifetimeWithdrawalCharge` | Lifetime ISA withdrawal charge (unauthorised) | rate | 0% to 100% |  | Phase 3j: LISA |
+
+### Venture capital schemes
+
+| Key | Setting | Unit | Allowed | Rule | Used by |
+|---|---|---|---|---|---|
+| `ventureCapital.eisRate` | EIS income tax relief | rate | 0% to 100% |  | Phase 3j: venture capital relief |
+| `ventureCapital.eisLimit` | EIS annual limit | £ a year | £0 to £100,000,000 | yes | Phase 3j: venture capital relief |
+| `ventureCapital.eisLimitKnowledgeIntensive` | EIS annual limit incl. knowledge-intensive | £ a year | £0 to £100,000,000 | yes | Phase 3j: venture capital relief |
+| `ventureCapital.seisRate` | SEIS income tax relief | rate | 0% to 100% |  | Phase 3j: venture capital relief |
+| `ventureCapital.seisLimit` | SEIS annual limit | £ a year | £0 to £100,000,000 | yes | Phase 3j: venture capital relief |
+| `ventureCapital.vctRate` | VCT income tax relief | rate | 0% to 100% |  | Phase 3j: venture capital relief |
+| `ventureCapital.vctLimit` | VCT annual limit | £ a year | £0 to £100,000,000 | yes | Phase 3j: venture capital relief |
+
+### Student loans
+
+| Key | Setting | Unit | Allowed | Rule | Used by |
+|---|---|---|---|---|---|
+| `studentLoans.plan1Threshold` | Plan 1 repayment threshold | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
+| `studentLoans.plan2Threshold` | Plan 2 repayment threshold | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
+| `studentLoans.plan4Threshold` | Plan 4 repayment threshold | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
+| `studentLoans.plan5Threshold` | Plan 5 repayment threshold | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
+| `studentLoans.postgraduateThreshold` | Postgraduate loan repayment threshold | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
+| `studentLoans.repaymentRate` | Repayment rate (plans 1, 2, 4, 5) | rate | 0% to 100% |  | Phase 3g: student loans |
+| `studentLoans.postgraduateRepaymentRate` | Postgraduate repayment rate | rate | 0% to 100% |  | Phase 3g: student loans |
+| `studentLoans.unearnedIncomeThreshold` | Unearned income ignored unless over | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
