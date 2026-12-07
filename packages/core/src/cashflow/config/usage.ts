@@ -109,6 +109,7 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'pensions.taperAdjustedIncome': { usedBy: [], planned: ['Phase 4: contribution checks'] },
   'pensions.taperMinimumAllowance': { usedBy: [], planned: ['Phase 4: contribution checks'] },
   'pensions.lumpSumAllowance': { usedBy: ['dbPension', 'dcPension'], planned: [] },
+  'pensions.smallPotLimit': { usedBy: ['dcPension'], planned: [] },
   'pensions.lumpSumDeathBenefitAllowance': { usedBy: ['dbPension', 'dcPension'], planned: ['Phase 8: lump sum death benefits'] },
   'pensions.reliefBasicAmount': { usedBy: [], planned: ['Phase 3f: reliefs'] },
   'pensions.normalMinimumPensionAge': { usedBy: ['dbPension', 'dcPension'], planned: [] },

@@ -22,7 +22,7 @@ import { taxYearOf } from '../taxYear.js';
 export type DcPensionFacts = Pick<
   DcPension,
   'id' | 'personId' | 'provider' | 'fundValue' | 'valueAsAt' | 'crystallisedValue' | 'growthRate' | 'annualCharge' | 'protectedPensionAge'
-> & Partial<Pick<DcPension, 'tfcRate'>>;
+> & Partial<Pick<DcPension, 'tfcRate' | 'pensionType'>>; // pensionType: occupational or not, for small pots (FAT-160); missing counts as personal
 
 /** One part of a pot (crystallised or uncrystallised) for one year. */
 export interface DcPart {

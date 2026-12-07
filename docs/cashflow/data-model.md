@@ -213,6 +213,7 @@ The forms check the same rules first, with names in the message (`relationshipIs
 | protected_amount | numeric(14,2) > 0 | 3b | individual protection only: the protected amount on the certificate (FAT-69, built) |
 | protected_lsa, protected_lsdba | numeric(14,2) > 0 | 3b | primary, enhanced and other only: both allowances from the certificate, LSDBA ≥ LSA (FAT-69, built) |
 | mpaa_triggered_on | date, ≥ 2015-04-06 | 3b | if triggered before the model (FAT-70, built) |
+| small_pots_taken | smallint not null default 0, 0 to 3 | 3b | personal small pot lump sums taken before the case (FAT-160, built) |
 | section24_finance_costs_bf | numeric(14,2) default 0 | 3e | unused finance costs brought forward |
 | capital_losses_bf | numeric(14,2) default 0 | 3h | |
 | nrb_used_by_late_spouse_pct / rnrb_used_by_late_spouse_pct | numeric(7,6) | 8 | only if the person's spouse has already died |
@@ -541,11 +542,13 @@ A single table with a few category-specific nullable columns (with check constra
 | `dc_drawdown` | `dc_pension_id` | `crystallise` (all, amount, none), `crystalliseAmount`, `annualIncome` (gross, the first year's), `endAge` (null: for life), `increase` (none, cpi, fixed), `increaseRate` |
 | `dc_ufpls` | `dc_pension_id` | `annualAmount` (gross, the first year's), `endAge`, `increase`, `increaseRate` |
 | `dc_tfc_only` | `dc_pension_id` | `crystallise` (all, amount), `crystalliseAmount` |
+| `dc_small_pot` | `dc_pension_id` | none (FAT-160): the whole pot as one lump sum at the age; at most one per pot per scenario (`scenario_events_one_small_pot`) |
 
 - `dc_pension_id` (rather than the planned general `asset_id`) has the foreign key `(dc_pension_id, case_id)` → `dc_pension_details (asset_id, case_id)`, so a plan can only name a DC pension in its own case; deleting the pension deletes its plans.
 - A plan starts at an age: `trigger_kind = 'age'`, `trigger_value` 40 to 100 (the end age is in params). Any number of plans per pot per scenario.
 - Copied by `duplicate_scenario` and `clone_case` (step 9, with each pot).
-- The engine (`dcPension/withdrawals.ts`): ages are on 6 April; withdrawals come off at the start of the year, before growth; crystallisations, then UFPLS, then drawdown income; each capped at what's in its part of the pot.
+- The engine (`dcPension/withdrawals.ts`): ages are on 6 April; withdrawals come off at the start of the year, before growth; crystallisations, then UFPLS, then drawdown income, then a small pot; each capped at what's in its part of the pot.
+- **Small pots (FAT-160,** migration `20261207050000_small_pots.sql`, tests `supabase/tests/small_pots.sql`; HMRC PTM063700**):** paid in the first tax year the member is the age on 6 April, if the pot is then no more than `pensions.smallPotLimit` (£10,000) and they can draw on it; never moved later. A quarter of the uncrystallised part is tax-free, the rest and all the crystallised part is pension income; it uses none of the Lump Sum Allowance and doesn't trigger the MPAA. Personal pots (SIPP, personal, GPP, other) count towards 3 in a lifetime, starting from `case_person_profiles.small_pots_taken`; workplace and SSAS pots are occupational and not counted. A plan that can't be paid is skipped with a warning (never paid another way).
 
 Phase 7's planned design:
 

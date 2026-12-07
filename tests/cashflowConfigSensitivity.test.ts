@@ -4,7 +4,7 @@ import {
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
   incomeTax, incomeTaxSettings, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
-  dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts,
+  dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -311,12 +311,14 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
       params: { crystallise: 'none', crystalliseAmount: null, annualIncome: 10_000, endAge: null, increase: 'cpi', increaseRate: null },
     };
     const schedule = scheduleDcPlan(plan, '1966-01-01', { from: '2026-04-06', age: 55, protected: false }, 2026, LAST, 'x', []);
-    const income = years.map((y) => dcStepsForYear([schedule], y.year, rates).map((s) => s.amount));
+    const income = years.map((y) => dcStepsForYear([schedule], y.year, rates).map((s) => (s.kind === 'small_pot' ? 0 : s.amount)));
     const taxFree = years.map((y) => [{ lsaUsed: 250_000 }, { lsdbaUsed: 1_000_000 }].map((used) => {
       const account = new AllowanceAccount({ ...NO_ALLOWANCE_FACTS, ...used });
       return withdrawFromPot({ crystallised: 0, uncrystallised: 400_000 }, [{ kind: 'crystallise', planId: 'p', amount: 'all' }], null, (due) => account.take(y, y.year, due)).taxFree;
     }));
-    return [values, access, income, taxFree];
+    // a £10,500 pot as a small pot each year (FAT-160): allowed or not by the limit
+    const smallPot = years.map((y) => smallPotBlock(10_500, y, false, 0)?.reason ?? 'ok');
+    return [values, access, income, taxFree, smallPot];
   },
 };
 

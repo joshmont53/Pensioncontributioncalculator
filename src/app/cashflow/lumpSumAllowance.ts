@@ -19,7 +19,7 @@ export const isIp = (p: PensionProtection) => (IP_PROTECTIONS as readonly string
 export const isCertificate = (p: PensionProtection) => (CERTIFICATE_PROTECTIONS as readonly string[]).includes(p);
 
 export type AllowanceFields = Pick<
-  CasePersonProfile, 'lsaUsed' | 'lsdbaUsed' | 'pensionProtection' | 'protectedAmount' | 'protectedLsa' | 'protectedLsdba' | 'mpaaTriggeredOn'
+  CasePersonProfile, 'lsaUsed' | 'lsdbaUsed' | 'pensionProtection' | 'protectedAmount' | 'protectedLsa' | 'protectedLsdba' | 'mpaaTriggeredOn' | 'smallPotsTaken'
 >;
 
 /** One line for the row: "Fixed protection 2016, £25,000 of the LSA and £100,000 of the LSDBA used before · MPAA triggered 1 May 2022". */
@@ -33,5 +33,6 @@ export function allowanceSummary(p: AllowanceFields | undefined): string {
   const used = p.lsaUsed === 0 && p.lsdbaUsed === 0
     ? 'none used yet'
     : `${formatMoney(p.lsaUsed)} of the LSA and ${formatMoney(p.lsdbaUsed)} of the LSDBA used before`;
-  return `${protection}, ${used}${p.mpaaTriggeredOn ? ` · MPAA triggered ${longDate(p.mpaaTriggeredOn)}` : ''}`;
+  const pots = p.smallPotsTaken > 0 ? ` · ${p.smallPotsTaken} small pot${p.smallPotsTaken === 1 ? '' : 's'} taken` : '';
+  return `${protection}, ${used}${p.mpaaTriggeredOn ? ` · MPAA triggered ${longDate(p.mpaaTriggeredOn)}` : ''}${pots}`;
 }

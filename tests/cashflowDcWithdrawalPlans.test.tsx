@@ -51,10 +51,29 @@ describe('summaries', () => {
       .toBe('UFPLS from 57: £10,000 a year, a quarter tax-free');
     expect(planSummary({ eventType: 'dc_tfc_only', triggerValue: 57, params: { crystallise: 'amount', crystalliseAmount: 40_000 } }))
       .toBe('Tax-free cash from 57: crystallise £40,000 and take the tax-free cash');
+    expect(planSummary({ eventType: 'dc_small_pot', triggerValue: 60, params: {} }))
+      .toBe('Small pot lump sum at 60: the whole pot in one payment, a quarter of it tax-free');
   });
 });
 
 describe('under each pot in Pensions', () => {
+  it('adds a small pot lump sum (FAT-160): just an age', async () => {
+    const fake = fakeRepository(data());
+    renderCashFlow(`${at()}/pensions`, fake);
+    const box = await plansBox();
+    fireEvent.click(box.getByRole('button', { name: 'Add withdrawal' }));
+    set('Type', 'dc_small_pot');
+    expect(screen.queryByLabelText('Crystallise when it starts')).toBeNull();
+    expect(screen.queryByLabelText('End age (optional)')).toBeNull();
+    expect(screen.getByText(/A personal pension counts towards the 3 small pots allowed in a lifetime/)).toBeTruthy();
+    set('Age', '61');
+    fireEvent.click(within(screen.getByRole('form', { name: 'Base: withdrawal from Acme SIPP' })).getByRole('button', { name: 'Add withdrawal' }));
+    await waitFor(() => expect(fake.repo.scenarioEvents.save).toHaveBeenCalledWith(null, expect.objectContaining({
+      eventType: 'dc_small_pot', dcPensionId: pot.id, triggerKind: 'age', triggerValue: 61, params: {},
+    })));
+    expect(await box.findByText('Small pot lump sum at 61: the whole pot in one payment, a quarter of it tax-free')).toBeTruthy();
+  });
+
   it('the base scenario has withdrawals too: adds a drawdown plan', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at()}/pensions`, fake);

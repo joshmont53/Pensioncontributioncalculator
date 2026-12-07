@@ -20,3 +20,21 @@ export const DC_PCLS_FRACTION = 0.25;
 
 /** The tax-free part of each uncrystallised funds pension lump sum: a quarter; the rest is taxed as pension income. */
 export const UFPLS_TAX_FREE_FRACTION = 0.25;
+
+// Small pot lump sums (FAT-160): HMRC PTM063700; the Registered Pension Schemes
+// (Authorised Payments) Regulations 2009, regulations 11, 11A and 12. The most
+// a pot can be is a setting (pensions.smallPotLimit).
+export const SMALL_POT_SOURCE = {
+  title: 'HMRC Pensions Tax Manual PTM063700: small pension payments',
+  url: 'https://www.gov.uk/hmrc-internal-manuals/pensions-tax-manual/ptm063700',
+  checked: '2026-12-07',
+};
+
+/** Taxed like a trivial commutation lump sum: a quarter of the uncrystallised part is tax-free; the rest, and all the crystallised part, is pension income. It uses none of the lump sum allowances. */
+export const SMALL_POT_TAX_FREE_FRACTION = 0.25;
+
+/** Non-occupational small pots allowed in a lifetime (regulation 11A); occupational ones (regulations 11 and 12) aren't counted. */
+export const NON_OCCUPATIONAL_SMALL_POTS = 3;
+
+/** DC pension types treated as occupational schemes for small pots (the user's decision, FAT-160); the rest count towards the three. */
+export const OCCUPATIONAL_DC_PENSION_TYPES = ['workplace', 'ssas'] as const;

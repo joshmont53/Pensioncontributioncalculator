@@ -352,6 +352,7 @@ export type Database = {
           protected_amount: number | null
           protected_lsa: number | null
           protected_lsdba: number | null
+          small_pots_taken: number
           updated_at: string
         }
         ComputedFields: never
@@ -370,6 +371,7 @@ export type Database = {
           protected_amount?: number | null
           protected_lsa?: number | null
           protected_lsdba?: number | null
+          small_pots_taken?: number
           updated_at?: string
         }
         Update: {
@@ -387,6 +389,7 @@ export type Database = {
           protected_amount?: number | null
           protected_lsa?: number | null
           protected_lsdba?: number | null
+          small_pots_taken?: number
           updated_at?: string
         }
         Relationships: [

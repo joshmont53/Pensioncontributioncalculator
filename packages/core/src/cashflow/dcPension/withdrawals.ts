@@ -12,6 +12,11 @@
 //                   quarter tax-free, the rest taxable
 //   - tax-free cash only: when it starts, crystallise and take the tax-free
 //                   cash, with no income
+//   - small pot     (FAT-160) when it starts, the whole pot as one lump sum:
+//                   a quarter of the uncrystallised part tax-free, using none
+//                   of the Lump Sum Allowance; the rest taxed. Paid last in
+//                   its year; whether it can be paid (the limit, the three
+//                   non-occupational pots) is checked by the projection
 // Each year's withdrawals come off at the start of the year, before growth,
 // in this order: crystallisations, then UFPLS, then drawdown income (so
 // income can come from funds crystallised that year). Each is capped at what
@@ -29,17 +34,22 @@
 // Plans of someone who has died stop; an inherited pot has none (Phase 8).
 
 import { escalationFactor, type RateLookup } from '../escalation.js';
-import type { DcDrawdownParams, DcTfcOnlyParams, DcUfplsParams, DcWithdrawalType } from '../schemas/scenarioEvents.js';
+import type { DcDrawdownParams, DcSmallPotParams, DcTfcOnlyParams, DcUfplsParams, DcWithdrawalType } from '../schemas/scenarioEvents.js';
 import { longDate } from '../statePension/index.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 import { addYears, type DcStartOfYearFlows, type PensionAccess } from './fund.js';
-import { DC_PCLS_FRACTION, UFPLS_TAX_FREE_FRACTION } from './rules.js';
+import type { YearConfig } from '../config/resolve.js';
+import { settingNumber } from '../tax/settings.js';
+import {
+  DC_PCLS_FRACTION, NON_OCCUPATIONAL_SMALL_POTS, OCCUPATIONAL_DC_PENSION_TYPES, SMALL_POT_TAX_FREE_FRACTION, UFPLS_TAX_FREE_FRACTION,
+} from './rules.js';
 
 /** A withdrawal plan as the engine reads it. */
 export type DcPlanFacts = { id: string; dcPensionId: string; startAge: number; sortOrder: number } & (
   | { eventType: 'dc_drawdown'; params: DcDrawdownParams }
   | { eventType: 'dc_ufpls'; params: DcUfplsParams }
   | { eventType: 'dc_tfc_only'; params: DcTfcOnlyParams }
+  | { eventType: 'dc_small_pot'; params: DcSmallPotParams }
 );
 
 /** When a plan runs. */
@@ -53,7 +63,7 @@ export interface DcPlanSchedule {
   crystallises: boolean;
 }
 
-const EVENT_ORDER: Record<DcWithdrawalType, number> = { dc_tfc_only: 0, dc_drawdown: 1, dc_ufpls: 2 };
+const EVENT_ORDER: Record<DcWithdrawalType, number> = { dc_tfc_only: 0, dc_drawdown: 1, dc_ufpls: 2, dc_small_pot: 3 }; // not-config: sort order
 
 /** The first tax year that starts on or after a date (its own year if it is 6 April). */
 const firstYearFrom = (date: string) => {
@@ -81,9 +91,23 @@ export function scheduleDcPlan(
     return none;
   }
   const startYear = firstYearAged(dateOfBirth, plan.startAge);
+  const accessYear0 = firstYearFrom(access.from);
+  if (plan.eventType === 'dc_small_pot') {
+    // one payment that empties the pot: at its age, within the projection, once the pot can be drawn on; never moved later
+    if (startYear < firstProjected) {
+      warnings.push(`${what} isn’t used: its start age is before ${taxYearLabel(firstProjected)}. If the pot was paid out, remove it.`);
+      return none;
+    }
+    if (accessYear0 > startYear) {
+      warnings.push(`${what} isn’t used: the pension can’t be drawn on until ${longDate(access.from)}. A small pot is paid at the age chosen or not at all.`);
+      return none;
+    }
+    if (startYear > lastProjected) return none;
+    return { plan, firstYear: startYear, lastYear: startYear, crystallises: false };
+  }
   const endAge = plan.eventType === 'dc_tfc_only' ? null : plan.params.endAge;
   const lastYear = endAge == null ? null : firstYearAged(dateOfBirth, endAge + 1) - 1;
-  const accessYear = firstYearFrom(access.from);
+  const accessYear = accessYear0;
   let firstYear = Math.max(startYear, firstProjected);
   if (accessYear > firstYear) {
     warnings.push(`${what} would start before the pension can be drawn on (from ${longDate(access.from)}), so it starts in ${taxYearLabel(accessYear)}.`);
@@ -105,9 +129,11 @@ export function scheduleDcPlan(
 export type DcStep =
   | { kind: 'crystallise'; planId: string; amount: number | 'all' }
   | { kind: 'ufpls'; planId: string; amount: number }
-  | { kind: 'drawdown'; planId: string; amount: number; firstYear: number; factor: number };
+  | { kind: 'drawdown'; planId: string; amount: number; firstYear: number; factor: number }
+  | { kind: 'small_pot'; planId: string };
 
-const STEP_ORDER: Record<DcStep['kind'], number> = { crystallise: 0, ufpls: 1, drawdown: 2 };
+/** A small pot is paid last: it takes whatever is left. */
+const STEP_ORDER: Record<DcStep['kind'], number> = { crystallise: 0, ufpls: 1, drawdown: 2, small_pot: 3 }; // not-config: sort order
 
 /** The steps a pot's plans make in a year, in the order they're taken. */
 export function dcStepsForYear(schedules: readonly DcPlanSchedule[], year: number, rates: RateLookup): DcStep[] {
@@ -117,6 +143,10 @@ export function dcStepsForYear(schedules: readonly DcPlanSchedule[], year: numbe
     if (s.firstYear == null || year < s.firstYear || (s.lastYear != null && year > s.lastYear)) return;
     const p = s.plan;
     const add = (step: DcStep) => steps.push({ step, order: [STEP_ORDER[step.kind], i] });
+    if (p.eventType === 'dc_small_pot') {
+      add({ kind: 'small_pot', planId: p.id });
+      return;
+    }
     if (p.eventType !== 'dc_ufpls' && year === s.firstYear && s.crystallises && p.params.crystallise !== 'none') {
       add({ kind: 'crystallise', planId: p.id, amount: p.params.crystallise === 'all' ? 'all' : p.params.crystalliseAmount! });
     }
@@ -128,6 +158,24 @@ export function dcStepsForYear(schedules: readonly DcPlanSchedule[], year: numbe
     else add({ kind: 'drawdown', planId: p.id, amount: amount * factor, firstYear: s.firstYear, factor });
   });
   return steps.sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1]).map((x) => x.step);
+}
+
+/** Whether a pot's type counts as an occupational scheme for small pots (no lifetime count). Unknown: not. */
+export const isOccupationalPot = (pensionType: string | null | undefined) => (OCCUPATIONAL_DC_PENSION_TYPES as readonly string[]).includes(pensionType ?? '');
+
+/**
+ * Why a small pot can't be paid this year, or null if it can (FAT-160): the
+ * pot must hold something and be no more than the limit setting on 6 April,
+ * and a personal (non-occupational) pot needs one of the three left.
+ */
+export function smallPotBlock(
+  value: number, cfg: Pick<YearConfig, 'year' | 'values'>, occupational: boolean, nonOccupationalTaken: number,
+): { reason: 'empty' | 'over_limit' | 'none_left'; limit: number } | null {
+  const limit = settingNumber(cfg, 'pensions.smallPotLimit');
+  if (value <= 0) return { reason: 'empty', limit };
+  if (value > limit) return { reason: 'over_limit', limit };
+  if (!occupational && nonOccupationalTaken >= NON_OCCUPATIONAL_SMALL_POTS) return { reason: 'none_left', limit };
+  return null;
 }
 
 /** What one step did. */
@@ -190,6 +238,17 @@ export function withdrawFromPot(
       out.taxFree += taxFree;
       out.taxable += amount - taxFree;
       out.steps.push({ step, amount, requested: step.amount, taxFree, taxFreeDue, taxable: amount - taxFree, capped: amount < step.amount });
+    } else if (step.kind === 'small_pot') {
+      // the whole pot; a quarter of the uncrystallised part tax-free, with no Lump Sum Allowance used
+      const amount = uncrystallised + crystallised;
+      const taxFree = uncrystallised * SMALL_POT_TAX_FREE_FRACTION;
+      out.flows.withdrawals.uncrystallised += uncrystallised;
+      out.flows.withdrawals.crystallised += crystallised;
+      uncrystallised = 0;
+      crystallised = 0;
+      out.taxFree += taxFree;
+      out.taxable += amount - taxFree;
+      out.steps.push({ step, amount, requested: amount, taxFree, taxFreeDue: taxFree, taxable: amount - taxFree, capped: false });
     } else {
       const amount = Math.min(step.amount, crystallised);
       crystallised -= amount;

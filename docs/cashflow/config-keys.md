@@ -4,7 +4,7 @@
 
 Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
 
-109 settings.
+110 settings.
 
 ## Economic assumptions
 
@@ -141,6 +141,7 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | `pensions.taperMinimumAllowance` | Tapered AA: minimum | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `pensions.lumpSumAllowance` | Lump sum allowance (max tax-free cash) | £ a year | £0 to £100,000,000 | yes | Defined benefit pensions; Defined contribution pensions |
 | `pensions.lumpSumDeathBenefitAllowance` | Lump sum and death benefit allowance | £ a year | £0 to £100,000,000 | yes | Defined benefit pensions; Defined contribution pensions; planned: Phase 8: lump sum death benefits |
+| `pensions.smallPotLimit` | Small pot lump sum: most a pot can be | £ a year | £0 to £100,000,000 | yes | Defined contribution pensions |
 | `pensions.reliefBasicAmount` | Gross contributions relievable with no earnings | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
 | `pensions.normalMinimumPensionAge` | Normal minimum pension age | age | 16 to 100, whole |  | Defined benefit pensions; Defined contribution pensions |
 | `pensions.pensionTaxAllowanceThreshold` | Pension Tax Allowance: income up to which the full credit applies | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |

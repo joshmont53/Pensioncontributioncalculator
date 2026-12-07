@@ -7,7 +7,7 @@ import { parseMoney } from '../incomes';
 import { PROTECTION_LABELS, isCertificate, isIp, type AllowanceFields } from '../lumpSumAllowance';
 
 type Fields = {
-  lsaUsed: string; lsdbaUsed: string; pensionProtection: PensionProtection; protectedAmount: string; protectedLsa: string; protectedLsdba: string; mpaaTriggeredOn: string;
+  lsaUsed: string; lsdbaUsed: string; pensionProtection: PensionProtection; protectedAmount: string; protectedLsa: string; protectedLsdba: string; mpaaTriggeredOn: string; smallPotsTaken: string;
 };
 type ErrorKey = keyof PensionAllowancesSet;
 
@@ -33,6 +33,7 @@ export function PensionAllowancesForm({ caseId, clientId, personId, name, profil
     lsaUsed: num(profile?.lsaUsed), lsdbaUsed: num(profile?.lsdbaUsed), pensionProtection: profile?.pensionProtection ?? 'none',
     protectedAmount: num(profile?.protectedAmount), protectedLsa: num(profile?.protectedLsa), protectedLsdba: num(profile?.protectedLsdba),
     mpaaTriggeredOn: profile?.mpaaTriggeredOn ?? '',
+    smallPotsTaken: String(profile?.smallPotsTaken ?? 0),
   });
   const [errors, setErrors] = useState<Partial<Record<ErrorKey, string>>>({});
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +53,7 @@ export function PensionAllowancesForm({ caseId, clientId, personId, name, profil
     protectedLsa: isCertificate(p) ? required(fields.protectedLsa) : null,
     protectedLsdba: isCertificate(p) ? required(fields.protectedLsdba) : null,
     mpaaTriggeredOn: fields.mpaaTriggeredOn || null,
+    smallPotsTaken: Number(fields.smallPotsTaken),
   };
 
   async function submit(e: FormEvent) {
@@ -102,6 +104,12 @@ export function PensionAllowancesForm({ caseId, clientId, personId, name, profil
         <Field id="mpaa-triggered-on" label="MPAA triggered on (optional)" error={errors.mpaaTriggeredOn}
           hint="If they’ve already taken drawdown income or an UFPLS (since 6 April 2015), the date: the money purchase annual allowance then applies. Blank: not yet; the projection finds when their withdrawals trigger it.">
           <Input id="mpaa-triggered-on" type="date" value={fields.mpaaTriggeredOn} onChange={set('mpaaTriggeredOn')} {...invalid('mpaa-triggered-on', errors.mpaaTriggeredOn)} />
+        </Field>
+        <Field id="small-pots-taken" label="Small pots already taken" error={errors.smallPotsTaken}
+          hint="From personal pensions (SIPP, personal, GPP), before the case. At most 3 in a lifetime; workplace and SSAS small pots don’t count.">
+          <NativeSelect id="small-pots-taken" value={fields.smallPotsTaken} onChange={set('smallPotsTaken')}>
+            {[0, 1, 2, 3].map((k) => <option key={k} value={String(k)}>{k === 0 ? 'None' : k}</option>)}
+          </NativeSelect>
         </Field>
       </div>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}

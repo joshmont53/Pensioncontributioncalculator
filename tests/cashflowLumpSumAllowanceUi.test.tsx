@@ -39,7 +39,7 @@ const openRow = async () => fireEvent.click(await screen.findByRole('button', { 
 const form = () => within(screen.getByRole('form', { name: 'Pension allowances, Ann Smith' }));
 
 describe('the schema', () => {
-  const ok = { ...ids, lsaUsed: 0, lsdbaUsed: 0, pensionProtection: 'none' as const, protectedAmount: null, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: null };
+  const ok = { ...ids, lsaUsed: 0, lsdbaUsed: 0, pensionProtection: 'none' as const, protectedAmount: null, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: null, smallPotsTaken: 0 };
   it('needs the figures each protection uses, and only those', () => {
     expect(PensionAllowancesSetSchema.safeParse(ok).success).toBe(true);
     expect(PensionAllowancesSetSchema.safeParse({ ...ok, pensionProtection: 'fp2016' }).success).toBe(true);
@@ -53,6 +53,9 @@ describe('the schema', () => {
     // FAT-70: the MPAA began on 6 April 2015
     expect(PensionAllowancesSetSchema.safeParse({ ...ok, mpaaTriggeredOn: '2015-04-06' }).success).toBe(true);
     expect(PensionAllowancesSetSchema.safeParse({ ...ok, mpaaTriggeredOn: '2015-04-05' }).success).toBe(false);
+    // FAT-160: 0 to 3 small pots taken before
+    expect(PensionAllowancesSetSchema.safeParse({ ...ok, smallPotsTaken: 3 }).success).toBe(true);
+    expect(PensionAllowancesSetSchema.safeParse({ ...ok, smallPotsTaken: 4 }).success).toBe(false);
   });
 });
 
@@ -69,6 +72,7 @@ describe('summaries', () => {
     expect(allowanceSummary({ ...p, pensionProtection: 'other', protectedLsa: 300_000, protectedLsdba: 1_200_000 }))
       .toBe('Other protection: £300,000 and £1,200,000, none used yet');
     expect(allowanceSummary({ ...p, mpaaTriggeredOn: '2022-05-01' })).toBe('Standard allowances, none used yet · MPAA triggered 1 May 2022');
+    expect(allowanceSummary({ ...p, smallPotsTaken: 2 })).toBe('Standard allowances, none used yet · 2 small pots taken');
   });
 });
 
@@ -83,7 +87,7 @@ describe('in the Pensions section', () => {
     expect(screen.queryByLabelText('Protected amount (£)')).toBeNull();
     fireEvent.click(form().getByRole('button', { name: 'Save allowances' }));
     await waitFor(() => expect(fake.repo.profiles.setPensionAllowances).toHaveBeenCalledWith({
-      ...ids, lsaUsed: 25_000, lsdbaUsed: 100_000, pensionProtection: 'fp2016', protectedAmount: null, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: null,
+      ...ids, lsaUsed: 25_000, lsdbaUsed: 100_000, pensionProtection: 'fp2016', protectedAmount: null, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: null, smallPotsTaken: 0,
     }));
     expect(fake.db.profiles[0]).toMatchObject({ ageAtDeath: 90, lsaUsed: 25_000, pensionProtection: 'fp2016' });
     expect(await screen.findByText('Fixed protection 2016, £25,000 of the LSA and £100,000 of the LSDBA used before')).toBeTruthy();
@@ -100,6 +104,16 @@ describe('in the Pensions section', () => {
     fireEvent.click(form().getByRole('button', { name: 'Save allowances' }));
     await waitFor(() => expect(fake.db.profiles[0]).toMatchObject({ ageAtDeath: 90, mpaaTriggeredOn: '2022-05-01' }));
     expect(await screen.findByText('Standard allowances, none used yet · MPAA triggered 1 May 2022')).toBeTruthy();
+  });
+
+  it('records small pots taken before the case (FAT-160)', async () => {
+    const fake = fakeRepository(data());
+    renderCashFlow(at, fake);
+    await openRow();
+    set('Small pots already taken', '1');
+    fireEvent.click(form().getByRole('button', { name: 'Save allowances' }));
+    await waitFor(() => expect(fake.db.profiles[0]).toMatchObject({ smallPotsTaken: 1 }));
+    expect(await screen.findByText('Standard allowances, none used yet · 1 small pot taken')).toBeTruthy();
   });
 
   it('asks individual protection for the protected amount', async () => {

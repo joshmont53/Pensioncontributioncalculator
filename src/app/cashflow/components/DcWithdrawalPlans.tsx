@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import {
-  DC_WITHDRAWAL_TYPES, PLAN_INCREASE_TYPES, ScenarioEventSaveSchema, eventParams,
+  DC_WITHDRAWAL_TYPES, PLAN_INCREASE_TYPES, ScenarioEventSaveSchema, eventParams, isOccupationalPot,
   type DcPension, type DcWithdrawalType, type PlanIncreaseType, type ScenarioEvent, type ScenarioEventSave,
 } from '@calc/core/cashflow';
 import { Button, ConfirmDialog, Field, InlineForm, Input, NativeSelect } from '../../kit';
@@ -95,12 +95,14 @@ function PlanForm({ scenario, pot, event, onSave, onDone }: { scenario: Props['s
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const crystallises = type !== 'dc_ufpls';
-  const regular = type !== 'dc_tfc_only';
+  const crystallises = type === 'dc_drawdown' || type === 'dc_tfc_only';
+  const regular = type === 'dc_drawdown' || type === 'dc_ufpls';
   const cryst = type === 'dc_tfc_only' && crystallise === 'none' ? 'all' : crystallise;
   const money = (t: string) => parseMoney(t);
   const params =
-    type === 'dc_tfc_only'
+    type === 'dc_small_pot'
+      ? {}
+      : type === 'dc_tfc_only'
       ? { crystallise: cryst, crystalliseAmount: cryst === 'amount' ? money(crystalliseAmount) ?? null : null }
       : {
           ...(type === 'dc_drawdown'
@@ -154,7 +156,9 @@ function PlanForm({ scenario, pot, event, onSave, onDone }: { scenario: Props['s
             {DC_WITHDRAWAL_TYPES.map((t) => <option key={t} value={t}>{DC_WITHDRAWAL_LABELS[t]}</option>)}
           </NativeSelect>
         </Field>
-        {box('plan-start', 'triggerValue', 'Start age', startAge, setStartAge, 'Ages are on 6 April: it starts in the first tax year they’re this age then, once the pot can be drawn on.', 'numeric')}
+        {type === 'dc_small_pot'
+          ? box('plan-start', 'triggerValue', 'Age', startAge, setStartAge, 'Paid in the first tax year they’re this age on 6 April, if the pot is then no more than the small pot limit (a setting) and they can draw on it.', 'numeric')
+          : box('plan-start', 'triggerValue', 'Start age', startAge, setStartAge, 'Ages are on 6 April: it starts in the first tax year they’re this age then, once the pot can be drawn on.', 'numeric')}
         {regular && box('plan-end', 'endAge', 'End age (optional)', endAge, setEndAge, 'The last tax year they’re this age on 6 April. Blank: for life.', 'numeric')}
       </div>
 
@@ -183,6 +187,12 @@ function PlanForm({ scenario, pot, event, onSave, onDone }: { scenario: Props['s
           </Field>
           {increase === 'fixed' && box('plan-increase-rate', 'increaseRate', 'Increase (% a year)', increaseRate, setIncreaseRate)}
         </div>
+      )}
+      {type === 'dc_small_pot' && (
+        <p className="text-sm text-ink-muted">
+          The whole pot is paid out: a quarter of the uncrystallised part is tax-free and the rest is taxed as pension income. It uses none of the Lump Sum Allowance and doesn’t trigger the money purchase annual allowance.
+          {isOccupationalPot(pot.pensionType) ? '' : ' A personal pension counts towards the 3 small pots allowed in a lifetime.'}
+        </p>
       )}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </InlineForm>

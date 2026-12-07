@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NON_OCCUPATIONAL_SMALL_POTS } from '../dcPension/rules.js';
 import { id, isoDate, timestamp } from './common.js';
 
 export const MIN_AGE_AT_DEATH = 1;
@@ -34,6 +35,7 @@ export const CasePersonProfileSchema = z.object({
   protectedLsa: z.number().nullable(),
   protectedLsdba: z.number().nullable(),
   mpaaTriggeredOn: z.string().nullable(),
+  smallPotsTaken: z.number().int(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -71,6 +73,12 @@ export const PensionAllowancesSetSchema = z
     protectedLsdba: positive('lump sum and death benefit allowance').nullable(),
     /** When the MPAA was triggered before the projection, if it was (FAT-70). */
     mpaaTriggeredOn: isoDate.refine((d) => d >= MPAA_FIRST_DATE, 'The MPAA began on 6 April 2015').nullable(),
+    /** Non-occupational small pot lump sums taken before the case (FAT-160). */
+    smallPotsTaken: z
+      .number({ error: 'Enter how many, from 0 to 3' })
+      .int('Enter a whole number')
+      .min(0, 'Enter how many, from 0 to 3')
+      .max(NON_OCCUPATIONAL_SMALL_POTS, `No more than ${NON_OCCUPATIONAL_SMALL_POTS} can be taken`),
   })
   .superRefine((v, ctx) => {
     const ip = (IP_PROTECTIONS as readonly string[]).includes(v.pensionProtection);

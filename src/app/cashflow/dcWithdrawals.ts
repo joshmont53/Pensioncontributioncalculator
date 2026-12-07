@@ -7,6 +7,7 @@ export const DC_WITHDRAWAL_LABELS: Record<DcWithdrawalType, string> = {
   dc_drawdown: 'Drawdown',
   dc_ufpls: 'UFPLS (lump sums)',
   dc_tfc_only: 'Tax-free cash only',
+  dc_small_pot: 'Small pot lump sum',
 };
 
 export const PLAN_INCREASE_LABELS: Record<PlanIncreaseType, string> = { none: 'None (level)', cpi: 'CPI', fixed: 'A fixed rate' };
@@ -42,6 +43,8 @@ export function planSummary(e: Pick<ScenarioEvent, 'eventType' | 'params' | 'tri
       const x = p.params;
       return `Tax-free cash ${from}: crystallise ${x.crystallise === 'all' ? 'the whole pot' : formatMoney(x.crystalliseAmount ?? 0)} and take the tax-free cash`;
     }
+    case 'dc_small_pot':
+      return `Small pot lump sum at ${e.triggerValue}: the whole pot in one payment, a quarter of it tax-free`;
     default:
       return 'Not a withdrawal plan';
   }

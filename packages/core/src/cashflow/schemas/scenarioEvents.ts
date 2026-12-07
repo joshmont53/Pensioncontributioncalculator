@@ -12,7 +12,7 @@ import { id, timestamp } from './common.js';
 // pension choices, the base scenario has them too.
 
 export const PENSION_CHOICE_TYPES = ['defer_state_pension', 'take_db_pension'] as const;
-export const DC_WITHDRAWAL_TYPES = ['dc_drawdown', 'dc_ufpls', 'dc_tfc_only'] as const;
+export const DC_WITHDRAWAL_TYPES = ['dc_drawdown', 'dc_ufpls', 'dc_tfc_only', 'dc_small_pot'] as const;
 export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES] as const;
 export type PensionChoiceType = (typeof PENSION_CHOICE_TYPES)[number];
 export type DcWithdrawalType = (typeof DC_WITHDRAWAL_TYPES)[number];
@@ -129,6 +129,10 @@ export const DcTfcOnlyParamsSchema = z
   .superRefine(checkCrystallise);
 export type DcTfcOnlyParams = z.infer<typeof DcTfcOnlyParamsSchema>;
 
+/** Small pot lump sum (FAT-160): the whole pot paid as one lump sum at the start age. Nothing more to choose. */
+export const DcSmallPotParamsSchema = z.strictObject({});
+export type DcSmallPotParams = z.infer<typeof DcSmallPotParamsSchema>;
+
 export const ScenarioEventSchema = z.object({
   id,
   ownerId: id,
@@ -163,6 +167,7 @@ export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...plan, eventType: z.literal('dc_drawdown'), params: DcDrawdownParamsSchema }).superRefine(endAfterStart),
   z.object({ ...plan, eventType: z.literal('dc_ufpls'), params: DcUfplsParamsSchema }).superRefine(endAfterStart),
   z.object({ ...plan, eventType: z.literal('dc_tfc_only'), params: DcTfcOnlyParamsSchema }),
+  z.object({ ...plan, eventType: z.literal('dc_small_pot'), params: DcSmallPotParamsSchema }),
 ]);
 export type ScenarioEventSave = z.input<typeof ScenarioEventSaveSchema>;
 
@@ -172,7 +177,8 @@ export type EventParams =
   | { ok: true; eventType: 'take_db_pension'; params: TakeDbPensionParams }
   | { ok: true; eventType: 'dc_drawdown'; params: DcDrawdownParams }
   | { ok: true; eventType: 'dc_ufpls'; params: DcUfplsParams }
-  | { ok: true; eventType: 'dc_tfc_only'; params: DcTfcOnlyParams };
+  | { ok: true; eventType: 'dc_tfc_only'; params: DcTfcOnlyParams }
+  | { ok: true; eventType: 'dc_small_pot'; params: DcSmallPotParams };
 
 const PARAMS_SCHEMAS = {
   defer_state_pension: DeferStatePensionParamsSchema,
@@ -180,6 +186,7 @@ const PARAMS_SCHEMAS = {
   dc_drawdown: DcDrawdownParamsSchema,
   dc_ufpls: DcUfplsParamsSchema,
   dc_tfc_only: DcTfcOnlyParamsSchema,
+  dc_small_pot: DcSmallPotParamsSchema,
 } as const satisfies Record<ScenarioEventType, z.ZodType>;
 
 /** A stored event's params, checked for its type; null (with the reason) if they don't fit. */

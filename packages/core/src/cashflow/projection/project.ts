@@ -47,8 +47,10 @@ import { UFPLS_PROTECTED_LUMP_SUM_LIMIT } from '../lumpSumAllowance/rules.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
 import { annuityInYear, annuityIsProjected, type AnnuityFacts } from '../annuity/income.js';
 import { dcGrowthRate, dcPotTotals, growDcPot, pensionAccessFrom, type DcPensionFacts, type DcPotParts, type PensionAccess } from '../dcPension/fund.js';
-import { dcStepsForYear, scheduleDcPlan, withdrawFromPot, type DcPlanFacts, type DcPlanSchedule, type DcWithdrawalYear } from '../dcPension/withdrawals.js';
-import { DC_PCLS_FRACTION, UFPLS_TAX_FREE_FRACTION } from '../dcPension/rules.js';
+import { dcStepsForYear, isOccupationalPot, scheduleDcPlan, smallPotBlock, withdrawFromPot, type DcPlanFacts, type DcPlanSchedule, type DcWithdrawalYear } from '../dcPension/withdrawals.js';
+import {
+  DC_PCLS_FRACTION, NON_OCCUPATIONAL_SMALL_POTS, SMALL_POT_TAX_FREE_FRACTION, UFPLS_TAX_FREE_FRACTION,
+} from '../dcPension/rules.js';
 import { eventParams, isDcWithdrawal } from '../schemas/scenarioEvents.js';
 import { applyScenarioChoices, type ScenarioChoice } from './choices.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
@@ -75,7 +77,7 @@ export interface CaseFacts {
   caseRecord: Pick<Case, 'id' | 'startTaxYear' | 'valuationDate'>;
   people: readonly ProjectPerson[];
   /** Each person's case profile; the lump sum allowance facts (FAT-69) default to none used and no protection. */
-  profiles: readonly (Pick<CasePersonProfile, 'personId' | 'ageAtDeath'> & Partial<AllowanceFacts> & Partial<Pick<CasePersonProfile, 'mpaaTriggeredOn'>>)[];
+  profiles: readonly (Pick<CasePersonProfile, 'personId' | 'ageAtDeath'> & Partial<AllowanceFacts> & Partial<Pick<CasePersonProfile, 'mpaaTriggeredOn' | 'smallPotsTaken'>>)[];
   incomes: readonly ProjectIncome[];
   /** State Pension records (FAT-63); none if left out. */
   statePensions?: readonly StatePensionFacts[];
@@ -392,13 +394,13 @@ function accrueStatePension(p: PersonPlan, year: number, earnings: Earnings, cfg
   });
 }
 
-const PLAN_KINDS = { dc_drawdown: 'drawdown', dc_ufpls: 'UFPLS', dc_tfc_only: 'tax-free cash' } as const;
+const PLAN_KINDS = { dc_drawdown: 'drawdown', dc_ufpls: 'UFPLS', dc_tfc_only: 'tax-free cash', dc_small_pot: 'small pot' } as const;
 
-/** "Ann Smith’s drawdown plan (from 60) for the Acme SIPP pension". */
 /** Said of tax-free cash cut back by the Lump Sum Allowance. */
 const overAllowance = (r: { taxFree: number; taxFreeDue: number }) =>
   r.taxFree < r.taxFreeDue ? ` (of ${formatMoney(r.taxFreeDue)} due: all that was left of the Lump Sum Allowance)` : '';
 
+/** "Ann Smith’s drawdown plan (from 60) for the Acme SIPP pension". */
 function planName(plan: DcPlanFacts, person: string, provider: string): string {
   return `${person}’s ${PLAN_KINDS[plan.eventType]} plan (from ${plan.startAge}) for the ${provider} pension`;
 }
@@ -437,6 +439,15 @@ function dcWithdrawalLines(
       continue;
     }
     const short = r.capped ? `, capped at what was left (${formatMoney(r.requested)} planned)` : '';
+    if (r.step.kind === 'small_pot') {
+      if (r.amount > 0) {
+        const uncrystallised = r.taxFree / SMALL_POT_TAX_FREE_FRACTION;
+        const crystallised = r.amount - uncrystallised;
+        if (r.taxFree > 0) taxFree.push(`small pot lump sum of ${formatMoney(r.amount)}: ${percent(SMALL_POT_TAX_FREE_FRACTION)} of the ${formatMoney(uncrystallised)} uncrystallised, ${formatMoney(r.taxFree)}, using none of the Lump Sum Allowance`);
+        taxable.push(`small pot lump sum of ${formatMoney(r.amount)}, the whole pot: ${formatMoney(r.taxable)}, the taxable ${percent(1 - SMALL_POT_TAX_FREE_FRACTION)} of the uncrystallised part${crystallised > 0 ? ` and all ${formatMoney(crystallised)} crystallised` : ''}; it doesn’t trigger the money purchase annual allowance`);
+      }
+      continue;
+    }
     if (r.step.kind === 'ufpls') {
       if (r.amount > 0) {
         if (r.taxFree > 0) taxFree.push(`UFPLS of ${formatMoney(r.amount)}${short}: ${percent(UFPLS_TAX_FREE_FRACTION)}, ${formatMoney(r.taxFree)}${overAllowance(r)}`);
@@ -549,6 +560,27 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   }));
   const cappedPlans = new Set<string>();
   const allowanceWarned = new Set<string>();
+  // small pot lump sums (FAT-160): non-occupational ones taken by each person, counting those before the case
+  const smallPots = new Map(plans.map((p) => [p.person.id, choices.facts.profiles.find((x) => x.personId === p.person.id)?.smallPotsTaken ?? 0]));
+  /** Whether a pot's small pot plan can be paid this year; if not, a warning says why and it isn't paid. Counts it if so. */
+  const smallPotAllowed = (pot: PotState, planId: string, year: number, cfg: Parameters<typeof settingNumber>[0]): boolean => {
+    const plan = pot.plans.find((x) => x.plan.id === planId)!.plan;
+    const what = planName(plan, fullName(pot.holder.person), pot.facts.provider);
+    const value = pot.crystallised + pot.uncrystallised;
+    const personId = pot.holder.person.id;
+    const occupational = isOccupationalPot(pot.facts.pensionType);
+    const block = smallPotBlock(value, cfg, occupational, smallPots.get(personId)!);
+    if (block?.reason === 'empty') warnings.push(`${what} isn’t used: the pot is empty by ${taxYearLabel(year)}.`);
+    if (block?.reason === 'over_limit') {
+      warnings.push(`${what} isn’t used: the pot is worth ${formatMoney(value)} on 6 April ${year}, more than the ${formatMoney(block.limit)} a small pot can be. Choose another withdrawal.`);
+    }
+    if (block?.reason === 'none_left') {
+      warnings.push(`${what} isn’t used: ${fullName(pot.holder.person)} has already taken the ${NON_OCCUPATIONAL_SMALL_POTS} small pots allowed from personal pensions (counting any before the case). Choose another withdrawal.`);
+    }
+    if (block) return false;
+    if (!occupational) smallPots.set(personId, smallPots.get(personId)! + 1);
+    return true;
+  };
   // the money purchase annual allowance (FAT-70): since when it applies to each person
   const mpaa = new Map<string, MpaaStatus>();
   for (const p of plans) {
@@ -623,9 +655,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const dcIncome = new Map<string, PensionIncome>();
     for (const pot of pots) {
       if (pot.inheritedFrom || pot.plans.length === 0 || !isAlive(pot.holder, year)) continue;
-      const steps = dcStepsForYear(pot.plans, year, rates);
-      if (steps.length === 0) continue;
       const personId = pot.holder.person.id;
+      const steps = dcStepsForYear(pot.plans, year, rates).filter((step) => step.kind !== 'small_pot' || smallPotAllowed(pot, step.planId, year, cfg));
+      if (steps.length === 0) continue;
       const account = accounts.get(personId)!;
       const w = withdrawFromPot({ crystallised: pot.crystallised, uncrystallised: pot.uncrystallised }, steps, pot.facts.tfcRate ?? null, (due) => account.take(cfg, year, due));
       draws.set(pot.assetId, w);
