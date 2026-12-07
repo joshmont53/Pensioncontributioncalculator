@@ -26,7 +26,9 @@ jobs:
       - uses: pnpm/action-setup@v4 # version from package.json "packageManager"
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # The Node the snapshots were recorded on: Node 22 differs in the
+          # last digit of some unrounded figures in the calculator snapshots
+          node-version: 25
           cache: pnpm
       # The web app and the shared core only (not mobile or server)
       - run: pnpm install --frozen-lockfile --filter . --filter @calc/core

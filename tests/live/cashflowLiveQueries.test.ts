@@ -132,6 +132,9 @@ const calls = (r: CashFlowRepository): Calls => ({
 });
 
 describe.skipIf(!live)(`repository requests against the live API (${url ? new URL(url).host : 'no VITE_SUPABASE_URL'})`, () => {
+  // vitest still runs a skipped describe's body to collect its tests, and
+  // createClient throws without a URL (as in CI, which has no .env)
+  if (!live) return;
   const repo = createCashFlowRepository(
     createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } }),
   );
