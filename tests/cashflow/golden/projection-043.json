@@ -53,5 +53,8 @@
     "Total £11,432 + £1,100 + £3,210.60 = £15,742.60; gross £63,000, net £47,257.40."
   ],
   "source": "Savings income is taxed after non-savings income (ITA 2007 s16): any personal allowance left, then the starting rate for savings (0% on up to £5,000, reduced £1 for £1 by non-savings taxable income: ITA 2007 ss7, 12), then the personal savings allowance (£1,000 if none of the income is in the higher rate band, £500 if some is, £0 if some is in the additional rate band: ITA 2007 ss12A, 12B), then the savings rates (2026/27: 20%, 40%, 45%; 2027/28: 24%, 44%, 49%, Budget 2026 OOTLAR; docs/cashflow/tax-tables.md). Cash ISA interest is tax-free (ITTOIA 2005 s694; ISA Regulations 1998). Interest is the balance on 6 April × the rate and stays in the account; each owner is taxed on their share (FAT-73). Income tax: personal allowance £12,570 (frozen to 2030/31), tapered by £1 for every £2 of adjusted net income above £100,000; basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income above £125,140 (ITA 2007 ss6, 10, 35, 58). Class 1: primary threshold £12,570, 8% to the upper earnings limit £50,270, 2% above (SSCBA 1992 s8).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-07"
+  }
 }
