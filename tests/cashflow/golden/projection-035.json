@@ -58,5 +58,8 @@
     "The MPAA, triggered by the first drawdown income in 2026/27, still applies."
   ],
   "source": "Pension fund return 5% a year (economic.pensionReturn, FCA intermediate projection rate); withdrawals come off on 6 April, before growth; charges are taken from the year-end value (FAT-67, FAT-68). Drawdown income is capped at what is left in the crystallised fund (FAT-68). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). Pension income is taxed as pension income with no National Insurance (ITEPA 2003 Part 9; SSCBA 1992 s3 earnings exclude pensions).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-07"
+  }
 }

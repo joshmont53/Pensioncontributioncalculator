@@ -63,5 +63,8 @@
     "Gross £45,000 + £9,600 = £54,600; net £43,533.60."
   ],
   "source": "Small pot lump sums: the whole pot, no more than £10,000 (pensions.smallPotLimit); at most three from non-occupational schemes in a lifetime; 25% of the uncrystallised part tax-free with no LSA used; not an MPAA trigger (SI 2009/1171 regs 11A, 12; FA 2004 Sch 29 para 11B; HMRC PTM063700). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). Pension income is taxed as pension income with no National Insurance (ITEPA 2003 Part 9; SSCBA 1992 s3 earnings exclude pensions). Class 1: primary threshold £12,570, 8% to the upper earnings limit £50,270 (SSCBA 1992 s8).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-07"
+  }
 }

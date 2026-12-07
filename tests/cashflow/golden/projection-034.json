@@ -82,5 +82,8 @@
     "Gross £50,000 + £100,000 = £150,000; net £129,878. The UFPLS triggers the MPAA; the first pot’s tax-free cash alone wouldn’t."
   ],
   "source": "Pension fund return 5% a year (economic.pensionReturn, FCA intermediate projection rate); withdrawals come off on 6 April, before growth; charges are taken from the year-end value (FAT-67, FAT-68). Lump Sum Allowance £268,275 less what was used before (FA 2004 s637P, s637R). An UFPLS is tax-free only to the extent the member has enough available LSA; the rest is taxed as pension income (FA 2004 Sch 29 para 4A; HMRC PTM063300). PCLS 25% of the amount crystallised, within the allowance left (FA 2004 Sch 29 para 3). MPAA triggers: flexi-access drawdown income or an UFPLS; not a PCLS alone or a small pot lump sum (FA 2004 s227G; HMRC PTM056520). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). Pension income is taxed as pension income with no National Insurance (ITEPA 2003 Part 9; SSCBA 1992 s3 earnings exclude pensions).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-07"
+  }
 }
