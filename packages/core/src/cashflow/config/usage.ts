@@ -19,6 +19,7 @@ export const CONFIG_CONSUMERS = {
   dbPension: 'Defined benefit pensions: revaluation, increases, tax-free cash and the minimum pension age check (FAT-64)',
   annuity: 'Annuities in payment: increases by CPI or RPI (FAT-65)',
   dcPension: 'Defined contribution pensions: fund growth, the minimum pension age (FAT-67) and drawdown increases (FAT-68)',
+  cashAccount: 'Cash accounts: interest at the cash interest setting, for accounts without their own rate (FAT-73)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
 
@@ -37,7 +38,7 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'economic.salaryGrowth': { usedBy: ['incomeEscalation'], planned: [] },
   'economic.investmentReturn': { usedBy: [], planned: ['Phase 5: asset growth'] },
   'economic.pensionReturn': { usedBy: ['dcPension'], planned: [] },
-  'economic.cashReturn': { usedBy: [], planned: ['Phase 5: asset growth'] },
+  'economic.cashReturn': { usedBy: ['cashAccount'], planned: [] },
   'economic.propertyGrowth': { usedBy: [], planned: ['Phase 5: asset growth'] },
   'economic.rentalGrowth': { usedBy: [], planned: ['Phase 3e: property income'] },
   'economic.businessGrowth': { usedBy: [], planned: ['Phase 5: asset growth'] },

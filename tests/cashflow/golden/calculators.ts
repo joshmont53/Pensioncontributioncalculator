@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { computeTax, DEFAULT_CONFIG } from '@calc/core';
 import {
-  cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES,
+  CASH_ACCOUNT_TYPES, cashAccountAssetId, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES,
   TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, type ScenarioChoice,
 } from '@calc/core/cashflow';
 import type { GoldenCalculator } from './harness';
@@ -119,6 +119,18 @@ const ProjectionYearInput = z.object({
     protectedPensionAge: z.number().int().nullable().default(null),
     tfcRate: z.number().nullable().default(null),
   })).default([]),
+  /** Cash accounts (FAT-73); `id` names the account in output lines ("<id>.interest"). Owners' shares total 1; a cash ISA has one owner. */
+  cashAccounts: z.array(z.object({
+    id: z.string().regex(/^[a-z]+$/),
+    owners: z.array(z.object({ person: z.string(), share: z.number().gt(0).max(1) })).min(1),
+    accountType: z.enum(CASH_ACCOUNT_TYPES).default('easy_access'),
+    balance: z.number().min(0),
+    /** Defaults to the case's valuation date (1 June of the first year). */
+    valueAsAt: z.iso.date().nullable().default(null),
+    /** Null: the cash interest setting. */
+    interestRate: z.number().nullable().default(null),
+    isCashIsa: z.boolean().default(false),
+  })).default([]),
   /** The scenario's pension choices (FAT-159, FAT-68, FAT-160); with any, the scenario isn't the base. */
   scenarioChoices: z.array(z.discriminatedUnion('type', [
     z.object({ type: z.literal('defer_state_pension'), person: z.string(), deferralYears: z.number().int() }),
@@ -161,6 +173,9 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
     const dbPensions = v.dbPensions.map(({ person, ...d }) => ({ ...d, schemeName: d.id, personId: known(`Scheme ${d.id}`, person) }));
     const annuities = v.annuities.map(({ person, ...a }) => ({ ...a, provider: a.id, personId: known(`Annuity ${a.id}`, person) }));
     const dcPensions = v.dcPensions.map(({ person, ...d }) => ({ ...d, provider: d.id, valueAsAt: d.valueAsAt ?? `${start}-06-01`, personId: known(`Pot ${d.id}`, person) }));
+    const cashAccounts = v.cashAccounts.map(({ owners, ...c }) => ({
+      ...c, name: c.id, valueAsAt: c.valueAsAt ?? `${start}-06-01`, owners: owners.map((o) => ({ personId: known(`Account ${c.id}`, o.person), share: o.share })),
+    }));
     const events: ScenarioChoice[] = v.scenarioChoices.map((c, n) => {
       if ('dcPension' in c) {
         if (!dcPensions.some((d) => d.id === c.dcPension)) throw new Error(`Choice ${n + 1}: no pot "${c.dcPension}"`);
@@ -182,7 +197,7 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         caseRecord: { id: 'case', startTaxYear: start, valuationDate: `${start}-06-01` }, people, profiles: v.people.map((p) => ({
           personId: p.key, ageAtDeath: p.ageAtDeath, lsaUsed: p.lsaUsed, lsdbaUsed: p.lsdbaUsed, mpaaTriggeredOn: p.mpaaTriggeredOn, smallPotsTaken: p.smallPotsTaken,
         })), incomes,
-        statePensions, dbPensions, annuities, dcPensions,
+        statePensions, dbPensions, annuities, dcPensions, cashAccounts,
       },
       { id: 'scenario', caseId: 'case', isBase: events.length === 0, events },
       { overrides: [] },
@@ -201,6 +216,8 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       const it = p.taxDetail?.incomeTax;
       const ni = p.taxDetail?.nationalInsurance;
       const band = (name: string) => it?.bands.find((b) => b.band === name)?.tax ?? 0;
+      const st = p.taxDetail?.savingsTax;
+      const savingsBand = (name: string) => st?.bands.find((b) => b.band === name)?.tax ?? 0;
       Object.assign(out, {
         [`${k}.grossIncome`]: p.grossIncome,
         [`${k}.tradingAllowance`]: y.lines.find((l) => l.personId === k && l.label === 'Trading allowance')?.amount ?? 0,
@@ -209,7 +226,20 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         [`${k}.basicRateTax`]: band('basic'),
         [`${k}.higherRateTax`]: band('higher'),
         [`${k}.additionalRateTax`]: band('additional'),
+        /** Income tax on non-savings income only; savings tax is `savingsTax` (FAT-72, FAT-73). */
         [`${k}.incomeTax`]: it?.tax ?? 0,
+        [`${k}.savingsInterest`]: income(k, 'savings-interest'),
+        [`${k}.cashIsaInterest`]: income(k, 'cash-isa-interest'),
+        /** Personal allowance left after non-savings income, set against savings. */
+        [`${k}.savingsPersonalAllowance`]: st?.personalAllowanceUsed ?? 0,
+        [`${k}.startingRateAvailable`]: st?.startingRate.available ?? 0,
+        [`${k}.startingRateAmount`]: st?.startingRate.amount ?? 0,
+        [`${k}.personalSavingsAllowance`]: st?.personalSavingsAllowance.allowance ?? 0,
+        [`${k}.personalSavingsAllowanceUsed`]: st?.personalSavingsAllowance.amount ?? 0,
+        [`${k}.savingsBasicRateTax`]: savingsBand('basic'),
+        [`${k}.savingsHigherRateTax`]: savingsBand('higher'),
+        [`${k}.savingsAdditionalRateTax`]: savingsBand('additional'),
+        [`${k}.savingsTax`]: st?.tax ?? 0,
         [`${k}.class1`]: ni?.class1.total ?? 0,
         [`${k}.class1AnnualMaximumReduction`]: ni?.class1.annualMaximumReduction ?? 0,
         [`${k}.class4`]: ni?.class4.total ?? 0,
@@ -245,6 +275,10 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         [`${d.id}.uncrystallised`]: a?.dcPension?.uncrystallised.closing ?? 0,
         [`${d.id}.closing`]: a?.closing ?? 0,
       });
+    }
+    for (const c of cashAccounts) {
+      const a = y.assets.find((x) => x.assetId === cashAccountAssetId(c.id));
+      Object.assign(out, { [`${c.id}.opening`]: a?.opening ?? 0, [`${c.id}.interest`]: a?.growth ?? 0, [`${c.id}.closing`]: a?.closing ?? 0 });
     }
     out['household.externalIncome'] = y.household.externalIncome;
     out['household.tax'] = y.household.tax;

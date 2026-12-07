@@ -1,0 +1,63 @@
+{
+  "id": "projection-039",
+  "title": "Basic rate taxpayer within and above the personal savings allowance: £30,000 salary, £1,500 interest at the cash interest setting",
+  "phase": "3c",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1980-05-01",
+        "sex": "female"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 30000
+      }
+    ],
+    "cashAccounts": [
+      {
+        "id": "saver",
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ],
+        "balance": 50000
+      }
+    ]
+  },
+  "expected": {
+    "ann.savingsInterest": 1500,
+    "ann.grossIncome": 31500,
+    "ann.incomeTax": 3486,
+    "ann.startingRateAvailable": 0,
+    "ann.startingRateAmount": 0,
+    "ann.personalSavingsAllowance": 1000,
+    "ann.personalSavingsAllowanceUsed": 1000,
+    "ann.savingsBasicRateTax": 100,
+    "ann.savingsTax": 100,
+    "ann.class1": 1394.4,
+    "ann.totalTax": 4980.4,
+    "ann.netIncome": 26519.6,
+    "saver.interest": 1500,
+    "saver.closing": 51500,
+    "household.cashReserves": 25019.6
+  },
+  "workings": [
+    "The account has no rate of its own, so it earns the cash interest setting, 3%: £50,000 × 3% = £1,500.",
+    "Salary: (£30,000 − £12,570) × 20% = £3,486 income tax; Class 1 £17,430 × 8% = £1,394.40.",
+    "Starting rate band: £5,000 − £17,430 of non-savings taxable income: none left.",
+    "Taxable income £17,430 + £1,500 = £18,930, all in the basic rate band: personal savings allowance £1,000.",
+    "£500 at 20% = £100.",
+    "Total £3,486 + £100 + £1,394.40 = £4,980.40; gross £31,500, net £26,519.60; £26,519.60 − £1,500 = £25,019.60 saved to the cash reserve."
+  ],
+  "source": "Savings income is taxed after non-savings income (ITA 2007 s16): any personal allowance left, then the starting rate for savings (0% on up to £5,000, reduced £1 for £1 by non-savings taxable income: ITA 2007 ss7, 12), then the personal savings allowance (£1,000 if none of the income is in the higher rate band, £500 if some is, £0 if some is in the additional rate band: ITA 2007 ss12A, 12B), then the savings rates (2026/27: 20%, 40%, 45%; 2027/28: 24%, 44%, 49%, Budget 2026 OOTLAR; docs/cashflow/tax-tables.md). Cash ISA interest is tax-free (ITTOIA 2005 s694; ISA Regulations 1998). Interest is the balance on 6 April × the rate and stays in the account; each owner is taxed on their share (FAT-73). Income tax: personal allowance £12,570 (frozen to 2030/31), tapered by £1 for every £2 of adjusted net income above £100,000; basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income above £125,140 (ITA 2007 ss6, 10, 35, 58). Class 1: primary threshold £12,570, 8% to the upper earnings limit £50,270, 2% above (SSCBA 1992 s8). Cash interest setting 3% a year (economic.cashReturn, adviser assumption).",
+  "signedOff": null
+}

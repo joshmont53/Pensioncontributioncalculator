@@ -1,0 +1,57 @@
+{
+  "id": "projection-043",
+  "title": "Higher rate taxpayer in 2027/28: £60,000 salary and £3,000 interest at the new 44% savings higher rate",
+  "phase": "3c",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "startTaxYear": 2027,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1980-05-01",
+        "sex": "female"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 60000
+      }
+    ],
+    "cashAccounts": [
+      {
+        "id": "saver",
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ],
+        "balance": 75000,
+        "interestRate": 0.04
+      }
+    ]
+  },
+  "expected": {
+    "ann.savingsInterest": 3000,
+    "ann.grossIncome": 63000,
+    "ann.incomeTax": 11432,
+    "ann.personalSavingsAllowance": 500,
+    "ann.personalSavingsAllowanceUsed": 500,
+    "ann.savingsHigherRateTax": 1100,
+    "ann.savingsTax": 1100,
+    "ann.class1": 3210.6,
+    "ann.totalTax": 15742.6,
+    "ann.netIncome": 47257.4
+  },
+  "workings": [
+    "The first year is 2027/28. The allowance and bands are frozen, and salary is taxed at 20% and 40% as before: £11,432; Class 1 £3,210.60.",
+    "Interest £75,000 × 4% = £3,000. Taxable income £47,430 + £3,000 is in the higher rate band: personal savings allowance £500.",
+    "From 2027/28 savings income has its own rates, 4 points above the main ones: £2,500 × 44% = £1,100 (£100 more than at 40%).",
+    "Total £11,432 + £1,100 + £3,210.60 = £15,742.60; gross £63,000, net £47,257.40."
+  ],
+  "source": "Savings income is taxed after non-savings income (ITA 2007 s16): any personal allowance left, then the starting rate for savings (0% on up to £5,000, reduced £1 for £1 by non-savings taxable income: ITA 2007 ss7, 12), then the personal savings allowance (£1,000 if none of the income is in the higher rate band, £500 if some is, £0 if some is in the additional rate band: ITA 2007 ss12A, 12B), then the savings rates (2026/27: 20%, 40%, 45%; 2027/28: 24%, 44%, 49%, Budget 2026 OOTLAR; docs/cashflow/tax-tables.md). Cash ISA interest is tax-free (ITTOIA 2005 s694; ISA Regulations 1998). Interest is the balance on 6 April × the rate and stays in the account; each owner is taxed on their share (FAT-73). Income tax: personal allowance £12,570 (frozen to 2030/31), tapered by £1 for every £2 of adjusted net income above £100,000; basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income above £125,140 (ITA 2007 ss6, 10, 35, 58). Class 1: primary threshold £12,570, 8% to the upper earnings limit £50,270, 2% above (SSCBA 1992 s8).",
+  "signedOff": null
+}
