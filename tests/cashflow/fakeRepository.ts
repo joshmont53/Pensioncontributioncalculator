@@ -19,6 +19,7 @@ import {
   StatePensionSaveSchema, type StatePension, type StatePensionSave,
   DbPensionSaveSchema, type DbPension, type DbPensionSave,
   AnnuitySaveSchema, type Annuity, type AnnuitySave,
+  DcPensionSaveSchema, type DcPension, type DcPensionSave,
   ScenarioEventSaveSchema, type ScenarioEvent, type ScenarioEventSave,
 } from '@calc/core/cashflow';
 import { RepositoryError, toRepositoryError } from '../../src/app/cashflow/data/errors';
@@ -97,6 +98,14 @@ export function makeAnnuity(c: Pick<Case, 'id' | 'clientId'>, personId: string, 
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, provider: 'Acme Life', annualAmount: 6_000, amountAsAt: '2026-06-01',
     increaseType: 'none', increaseRate: null, increaseCap: null, endDate: null, guaranteeYears: null, jointLifePersonId: null, jointLifeRate: null,
     createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+export function makeDcPension(c: Pick<Case, 'id' | 'clientId'>, personId: string, over: Partial<DcPension> = {}): DcPension {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, provider: 'Acme SIPP', pensionType: 'personal', fundValue: 200_000, valueAsAt: '2026-06-01',
+    crystallisedValue: 0, growthRate: null, annualCharge: null, tfcRate: null, protectedPensionAge: null, createdAt: t, updatedAt: t, ...over,
   };
 }
 
@@ -198,6 +207,7 @@ export interface FakeData {
   statePensions?: StatePension[];
   dbPensions?: DbPension[];
   annuities?: Annuity[];
+  dcPensions?: DcPension[];
   scenarioEvents?: ScenarioEvent[];
   clientOpens?: ClientOpen[];
 }
@@ -221,6 +231,7 @@ export function fakeRepository(initial: FakeData = {}) {
     statePensions: [...(initial.statePensions ?? [])],
     dbPensions: [...(initial.dbPensions ?? [])],
     annuities: [...(initial.annuities ?? [])],
+    dcPensions: [...(initial.dcPensions ?? [])],
     scenarioEvents: [...(initial.scenarioEvents ?? [])],
     clientOpens: [...(initial.clientOpens ?? [])],
   };
@@ -381,6 +392,9 @@ export function fakeRepository(initial: FakeData = {}) {
         for (const a of db.annuities.filter((x) => x.caseId === src.id)) {
           db.annuities.push(makeAnnuity(c, a.personId, { ...a, id: newId(), caseId: c.id }));
         }
+        for (const p of db.dcPensions.filter((x) => x.caseId === src.id)) {
+          db.dcPensions.push(makeDcPension(c, p.personId, { ...p, id: newId(), caseId: c.id }));
+        }
         return { ...c };
       }),
     },
@@ -500,6 +514,23 @@ export function fakeRepository(initial: FakeData = {}) {
         const i = db.annuities.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.annuities.splice(i, 1);
+      }),
+    },
+    dcPensions: {
+      listAll: vi.fn(async () => db.dcPensions.map((x) => ({ ...x }))),
+      listByCase: vi.fn(async (caseId: string) => db.dcPensions.filter((x) => x.caseId === caseId).map((x) => ({ ...x }))),
+      /** Like the real one: every field is replaced. */
+      save: vi.fn(async (id: string | null, input: DcPensionSave) => {
+        const v = check(DcPensionSaveSchema, input);
+        if (id) return patch(db.dcPensions, id, v);
+        const row = makeDcPension({ id: v.caseId, clientId: v.clientId }, v.personId, v);
+        db.dcPensions.push(row);
+        return { ...row };
+      }),
+      delete: vi.fn(async (id: string) => {
+        const i = db.dcPensions.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.dcPensions.splice(i, 1);
       }),
     },
     scenarioEvents: {

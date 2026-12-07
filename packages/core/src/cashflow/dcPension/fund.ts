@@ -1,0 +1,122 @@
+// Defined contribution pension funds (FAT-67): the fund year by year. Pure;
+// every rate comes from the resolved settings.
+//
+//   1. The fund value entered is taken as the fund at the start of the case's
+//      first tax year (6 April), split into its crystallised part (already in
+//      drawdown) and the rest, uncrystallised.
+//   2. Each year both parts grow at the same rate: the pot's own growth rate,
+//      or the pension fund return setting for the year. The pot's annual
+//      charge (a share of the fund) is then taken off the fund after growth.
+//   3. Contributions (Phase 3f) and withdrawals (FAT-68) come at the end of
+//      the year, so they don't grow in that year.
+//   4. Money can be taken from the date the person reaches the minimum
+//      pension age: the pot's protected pension age, or the normal minimum
+//      pension age setting in force on that date (55, then 57 from 6 April 2028).
+
+import { type RateLookup } from '../escalation.js';
+import type { DcPension } from '../schemas/dcPensions.js';
+import { taxYearOf } from '../taxYear.js';
+
+export type DcPensionFacts = Pick<
+  DcPension,
+  'id' | 'personId' | 'provider' | 'fundValue' | 'valueAsAt' | 'crystallisedValue' | 'growthRate' | 'annualCharge' | 'protectedPensionAge'
+>;
+
+/** One part of a pot (crystallised or uncrystallised) for one year. */
+export interface DcPart {
+  opening: number;
+  growth: number;
+  charges: number;
+  contributions: number;
+  withdrawals: number;
+  transfersIn: number;
+  transfersOut: number;
+  closing: number;
+}
+
+/** A pot's two parts for a year, and what moved between them. */
+export interface DcPotParts {
+  crystallised: DcPart;
+  uncrystallised: DcPart;
+  /** Moved from the uncrystallised part to the crystallised part this year (FAT-68). */
+  crystallisedInYear: number;
+}
+
+/** The growth rate for a pot in a year: its own, or the pension fund return setting. */
+export function dcGrowthRate(facts: Pick<DcPensionFacts, 'growthRate'>, year: number, rates: RateLookup): number {
+  return facts.growthRate ?? rates('economic.pensionReturn', year);
+}
+
+const part = (opening: number, rate: number, charge: number): DcPart => {
+  const growth = opening * rate;
+  const charges = (opening + growth) * charge;
+  const closing = opening + growth - charges;
+  return { opening, growth, charges, contributions: 0, withdrawals: 0, transfersIn: 0, transfersOut: 0, closing };
+};
+
+/** A pot's year with growth and charges only, from the parts' opening values. */
+export function growDcPot(opening: { crystallised: number; uncrystallised: number }, rate: number, charge: number): DcPotParts {
+  return { crystallised: part(opening.crystallised, rate, charge), uncrystallised: part(opening.uncrystallised, rate, charge), crystallisedInYear: 0 };
+}
+
+/** The pot as a whole: the sum of its parts, field by field. */
+export function dcPotTotals(p: DcPotParts): DcPart {
+  const sum = (f: keyof DcPart) => p.crystallised[f] + p.uncrystallised[f];
+  return {
+    opening: sum('opening'), growth: sum('growth'), charges: sum('charges'), contributions: sum('contributions'), withdrawals: sum('withdrawals'),
+    transfersIn: sum('transfersIn'), transfersOut: sum('transfersOut'), closing: sum('closing'),
+  };
+}
+
+/** The same day `years` later (29 February → 28 February in other years). */
+function addYears(date: string, years: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const target = new Date(Date.UTC(y + years, m - 1, d));
+  if (target.getUTCMonth() !== m - 1) target.setUTCDate(0); // not-config: rolled into the next month, so step back to its last day
+  return target.toISOString().slice(0, 10); // not-config: the YYYY-MM-DD part
+}
+
+/** Age in whole years on a date. */
+function ageOn(dateOfBirth: string, date: string): number {
+  const [by, bm, bd] = dateOfBirth.split('-').map(Number);
+  const [y, m, d] = date.split('-').map(Number);
+  return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
+}
+
+export interface PensionAccess {
+  /** The date money can first be taken and stays available (null: not within the years given). */
+  from: string | null;
+  /** The minimum pension age that applies on that date, and whether it's the pot's protected age. */
+  age: number | null;
+  protected: boolean;
+}
+
+/**
+ * When a pot can first be drawn on, from `fromYear` to `toYear`: the first
+ * date from which the person is at least the minimum pension age on every
+ * later date in those years. The minimum is the pot's protected pension age,
+ * or the normal minimum pension age setting for the tax year of each date (so
+ * someone who is 55 before 6 April 2028 but not yet 57 then waits until 57).
+ */
+export function pensionAccessFrom(
+  dateOfBirth: string, protectedAge: number | null, minimumAgeIn: (year: number) => number, fromYear: number, toYear: number,
+): PensionAccess {
+  const minimumOn = (date: string) => protectedAge ?? minimumAgeIn(taxYearOf(date));
+  const canDraw = (date: string) => ageOn(dateOfBirth, date) >= minimumOn(date);
+  // the dates on which the answer can change: each 6 April and each birthday
+  const dates = new Set<string>();
+  for (let y = fromYear; y <= toYear; y++) dates.add(`${y}-04-06`);
+  const firstAge = ageOn(dateOfBirth, `${fromYear}-04-06`);
+  for (let a = firstAge + 1; ; a++) {
+    const birthday = addYears(dateOfBirth, a);
+    if (taxYearOf(birthday) > toYear) break;
+    dates.add(birthday);
+  }
+  const sorted = [...dates].sort();
+  let from: string | null = null;
+  for (const d of sorted) {
+    if (!canDraw(d)) from = null;
+    else from ??= d;
+  }
+  return { from, age: from ? minimumOn(from) : null, protected: protectedAge != null };
+}

@@ -15,7 +15,7 @@ Every value below can be overridden as an adviser default, for a case, or for a 
 | `economic.earnings` | Average earnings growth | 3.5% from 2026/27 | Long-run earnings growth assumption | -20% to 20% | Tax table projection; Income escalation |
 | `economic.salaryGrowth` | Salary growth | 3.5% from 2026/27 | In line with average earnings growth | -20% to 20% | Income escalation |
 | `economic.investmentReturn` | Investment return (ISA, GIA) | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Phase 5: asset growth |
-| `economic.pensionReturn` | Pension fund return | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Phase 5: asset growth |
+| `economic.pensionReturn` | Pension fund return | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Defined contribution pensions |
 | `economic.cashReturn` | Cash interest | 3% from 2026/27 | Adviser assumption | -20% to 20% | Phase 5: asset growth |
 | `economic.propertyGrowth` | Property growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Phase 5: asset growth |
 | `economic.rentalGrowth` | Rental growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Phase 3e: property income |
@@ -142,7 +142,7 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | `pensions.lumpSumAllowance` | Lump sum allowance (max tax-free cash) | £ a year | £0 to £100,000,000 | yes | Defined benefit pensions; planned: Phase 3b: DC pension withdrawals |
 | `pensions.lumpSumDeathBenefitAllowance` | Lump sum and death benefit allowance | £ a year | £0 to £100,000,000 | yes | Phase 3b: DC pension withdrawals |
 | `pensions.reliefBasicAmount` | Gross contributions relievable with no earnings | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
-| `pensions.normalMinimumPensionAge` | Normal minimum pension age | age | 16 to 100, whole |  | Defined benefit pensions; planned: Phase 3b: DC pension withdrawals |
+| `pensions.normalMinimumPensionAge` | Normal minimum pension age | age | 16 to 100, whole |  | Defined benefit pensions; Defined contribution pensions |
 | `pensions.pensionTaxAllowanceThreshold` | Pension Tax Allowance: income up to which the full credit applies | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `pensions.pensionTaxAllowanceTaperEnd` | Pension Tax Allowance: income at which the credit is fully withdrawn | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 

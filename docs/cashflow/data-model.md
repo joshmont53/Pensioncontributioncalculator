@@ -389,6 +389,15 @@ One-to-one detail tables (PK = FK = `asset_id`, plus `owner_id`):
 | `business_details` | 5 | business_type, valuation_basis |
 | `tangible_details` | 5 | tangible_type (depreciation = negative growth_rate) |
 
+**As built (FAT-67,** migrations `20261207010000_assets.sql` and `20261207011000_check_asset_rules_branches.sql`, tests `supabase/tests/assets.sql`**):** the DC pension part only. (A first migration, `20261207000000_dc_pensions.sql`, made a separate `dc_pensions` table; the next one drops it, unused, in favour of this design.)
+- `asset_types` is seeded with one row, `dc_pension` (category pension, growth from `economic.pensionReturn`). Signed-in users can read it; changes ship as migrations.
+- `assets` as above, plus `client_id`, `value_as_at date not null` (the date of the value; the engine takes it as the value on 6 April of the first tax year) and `annual_charge numeric(9,6)` (0 to 10%, a share of the value after growth; null = none). `growth_rate` is limited to −20% to 20%. `name` is the provider or scheme. There is **no `is_system_reserve` yet**: it comes with the cash reserve (Phase 3c).
+- `asset_ownership` also carries `case_id` and `client_id` (for the clone guard and RLS checks); `share numeric(7,6)` in (0, 1]. Deleting a person who owns an asset is refused.
+- `dc_pension_details`: `pension_type` (default personal), `crystallised_value` (≤ the fund value), `tfc_rate` **nullable** (null = the standard rate; a protected rate in (0, 1], used from FAT-69), `protected_pension_age` 40 to 60. There is no `uncrystallised_value` column: it is the fund value less the crystallised value.
+- Deferred constraint triggers (`check_asset_rules()`) check at commit that shares total 1, a pension has exactly one owner, a pension has its details row, and the crystallised value isn't more than the fund value.
+- `save_dc_pension(p_id, p_asset, p_person_id, p_details)` saves all three rows in one transaction; the app always uses it. Deleting the asset deletes its ownership and details.
+- `clone_case` copies assets, their ownership and details (step 9).
+
 **`bond_premiums`** (Phase 3i): `asset_id`, `premium_date`, `amount`, `segments smallint`, `withdrawals_to_date numeric`, `previous_gains numeric`. There is one row per premium (top-up), because the 5% allowance and the years for top-slicing run per premium.
 
 **`subscription_lots`** (Phase 3j): `asset_id`, `lot_type` check (vct, eis, seis), `subscription_date`, `amount`, `relief_rate`, `claim_tax_year`, `carry_back boolean`.
@@ -559,7 +568,7 @@ Phase 7's planned design:
 | 2b | FAT-152 | client_opens, mark_client_opened() |
 | 2 | FAT-20 | incomes, employment_details, self_employment_details, save_income() |
 | 3a | FAT-21 | state_pensions (FAT-63, built), db_pensions (FAT-64, built), annuities (FAT-65, built) |
-| 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details; profile columns (LSA, protection, MPAA) |
+| 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details, save_dc_pension() (FAT-67, built); profile columns (LSA, protection, MPAA) |
 | 3c | FAT-23 | cash_details |
 | 3d | FAT-24 | investment_details |
 | 3e | FAT-25 | rental_details, property_details; profile column (Section 24 b/f) |

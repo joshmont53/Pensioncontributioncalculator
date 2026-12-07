@@ -54,6 +54,11 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   // FAT-159 scenario choices (20261206040000_scenario_events.sql)
   scenario_events_one_state_pension_choice: 'This scenario already has a State Pension choice for this person.',
   scenario_events_one_db_pension_choice: 'This scenario already has a choice for this scheme.',
+  // FAT-67 assets (20261207010000_assets.sql)
+  dc_pension_details_crystallised: 'The crystallised amount can’t be more than the fund value.',
+  asset_ownership_total: 'The owners’ shares must add up to 100%.',
+  asset_ownership_pension_one_owner: 'A pension has exactly one owner.',
+  dc_pension_details_required: 'A pension needs its details.',
 };
 
 const CODE_DEFAULTS: Record<string, [RepositoryErrorCode, string]> = {

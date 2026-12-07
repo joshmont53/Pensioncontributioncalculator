@@ -6,7 +6,7 @@ import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvid
 import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { signedIn } from '../../tests/cashflow/renderCashFlow';
 import {
-  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeScenarioEvent, OWNER,
+  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeDcPension, makeScenarioEvent, OWNER,
 } from '../../tests/cashflow/fakeRepository';
 import '../../src/styles/index.css';
 import { KitGallery } from './KitGallery';
@@ -61,6 +61,11 @@ const data = {
       eventType: 'take_db_pension', personId: ann.id, dbPensionId: id(11),
       params: { startAgeYears: 60, startAgeMonths: 0, taxFreeCash: 'maximum', taxFreeCashAmount: null },
     }),
+  ],
+  // Ann's SIPP, part crystallised, with its own growth and a charge; Bob's workplace pot on the settings
+  dcPensions: [
+    makeDcPension(model, ann.id, { provider: 'Acme SIPP', pensionType: 'sipp', fundValue: 250_000, crystallisedValue: 40_000, growthRate: 0.06, annualCharge: 0.0075 }),
+    makeDcPension(model, bob.id, { provider: 'Bright Workplace Pension', pensionType: 'workplace', fundValue: 85_000 }),
   ],
   // Ravi (born 1963) already has an RPI annuity capped at 5%
   annuities: [

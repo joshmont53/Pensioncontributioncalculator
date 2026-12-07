@@ -8,6 +8,7 @@
 
 import type { IncomeTaxResult, IncomeTaxSettings } from '../tax/incomeTax.js';
 import type { NationalInsuranceResult, NationalInsuranceSettings } from '../tax/nationalInsurance.js';
+import type { DcPotParts } from '../dcPension/fund.js';
 
 export interface PersonYear {
   personId: string;
@@ -51,6 +52,23 @@ export interface AssetYear {
   transfersIn: number;
   transfersOut: number;
   closing: number;
+  /** Whose it is this year, and what to call it (DC pensions; the cash reserves are named by their id). */
+  personId?: string;
+  label?: string;
+  /** A defined contribution pension (FAT-67): its two parts, which add up to the figures above. */
+  dcPension?: DcPensionAssetDetail;
+}
+
+export interface DcPensionAssetDetail extends DcPotParts {
+  dcPensionId: string;
+  /** The person it was inherited from (it passes to the surviving client on death until Phase 8); null for the holder's own. */
+  inheritedFrom: string | null;
+  /** Growth rate and charge used this year, and where the rate came from. */
+  growthRate: number;
+  growthSource: 'setting' | 'own';
+  chargeRate: number;
+  /** The date money can first be taken (null: not in the projection); inherited pots can be drawn on at any age. */
+  accessibleFrom: string | null;
 }
 
 export interface LiabilityYear {
@@ -98,6 +116,8 @@ export interface AuditLine {
   dbPensionId?: string;
   /** The annuity a line comes from (FAT-65). */
   annuityId?: string;
+  /** The defined contribution pension a line comes from (FAT-67). */
+  dcPensionId?: string;
   assetId?: string;
   liabilityId?: string;
   explanation?: string;

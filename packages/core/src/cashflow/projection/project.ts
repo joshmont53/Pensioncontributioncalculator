@@ -7,7 +7,8 @@
 // Years run from the case's first tax year to the last client's final year
 // (the timeline, FAT-48). Each year, in order:
 //   1. opening   each client's cash reserve opens at last year's closing
-//   2. growth    nil until Phase 5 (asset growth)
+//   2. growth    defined contribution pensions grow at their rate, less
+//                charges (FAT-67); other assets from Phase 5
 //   3. flows     incomes, annualised and escalated (FAT-55), State Pension
 //                (FAT-63), defined benefit pensions (FAT-64) and annuities
 //                (FAT-65): pensions and annuities are taxed as non-savings
@@ -16,8 +17,9 @@
 //   5. surplus   net income less outgoings (none until Phase 4) goes into the
 //                person's cash reserve; a shortfall comes out of it, and what
 //                it can't cover is shown as unfunded
-//   6. closing   and, in a client's final year, their reserve passes to the
-//                surviving client (estate rules and IHT from Phase 8)
+//   6. closing   and, in a client's final year, their reserve and DC pensions
+//                pass to the surviving client (estate rules, the tax on
+//                inherited pensions and IHT from Phase 8)
 // Every figure gets an audit line saying where it came from.
 //
 // A client's final year (the tax year they reach their age at death) is
@@ -38,6 +40,7 @@ import {
 } from '../statePension/income.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
 import { annuityInYear, annuityIsProjected, type AnnuityFacts } from '../annuity/income.js';
+import { dcGrowthRate, dcPotTotals, growDcPot, pensionAccessFrom, type DcPensionFacts, type DcPotParts, type PensionAccess } from '../dcPension/fund.js';
 import { applyScenarioChoices, type ScenarioChoice } from './choices.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
 import { incomeTax, incomeTaxSettings, type IncomeTaxResult } from '../tax/incomeTax.js';
@@ -70,6 +73,8 @@ export interface CaseFacts {
   dbPensions?: readonly DbPensionFacts[];
   /** Annuities already being paid (FAT-65); none if left out. */
   annuities?: readonly AnnuityFacts[];
+  /** Defined contribution pensions (FAT-67); none if left out. */
+  dcPensions?: readonly DcPensionFacts[];
 }
 
 /**
@@ -86,6 +91,8 @@ export interface ProjectionSettings {
 
 /** The id of a client's cash reserve in the projection's assets. */
 export const cashReserveId = (personId: string) => `cash-reserve:${personId}`;
+/** The id of a DC pension in the projection's assets; an inherited one adds who inherited it. */
+export const dcPensionAssetId = (dcPensionId: string, inheritedBy?: string) => `dc-pension:${dcPensionId}${inheritedBy ? `:inherited-by:${inheritedBy}` : ''}`;
 
 /** 0.045 → "4.5%". */
 const percent = (rate: number) => `${Number((rate * 100).toFixed(2))}%`; // not-config: rate as a percentage, to 2 decimal places
@@ -116,6 +123,19 @@ interface PersonPlan {
   statePension: StatePensionPlan | null;
   dbPensions: DbPensionPlan[];
   annuities: AnnuityFacts[];
+  dcPensions: DcPensionFacts[];
+}
+
+/** A DC pension as the projection runs: who holds it and its parts at the end of last year. */
+interface PotState {
+  assetId: string;
+  facts: DcPensionFacts;
+  holder: PersonPlan;
+  /** The person it was inherited from, if it was. */
+  inheritedFrom: PersonPlan | null;
+  access: PensionAccess;
+  crystallised: number;
+  uncrystallised: number;
 }
 
 function bandsText(r: IncomeTaxResult): string {
@@ -143,7 +163,7 @@ function plan(facts: CaseFacts, warnings: string[]): PersonPlan[] {
     const override = facts.profiles.find((pr) => pr.personId === person.id)?.ageAtDeath ?? null;
     const ons = person.dateOfBirth && person.sex ? onsAgeAtDeath(person.dateOfBirth, person.sex, c.valuationDate) : null;
     const ageAtDeath = !person.dateOfBirth ? null : override != null ? { age: override, source: 'adviser' as const } : ons ? { age: ons.ageAtDeath, source: 'ons' as const } : null;
-    return { person, ageAtDeath, spa: person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null, incomes: [], statePension: null, dbPensions: [], annuities: [] };
+    return { person, ageAtDeath, spa: person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null, incomes: [], statePension: null, dbPensions: [], annuities: [], dcPensions: [] };
   });
 
   const byId = new Map(plans.map((p) => [p.person.id, p]));
@@ -197,6 +217,20 @@ function plan(facts: CaseFacts, warnings: string[]): PersonPlan[] {
       warnings.push(`The ${a.provider} annuity of ${fullName(owner.person)}, who isn’t a client, isn’t projected.`);
     } else if (annuityIsProjected(a, c.startTaxYear, fullName(owner.person), warnings)) {
       owner.annuities.push(a);
+    }
+  }
+
+  for (const d of facts.dcPensions ?? []) {
+    const owner = byId.get(d.personId);
+    if (!owner) {
+      warnings.push(`A defined contribution pension (${d.provider}) belongs to someone who has died or been archived, so it isn’t projected.`);
+    } else if (!owner.person.isClient) {
+      warnings.push(`The ${d.provider} pension of ${fullName(owner.person)}, who isn’t a client, isn’t projected.`);
+    } else {
+      if (taxYearOf(d.valueAsAt) !== c.startTaxYear) {
+        warnings.push(`${fullName(owner.person)}’s ${d.provider} pension value is at ${longDate(d.valueAsAt)}, outside ${taxYearLabel(c.startTaxYear)}; it’s used as the value on 6 April ${c.startTaxYear}, so update it if it has changed.`);
+      }
+      owner.dcPensions.push(d);
     }
   }
 
@@ -380,6 +414,16 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
 
   /** Closing balance of each cash reserve, by asset id. */
   const reserves = new Map<string, number>();
+  const minimumPensionAge = (y: number) => settingNumber(settingsFor(y), 'pensions.normalMinimumPensionAge');
+  let pots: PotState[] = clients.flatMap((p) => p.dcPensions.map((facts): PotState => {
+    const access: PensionAccess = p.person.dateOfBirth
+      ? pensionAccessFrom(p.person.dateOfBirth, facts.protectedPensionAge, minimumPensionAge, base, end)
+      : { from: null, age: null, protected: facts.protectedPensionAge != null };
+    return {
+      assetId: dcPensionAssetId(facts.id), facts, holder: p, inheritedFrom: null, access,
+      crystallised: facts.crystallisedValue, uncrystallised: facts.fundValue - facts.crystallisedValue,
+    };
+  }));
   const isAlive = (p: PersonPlan, year: number) => {
     const last = timeline.finalYear[p.person.id];
     if (last !== undefined && year > last) return false;
@@ -403,6 +447,16 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       for (const d of p.dbPensions) {
         if (d.start && taxYearOf(d.start) === year && isAlive(p, year)) {
           lines.push({ id: `${year}:event:${p.person.id}:db-start:${d.facts.id}`, category: 'event', personId: p.person.id, dbPensionId: d.facts.id, amount: 0, label: 'Takes DB pension', explanation: `${fullName(p.person)} takes their ${d.facts.schemeName} pension on ${longDate(d.start)}.` });
+        }
+      }
+      for (const pot of pots.filter((x) => x.holder === p && !x.inheritedFrom)) {
+        const from = pot.access.from;
+        if (from && from > `${base}-04-06` && taxYearOf(from) === year && isAlive(p, year)) {
+          lines.push({
+            id: `${year}:event:${p.person.id}:dc-access:${pot.facts.id}`, category: 'event', personId: p.person.id, dcPensionId: pot.facts.id, amount: 0,
+            label: 'Can draw on DC pension',
+            explanation: `${fullName(p.person)} can take money from their ${pot.facts.provider} pension from ${longDate(from)}, at ${pot.access.age} (${pot.access.protected ? 'its protected pension age' : 'the normal minimum pension age'}).`,
+          });
         }
       }
       if (year === base) {
@@ -463,6 +517,81 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
     }
 
+    // defined contribution pensions: growth less charges (contributions from Phase 3f, withdrawals from FAT-68)
+    for (const pot of pots) {
+      if (!isAlive(pot.holder, year)) continue;
+      const f = pot.facts;
+      const rate = dcGrowthRate(f, year, rates);
+      const charge = f.annualCharge ?? 0;
+      const parts: DcPotParts = growDcPot({ crystallised: pot.crystallised, uncrystallised: pot.uncrystallised }, rate, charge);
+      const t = dcPotTotals(parts);
+      const holder = pot.holder.person;
+      const label = pot.inheritedFrom ? `${f.provider} (inherited from ${fullName(pot.inheritedFrom.person)})` : f.provider;
+      const accessibleFrom = pot.inheritedFrom ? null : pot.access.from;
+      assets.push({
+        assetId: pot.assetId, liquid: !!pot.inheritedFrom || (accessibleFrom != null && accessibleFrom <= `${year + 1}-04-05`), ...t,
+        personId: holder.id, label,
+        dcPension: {
+          ...parts, dcPensionId: f.id, inheritedFrom: pot.inheritedFrom?.person.id ?? null,
+          growthRate: rate, growthSource: f.growthRate == null ? 'setting' : 'own', chargeRate: charge, accessibleFrom,
+        },
+      });
+      const source = f.growthRate == null ? 'the pension fund return setting' : 'the pot’s own rate';
+      if (year === base && !pot.inheritedFrom) {
+        lines.push({
+          id: `${year}:note:${holder.id}:dc-value:${f.id}`, category: 'note', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: 0, label: `DC pension: ${f.provider}`,
+          explanation: `The fund value of ${formatMoney(f.fundValue)} (${longDate(f.valueAsAt)})${f.crystallisedValue > 0 ? `, ${formatMoney(f.crystallisedValue)} of it crystallised,` : ''} is taken as the value on 6 April ${base}.`,
+        });
+      }
+      lines.push({
+        id: `${year}:asset:${pot.assetId}:growth`, category: 'asset', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: t.growth,
+        label: `Growth: ${label}`, explanation: `${percent(rate)} (${source}) on ${formatMoney(t.opening)}.`,
+      });
+      if (t.charges > 0) {
+        lines.push({
+          id: `${year}:asset:${pot.assetId}:charges`, category: 'asset', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: t.charges,
+          label: `Charges: ${label}`, explanation: `${percent(charge)} a year on the fund after growth, ${formatMoney(t.opening + t.growth)}.`,
+        });
+      }
+    }
+
+    // a client's final year: their DC pensions pass to the surviving client as inherited pots
+    const passed: PotState[] = [];
+    for (const pot of pots) {
+      const p = pot.holder;
+      if (timeline.finalYear[p.person.id] !== year || year === end) continue;
+      const survivor = clients.find((o) => o !== p && isAlive(o, year + 1));
+      const from = assets.find((a) => a.assetId === pot.assetId);
+      if (!survivor || !from?.dcPension) continue;
+      const d = from.dcPension;
+      const assetId = dcPensionAssetId(pot.facts.id, survivor.person.id);
+      const moved = { crystallised: d.crystallised.closing, uncrystallised: d.uncrystallised.closing };
+      const zero = { opening: 0, growth: 0, charges: 0, contributions: 0, withdrawals: 0, transfersOut: 0 };
+      for (const k of ['crystallised', 'uncrystallised'] as const) {
+        d[k].transfersOut += moved[k];
+        d[k].closing -= moved[k];
+      }
+      const amount = moved.crystallised + moved.uncrystallised;
+      from.transfersOut += amount;
+      from.closing -= amount;
+      const label = `${pot.facts.provider} (inherited from ${fullName(p.person)})`;
+      assets.push({
+        assetId, liquid: true, ...zero, transfersIn: amount, closing: amount, personId: survivor.person.id, label,
+        dcPension: {
+          crystallised: { ...zero, transfersIn: moved.crystallised, closing: moved.crystallised },
+          uncrystallised: { ...zero, transfersIn: moved.uncrystallised, closing: moved.uncrystallised },
+          crystallisedInYear: 0, dcPensionId: pot.facts.id, inheritedFrom: p.person.id,
+          growthRate: d.growthRate, growthSource: d.growthSource, chargeRate: d.chargeRate, accessibleFrom: null,
+        },
+      });
+      lines.push({
+        id: `${year}:asset:${pot.assetId}:to-survivor`, category: 'asset', personId: p.person.id, dcPensionId: pot.facts.id, assetId: pot.assetId, amount,
+        label: `${pot.facts.provider} passes to ${fullName(survivor.person)}`,
+        explanation: 'On death the pension passes to the surviving client as an inherited pot. The tax on inherited pensions and inheritance tax come in Phase 8.',
+      });
+      passed.push({ ...pot, assetId, holder: survivor, inheritedFrom: p, crystallised: 0, uncrystallised: 0 });
+    }
+
     // a client's final year: their reserve passes to the surviving client
     for (const p of clients) {
       if (timeline.finalYear[p.person.id] !== year || year === end) continue;
@@ -481,6 +610,14 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       });
     }
     for (const a of assets) reserves.set(a.assetId, a.closing);
+    pots = [...pots.filter((x) => !passed.some((q) => q.facts.id === x.facts.id)), ...passed];
+    for (const pot of pots) {
+      const a = assets.find((x) => x.assetId === pot.assetId);
+      if (a?.dcPension) {
+        pot.crystallised = a.dcPension.crystallised.closing;
+        pot.uncrystallised = a.dcPension.uncrystallised.closing;
+      }
+    }
 
     const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((t, x) => t + f(x), 0);
     return {

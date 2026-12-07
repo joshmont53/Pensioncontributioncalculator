@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { taxYearLabel, type Annuity, type DbPension, type IncomeWithDetails, type Person, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
+import { longDate, taxYearLabel, type Annuity, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
 import { agesText, incomeSourceRows, nonSavingsText, type IncomeSourceRow } from '../drilldown';
 import { formatPounds, formatRate } from '../../format';
 import type { Basis } from '../projection';
@@ -107,7 +107,9 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
   const net = h.externalIncome - h.tax;
   const surplus = h.assetContributions - h.assetWithdrawals;
   const ages = agesText(year, people);
-  const placeholder = TABS.find((t) => t.id === tab)?.phase;
+  const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
+  const pots = year.assets.filter((a) => a.dcPension);
+  const placeholder = tab === 'assets' && pots.length > 0 ? undefined : TABS.find((t) => t.id === tab)?.phase;
 
   return (
     <div>
@@ -161,11 +163,18 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
                 <Row label="Monthly equivalent" value={`${net - h.outgoings >= 0 ? '+' : '-'}${money(Math.abs(net - h.outgoings) / 12)}`} valueColor={net - h.outgoings >= 0 ? GOOD : BAD} />
                 <div className="h-2" />
                 <Row label={<span className="font-medium">Cash reserves (end of year)</span>} />
-                {year.assets.map((a) => {
+                {reserves.map((a) => {
                   const owner = a.assetId.replace('cash-reserve:', '');
                   return <Row key={a.assetId} label={`${name(owner)}’s cash reserve`} value={money(a.closing)} valueColor={NET_BLUE} />;
                 })}
-                <Row label="Total" kind="total" value={money(year.assets.reduce((t, a) => t + a.closing, 0))} />
+                <Row label="Total" kind="total" value={money(reserves.reduce((t, a) => t + a.closing, 0))} />
+                {pots.length > 0 && (
+                  <>
+                    <div className="h-2" />
+                    <Row label={<span className="font-medium">Pension pots (end of year)</span>} />
+                    {pots.map((a) => <Row key={a.assetId} label={`${name(a.personId!)}’s ${a.label}`} value={money(a.closing)} />)}
+                  </>
+                )}
               </div>
             </Card>
           </div>
@@ -211,6 +220,17 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
         </div>
       )}
 
+      {tab === 'assets' && pots.length > 0 && (
+        <div role="tabpanel" aria-label="Assets & liabilities" className="space-y-3">
+          <div className="grid gap-3 md:grid-cols-2">
+            {pots.map((a) => <DcPotCard key={a.assetId} asset={a} owner={name(a.personId!)} money={money} />)}
+          </div>
+          <p className="text-[12px]" style={{ color: TX.hint }}>
+            Pension pots grow at their rate, less charges. Contributions arrive in Phase 3f and withdrawals next (FAT-68). The balance sheet, other assets and the full pension picture arrive in Phase 5.
+          </p>
+        </div>
+      )}
+
       {placeholder && (
         <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)!.label} className="rounded-xl border-[0.5px] border-line bg-white px-5 py-8 text-center text-[13px]" style={{ color: TX.hint }}>
           {placeholder}
@@ -221,6 +241,27 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
 }
 
 // ------------------------------------------------------------------ cards
+
+/** A defined contribution pension for the year (FAT-67): the movement, its two parts and when it can be drawn on. */
+function DcPotCard({ asset: a, owner, money }: { asset: AssetYear; owner: string; money: (v: number) => string }) {
+  const d = a.dcPension!;
+  const access = d.inheritedFrom ? 'Inherited: can be drawn on at any age'
+    : d.accessibleFrom == null ? 'Can’t be drawn on within the projection'
+      : `Can be drawn on from ${longDate(d.accessibleFrom)}`;
+  return (
+    <Card title={`${owner}’s ${a.label}`}>
+      <Row label="Start of year" value={money(a.opening)} />
+      {a.transfersIn > 0 && <Row label="Inherited" value={`+${money(a.transfersIn)}`} valueColor={GOOD} />}
+      <Row label="Growth" note={`${formatRate(d.growthRate)}${d.growthSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
+      {a.charges > 0 && <Row label="Charges" note={`${formatRate(d.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
+      {a.transfersOut > 0 && <Row label="Passes on at death" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
+      <Row label="End of year" kind="total" value={money(a.closing)} />
+      <Row label="Uncrystallised" note="not yet taken" value={money(d.uncrystallised.closing)} dim />
+      <Row label="Crystallised" note="in drawdown" value={money(d.crystallised.closing)} dim />
+      <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>{access}</p>
+    </Card>
+  );
+}
 
 function SurplusBox({ surplus, money }: { surplus: number; money: (v: number) => string }) {
   const ok = surplus >= 0;
@@ -243,7 +284,7 @@ function AtAGlance({ year, name, money }: { year: ProjectionYear; name: (id: str
           <Info className="mt-0.5 size-3.5 shrink-0 text-[#185FA5]" aria-hidden />
           <span>
             {l.category === 'note' && l.personId ? `${name(l.personId)}: ` : ''}
-            {l.category === 'note' && l.label !== 'Note' ? `${l.label} ${money(l.amount)}. ` : ''}
+            {l.category === 'note' && l.label !== 'Note' ? `${l.label}${l.amount !== 0 ? ` ${money(l.amount)}` : ''}. ` : ''}
             {l.explanation ?? l.label}
           </span>
         </li>

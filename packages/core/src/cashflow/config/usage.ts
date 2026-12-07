@@ -17,6 +17,7 @@ export const CONFIG_CONSUMERS = {
   statePension: 'State Pension: amount paid, deferral, and qualifying years from earnings (FAT-63)',
   dbPension: 'Defined benefit pensions: revaluation, increases, tax-free cash and the minimum pension age check (FAT-64)',
   annuity: 'Annuities in payment: increases by CPI or RPI (FAT-65)',
+  dcPension: 'Defined contribution pensions: fund growth and the minimum pension age (FAT-67)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
 
@@ -34,7 +35,7 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'economic.tripleLockMinimum': { usedBy: ['taxTableProjection'], planned: [] },
   'economic.salaryGrowth': { usedBy: ['incomeEscalation'], planned: [] },
   'economic.investmentReturn': { usedBy: [], planned: ['Phase 5: asset growth'] },
-  'economic.pensionReturn': { usedBy: [], planned: ['Phase 5: asset growth'] },
+  'economic.pensionReturn': { usedBy: ['dcPension'], planned: [] },
   'economic.cashReturn': { usedBy: [], planned: ['Phase 5: asset growth'] },
   'economic.propertyGrowth': { usedBy: [], planned: ['Phase 5: asset growth'] },
   'economic.rentalGrowth': { usedBy: [], planned: ['Phase 3e: property income'] },
@@ -110,7 +111,7 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'pensions.lumpSumAllowance': { usedBy: ['dbPension'], planned: ['Phase 3b: DC pension withdrawals'] },
   'pensions.lumpSumDeathBenefitAllowance': { usedBy: [], planned: ['Phase 3b: DC pension withdrawals'] },
   'pensions.reliefBasicAmount': { usedBy: [], planned: ['Phase 3f: reliefs'] },
-  'pensions.normalMinimumPensionAge': { usedBy: ['dbPension'], planned: ['Phase 3b: DC pension withdrawals'] },
+  'pensions.normalMinimumPensionAge': { usedBy: ['dbPension', 'dcPension'], planned: [] },
   'pensions.pensionTaxAllowanceThreshold': { usedBy: [], planned: ['Phase 4: contribution checks'] },
   'pensions.pensionTaxAllowanceTaperEnd': { usedBy: [], planned: ['Phase 4: contribution checks'] },
   'statePension.newFullWeekly': { usedBy: ['statePension'], planned: [] },

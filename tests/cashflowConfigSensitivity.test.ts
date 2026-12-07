@@ -4,7 +4,7 @@ import {
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
   incomeTax, incomeTaxSettings, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
-  dbPensionInYear, planDbPension, type DbPensionFacts, annuityInYear, type AnnuityFacts,
+  dbPensionInYear, planDbPension, type DbPensionFacts, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -292,6 +292,16 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
       id: 'a', personId: 'p', provider: 'Acme', annualAmount: 6_000, amountAsAt: '2026-06-01', increaseType, increaseRate: null, increaseCap: null, endDate: null,
     });
     return years.map((y) => [annuityInYear(a('cpi'), y.year, rates, 2026).amount, annuityInYear(a('rpi'), y.year, rates, 2026).amount]);
+  },
+  // a DC pot growing at the pension fund return each year, and when people born each year from 1966 to 1990 can first draw on it
+  dcPension: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const minimum = (y: number) => settingNumber(years[y - 2026], 'pensions.normalMinimumPensionAge');
+    let value = 100_000;
+    const values = years.map((y) => (value = growDcPot({ crystallised: 0, uncrystallised: value }, dcGrowthRate({ growthRate: null }, y.year, rates), 0).uncrystallised.closing));
+    const access = Array.from({ length: 25 }, (_, i) => pensionAccessFrom(`${1966 + i}-07-01`, null, minimum, 2026, LAST).from);
+    return [values, access];
   },
 };
 
