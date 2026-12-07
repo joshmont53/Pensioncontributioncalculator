@@ -6,10 +6,11 @@
 
 import type { DbPensionFacts } from '../dbPension/income.js';
 import { formatMoney } from '../money.js';
-import { eventParams, type ScenarioEvent } from '../schemas/scenarioEvents.js';
+import { eventParams, isPensionChoice, type ScenarioEvent } from '../schemas/scenarioEvents.js';
 import type { StatePensionFacts } from '../statePension/income.js';
 
-export type ScenarioChoice = Pick<ScenarioEvent, 'id' | 'eventType' | 'statePensionId' | 'dbPensionId' | 'params'>;
+export type ScenarioChoice = Pick<ScenarioEvent, 'id' | 'eventType' | 'statePensionId' | 'dbPensionId' | 'params'>
+  & Partial<Pick<ScenarioEvent, 'dcPensionId' | 'triggerKind' | 'triggerValue' | 'sortOrder' | 'personId'>>;
 
 /** A choice used, and what it changed, for the year's notes. */
 export interface ScenarioChoiceUsed { id: string; personId: string; text: string }
@@ -31,11 +32,13 @@ const cashText = (d: Pick<DbPensionFacts, 'taxFreeCash' | 'taxFreeCashAmount'>) 
 /**
  * The facts with the scenario's choices in place of each record's default,
  * and a line for each choice used. The base scenario always uses the defaults.
+ * Only the pension choices: DC withdrawal plans (FAT-68) are read by the
+ * engine directly, in every scenario.
  */
 export function applyScenarioChoices<F extends ChoiceFacts>(
   facts: F, scenario: { isBase?: boolean; events?: readonly ScenarioChoice[] }, names: (personId: string) => string, warnings: string[],
 ): { facts: F; used: ScenarioChoiceUsed[] } {
-  const events = scenario.events ?? [];
+  const events = (scenario.events ?? []).filter((e) => isPensionChoice(e.eventType));
   const used: ScenarioChoiceUsed[] = [];
   if (events.length === 0) return { facts, used };
   if (scenario.isBase) {
@@ -57,7 +60,7 @@ export function applyScenarioChoices<F extends ChoiceFacts>(
       const sp = statePensions[i];
       statePensions[i] = { ...sp, deferralYears: p.params.deferralYears };
       used.push({ id: e.id, personId: sp.personId, text: `In this scenario ${names(sp.personId)} ${deferText(p.params.deferralYears)} (the record’s default: ${sp.deferralYears === 0 ? 'no deferral' : years(sp.deferralYears)}).` });
-    } else {
+    } else if (p.eventType === 'take_db_pension') {
       const i = dbPensions.findIndex((x) => x.id === e.dbPensionId);
       if (i < 0) continue;
       const d = dbPensions[i];

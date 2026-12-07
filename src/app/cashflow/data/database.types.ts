@@ -672,7 +672,7 @@ export type Database = {
           {
             foreignKeyName: "dc_pension_details_asset_id_case_id_fkey"
             columns: ["asset_id", "case_id"]
-            isOneToOne: false
+            isOneToOne: true
             referencedRelation: "assets"
             referencedColumns: ["id", "case_id"]
           },
@@ -951,6 +951,7 @@ export type Database = {
           case_id: string
           created_at: string
           db_pension_id: string | null
+          dc_pension_id: string | null
           event_type: string
           id: string
           owner_id: string
@@ -968,6 +969,7 @@ export type Database = {
           case_id: string
           created_at?: string
           db_pension_id?: string | null
+          dc_pension_id?: string | null
           event_type: string
           id?: string
           owner_id?: string
@@ -984,6 +986,7 @@ export type Database = {
           case_id?: string
           created_at?: string
           db_pension_id?: string | null
+          dc_pension_id?: string | null
           event_type?: string
           id?: string
           owner_id?: string
@@ -1010,6 +1013,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "db_pensions"
             referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "scenario_events_dc_pension_fkey"
+            columns: ["dc_pension_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "dc_pension_details"
+            referencedColumns: ["asset_id", "case_id"]
           },
           {
             foreignKeyName: "scenario_events_person_id_fkey"

@@ -54,6 +54,9 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   // FAT-159 scenario choices (20261206040000_scenario_events.sql)
   scenario_events_one_state_pension_choice: 'This scenario already has a State Pension choice for this person.',
   scenario_events_one_db_pension_choice: 'This scenario already has a choice for this scheme.',
+  // FAT-68 DC withdrawal plans (20261207020000_dc_withdrawal_plans.sql)
+  scenario_events_dc_withdrawal: 'A withdrawal plan needs its pension and a start age from 40 to 100.',
+  scenario_events_dc_pension_fkey: 'That pension isn’t in this case, or has been deleted.',
   // FAT-67 assets (20261207010000_assets.sql)
   dc_pension_details_crystallised: 'The crystallised amount can’t be more than the fund value.',
   asset_ownership_total: 'The owners’ shares must add up to 100%.',

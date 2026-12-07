@@ -509,7 +509,7 @@ A single table with a few category-specific nullable columns (with check constra
 
 **`funding_priority_overrides`** (Phase 6): `scenario_id`, `asset_id`, `priority smallint`, `minimum_balance`, `excluded boolean`. Used for the custom order and per-asset floors.
 
-### 4.6 Scenario events (pension choices built in FAT-159; the rest in Phase 7; `death` in Phase 8)
+### 4.6 Scenario events (pension choices built in FAT-159, DC withdrawal plans in FAT-68; the rest in Phase 7; `death` in Phase 8)
 
 **As built (FAT-159,** migrations `20261206040000_scenario_events.sql` and `20261206041000_clone_case_scheme_variable.sql`, tests `supabase/tests/scenario_events.sql`**):** brought forward from Phase 7 for the pension choices only. A pension record holds the facts and a default choice; a scenario other than the base can make a different one.
 
@@ -522,6 +522,19 @@ A single table with a few category-specific nullable columns (with check constra
 - Copied by `duplicate_scenario` (same pensions) and `clone_case` (pointed at the copied scenarios and pensions; archived scenarios aren't copied, so neither are their choices).
 - **The base scenario always uses the records' defaults.** The engine ignores a scenario's choices while it is the base (it can become the base later), with a warning. A choice whose params don't fit, for a DB scheme already being paid, or for tax-free cash with no commutation factor, is not used, with a warning.
 - The engine swaps the chosen values into the pension facts before planning (`projection/choices.ts`), so the State Pension and DB calculations are unchanged, and adds a "Scenario choice" note in the first year.
+
+**As built (FAT-68,** migrations `20261207020000_dc_withdrawal_plans.sql` and `20261207021000_dc_withdrawal_check_nulls.sql`, tests `supabase/tests/dc_withdrawal_plans.sql`**):** DC pension withdrawal plans, also brought forward from Phase 7. A pot's record holds facts only; how money is taken from it is a scenario decision, and **the base scenario has plans too** (a pot has no default plan).
+
+| event_type | Record (real FK, cascade) | params |
+|---|---|---|
+| `dc_drawdown` | `dc_pension_id` | `crystallise` (all, amount, none), `crystalliseAmount`, `annualIncome` (gross, the first year's), `endAge` (null: for life), `increase` (none, cpi, fixed), `increaseRate` |
+| `dc_ufpls` | `dc_pension_id` | `annualAmount` (gross, the first year's), `endAge`, `increase`, `increaseRate` |
+| `dc_tfc_only` | `dc_pension_id` | `crystallise` (all, amount), `crystalliseAmount` |
+
+- `dc_pension_id` (rather than the planned general `asset_id`) has the foreign key `(dc_pension_id, case_id)` → `dc_pension_details (asset_id, case_id)`, so a plan can only name a DC pension in its own case; deleting the pension deletes its plans.
+- A plan starts at an age: `trigger_kind = 'age'`, `trigger_value` 40 to 100 (the end age is in params). Any number of plans per pot per scenario.
+- Copied by `duplicate_scenario` and `clone_case` (step 9, with each pot).
+- The engine (`dcPension/withdrawals.ts`): ages are on 6 April; withdrawals come off at the start of the year, before growth; crystallisations, then UFPLS, then drawdown income; each capped at what's in its part of the pot.
 
 Phase 7's planned design:
 
@@ -580,7 +593,7 @@ Phase 7's planned design:
 | 4 | FAT-31 | outgoings, outgoing_shares, gift_details, liabilities, liability_ownership, protection_policies, policy_lives, pension_input_history |
 | 5 | FAT-32 | business_details, tangible_details; Cash Reserve per person |
 | 6 | FAT-33 | funding_strategies, funding_priority_overrides |
-| 7 | FAT-34 | scenario_events (pension choices brought forward in FAT-159, built); the other event types |
+| 7 | FAT-34 | scenario_events (pension choices brought forward in FAT-159 and DC withdrawal plans in FAT-68, built); the other event types |
 | 8 | FAT-35 | asset_iht_details, beneficiary_nominations, estate_distributions, lifetime_gifts; profile columns (late spouse NRB/RNRB) |
 | 10 | FAT-37 | assumption_presets, assumption_preset_values |
 

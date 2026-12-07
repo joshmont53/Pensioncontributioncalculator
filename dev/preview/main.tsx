@@ -61,10 +61,20 @@ const data = {
       eventType: 'take_db_pension', personId: ann.id, dbPensionId: id(11),
       params: { startAgeYears: 60, startAgeMonths: 0, taxFreeCash: 'maximum', taxFreeCashAmount: null },
     }),
+    // Ann's SIPP: in the base scenario, drawdown from 60 (the whole pot, then £15,000 a year rising with CPI);
+    // retiring at 60, UFPLS of £20,000 a year from 57 instead
+    makeScenarioEvent(base, {
+      eventType: 'dc_drawdown', personId: ann.id, dcPensionId: id(12), triggerKind: 'age', triggerValue: 60,
+      params: { crystallise: 'all', crystalliseAmount: null, annualIncome: 15_000, endAge: null, increase: 'cpi', increaseRate: null },
+    }),
+    makeScenarioEvent(retireEarly, {
+      eventType: 'dc_ufpls', personId: ann.id, dcPensionId: id(12), triggerKind: 'age', triggerValue: 57,
+      params: { annualAmount: 20_000, endAge: null, increase: 'none', increaseRate: null },
+    }),
   ],
   // Ann's SIPP, part crystallised, with its own growth and a charge; Bob's workplace pot on the settings
   dcPensions: [
-    makeDcPension(model, ann.id, { provider: 'Acme SIPP', pensionType: 'sipp', fundValue: 250_000, crystallisedValue: 40_000, growthRate: 0.06, annualCharge: 0.0075 }),
+    makeDcPension(model, ann.id, { id: id(12), provider: 'Acme SIPP', pensionType: 'sipp', fundValue: 250_000, crystallisedValue: 40_000, growthRate: 0.06, annualCharge: 0.0075 }),
     makeDcPension(model, bob.id, { provider: 'Bright Workplace Pension', pensionType: 'workplace', fundValue: 85_000 }),
   ],
   // Ravi (born 1963) already has an RPI annuity capped at 5%

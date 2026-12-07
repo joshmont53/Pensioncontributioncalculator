@@ -12,6 +12,8 @@ import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { dbPensionSummary } from '../dbPensions';
 import { dcPensionSummary } from '../dcPensions';
+import { plansFor } from '../dcWithdrawals';
+import { DcWithdrawalPlans } from '../components/DcWithdrawalPlans';
 import { choiceFor } from '../scenarioChoices';
 import { statePensionSummary } from '../statePensions';
 
@@ -230,6 +232,8 @@ export function PensionsPanel({ caseId, clientId, valuationDate, people, statePe
                     caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={[person]} record={d}
                     label={`Edit ${label}`} onSave={(v) => saveDc(d.id, v)} onDone={() => setOpen(null)} extra={deleteButton(label, { kind: 'dc', record: d })}
                   />
+                ), scenario && person && (
+                  <DcWithdrawalPlans scenario={scenario} pot={d} plans={plansFor(events, scenario.id, d.id)} onSave={saveChoice} onDelete={clearChoice} />
                 ));
               })}
             </ul>
@@ -241,14 +245,14 @@ export function PensionsPanel({ caseId, clientId, valuationDate, people, statePe
         {scenario?.isBase && (statePensions.length > 0 || dbPensions.some((d) => !d.inPayment)) && (
           <>The base scenario uses each pension’s own choices. To try a different deferral or retirement age, open another scenario: its choices show under each pension. </>
         )}
-        The income each pension and annuity pays is worked out in the projection and shown under Income. It’s taxed as income, with no National Insurance; tax-free cash isn’t taxed. Pension pots grow in the projection; their year-by-year values are in the year drill-down. Taking money from a pot comes next (FAT-68). Buying an annuity with a pension pot is a scenario decision, from Phase 7.
+        The income each pension and annuity pays is worked out in the projection and shown under Income. It’s taxed as income, with no National Insurance; tax-free cash isn’t taxed. Pension pots grow in the projection; their year-by-year values are in the year drill-down. Money is taken from a pot by the withdrawals under it, which belong to the scenario: drawdown, UFPLS or tax-free cash only, from an age. Buying an annuity with a pension pot is a scenario decision, from Phase 7.
       </p>
 
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={`Delete ${deleting?.kind === 'db' ? deleting.record.schemeName : deleting?.kind === 'annuity' ? `the ${deleting.record.provider} annuity` : deleting?.kind === 'dc' ? `the ${deleting.record.provider} pension` : 'State Pension'}?`}
-        description={`It is removed from this case and every scenario in it${deleting && (deleting.kind === 'state' || deleting.kind === 'db') && events.some((e) => e.statePensionId === deleting.record.id || e.dbPensionId === deleting.record.id) ? ', with the scenario choices about it' : ''}. Clones of the case keep their own copy.`}
+        description={`It is removed from this case and every scenario in it${deleting && (deleting.kind === 'state' || deleting.kind === 'db') && events.some((e) => e.statePensionId === deleting.record.id || e.dbPensionId === deleting.record.id) ? ', with the scenario choices about it' : ''}${deleting?.kind === 'dc' && events.some((e) => e.dcPensionId === deleting.record.id) ? ', with its withdrawals in every scenario' : ''}. Clones of the case keep their own copy.`}
         confirmLabel={deleting?.kind === 'db' ? 'Delete scheme' : deleting?.kind === 'annuity' ? 'Delete annuity' : deleting?.kind === 'dc' ? 'Delete pension' : 'Delete State Pension'}
         onConfirm={() => deleting && remove(deleting)}
       />

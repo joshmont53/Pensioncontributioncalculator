@@ -112,7 +112,7 @@ export function makeDcPension(c: Pick<Case, 'id' | 'clientId'>, personId: string
 export function makeScenarioEvent(s: Pick<Scenario, 'id' | 'caseId'>, over: Partial<ScenarioEvent> & Pick<ScenarioEvent, 'eventType' | 'params'>): ScenarioEvent {
   const t = tick();
   return {
-    id: newId(), ownerId: OWNER, caseId: s.caseId, scenarioId: s.id, personId: null, statePensionId: null, dbPensionId: null,
+    id: newId(), ownerId: OWNER, caseId: s.caseId, scenarioId: s.id, personId: null, statePensionId: null, dbPensionId: null, dcPensionId: null,
     triggerKind: null, triggerValue: null, sortOrder: 0, createdAt: t, updatedAt: t, ...over,
   };
 }
@@ -382,18 +382,21 @@ export function fakeRepository(initial: FakeData = {}) {
           db.dbPensions.push(copy);
           newPension.set(d.id, copy.id);
         }
-        // scenario choices, pointing at the copied scenarios and pensions
-        for (const e of db.scenarioEvents.filter((x) => x.caseId === src.id && newScenario.has(x.scenarioId))) {
-          db.scenarioEvents.push(makeScenarioEvent({ id: newScenario.get(e.scenarioId)!, caseId: c.id }, {
-            ...e, id: newId(), statePensionId: e.statePensionId && newPension.get(e.statePensionId)!, dbPensionId: e.dbPensionId && newPension.get(e.dbPensionId)!,
-            caseId: c.id, scenarioId: newScenario.get(e.scenarioId)!,
-          }));
-        }
         for (const a of db.annuities.filter((x) => x.caseId === src.id)) {
           db.annuities.push(makeAnnuity(c, a.personId, { ...a, id: newId(), caseId: c.id }));
         }
         for (const p of db.dcPensions.filter((x) => x.caseId === src.id)) {
-          db.dcPensions.push(makeDcPension(c, p.personId, { ...p, id: newId(), caseId: c.id }));
+          const copy = makeDcPension(c, p.personId, { ...p, id: newId(), caseId: c.id });
+          db.dcPensions.push(copy);
+          newPension.set(p.id, copy.id);
+        }
+        // scenario choices and withdrawal plans, pointing at the copied scenarios and pensions
+        const to = (pensionId: string | null) => pensionId && newPension.get(pensionId)!;
+        for (const e of db.scenarioEvents.filter((x) => x.caseId === src.id && newScenario.has(x.scenarioId))) {
+          db.scenarioEvents.push(makeScenarioEvent({ id: newScenario.get(e.scenarioId)!, caseId: c.id }, {
+            ...e, id: newId(), statePensionId: to(e.statePensionId), dbPensionId: to(e.dbPensionId), dcPensionId: to(e.dcPensionId),
+            caseId: c.id, scenarioId: newScenario.get(e.scenarioId)!,
+          }));
         }
         return { ...c };
       }),
@@ -531,17 +534,19 @@ export function fakeRepository(initial: FakeData = {}) {
         const i = db.dcPensions.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.dcPensions.splice(i, 1);
+        for (let j = db.scenarioEvents.length - 1; j >= 0; j--) if (db.scenarioEvents[j].dcPensionId === id) db.scenarioEvents.splice(j, 1);
       }),
     },
     scenarioEvents: {
       listAll: vi.fn(async () => db.scenarioEvents.map((x) => ({ ...x }))),
       listByCase: vi.fn(async (caseId: string) => db.scenarioEvents.filter((x) => x.caseId === caseId).map((x) => ({ ...x }))),
-      /** Like the real one: every field is replaced; one choice per pension per scenario. */
+      /** Like the real one: every field is replaced; one choice per pension per scenario; any number of withdrawal plans. */
       save: vi.fn(async (id: string | null, input: ScenarioEventSave) => {
         const v = check(ScenarioEventSaveSchema, input);
         const row = {
-          statePensionId: null, dbPensionId: null, ...v, params: { ...v.params } as Record<string, unknown>,
+          statePensionId: null, dbPensionId: null, dcPensionId: null, triggerKind: null, triggerValue: null, ...v, params: { ...v.params } as Record<string, unknown>,
         };
+        if ('dcPensionId' in v && !db.dcPensions.some((x) => x.id === v.dcPensionId && x.caseId === v.caseId)) throw new RepositoryError('constraint', 'That pension isn’t in this case.');
         if (id) return patch(db.scenarioEvents, id, row);
         const clash = db.scenarioEvents.some((x) => x.scenarioId === row.scenarioId
           && ((row.statePensionId && x.statePensionId === row.statePensionId) || (row.dbPensionId && x.dbPensionId === row.dbPensionId)));

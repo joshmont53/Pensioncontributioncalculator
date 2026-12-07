@@ -101,8 +101,8 @@ export function yearSummary(y: ProjectionYear, people: Pick<Person, 'id' | 'firs
     tax: row.tax,
     net: row.net,
     taxRate: row.gross > 0 ? row.tax / row.gross : null,
-    saved: h.assetContributions / k,
-    drawn: h.assetWithdrawals / k,
+    saved: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.contributions, 0) / k,
+    drawn: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.withdrawals, 0) / k,
     unfunded: h.unfundedShortfall / k,
     reserves: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.closing, 0) / k,
   };

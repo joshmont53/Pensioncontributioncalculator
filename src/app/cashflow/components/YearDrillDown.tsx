@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { longDate, taxYearLabel, type Annuity, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
-import { agesText, incomeSourceRows, nonSavingsText, type IncomeSourceRow } from '../drilldown';
+import { agesText, incomeSourceRows, nonSavingsText, yearCash, type IncomeSourceRow } from '../drilldown';
 import { formatPounds, formatRate } from '../../format';
 import type { Basis } from '../projection';
 import { Button, color, SegmentedControl, TabList } from '../../kit';
@@ -104,8 +104,9 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
   const avatarIndex = (id: string) => Math.max(0, clients.findIndex((c) => c.id === id));
   const rows = incomeSourceRows(year, incomes, people, dbPensions, annuities);
   const h = year.household;
-  const net = h.externalIncome - h.tax;
-  const surplus = h.assetContributions - h.assetWithdrawals;
+  const cash = yearCash(year);
+  const net = cash.net;
+  const surplus = cash.saved - cash.drawn;
   const ages = agesText(year, people);
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
   const pots = year.assets.filter((a) => a.dcPension);
@@ -141,18 +142,18 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
         <div role="tabpanel" aria-label="Summary" className="space-y-3.5">
           <div className="grid gap-3.5 md:grid-cols-3">
             <Card title="Net income vs outflows">
-              <Row label="Gross income" value={money(h.externalIncome)} />
+              <Row label="Gross income" value={money(cash.gross)} />
               <Row label="Tax & NI" value={`-${money(h.tax)}`} />
               <Row label="Net income" kind="total" value={money(net)} valueColor={NET_BLUE} />
               <div className="h-2" />
               <Row label="Total outflows" note="spending from Phase 4" value={`-${money(h.outgoings)}`} />
-              {h.assetWithdrawals > 0 && <Row label="From cash reserve" labelColor={GOOD} value={`+${money(h.assetWithdrawals)}`} valueColor={GOOD} />}
+              {cash.drawn > 0 && <Row label="From cash reserve" labelColor={GOOD} value={`+${money(cash.drawn)}`} valueColor={GOOD} />}
               <Row
                 label={h.unfundedShortfall > 0 ? 'Unfunded shortfall' : surplus > 0 ? 'Surplus' : '✔ Fully funded'} kind="grand"
                 value={<span className="text-lg">{h.unfundedShortfall > 0 ? `-${money(h.unfundedShortfall)}` : surplus > 0 ? `+${money(surplus)}` : '£0'}</span>}
                 valueColor={h.unfundedShortfall > 0 ? BAD : GOOD}
               />
-              {h.assetContributions > 0 && <Row label={<span className="text-[11px]">Surplus saved to cash reserve</span>} labelColor={NET_BLUE} value={<span className="text-[11px]">{money(h.assetContributions)}</span>} valueColor={NET_BLUE} />}
+              {cash.saved > 0 && <Row label={<span className="text-[11px]">Surplus saved to cash reserve</span>} labelColor={NET_BLUE} value={<span className="text-[11px]">{money(cash.saved)}</span>} valueColor={NET_BLUE} />}
             </Card>
             <Card title="Outflows by category">
               <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No outflow records for this year. Spending arrives in Phase 4.</p>
@@ -201,7 +202,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <p className="py-2.5 text-[11.5px]" style={{ color: TX.hint }}>No pension contributions yet. Contributions and their tax relief arrive in Phase 3f.</p>
             </Card>
             <Card title="Surplus / shortfall">
-              <Row label="Projected gross income" value={money(h.externalIncome)} />
+              <Row label="Projected gross income" value={money(cash.gross)} />
               <Row label="Total tax & NI" value={`−${money(h.tax)}`} valueColor={BAD} />
               <Row label="Projected net income" kind="total" value={money(net)} valueColor={GOOD} />
               <Row label="Total outflows" note="spending from Phase 4" value={`−${money(h.outgoings)}`} />
@@ -226,7 +227,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
             {pots.map((a) => <DcPotCard key={a.assetId} asset={a} owner={name(a.personId!)} money={money} />)}
           </div>
           <p className="text-[12px]" style={{ color: TX.hint }}>
-            Pension pots grow at their rate, less charges. Contributions arrive in Phase 3f and withdrawals next (FAT-68). The balance sheet, other assets and the full pension picture arrive in Phase 5.
+            Withdrawals come off at the start of the year; then each pot grows at its rate, less charges. Contributions arrive in Phase 3f. The balance sheet, other assets and the full pension picture arrive in Phase 5.
           </p>
         </div>
       )}
@@ -252,12 +253,14 @@ function DcPotCard({ asset: a, owner, money }: { asset: AssetYear; owner: string
     <Card title={`${owner}’s ${a.label}`}>
       <Row label="Start of year" value={money(a.opening)} />
       {a.transfersIn > 0 && <Row label="Inherited" value={`+${money(a.transfersIn)}`} valueColor={GOOD} />}
+      {a.withdrawals > 0 && <Row label="Withdrawn" note="start of year" value={`-${money(a.withdrawals)}`} valueColor={BAD} />}
       <Row label="Growth" note={`${formatRate(d.growthRate)}${d.growthSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
       {a.charges > 0 && <Row label="Charges" note={`${formatRate(d.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
       {a.transfersOut > 0 && <Row label="Passes on at death" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
       <Row label="End of year" kind="total" value={money(a.closing)} />
       <Row label="Uncrystallised" note="not yet taken" value={money(d.uncrystallised.closing)} dim />
       <Row label="Crystallised" note="in drawdown" value={money(d.crystallised.closing)} dim />
+      {d.crystallisedInYear > 0 && <Row label="Moved into drawdown this year" value={money(d.crystallisedInYear)} dim />}
       <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>{access}</p>
     </Card>
   );
@@ -391,7 +394,7 @@ function TaxCards({ year, rows, clients, money, k }: { year: ProjectionYear; row
     .map((c, i) => ({ c, i, p: year.people.find((x) => x.personId === c.id) }))
     .filter(({ p }) => p?.taxDetail);
   if (taxed.length === 0) return <p className="py-1 text-[13px]" style={{ color: TX.hint }}>No income this year, so no tax.</p>;
-  const gross = year.household.externalIncome;
+  const gross = yearCash(year).gross;
   return (
     <div>
       {taxed.map(({ c, i, p }, n) => (
@@ -411,7 +414,7 @@ function TaxCards({ year, rows, clients, money, k }: { year: ProjectionYear; row
 }
 
 function NetIncomeSummary({ year, money }: { year: ProjectionYear; money: (v: number) => string }) {
-  const gross = year.household.externalIncome;
+  const gross = yearCash(year).gross;
   const incomeTax = year.people.reduce((t, p) => t + (p.taxDetail?.incomeTax.tax ?? 0), 0);
   const ni = year.people.reduce((t, p) => t + (p.taxDetail?.nationalInsurance.total ?? 0), 0);
   const net = gross - year.household.tax;

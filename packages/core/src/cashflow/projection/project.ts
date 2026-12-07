@@ -7,17 +7,20 @@
 // Years run from the case's first tax year to the last client's final year
 // (the timeline, FAT-48). Each year, in order:
 //   1. opening   each client's cash reserve opens at last year's closing
-//   2. growth    defined contribution pensions grow at their rate, less
-//                charges (FAT-67); other assets from Phase 5
-//   3. flows     incomes, annualised and escalated (FAT-55), State Pension
-//                (FAT-63), defined benefit pensions (FAT-64) and annuities
-//                (FAT-65): pensions and annuities are taxed as non-savings
-//                income with no NI; tax-free cash isn't taxed
-//   4. tax       income tax (FAT-57) and National Insurance (FAT-58), per person
-//   5. surplus   net income less outgoings (none until Phase 4) goes into the
+//   2. withdrawals  the scenario's DC pension withdrawal plans (FAT-68) take
+//                crystallisations, UFPLS and drawdown income from each pot at
+//                the start of the year
+//   3. growth    defined contribution pensions grow at their rate on what's
+//                left, less charges (FAT-67); other assets from Phase 5
+//   4. flows     incomes, annualised and escalated (FAT-55), State Pension
+//                (FAT-63), defined benefit pensions (FAT-64), annuities
+//                (FAT-65) and DC withdrawals: pensions and annuities are taxed
+//                as non-savings income with no NI; tax-free cash isn't taxed
+//   5. tax       income tax (FAT-57) and National Insurance (FAT-58), per person
+//   6. surplus   net income less outgoings (none until Phase 4) goes into the
 //                person's cash reserve; a shortfall comes out of it, and what
 //                it can't cover is shown as unfunded
-//   6. closing   and, in a client's final year, their reserve and DC pensions
+//   7. closing   and, in a client's final year, their reserve and DC pensions
 //                pass to the surviving client (estate rules, the tax on
 //                inherited pensions and IHT from Phase 8)
 // Every figure gets an audit line saying where it came from.
@@ -41,6 +44,9 @@ import {
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
 import { annuityInYear, annuityIsProjected, type AnnuityFacts } from '../annuity/income.js';
 import { dcGrowthRate, dcPotTotals, growDcPot, pensionAccessFrom, type DcPensionFacts, type DcPotParts, type PensionAccess } from '../dcPension/fund.js';
+import { dcStepsForYear, scheduleDcPlan, withdrawFromPot, type DcPlanFacts, type DcPlanSchedule, type DcWithdrawalYear } from '../dcPension/withdrawals.js';
+import { DC_PCLS_FRACTION, UFPLS_TAX_FREE_FRACTION } from '../dcPension/rules.js';
+import { eventParams, isDcWithdrawal } from '../schemas/scenarioEvents.js';
 import { applyScenarioChoices, type ScenarioChoice } from './choices.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
 import { incomeTax, incomeTaxSettings, type IncomeTaxResult } from '../tax/incomeTax.js';
@@ -134,6 +140,8 @@ interface PotState {
   /** The person it was inherited from, if it was. */
   inheritedFrom: PersonPlan | null;
   access: PensionAccess;
+  /** The scenario's withdrawal plans for it (FAT-68); none once inherited. */
+  plans: DcPlanSchedule[];
   crystallised: number;
   uncrystallised: number;
 }
@@ -375,6 +383,73 @@ function accrueStatePension(p: PersonPlan, year: number, earnings: Earnings, cfg
   });
 }
 
+const PLAN_KINDS = { dc_drawdown: 'drawdown', dc_ufpls: 'UFPLS', dc_tfc_only: 'tax-free cash' } as const;
+
+/** "Ann Smith’s drawdown plan (from 60) for the Acme SIPP pension". */
+function planName(plan: DcPlanFacts, person: string, provider: string): string {
+  return `${person}’s ${PLAN_KINDS[plan.eventType]} plan (from ${plan.startAge}) for the ${provider} pension`;
+}
+
+/**
+ * A pot's withdrawal lines for a year: what was crystallised (asset lines),
+ * and its tax-free cash and taxable income (income lines, into `income`), with
+ * a warning for each plan capped because the pot ran out.
+ */
+function dcWithdrawalLines(
+  pot: PotState, w: DcWithdrawalYear, year: number, lines: AuditLine[], income: PensionIncome,
+): { capped: { planId: string; warning: string }[] } {
+  const f = pot.facts;
+  const personId = pot.holder.person.id;
+  const name = fullName(pot.holder.person);
+  const capped: { planId: string; warning: string }[] = [];
+  const taxFree: string[] = [];
+  const taxable: string[] = [];
+  const pcls = f.tfcRate ?? DC_PCLS_FRACTION;
+  for (const r of w.steps) {
+    const plan = pot.plans.find((x) => x.plan.id === r.step.planId)!.plan;
+    const what = planName(plan, name, f.provider);
+    if (r.step.kind === 'crystallise') {
+      const short = r.capped ? ` (only ${formatMoney(r.amount)} of the ${formatMoney(r.requested)} asked for was left)` : '';
+      lines.push({
+        id: `${year}:asset:${pot.assetId}:crystallised:${plan.id}`, category: 'asset', personId, dcPensionId: f.id, assetId: pot.assetId, amount: r.amount,
+        label: `Crystallised: ${f.provider}`,
+        explanation: `${formatMoney(r.amount)} crystallised${short}: ${percent(pcls)} tax-free cash, ${formatMoney(r.taxFree)}${f.tfcRate != null ? ' (the pot’s protected rate)' : ''}; ${formatMoney(r.amount - r.taxFree)} into drawdown.`,
+      });
+      if (r.taxFree > 0) taxFree.push(`${percent(pcls)} of ${formatMoney(r.amount)} crystallised, ${formatMoney(r.taxFree)}`);
+      if (r.capped) capped.push({ planId: plan.id, warning: `${what}: only ${formatMoney(r.amount)} of the ${formatMoney(r.requested)} to crystallise was left in ${taxYearLabel(year)}.` });
+      continue;
+    }
+    const short = r.capped ? `, capped at what was left (${formatMoney(r.requested)} planned)` : '';
+    if (r.step.kind === 'ufpls') {
+      if (r.amount > 0) {
+        taxFree.push(`UFPLS of ${formatMoney(r.amount)}${short}: ${percent(UFPLS_TAX_FREE_FRACTION)}, ${formatMoney(r.taxFree)}`);
+        taxable.push(`UFPLS of ${formatMoney(r.amount)}${short}: the taxable ${percent(1 - UFPLS_TAX_FREE_FRACTION)}, ${formatMoney(r.taxable)}`);
+      }
+    } else if (r.amount > 0) {
+      const rises = r.step.factor !== 1 ? `, × ${Number(r.step.factor.toFixed(6))} with increases since ${taxYearLabel(r.step.firstYear)}` : '';
+      taxable.push(`drawdown income of ${formatMoney(r.amount)}${rises}${short}`);
+    }
+    if (r.capped) {
+      const from = r.step.kind === 'ufpls' ? 'uncrystallised' : 'in drawdown (crystallised)';
+      capped.push({ planId: plan.id, warning: `${what} runs short in ${taxYearLabel(year)}: only ${formatMoney(r.amount)} of the ${formatMoney(r.requested)} planned was left ${from}. Each year after takes what’s left, if anything.` });
+    }
+  }
+  const cap = (t: string) => `${t[0].toUpperCase()}${t.slice(1)}`;
+  if (w.taxFree > 0) {
+    income.lines.push({
+      id: `${year}:income:dc-tax-free-cash:${f.id}`, category: 'income', personId, dcPensionId: f.id, amount: w.taxFree, label: `Tax-free cash: ${f.provider}`,
+      explanation: `${cap(taxFree.join('; '))}. Not taxed.`,
+    });
+  }
+  if (w.taxable > 0) {
+    income.lines.push({
+      id: `${year}:income:dc-pension:${f.id}`, category: 'income', personId, dcPensionId: f.id, amount: w.taxable, label: `DC pension: ${f.provider}`,
+      explanation: `${cap(taxable.join('; '))}. Taxed as pension income, with no National Insurance.`,
+    });
+  }
+  return { capped };
+}
+
 /** Projects a case under one scenario, year by year. */
 export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings: ProjectionSettings): Projection {
   const c = facts.caseRecord;
@@ -415,15 +490,31 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   /** Closing balance of each cash reserve, by asset id. */
   const reserves = new Map<string, number>();
   const minimumPensionAge = (y: number) => settingNumber(settingsFor(y), 'pensions.normalMinimumPensionAge');
+  // the scenario's DC withdrawal plans (FAT-68): used in every scenario, the base included
+  const dcPlans: DcPlanFacts[] = [];
+  for (const e of scenario.events ?? []) {
+    if (!isDcWithdrawal(e.eventType)) continue;
+    const r = eventParams(e);
+    if (!r.ok || !e.dcPensionId || e.triggerValue == null) {
+      warnings.push(`A DC pension withdrawal plan couldn’t be read (${r.ok ? 'it has no pension or start age' : r.reason}), so it isn’t used.`);
+      continue;
+    }
+    dcPlans.push({ id: e.id, dcPensionId: e.dcPensionId, startAge: e.triggerValue, sortOrder: e.sortOrder ?? 0, eventType: r.eventType, params: r.params } as DcPlanFacts);
+  }
   let pots: PotState[] = clients.flatMap((p) => p.dcPensions.map((facts): PotState => {
     const access: PensionAccess = p.person.dateOfBirth
       ? pensionAccessFrom(p.person.dateOfBirth, facts.protectedPensionAge, minimumPensionAge, base, end)
       : { from: null, age: null, protected: facts.protectedPensionAge != null };
+    const plans = dcPlans
+      .filter((x) => x.dcPensionId === facts.id)
+      .map((x) => scheduleDcPlan(x, p.person.dateOfBirth, access, base, end, planName(x, fullName(p.person), facts.provider), warnings));
     return {
-      assetId: dcPensionAssetId(facts.id), facts, holder: p, inheritedFrom: null, access,
+      assetId: dcPensionAssetId(facts.id), facts, holder: p, inheritedFrom: null, access, plans,
       crystallised: facts.crystallisedValue, uncrystallised: facts.fundValue - facts.crystallisedValue,
     };
   }));
+  const cappedPlans = new Set<string>();
+  let lsaWarned = false;
   const isAlive = (p: PersonPlan, year: number) => {
     const last = timeline.finalYear[p.person.id];
     if (last !== undefined && year > last) return false;
@@ -487,13 +578,42 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
     }
 
+    // DC pension withdrawals, at the start of the year (FAT-68)
+    const draws = new Map<string, DcWithdrawalYear>();
+    const dcIncome = new Map<string, PensionIncome>();
+    for (const pot of pots) {
+      if (pot.inheritedFrom || pot.plans.length === 0 || !isAlive(pot.holder, year)) continue;
+      const steps = dcStepsForYear(pot.plans, year, rates);
+      if (steps.length === 0) continue;
+      const w = withdrawFromPot({ crystallised: pot.crystallised, uncrystallised: pot.uncrystallised }, steps, pot.facts.tfcRate ?? null);
+      draws.set(pot.assetId, w);
+      const personId = pot.holder.person.id;
+      const income = dcIncome.get(personId) ?? { taxable: 0, taxFree: 0, lines: [] };
+      dcIncome.set(personId, income);
+      const d = dcWithdrawalLines(pot, w, year, lines, income);
+      income.taxable += w.taxable;
+      income.taxFree += w.taxFree;
+      for (const c of d.capped) {
+        if (cappedPlans.has(c.planId)) continue;
+        cappedPlans.add(c.planId);
+        warnings.push(c.warning);
+      }
+      if (w.taxFree > 0 && !lsaWarned) {
+        lsaWarned = true;
+        warnings.push('Tax-free cash from DC pensions isn’t checked against the Lump Sum Allowance yet; that comes later in Phase 3b.');
+      }
+    }
+
     // flows and tax
     const people: PersonYear[] = plans.map((p) => {
       if (!isAlive(p, year)) return { personId: p.person.id, age: null, alive: false, grossIncome: 0, tax: 0, netIncome: 0 };
       const sp = statePensionYear(p, year, settingsFor, rates);
       const db = dbPensionsYear(p, year, settingsFor, rates, warnings);
       const an = annuitiesYear(p, year, rates);
-      const pensions: PensionIncome = { taxable: sp.amount + db.taxable + an.taxable, taxFree: db.taxFree, lines: [...sp.lines, ...db.lines, ...an.lines] };
+      const dc = dcIncome.get(p.person.id) ?? { taxable: 0, taxFree: 0, lines: [] };
+      const pensions: PensionIncome = {
+        taxable: sp.amount + db.taxable + an.taxable + dc.taxable, taxFree: db.taxFree + dc.taxFree, lines: [...sp.lines, ...db.lines, ...an.lines, ...dc.lines],
+      };
       const { py, earnings } = personYear(p, year, ty.ages[p.person.id], base, rates, cfg, lines, pensions);
       accrueStatePension(p, year, earnings, cfg, lines);
       return py;
@@ -517,13 +637,13 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
     }
 
-    // defined contribution pensions: growth less charges (contributions from Phase 3f, withdrawals from FAT-68)
+    // defined contribution pensions: this year's withdrawals, then growth less charges on what's left (contributions from Phase 3f)
     for (const pot of pots) {
       if (!isAlive(pot.holder, year)) continue;
       const f = pot.facts;
       const rate = dcGrowthRate(f, year, rates);
       const charge = f.annualCharge ?? 0;
-      const parts: DcPotParts = growDcPot({ crystallised: pot.crystallised, uncrystallised: pot.uncrystallised }, rate, charge);
+      const parts: DcPotParts = growDcPot({ crystallised: pot.crystallised, uncrystallised: pot.uncrystallised }, rate, charge, draws.get(pot.assetId)?.flows);
       const t = dcPotTotals(parts);
       const holder = pot.holder.person;
       const label = pot.inheritedFrom ? `${f.provider} (inherited from ${fullName(pot.inheritedFrom.person)})` : f.provider;
@@ -543,14 +663,16 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           explanation: `The fund value of ${formatMoney(f.fundValue)} (${longDate(f.valueAsAt)})${f.crystallisedValue > 0 ? `, ${formatMoney(f.crystallisedValue)} of it crystallised,` : ''} is taken as the value on 6 April ${base}.`,
         });
       }
+      const invested = t.opening - t.withdrawals;
       lines.push({
         id: `${year}:asset:${pot.assetId}:growth`, category: 'asset', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: t.growth,
-        label: `Growth: ${label}`, explanation: `${percent(rate)} (${source}) on ${formatMoney(t.opening)}.`,
+        label: `Growth: ${label}`,
+        explanation: `${percent(rate)} (${source}) on ${formatMoney(invested)}${t.withdrawals > 0 ? `, the fund after ${formatMoney(t.withdrawals)} taken at the start of the year` : ''}.`,
       });
       if (t.charges > 0) {
         lines.push({
           id: `${year}:asset:${pot.assetId}:charges`, category: 'asset', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: t.charges,
-          label: `Charges: ${label}`, explanation: `${percent(charge)} a year on the fund after growth, ${formatMoney(t.opening + t.growth)}.`,
+          label: `Charges: ${label}`, explanation: `${percent(charge)} a year on the fund after growth, ${formatMoney(invested + t.growth)}.`,
         });
       }
     }
@@ -589,7 +711,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         label: `${pot.facts.provider} passes to ${fullName(survivor.person)}`,
         explanation: 'On death the pension passes to the surviving client as an inherited pot. The tax on inherited pensions and inheritance tax come in Phase 8.',
       });
-      passed.push({ ...pot, assetId, holder: survivor, inheritedFrom: p, crystallised: 0, uncrystallised: 0 });
+      passed.push({ ...pot, assetId, holder: survivor, inheritedFrom: p, plans: [], crystallised: 0, uncrystallised: 0 });
     }
 
     // a client's final year: their reserve passes to the surviving client
@@ -625,7 +747,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       economic: { cpi: rates('economic.cpi', year), rpi: rates('economic.rpi', year), earnings: rates('economic.earnings', year), salaryGrowth: rates('economic.salaryGrowth', year) },
       people, assets, liabilities: [], lines,
       household: {
-        externalIncome: sum(people, (p) => p.grossIncome),
+        // DC withdrawals are part of people's income, but come from an asset
+        externalIncome: sum(people, (p) => p.grossIncome) - sum([...draws.values()], (w) => w.taxFree + w.taxable),
         tax: sum(people, (p) => p.tax),
         outgoings: 0,
         assetContributions: sum(assets, (a) => a.contributions),

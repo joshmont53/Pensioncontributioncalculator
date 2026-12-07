@@ -7,8 +7,10 @@
 //   2. Each year both parts grow at the same rate: the pot's own growth rate,
 //      or the pension fund return setting for the year. The pot's annual
 //      charge (a share of the fund) is then taken off the fund after growth.
-//   3. Contributions (Phase 3f) and withdrawals (FAT-68) come at the end of
-//      the year, so they don't grow in that year.
+//   3. Withdrawals and crystallisation (FAT-68) come at the start of the
+//      year, before growth, so money taken doesn't grow that year (cautious).
+//      Contributions (Phase 3f) come at the end, so they don't grow that year
+//      either.
 //   4. Money can be taken from the date the person reaches the minimum
 //      pension age: the pot's protected pension age, or the normal minimum
 //      pension age setting in force on that date (55, then 57 from 6 April 2028).
@@ -20,7 +22,7 @@ import { taxYearOf } from '../taxYear.js';
 export type DcPensionFacts = Pick<
   DcPension,
   'id' | 'personId' | 'provider' | 'fundValue' | 'valueAsAt' | 'crystallisedValue' | 'growthRate' | 'annualCharge' | 'protectedPensionAge'
->;
+> & Partial<Pick<DcPension, 'tfcRate'>>;
 
 /** One part of a pot (crystallised or uncrystallised) for one year. */
 export interface DcPart {
@@ -47,16 +49,35 @@ export function dcGrowthRate(facts: Pick<DcPensionFacts, 'growthRate'>, year: nu
   return facts.growthRate ?? rates('economic.pensionReturn', year);
 }
 
-const part = (opening: number, rate: number, charge: number): DcPart => {
-  const growth = opening * rate;
-  const charges = (opening + growth) * charge;
-  const closing = opening + growth - charges;
-  return { opening, growth, charges, contributions: 0, withdrawals: 0, transfersIn: 0, transfersOut: 0, closing };
+/** What leaves or moves at the start of the year, before growth (FAT-68). */
+export interface DcStartOfYearFlows {
+  /** Paid out of each part to the member. */
+  withdrawals: { crystallised: number; uncrystallised: number };
+  /** Moved from the uncrystallised part to the crystallised part (net of tax-free cash taken). */
+  crystallisedInYear: number;
+}
+
+const NO_FLOWS: DcStartOfYearFlows = { withdrawals: { crystallised: 0, uncrystallised: 0 }, crystallisedInYear: 0 };
+
+const part = (opening: number, withdrawals: number, moved: number, rate: number, charge: number): DcPart => {
+  const invested = opening - withdrawals + moved;
+  const growth = invested * rate;
+  const charges = (invested + growth) * charge;
+  const closing = invested + growth - charges;
+  return { opening, growth, charges, contributions: 0, withdrawals, transfersIn: 0, transfersOut: 0, closing };
 };
 
-/** A pot's year with growth and charges only, from the parts' opening values. */
-export function growDcPot(opening: { crystallised: number; uncrystallised: number }, rate: number, charge: number): DcPotParts {
-  return { crystallised: part(opening.crystallised, rate, charge), uncrystallised: part(opening.uncrystallised, rate, charge), crystallisedInYear: 0 };
+/**
+ * A pot's year: what's withdrawn or crystallised at the start of the year
+ * comes off first, then what's left grows and is charged.
+ */
+export function growDcPot(opening: { crystallised: number; uncrystallised: number }, rate: number, charge: number, flows: DcStartOfYearFlows = NO_FLOWS): DcPotParts {
+  const moved = flows.crystallisedInYear;
+  return {
+    crystallised: part(opening.crystallised, flows.withdrawals.crystallised, moved, rate, charge),
+    uncrystallised: part(opening.uncrystallised, flows.withdrawals.uncrystallised, -moved, rate, charge),
+    crystallisedInYear: moved,
+  };
 }
 
 /** The pot as a whole: the sum of its parts, field by field. */
@@ -69,7 +90,7 @@ export function dcPotTotals(p: DcPotParts): DcPart {
 }
 
 /** The same day `years` later (29 February → 28 February in other years). */
-function addYears(date: string, years: number): string {
+export function addYears(date: string, years: number): string {
   const [y, m, d] = date.split('-').map(Number);
   const target = new Date(Date.UTC(y + years, m - 1, d));
   if (target.getUTCMonth() !== m - 1) target.setUTCDate(0); // not-config: rolled into the next month, so step back to its last day

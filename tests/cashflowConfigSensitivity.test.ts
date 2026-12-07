@@ -4,7 +4,7 @@ import {
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
   incomeTax, incomeTaxSettings, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
-  dbPensionInYear, planDbPension, type DbPensionFacts, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom,
+  dbPensionInYear, planDbPension, type DbPensionFacts, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -293,7 +293,8 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     });
     return years.map((y) => [annuityInYear(a('cpi'), y.year, rates, 2026).amount, annuityInYear(a('rpi'), y.year, rates, 2026).amount]);
   },
-  // a DC pot growing at the pension fund return each year, and when people born each year from 1966 to 1990 can first draw on it
+  // a DC pot growing at the pension fund return each year, when people born each year from 1966 to 1990 can first draw on it,
+  // and drawdown income rising with CPI each year (FAT-68)
   dcPension: (overrides) => {
     const years = resolve(overrides, LAST).years;
     const rates = ratesFromConfig(years);
@@ -301,7 +302,13 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     let value = 100_000;
     const values = years.map((y) => (value = growDcPot({ crystallised: 0, uncrystallised: value }, dcGrowthRate({ growthRate: null }, y.year, rates), 0).uncrystallised.closing));
     const access = Array.from({ length: 25 }, (_, i) => pensionAccessFrom(`${1966 + i}-07-01`, null, minimum, 2026, LAST).from);
-    return [values, access];
+    const plan: DcPlanFacts = {
+      id: 'p', dcPensionId: 'dc', startAge: 60, sortOrder: 0, eventType: 'dc_drawdown',
+      params: { crystallise: 'none', crystalliseAmount: null, annualIncome: 10_000, endAge: null, increase: 'cpi', increaseRate: null },
+    };
+    const schedule = scheduleDcPlan(plan, '1966-01-01', { from: '2026-04-06', age: 55, protected: false }, 2026, LAST, 'x', []);
+    const income = years.map((y) => dcStepsForYear([schedule], y.year, rates).map((s) => s.amount));
+    return [values, access, income];
   },
 };
 

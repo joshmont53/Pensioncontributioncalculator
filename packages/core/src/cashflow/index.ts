@@ -33,6 +33,8 @@ export * from './statePension/rules.js';
 export * from './dbPension/income.js';
 export * from './annuity/income.js';
 export * from './dcPension/fund.js';
+export * from './dcPension/rules.js';
+export * from './dcPension/withdrawals.js';
 export * from './projection/choices.js';
 export * from './dbPension/rules.js';
 export * from './timeline.js';

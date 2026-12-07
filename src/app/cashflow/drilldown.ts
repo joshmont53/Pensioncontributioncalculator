@@ -23,6 +23,8 @@ export interface IncomeSourceRow {
   dbPensionId?: string;
   /** The annuity an annuity row comes from. */
   annuityId?: string;
+  /** The DC pension a withdrawal row comes from (FAT-68). */
+  dcPensionId?: string;
 }
 
 /** How an income rose this year, e.g. "Salary growth 3.5%". */
@@ -58,8 +60,17 @@ export function incomeSourceRows(
 ): IncomeSourceRow[] {
   const order = new Map(year.people.map((p, i) => [p.personId, i]));
   return year.lines
-    .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId) && l.personId)
+    .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId || l.dcPensionId) && l.personId)
     .map((l): IncomeSourceRow => {
+      if (l.dcPensionId) {
+        // the engine names the pot in the line: "DC pension: Acme SIPP", "Tax-free cash: Acme SIPP"
+        const cash = l.id.includes(':dc-tax-free-cash:');
+        const kind = cash ? 'dc_tax_free_cash' : 'dc_pension';
+        return {
+          lineId: l.id, personId: l.personId!, incomeType: kind, category: cash ? 'Tax-free cash' : 'DC pension', description: l.label.replace(/^[^:]*: /, ''), amount: l.amount,
+          treatment: TAX_TREATMENT[kind], escalation: 'Withdrawal plan', dcPensionId: l.dcPensionId,
+        };
+      }
       if (l.annuityId) {
         const a = annuities.find((x) => x.id === l.annuityId);
         if (!a) throw new Error(`Annuity ${l.annuityId} isn’t loaded`);
@@ -118,6 +129,7 @@ export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], pe
     ['Partnership', sum(['partnership'])],
     ['State Pension', sum(['state_pension'])],
     ['DB pension', sum(['db_pension'])],
+    ['DC pension', sum(['dc_pension'])],
     ['Annuity', sum(['annuity'])],
     ['Other', sum(['other_taxable'])],
   ];
@@ -125,6 +137,22 @@ export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], pe
   if (used.length === 0) return null;
   const total = used.reduce((t, [, v]) => t + v, 0);
   return `${used.map(([label, v]) => `${label} ${formatPounds(v / k)}`).join(' + ')} = ${formatPounds(total / k)} non-savings income`;
+}
+
+/**
+ * The year's money as the drill-down shows it. Gross income is everyone's,
+ * DC pension withdrawals included (the engine's household external income
+ * leaves them out, as they come from an asset); what was saved or drawn is
+ * the cash reserves' only.
+ */
+export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; saved: number; drawn: number } {
+  const gross = year.people.reduce((t, p) => t + p.grossIncome, 0);
+  const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
+  return {
+    gross, tax: year.household.tax, net: gross - year.household.tax,
+    saved: reserves.reduce((t, a) => t + a.contributions, 0),
+    drawn: reserves.reduce((t, a) => t + a.withdrawals, 0),
+  };
 }
 
 /** "Ann aged 45, Bob aged 48": living clients this year. */
@@ -213,7 +241,7 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
 
   const taxFreeParts = [
     ...mine.filter((r) => r.treatment.tone === 'free').map((r) => ({
-      label: r.incomeType === 'db_tax_free_cash' ? `Tax-free cash, ${r.description}` : r.description !== '—' ? r.description : r.category, amount: r.amount,
+      label: r.incomeType === 'db_tax_free_cash' || r.incomeType === 'dc_tax_free_cash' ? `Tax-free cash, ${r.description}` : r.description !== '—' ? r.description : r.category, amount: r.amount,
     })),
     ...(allowance > 0 ? [{ label: 'Trading allowance', amount: allowance }] : []),
   ];

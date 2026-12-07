@@ -151,7 +151,14 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
     expect(methods(all)).toEqual(methods(repo));
   });
 
-  const cases = Object.entries(all).flatMap(([g, ms]) => Object.entries(ms).map(([m, fn]) => [`${g}.${m}`, fn] as const));
+  // extra calls for request shapes a method sends besides the one above
+  const extra = [
+    ['scenarioEvents.save (a DC withdrawal plan, FAT-68)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'dc_ufpls', personId: ID2, dcPensionId: ID2, triggerValue: 60,
+      params: { annualAmount: 10_000, endAge: null, increase: 'none', increaseRate: null },
+    })],
+  ] as const;
+  const cases = [...Object.entries(all).flatMap(([g, ms]) => Object.entries(ms).map(([m, fn]) => [`${g}.${m}`, fn] as const)), ...extra];
   it.each(cases)('%s is accepted by the API (refused only for being signed out)', async (_name, fn) => {
     const outcome = await fn().then(
       () => 'succeeded signed out',
