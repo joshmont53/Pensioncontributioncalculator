@@ -31,10 +31,10 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `incomeTax.personalAllowance` | Personal allowance | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
-| `incomeTax.basicRateLimit` | Basic rate band (above the personal allowance) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
-| `incomeTax.additionalRateThreshold` | Additional rate threshold (taxable income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
-| `incomeTax.personalAllowanceIncomeLimit` | Personal allowance taper starts (adjusted net income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
+| `incomeTax.personalAllowance` | Personal allowance | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income; Income tax on savings income |
+| `incomeTax.basicRateLimit` | Basic rate band (above the personal allowance) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income; Income tax on savings income |
+| `incomeTax.additionalRateThreshold` | Additional rate threshold (taxable income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income; Income tax on savings income |
+| `incomeTax.personalAllowanceIncomeLimit` | Personal allowance taper starts (adjusted net income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income; Income tax on savings income |
 | `incomeTax.basicRate` | Basic rate | rate | 0% to 100% |  | Income tax on non-savings income |
 | `incomeTax.higherRate` | Higher rate | rate | 0% to 100% |  | Income tax on non-savings income |
 | `incomeTax.additionalRate` | Additional rate | rate | 0% to 100% |  | Income tax on non-savings income |
@@ -45,14 +45,14 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `savings.startingRateBand` | Starting rate for savings band | £ a year | £0 to £100,000,000 | yes | Phase 3c: savings interest |
-| `savings.startingRate` | Starting rate for savings | rate | 0% to 100% |  | Phase 3c: savings interest |
-| `savings.basicRate` | Savings basic rate | rate | 0% to 100% |  | Phase 3c: savings interest |
-| `savings.higherRate` | Savings higher rate | rate | 0% to 100% |  | Phase 3c: savings interest |
-| `savings.additionalRate` | Savings additional rate | rate | 0% to 100% |  | Phase 3c: savings interest |
-| `savings.personalSavingsAllowanceBasic` | Personal savings allowance: basic rate taxpayer | £ a year | £0 to £100,000,000 | yes | Phase 3c: savings interest |
-| `savings.personalSavingsAllowanceHigher` | Personal savings allowance: higher rate taxpayer | £ a year | £0 to £100,000,000 | yes | Phase 3c: savings interest |
-| `savings.personalSavingsAllowanceAdditional` | Personal savings allowance: additional rate taxpayer | £ a year | £0 to £100,000,000 | yes | Phase 3c: savings interest |
+| `savings.startingRateBand` | Starting rate for savings band | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
+| `savings.startingRate` | Starting rate for savings | rate | 0% to 100% |  | Income tax on savings income |
+| `savings.basicRate` | Savings basic rate | rate | 0% to 100% |  | Income tax on savings income |
+| `savings.higherRate` | Savings higher rate | rate | 0% to 100% |  | Income tax on savings income |
+| `savings.additionalRate` | Savings additional rate | rate | 0% to 100% |  | Income tax on savings income |
+| `savings.personalSavingsAllowanceBasic` | Personal savings allowance: basic rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
+| `savings.personalSavingsAllowanceHigher` | Personal savings allowance: higher rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
+| `savings.personalSavingsAllowanceAdditional` | Personal savings allowance: additional rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
 
 ### Dividends
 

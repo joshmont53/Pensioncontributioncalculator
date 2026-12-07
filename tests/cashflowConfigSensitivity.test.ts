@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CONFIG_CONSUMERS, CONFIG_KEYS, CONFIG_REGISTRY, CONFIG_USAGE, ECONOMIC_KEYS, TAX_KEYS, TAX_TABLE, UPRATE_METHODS,
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
-  incomeTax, incomeTaxSettings, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
+  incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
   dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
@@ -235,6 +235,16 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
   incomeTax: (overrides) =>
     resolve(overrides, LAST).years.map((y) =>
       [5_000, 20_000, 60_000, 110_000, 130_000, 200_000].map((income) => incomeTax({ nonSavingsIncome: income }, incomeTaxSettings(y)).tax)),
+  // savings on top of non-savings income either side of every threshold, and with dividends above them, every year
+  savingsTax: (overrides) =>
+    resolve(overrides, LAST).years.map((y) => {
+      const s = incomeTaxSettings(y);
+      return [[8_000, 20_000, 0], [15_000, 4_000, 0], [45_000, 6_000, 0], [50_000, 271, 0], [125_000, 500, 0], [150_000, 2_000, 0], [30_000, 1_000, 20_000]]
+        .map(([nonSavingsIncome, savingsIncome, above]) => {
+          const nonSavings = incomeTax({ nonSavingsIncome, adjustedNetIncome: nonSavingsIncome + savingsIncome + above }, s);
+          return savingsTax({ savingsIncome, nonSavings, taxableIncomeAbove: above }, s, savingsTaxSettings(y)).tax;
+        });
+    }),
   tradingProfit: (overrides) =>
     resolve(overrides, LAST).years.map((y) =>
       [500, 2_500, 10_000].map((amount) => tradingProfit([{ amount, usesTradingAllowance: true }], settingNumber(y, 'trading.tradingAllowance')).profit)),
