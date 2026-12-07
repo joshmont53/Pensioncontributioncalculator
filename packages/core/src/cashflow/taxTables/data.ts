@@ -90,6 +90,14 @@ export const TAX_TABLE = {
     group: 'Income tax', label: 'Additional rate', unit: 'rate', knownTo: 2027, projection: flat,
     segments: [seg(2026, 0.45, L, 'ootlar2026')],
   },
+  'incomeTax.allowancesAgainstOtherIncomeFirst': {
+    group: 'Income tax', label: 'Allowances set against other income before savings and dividends', unit: 'flag',
+    knownTo: 2027, projection: flat,
+    segments: [
+      seg(2026, false, L, 'ita2007s25', 'In whatever order gives the least tax (s25(2))'),
+      seg(2027, true, L, 'ita2007s25', 'Against other income first, then savings and dividends in whatever order gives the least tax (s25(3A))'),
+    ],
+  },
   'incomeTax.marriageAllowance': {
     group: 'Income tax', label: 'Marriage allowance (transferable)', unit: 'gbp',
     knownTo: 2030, projection: index('cpi', 'up10'),

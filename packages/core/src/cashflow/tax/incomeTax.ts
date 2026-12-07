@@ -102,6 +102,12 @@ export interface IncomeTaxInput {
    */
   adjustedNetIncome?: number;
   taxResidency?: TaxResidency;
+  /**
+   * How much of the allowance to set against non-savings income. Defaults to
+   * as much as it covers; less where the rest does more against savings or
+   * dividends (ITA 2007 s25(2), see stackedIncomeTax).
+   */
+  personalAllowanceToUse?: number;
 }
 
 export interface IncomeTaxResult {
@@ -137,7 +143,9 @@ export function incomeTax(input: IncomeTaxInput, s: IncomeTaxSettings): IncomeTa
 
   const lost = Math.min(s.personalAllowance, Math.max(0, ani - s.personalAllowanceIncomeLimit) / 2);
   const allowance = s.personalAllowance - lost;
-  const used = Math.min(allowance, income);
+  const toUse = input.personalAllowanceToUse ?? allowance;
+  if (!(toUse >= 0) || !Number.isFinite(toUse)) throw new Error('The allowance to use must be zero or more');
+  const used = Math.min(allowance, income, toUse);
   const taxable = income - used;
   const bands = sliceBands(taxBands(s), 0, taxable);
 

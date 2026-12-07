@@ -140,6 +140,11 @@ export const SOURCES = {
     url: 'https://www.gov.uk/tax-on-your-private-pension/pension-tax-relief',
     checked: CHECKED,
   },
+  ita2007s25: {
+    title: 'Income Tax Act 2007 s25: the order allowances are deducted in (s25(3A), other income first, from 2027-28: Finance Act 2026 s6)',
+    url: 'https://www.legislation.gov.uk/ukpga/2007/3/section/25',
+    checked: '2026-12-07',
+  },
 } as const satisfies Record<string, Source>;
 
 export type SourceId = keyof typeof SOURCES;

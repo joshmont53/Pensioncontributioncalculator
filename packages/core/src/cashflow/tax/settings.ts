@@ -11,3 +11,10 @@ export function settingNumber(year: Pick<YearConfig, 'year' | 'values'>, key: Co
   if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`Setting ${key} has no figure for ${taxYearLabel(year.year)}`);
   return v;
 }
+
+/** A yes/no rule from a year's settings (e.g. a change in the law from a tax year). A missing value is an error. */
+export function settingFlag(year: Pick<YearConfig, 'year' | 'values'>, key: ConfigKey): boolean {
+  const v = year.values[key];
+  if (typeof v !== 'boolean') throw new Error(`Setting ${key} has no value for ${taxYearLabel(year.year)}`);
+  return v;
+}

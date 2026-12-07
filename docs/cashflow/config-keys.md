@@ -4,7 +4,7 @@
 
 Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
 
-110 settings.
+111 settings.
 
 ## Economic assumptions
 
@@ -38,6 +38,7 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | `incomeTax.basicRate` | Basic rate | rate | 0% to 100% |  | Income tax on non-savings income |
 | `incomeTax.higherRate` | Higher rate | rate | 0% to 100% |  | Income tax on non-savings income |
 | `incomeTax.additionalRate` | Additional rate | rate | 0% to 100% |  | Income tax on non-savings income |
+| `incomeTax.allowancesAgainstOtherIncomeFirst` | Allowances set against other income before savings and dividends | yes/no (1/0) | 0 or 1 |  | Income tax on dividends, and the order the personal allowance is set against income (FAT-75) |
 | `incomeTax.marriageAllowance` | Marriage allowance (transferable) | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
 | `incomeTax.blindPersonsAllowance` | Blind person's allowance | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
 
@@ -58,10 +59,10 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `dividends.allowance` | Dividend allowance | £ a year | £0 to £100,000,000 | yes | Phase 3d: dividends |
-| `dividends.ordinaryRate` | Dividend ordinary rate | rate | 0% to 100% |  | Phase 3d: dividends |
-| `dividends.upperRate` | Dividend upper rate | rate | 0% to 100% |  | Phase 3d: dividends |
-| `dividends.additionalRate` | Dividend additional rate | rate | 0% to 100% |  | Phase 3d: dividends |
+| `dividends.allowance` | Dividend allowance | £ a year | £0 to £100,000,000 | yes | Income tax on dividends, and the order the personal allowance is set against income (FAT-75) |
+| `dividends.ordinaryRate` | Dividend ordinary rate | rate | 0% to 100% |  | Income tax on dividends, and the order the personal allowance is set against income (FAT-75) |
+| `dividends.upperRate` | Dividend upper rate | rate | 0% to 100% |  | Income tax on dividends, and the order the personal allowance is set against income (FAT-75) |
+| `dividends.additionalRate` | Dividend additional rate | rate | 0% to 100% |  | Income tax on dividends, and the order the personal allowance is set against income (FAT-75) |
 
 ### Property income
 
