@@ -410,6 +410,14 @@ One-to-one detail tables (PK = FK = `asset_id`, plus `owner_id`):
 - `save_dc_pension(p_id, p_asset, p_person_id, p_details)` saves all three rows in one transaction; the app always uses it. Deleting the asset deletes its ownership and details.
 - `clone_case` copies assets, their ownership and details (step 9).
 
+**As built (FAT-73,** migration `20261207060000_cash_accounts.sql`, tests `supabase/tests/cash_accounts.sql`**):** cash accounts, so savings interest can be taxed (Phase 3c). Interest comes from the account's balance and rate; savings interest isn't entered as an income record.
+- `asset_types` gains `cash_account` (category cash, interest from `economic.cashReturn`).
+- `cash_details`: `account_type` check (current, easy_access, notice, fixed_term; default easy_access), `interest_rate numeric(9,6)` 0 to 20%, nullable (null = the cash interest setting), `is_cash_isa boolean` default false. The interest rate lives here, not in `assets.growth_rate`: for cash, `assets.growth_rate` and `annual_charge` must be null. Not built yet: the access, emergency fund, minimum balance and `joint_tenancy` columns (Phase 5); on death a share passes to the other living owners in proportion to their shares, else to the surviving client.
+- `check_asset_rules()` gains a cash branch: the details row is required, the growth and charge columns are null, and a cash ISA has exactly one owner. A joint account has two or more owners whose shares total 1.
+- `save_cash_account(p_id, p_asset, p_owners, p_details)` saves the asset, its owners (`[{person_id, share}]`, replacing the old ones) and its details in one transaction.
+- `clone_case` copies `cash_details` too (step 9).
+- The engine (`cash/accounts.ts`, `projection/project.ts`): each year's interest is the balance on 6 April × the rate. It stays in the account and each owner's share is their savings income (FAT-72), or tax-free in a cash ISA. A share owned by someone who isn't a client is added to the account but not taxed (with a warning). The cash reserve (`is_system_reserve`) is still the engine's own, not stored.
+
 **`bond_premiums`** (Phase 3i): `asset_id`, `premium_date`, `amount`, `segments smallint`, `withdrawals_to_date numeric`, `previous_gains numeric`. There is one row per premium (top-up), because the 5% allowance and the years for top-slicing run per premium.
 
 **`subscription_lots`** (Phase 3j): `asset_id`, `lot_type` check (vct, eis, seis), `subscription_date`, `amount`, `relief_rate`, `claim_tax_year`, `carry_back boolean`.
@@ -596,7 +604,7 @@ Phase 7's planned design:
 | 2 | FAT-20 | incomes, employment_details, self_employment_details, save_income() |
 | 3a | FAT-21 | state_pensions (FAT-63, built), db_pensions (FAT-64, built), annuities (FAT-65, built) |
 | 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details, save_dc_pension() (FAT-67, built); profile columns (LSA, protection: FAT-69, built; MPAA trigger: FAT-70, built) |
-| 3c | FAT-23 | cash_details |
+| 3c | FAT-23 | asset_types `cash_account`, cash_details, save_cash_account() (FAT-73, built) |
 | 3d | FAT-24 | investment_details |
 | 3e | FAT-25 | rental_details, property_details; profile column (Section 24 b/f) |
 | 3f | FAT-26 | contributions |

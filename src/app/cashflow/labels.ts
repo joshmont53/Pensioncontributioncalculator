@@ -108,12 +108,12 @@ export const ESCALATION_LABELS: Record<EscalationType, string> = {
 
 export const CERTAINTY_LABELS: Record<Certainty, string> = { confirmed: 'Confirmed', expected: 'Expected', possible: 'Possible' };
 
-/** Income types, plus pension income the engine works out from its own records (FAT-63, FAT-64, FAT-65) and DC withdrawals (FAT-68). */
-export type IncomeKind = IncomeType | 'state_pension' | 'db_pension' | 'db_tax_free_cash' | 'annuity' | 'dc_pension' | 'dc_tax_free_cash';
+/** Income types, plus pension income the engine works out from its own records (FAT-63, FAT-64, FAT-65), DC withdrawals (FAT-68) and interest on cash accounts (FAT-73). */
+export type IncomeKind = IncomeType | 'state_pension' | 'db_pension' | 'db_tax_free_cash' | 'annuity' | 'dc_pension' | 'dc_tax_free_cash' | 'savings_interest' | 'cash_isa_interest';
 
 /** How each income type is taxed, for the drill-down's "Tax treatment" pill. */
 
-export const TAX_TREATMENT: Record<IncomeKind, { label: string; tone: 'earned' | 'dividend' | 'free' }> = {
+export const TAX_TREATMENT: Record<IncomeKind, { label: string; tone: 'earned' | 'savings' | 'dividend' | 'free' }> = {
   employment: { label: 'Income tax · earned', tone: 'earned' },
   self_employment: { label: 'Income tax · trading', tone: 'earned' },
   partnership: { label: 'Income tax · trading', tone: 'earned' },
@@ -129,4 +129,6 @@ export const TAX_TREATMENT: Record<IncomeKind, { label: string; tone: 'earned' |
   annuity: { label: 'Income tax · pension, no NI', tone: 'earned' },
   dc_pension: { label: 'Income tax · pension, no NI', tone: 'earned' },
   dc_tax_free_cash: { label: 'Tax-free', tone: 'free' },
+  savings_interest: { label: 'Income tax · savings, no NI', tone: 'savings' },
+  cash_isa_interest: { label: 'Tax-free (cash ISA)', tone: 'free' },
 };

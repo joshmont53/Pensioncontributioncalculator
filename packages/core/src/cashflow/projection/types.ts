@@ -10,6 +10,8 @@ import type { MpaaStatus } from '../dcPension/mpaa.js';
 import type { IncomeTaxResult, IncomeTaxSettings } from '../tax/incomeTax.js';
 import type { NationalInsuranceResult, NationalInsuranceSettings } from '../tax/nationalInsurance.js';
 import type { DcPotParts } from '../dcPension/fund.js';
+import type { SavingsTaxResult, SavingsTaxSettings } from '../tax/savings.js';
+import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 
 export interface PersonYear {
   personId: string;
@@ -35,6 +37,9 @@ export interface PersonTaxDetail {
   nationalInsurance: NationalInsuranceResult;
   /** The NI rates and thresholds used, for showing them beside the figures. */
   nationalInsuranceSettings: NationalInsuranceSettings;
+  /** Income tax on savings interest (FAT-72), when there is taxable interest; stacked above `incomeTax`. */
+  savingsTax?: SavingsTaxResult;
+  savingsTaxSettings?: SavingsTaxSettings;
 }
 
 /** One asset (cash, ISA, GIA, pension, property, ...) for one year. */
@@ -60,6 +65,19 @@ export interface AssetYear {
   label?: string;
   /** A defined contribution pension (FAT-67): its two parts, which add up to the figures above. */
   dcPension?: DcPensionAssetDetail;
+  /** A cash account (FAT-73): its interest is the growth above, and stays in the account. */
+  cashAccount?: CashAccountAssetDetail;
+}
+
+export interface CashAccountAssetDetail {
+  cashAccountId: string;
+  accountType: CashAccountType;
+  isCashIsa: boolean;
+  /** The interest rate used this year, and where it came from. */
+  interestRate: number;
+  rateSource: 'setting' | 'own';
+  /** Who owns it this year, and their shares (the interest is split the same way). */
+  owners: CashOwner[];
 }
 
 export interface DcPensionAssetDetail extends DcPotParts {
@@ -117,6 +135,8 @@ export interface AuditLine {
   statePensionId?: string;
   /** The defined benefit pension a line comes from (FAT-64). */
   dbPensionId?: string;
+  /** The cash account a line comes from (FAT-73). */
+  cashAccountId?: string;
   /** The annuity a line comes from (FAT-65). */
   annuityId?: string;
   /** The defined contribution pension a line comes from (FAT-67). */

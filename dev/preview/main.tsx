@@ -6,7 +6,7 @@ import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvid
 import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { signedIn } from '../../tests/cashflow/renderCashFlow';
 import {
-  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeDcPension, makeScenarioEvent, OWNER,
+  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeDcPension, makeCashAccount, makeScenarioEvent, OWNER,
 } from '../../tests/cashflow/fakeRepository';
 import '../../src/styles/index.css';
 import { KitGallery } from './KitGallery';
@@ -76,6 +76,11 @@ const data = {
   dcPensions: [
     makeDcPension(model, ann.id, { id: id(12), provider: 'Acme SIPP', pensionType: 'sipp', fundValue: 250_000, crystallisedValue: 40_000, growthRate: 0.06, annualCharge: 0.0075 }),
     makeDcPension(model, bob.id, { provider: 'Bright Workplace Pension', pensionType: 'workplace', fundValue: 85_000 }),
+  ],
+  // a joint easy access account at 4.5%, Ann's cash ISA on the cash interest setting
+  cashAccounts: [
+    makeCashAccount(model, ann.id, { name: 'Nationwide Easy Saver', balance: 60_000, interestRate: 0.045, owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }] }),
+    makeCashAccount(model, ann.id, { name: 'Marcus Cash ISA', balance: 20_000, isCashIsa: true }),
   ],
   // Ravi (born 1963) already has an RPI annuity capped at 5%
   annuities: [

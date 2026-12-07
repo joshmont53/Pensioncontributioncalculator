@@ -116,6 +116,12 @@ const calls = (r: CashFlowRepository): Calls => ({
     save: () => r.dcPensions.save(null, { caseId: ID, clientId: ID, personId: ID2, provider: 'Live check', fundValue: 1, valueAsAt: '2026-11-01' }),
     delete: () => r.dcPensions.delete(ID),
   },
+  cashAccounts: {
+    listAll: () => r.cashAccounts.listAll(),
+    listByCase: () => r.cashAccounts.listByCase(ID),
+    save: () => r.cashAccounts.save(null, { caseId: ID, clientId: ID, name: 'Live check', balance: 1, valueAsAt: '2026-11-01', owners: [{ personId: ID2, share: 1 }] }),
+    delete: () => r.cashAccounts.delete(ID),
+  },
   scenarioEvents: {
     listAll: () => r.scenarioEvents.listAll(),
     listByCase: () => r.scenarioEvents.listByCase(ID),
@@ -159,6 +165,9 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
     ['scenarioEvents.save (a DC withdrawal plan, FAT-68)', () => repo.scenarioEvents.save(null, {
       caseId: ID, scenarioId: ID, eventType: 'dc_ufpls', personId: ID2, dcPensionId: ID2, triggerValue: 60,
       params: { annualAmount: 10_000, endAge: null, increase: 'none', increaseRate: null },
+    })],
+    ['cashAccounts.save (joint, FAT-73)', () => repo.cashAccounts.save(ID, {
+      caseId: ID, clientId: ID, name: 'Live check', balance: 1, valueAsAt: '2026-11-01', interestRate: 0.04, owners: [{ personId: ID, share: 0.6 }, { personId: ID2, share: 0.4 }],
     })],
   ] as const;
   const cases = [...Object.entries(all).flatMap(([g, ms]) => Object.entries(ms).map(([m, fn]) => [`${g}.${m}`, fn] as const)), ...extra];

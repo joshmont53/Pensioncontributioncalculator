@@ -68,7 +68,7 @@ client, case and scenario pages; their addresses still work:
 | `/cash-flow/clients/:id` | the current case's base scenario; a client with no case stays here |
 | `/cash-flow/cases/:id` | that case's base scenario |
 | `/cash-flow/cases/:id/scenarios/:id` | the scenario's chart (`/assumptions`, `/years/:year` as before) |
-| `…/scenarios/:id/people`, `…/income`, `…/pensions` | a fact section on a page of its own ("open in a new tab") |
+| `…/scenarios/:id/people`, `…/income`, `…/pensions`, `…/assets` | a fact section on a page of its own ("open in a new tab") |
 | `/cash-flow/clients/:id/people` | People, for a client with no case yet |
 
 The left sidebar has the household (its menu edits, archives and restores it),
@@ -77,7 +77,7 @@ scenarios (each with a menu: rename, duplicate, make base, archive, restore),
 the fact sections and Settings. It collapses; the choice is remembered in the
 browser. Below `lg` it sits above the main area.
 
-`?panel=people` (or `income`, `pensions`, …) opens a section in the slide-over, so the
+`?panel=people` (or `income`, `pensions`, `assets`, …) opens a section in the slide-over, so the
 chart stays in view and updates when a change is saved. People and Income
 edit in place: a row opens into its form. Sections for later phases open a
 placeholder naming the phase (`workspace/sections.ts`).
@@ -195,6 +195,11 @@ A fact section of its own (`?panel=pensions`, or `…/scenarios/:id/pensions` as
 - **In the year drill-down**, State Pension, DB pensions and annuities are income rows ("Income tax · pension, no NI") and part of non-savings income on the tax card. DB tax-free cash is a "Tax-free" row in its start year, shown in the tax-free part of the band bar. DC pots are not income: the Summary lists each pot's end-of-year value under the cash reserves (which don't include them), and the *Assets & liabilities* tab has a card per pot (start of year, growth, charges, any passed on at death, end of year, the crystallised and uncrystallised parts, and the date it can be drawn on). On a death the pot passes to the surviving client as an inherited pot (until Phase 8). DC withdrawals (FAT-68) are income rows: "DC pension" (taxed as pension income, no NI) and "Tax-free cash"; the pot card shows what was withdrawn at the start of the year and what moved into drawdown. Gross income on the Summary includes them, and what's saved or drawn is the cash reserves' only (the engine's household external income leaves pension withdrawals out, as they come from an asset).
 
 How the engine works it out is in `packages/core/src/cashflow/statePension/income.ts`; the statutory rules (35 years for the full rate, 10 minimum, 52 weeks, deferral steps of 9 weeks, who gets the new State Pension) are data in `statePension/rules.ts`. DB pensions: `dbPension/income.ts`, with the HMRC figures (25%, 20 × pension) in `dbPension/rules.ts`. Annuities: `annuity/income.ts`, using the same increase rules. DC pots: `dcPension/fund.ts` (growth, charges, the minimum pension age) and `dcPension/withdrawals.ts` (crystallisation, UFPLS and drawdown), with the statutory quarters in `dcPension/rules.ts`. Lump sum allowances: `lumpSumAllowance/index.ts`, with the protections' figures in `lumpSumAllowance/rules.ts`.
+
+## Assets: cash accounts (FAT-73)
+
+- **The Assets section** (`workspace/AssetsPanel.tsx`) lists the case's cash accounts under *Cash*, with *Cash ISA* and *Joint* badges and a one-line summary (type, balance and date, rate or "the cash interest setting", how the interest is taxed, the owners). *Add cash account* and each row open `CashAccountForm` in place: provider or account name, account type, *Interest* (Taxable or Cash ISA (tax-free)), balance, as at (the case's valuation date by default), interest (% a year, optional: blank uses the cash interest setting), and the owner: one client, or *Joint* between the first two clients with the first client's share (50% by default). A cash ISA has one owner. The sidebar counts the accounts. Pension pots stay under Pensions; investments and property come in Phases 3d, 3e and 5.
+- **In the year drill-down**, each owner's share of the interest is an income row: "Savings interest" ("Income tax · savings, no NI") or "Cash ISA interest" ("Tax-free (cash ISA)"), saying a joint owner's share and the rate; the interest stays in the account. On the band bar, taxable interest sits after the other income, as it is taxed after it: its 0% parts (any personal allowance left, the starting rate for savings, the personal savings allowance) in pale sand, then the savings rates in deepening ochre, each with a hover tooltip; cash ISA interest is in the tax-free zone. The taper's effective rate (1.5 × the higher rate) is labelled only where non-savings income alone is in it. The tax card adds *Savings income tax* (the allowance, starting rate, personal savings allowance and savings band rows), with *Tax on non-savings income*, *Tax on savings* and *Total income tax*. The *Assets & liabilities* tab has a card per account (start of year, interest at its rate and where the rate came from, end of year, the owners). Gross income on the Summary includes the interest; what's saved or drawn is the cash reserves' only.
 
 ## Numbers
 

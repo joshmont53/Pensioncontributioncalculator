@@ -14,6 +14,7 @@ import {
   DbPensionSaveSchema, DbPensionSchema, type DbPension, type DbPensionSave,
   AnnuitySaveSchema, AnnuitySchema, type Annuity, type AnnuitySave,
   AssetOwnershipSchema, AssetSchema, DcPensionDetailsSchema, DcPensionSaveSchema, dcPensionFromRows, type DcPension, type DcPensionSave,
+  CashAccountSaveSchema, CashDetailsSchema, cashAccountFromRows, type CashAccount, type CashAccountSave,
   ScenarioEventSaveSchema, ScenarioEventSchema, type ScenarioEvent, type ScenarioEventSave,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate,
   type Client, type ClientCreate, type ClientOpen, type ClientUpdate,
@@ -126,6 +127,19 @@ function toDcPension(row: Record<string, unknown>): DcPension {
   const [d] = list(details);
   if (!owner || !d) throw new RepositoryError('validation', 'A pension record is incomplete.');
   return dcPensionFromRows(AssetSchema.parse(camelize(asset)), AssetOwnershipSchema.parse(camelize(owner)), DcPensionDetailsSchema.parse(camelize(d)));
+}
+
+const CASH_ACCOUNT_SELECT =
+  '*, asset_ownership!asset_ownership_asset_id_owner_id_fkey(*), cash_details!cash_details_asset_id_owner_id_fkey(*)';
+
+/** A cash asset row with its embedded owners and details, as the combined record. */
+function toCashAccount(row: Record<string, unknown>): CashAccount {
+  const { asset_ownership: owners, cash_details: details, ...asset } = row;
+  const list = (v: unknown) => (Array.isArray(v) ? v : v ? [v] : []) as object[];
+  const [d] = list(details);
+  const ownerRows = list(owners);
+  if (!d || ownerRows.length === 0) throw new RepositoryError('validation', 'A cash account record is incomplete.');
+  return cashAccountFromRows(AssetSchema.parse(camelize(asset)), ownerRows.map((o) => AssetOwnershipSchema.parse(camelize(o))), CashDetailsSchema.parse(camelize(d)));
 }
 
 export function createCashFlowRepository(db: Db = getSupabase()) {
@@ -507,6 +521,47 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       delete: (id: string) =>
         run(async () => {
           const { data, error } = await db.from('assets').delete().eq('id', id).eq('category', 'pension').select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /**
+     * Cash accounts (FAT-73): several per case, owned by one person or jointly. Each is an asset (category cash)
+     * with its owners and details, read and written together. The engine works out the interest.
+     */
+    cashAccounts: {
+      /** Every case's cash accounts, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<CashAccount[]> =>
+        run(async () => {
+          const { data, error } = await db.from('assets').select(CASH_ACCOUNT_SELECT).eq('category', 'cash').order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toCashAccount(r as Record<string, unknown>));
+        }),
+      listByCase: (caseId: string): Promise<CashAccount[]> =>
+        run(async () => {
+          const { data, error } = await db.from('assets').select(CASH_ACCOUNT_SELECT).eq('case_id', caseId).eq('category', 'cash').order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toCashAccount(r as Record<string, unknown>));
+        }),
+      /** Creates (id null) or replaces a cash account, its owners and its details (every field is saved), in one transaction. */
+      save: (id: string | null, input: CashAccountSave): Promise<CashAccount> =>
+        run(async () => {
+          const v = validate(CashAccountSaveSchema, input);
+          const saved = one(AssetSchema, await db.rpc('save_cash_account', {
+            p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
+            p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.balance, valueAsAt: v.valueAsAt }) as never,
+            p_owners: v.owners.map((o) => snakeize(o)) as never,
+            p_details: snakeize({ accountType: v.accountType, interestRate: v.interestRate, isCashIsa: v.isCashIsa }) as never,
+          }));
+          const { data, error } = await db.from('assets').select(CASH_ACCOUNT_SELECT).eq('id', saved.id).single();
+          if (error) throw fromDatabaseError(error);
+          return toCashAccount(data as Record<string, unknown>);
+        }),
+      /** Deletes the account; its owners and details go with it. */
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('assets').delete().eq('id', id).eq('category', 'cash').select('id');
           if (error) throw fromDatabaseError(error);
           if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
         }),

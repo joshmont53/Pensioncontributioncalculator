@@ -62,6 +62,10 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   asset_ownership_total: 'The owners’ shares must add up to 100%.',
   asset_ownership_pension_one_owner: 'A pension has exactly one owner.',
   dc_pension_details_required: 'A pension needs its details.',
+  // FAT-73 cash accounts (20261207060000_cash_accounts.sql)
+  cash_details_required: 'A cash account needs its details.',
+  cash_details_interest: 'A cash account’s interest rate is set in its details, with no growth rate or charge.',
+  asset_ownership_isa_one_owner: 'A cash ISA has one owner.',
   // FAT-69 lump sum allowances (20261207030000_lump_sum_allowances.sql)
   // FAT-160 small pots (20261207050000_small_pots.sql)
   scenario_events_one_small_pot: 'This pot already has a small pot lump sum in this scenario.',

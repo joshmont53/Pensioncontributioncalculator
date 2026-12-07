@@ -3,7 +3,7 @@
 // lines, tax from each person's tax detail. No components here, so Vite can
 // hot-reload the screens.
 
-import { statePensionScheme, type Annuity, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear } from '@calc/core/cashflow';
+import { statePensionScheme, type Annuity, type SavingsTaxResult, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear } from '@calc/core/cashflow';
 import { formatPounds, formatRate } from '../format';
 import { INCOME_TYPE_LABELS, TAX_TREATMENT, type IncomeKind } from './labels';
 
@@ -25,6 +25,8 @@ export interface IncomeSourceRow {
   annuityId?: string;
   /** The DC pension a withdrawal row comes from (FAT-68). */
   dcPensionId?: string;
+  /** The cash account an interest row comes from (FAT-73). */
+  cashAccountId?: string;
 }
 
 /** How an income rose this year, e.g. "Salary growth 3.5%". */
@@ -60,8 +62,20 @@ export function incomeSourceRows(
 ): IncomeSourceRow[] {
   const order = new Map(year.people.map((p, i) => [p.personId, i]));
   return year.lines
-    .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId || l.dcPensionId) && l.personId)
+    .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId || l.dcPensionId || l.cashAccountId) && l.personId)
     .map((l): IncomeSourceRow => {
+      if (l.cashAccountId) {
+        // the engine names the account in the line: "Savings interest: Nationwide", "Cash ISA interest: Marcus"
+        const isa = l.id.includes(':cash-isa-interest:');
+        const kind = isa ? 'cash_isa_interest' : 'savings_interest';
+        const acct = year.assets.find((a) => a.cashAccount?.cashAccountId === l.cashAccountId)?.cashAccount;
+        const share = acct && acct.owners.length > 1 ? acct.owners.find((o) => o.personId === l.personId)?.share : undefined;
+        return {
+          lineId: l.id, personId: l.personId!, incomeType: kind, category: isa ? 'Cash ISA interest' : 'Savings interest',
+          description: `${l.label.replace(/^[^:]*: /, '')}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`, amount: l.amount,
+          treatment: TAX_TREATMENT[kind], escalation: acct ? `Interest ${formatRate(acct.interestRate)}, stays in the account` : 'Stays in the account', cashAccountId: l.cashAccountId,
+        };
+      }
       if (l.dcPensionId) {
         // the engine names the pot in the line: "DC pension: Acme SIPP", "Tax-free cash: Acme SIPP"
         const cash = l.id.includes(':dc-tax-free-cash:');
@@ -141,15 +155,17 @@ export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], pe
 
 /**
  * The year's money as the drill-down shows it. Gross income is everyone's,
- * DC pension withdrawals included (the engine's household external income
- * leaves them out, as they come from an asset); what was saved or drawn is
- * the cash reserves' only.
+ * DC pension withdrawals and savings interest included (the engine's
+ * household external income leaves them out, as they come from an asset);
+ * `kept` is the interest that stays in the cash accounts (FAT-73), so isn't
+ * cash to spend or save; what was saved or drawn is the cash reserves' only.
  */
-export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; saved: number; drawn: number } {
+export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; saved: number; drawn: number } {
   const gross = year.people.reduce((t, p) => t + p.grossIncome, 0);
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
+  const kept = year.lines.filter((l) => l.category === 'income' && l.cashAccountId).reduce((t, l) => t + l.amount, 0);
   return {
-    gross, tax: year.household.tax, net: gross - year.household.tax,
+    gross, tax: year.household.tax, net: gross - year.household.tax, kept,
     saved: reserves.reduce((t, a) => t + a.contributions, 0),
     drawn: reserves.reduce((t, a) => t + a.withdrawals, 0),
   };
@@ -167,7 +183,10 @@ export function agesText(year: ProjectionYear, people: Pick<Person, 'id' | 'firs
 
 // ------------------------------------------------------------------ tax-band visual (FAT-61)
 
-export type ZoneKind = 'nil' | 'basic' | 'higher' | 'additional' | 'dividends' | 'taxFree';
+export type ZoneKind = 'nil' | 'basic' | 'higher' | 'additional' | 'savingsNil' | 'savings' | 'dividends' | 'taxFree';
+
+/** The parts of the savings zone (FAT-73): the 0% parts, then the savings rates. */
+export type SavingsPart = 'allowance' | 'starting' | 'psa' | 'basic' | 'higher' | 'additional';
 
 export interface BandZone {
   kind: ZoneKind;
@@ -177,17 +196,28 @@ export interface BandZone {
   /** Income tax rate on the zone; null where none is charged yet. */
   rate: number | null;
   name: string;
+  /** Which part of the savings zone this is (savingsNil and savings zones only). */
+  part?: SavingsPart;
 }
 
 export interface TaxBandPicture {
   gross: number;
-  /** Where non-savings income (the income taxed through the bands) ends. */
+  /** Where non-savings income (taxed first through the allowance and bands) ends. */
+  nonSavingsTo: number;
+  /** Where taxable income ends: non-savings income, then savings interest. */
   taxedTo: number;
   zones: BandZone[];
-  /** Where the allowance taper gives a 60% effective rate (shown over the higher band, not a band of its own). */
-  taper: { from: number; to: number } | null;
+  /**
+   * Where the allowance taper applies (shown over the bands, not a band of its
+   * own). `effective` is its effective rate (1.5 × the higher rate) where only
+   * non-savings income is in it; null where savings interest is too, as the
+   * rate then depends on how the income is split.
+   */
+  taper: { from: number; to: number; effective: number | null } | null;
   /** Ticks under the bar: £0, the allowance, the higher rate threshold, the taper limit, the additional rate threshold. */
   thresholds: number[];
+  /** How the savings interest was taxed (FAT-72), if there was any taxable interest. */
+  savings: SavingsTaxResult | null;
   /** What makes up the tax-free zone. */
   taxFreeParts: { label: string; amount: number }[];
   /**
@@ -199,12 +229,15 @@ export interface TaxBandPicture {
 }
 
 const BAND_NAMES = { basic: 'Basic rate', higher: 'Higher rate', additional: 'Additional rate' } as const;
+const SAVINGS_BAND_NAMES = { basic: 'Savings basic rate', higher: 'Savings higher rate', additional: 'Savings additional rate' } as const;
 
 /**
  * One person's income laid along a bar, from the engine's figures:
- * non-savings income through the allowance and bands, then dividends (not
- * taxed until Phase 3d), then tax-free income (including any trading
- * allowance).
+ * non-savings income through the allowance and bands, then taxable savings
+ * interest (any allowance left, the starting rate for savings, the personal
+ * savings allowance, then the savings rates), then dividends (not taxed until
+ * Phase 3d), then tax-free income (including any trading allowance and cash
+ * ISA interest).
  */
 export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], personId: string): TaxBandPicture | null {
   const p = year.people.find((x) => x.personId === personId);
@@ -212,7 +245,9 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
   if (!p || !d || p.grossIncome <= 0) return null;
   const it = d.incomeTax;
   const s = d.incomeTaxSettings;
-  const taxedTo = it.personalAllowanceUsed + it.taxableIncome;
+  const st = d.savingsTax ?? null;
+  const nonSavingsTo = it.personalAllowanceUsed + it.taxableIncome;
+  const taxedTo = nonSavingsTo + (st?.savingsIncome ?? 0);
   const mine = rows.filter((r) => r.personId === personId);
   const dividends = mine.filter((r) => r.incomeType === 'company_dividend').reduce((t, r) => t + r.amount, 0);
   const allowance = year.lines.find((l) => l.personId === personId && l.label === 'Trading allowance')?.amount ?? 0;
@@ -225,13 +260,29 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
     zones.push({ kind: b.band, from: at, to: at + b.amount, rate: b.rate, name: BAND_NAMES[b.band] });
     at += b.amount;
   }
+  if (st) {
+    at = nonSavingsTo;
+    const add = (kind: 'savingsNil' | 'savings', part: SavingsPart, amount: number, rate: number, name: string) => {
+      if (amount <= 0) return;
+      zones.push({ kind, part, from: at, to: at + amount, rate, name });
+      at += amount;
+    };
+    add('savingsNil', 'allowance', st.personalAllowanceUsed, 0, 'Personal allowance');
+    add(st.startingRate.rate === 0 ? 'savingsNil' : 'savings', 'starting', st.startingRate.amount, st.startingRate.rate, 'Starting rate for savings');
+    add('savingsNil', 'psa', st.personalSavingsAllowance.amount, 0, 'Personal savings allowance');
+    for (const b of st.bands) add('savings', b.band, b.amount, b.rate, SAVINGS_BAND_NAMES[b.band]);
+  }
   if (dividends > 0) zones.push({ kind: 'dividends', from: taxedTo, to: taxedTo + dividends, rate: null, name: 'Dividends' });
   const taxFreeFrom = taxedTo + dividends;
   if (p.grossIncome - taxFreeFrom > 0.005) zones.push({ kind: 'taxFree', from: taxFreeFrom, to: p.grossIncome, rate: null, name: 'Tax-free' });
 
+  // the taper works on adjusted net income, which counts savings interest: where the bar lies along it
   const limit = s.personalAllowanceIncomeLimit;
   const taperEnd = limit + 2 * s.personalAllowance;
-  const taper = it.adjustedNetIncome > limit && taxedTo > limit ? { from: limit, to: Math.min(taxedTo, taperEnd) } : null;
+  const taperTo = Math.min(taxedTo, taperEnd);
+  const taper = it.adjustedNetIncome > limit && taxedTo > limit
+    ? { from: limit, to: taperTo, effective: taperTo <= nonSavingsTo ? s.higherRate * 1.5 : null }
+    : null;
 
   const higherFrom = it.personalAllowance + s.basicRateLimit;
   const additionalFrom = it.personalAllowance + Math.max(s.basicRateLimit, s.additionalRateThreshold);
@@ -241,10 +292,13 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
 
   const taxFreeParts = [
     ...mine.filter((r) => r.treatment.tone === 'free').map((r) => ({
-      label: r.incomeType === 'db_tax_free_cash' || r.incomeType === 'dc_tax_free_cash' ? `Tax-free cash, ${r.description}` : r.description !== '—' ? r.description : r.category, amount: r.amount,
+      label: r.incomeType === 'db_tax_free_cash' || r.incomeType === 'dc_tax_free_cash' ? `Tax-free cash, ${r.description}`
+        : r.incomeType === 'cash_isa_interest' ? `Cash ISA interest, ${r.description}`
+          : r.description !== '—' ? r.description : r.category,
+      amount: r.amount,
     })),
     ...(allowance > 0 ? [{ label: 'Trading allowance', amount: allowance }] : []),
   ];
   const end = Math.max(p.grossIncome, ...zones.map((z) => z.to), taper?.to ?? 0);
-  return { gross: p.grossIncome, taxedTo, zones, taper, thresholds, taxFreeParts, end };
+  return { gross: p.grossIncome, nonSavingsTo, taxedTo, zones, taper, thresholds, savings: st, taxFreeParts, end };
 }
