@@ -130,6 +130,11 @@ export const SOURCES = {
     url: 'https://www.gov.uk/guidance/tell-hmrc-about-a-student-loan-in-your-tax-return',
     checked: CHECKED,
   },
+  smallPots: {
+    title: 'HMRC Pensions Tax Manual PTM063700: small pension payments (regulations 11, 11A and 12, SI 2009/1171)',
+    url: 'https://www.gov.uk/hmrc-internal-manuals/pensions-tax-manual/ptm063700',
+    checked: CHECKED,
+  },
   pensionTaxRelief: {
     title: 'Tax on your private pension contributions: tax relief (£2,880 net / £3,600 gross with no earnings)',
     url: 'https://www.gov.uk/tax-on-your-private-pension/pension-tax-relief',

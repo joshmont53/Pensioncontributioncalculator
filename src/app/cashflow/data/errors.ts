@@ -54,6 +54,24 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   // FAT-159 scenario choices (20261206040000_scenario_events.sql)
   scenario_events_one_state_pension_choice: 'This scenario already has a State Pension choice for this person.',
   scenario_events_one_db_pension_choice: 'This scenario already has a choice for this scheme.',
+  // FAT-68 DC withdrawal plans (20261207020000_dc_withdrawal_plans.sql)
+  scenario_events_dc_withdrawal: 'A withdrawal plan needs its pension and a start age from 40 to 100.',
+  scenario_events_dc_pension_fkey: 'That pension isn’t in this case, or has been deleted.',
+  // FAT-67 assets (20261207010000_assets.sql)
+  dc_pension_details_crystallised: 'The crystallised amount can’t be more than the fund value.',
+  asset_ownership_total: 'The owners’ shares must add up to 100%.',
+  asset_ownership_pension_one_owner: 'A pension has exactly one owner.',
+  dc_pension_details_required: 'A pension needs its details.',
+  // FAT-73 cash accounts (20261207060000_cash_accounts.sql)
+  cash_details_required: 'A cash account needs its details.',
+  cash_details_interest: 'A cash account’s interest rate is set in its details, with no growth rate or charge.',
+  asset_ownership_isa_one_owner: 'A cash ISA has one owner.',
+  // FAT-69 lump sum allowances (20261207030000_lump_sum_allowances.sql)
+  // FAT-160 small pots (20261207050000_small_pots.sql)
+  scenario_events_one_small_pot: 'This pot already has a small pot lump sum in this scenario.',
+  case_person_profiles_small_pots: 'No more than 3 small pots can be taken from personal pensions.',
+  case_person_profiles_protection_figures:
+    'Individual protection needs the protected amount; primary, enhanced or other protection needs the LSA and LSDBA from the certificate (the LSDBA at least the LSA).',
 };
 
 const CODE_DEFAULTS: Record<string, [RepositoryErrorCode, string]> = {

@@ -1,0 +1,70 @@
+{
+  "id": "projection-036",
+  "title": "A tax-free-cash-only year: £40,000 of a £120,000 pot crystallised at 60 for £10,000 tax-free cash, with £45,000 salary; no MPAA trigger",
+  "phase": "3b",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1966-04-06",
+        "sex": "female"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 45000
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "sipp",
+        "person": "ann",
+        "fundValue": 120000
+      }
+    ],
+    "scenarioChoices": [
+      {
+        "type": "dc_tfc_only",
+        "dcPension": "sipp",
+        "age": 60,
+        "params": {
+          "crystallise": "amount",
+          "crystalliseAmount": 40000
+        }
+      }
+    ]
+  },
+  "expected": {
+    "sipp.crystallisedInYear": 30000,
+    "sipp.taxFreeCash": 10000,
+    "sipp.taxable": 0,
+    "sipp.withdrawals": 10000,
+    "sipp.uncrystallised": 84000,
+    "sipp.crystallised": 31500,
+    "sipp.closing": 115500,
+    "ann.lumpSumAllowanceUsed": 10000,
+    "ann.grossIncome": 55000,
+    "ann.incomeTax": 6486,
+    "ann.class1": 2594.4,
+    "ann.totalTax": 9080.4,
+    "ann.netIncome": 45919.6,
+    "ann.mpaaTriggered": 0
+  },
+  "workings": [
+    "Ann is 60 on 6 April 2026. £40,000 of the £120,000 is crystallised: 25%, £10,000, is tax-free cash and £30,000 goes into drawdown with no income taken.",
+    "Pot: uncrystallised £80,000, + 5% = £84,000; crystallised £30,000, + 5% = £31,500; £115,500 in all.",
+    "Tax on the salary only: income tax (£45,000 − £12,570) × 20% = £6,486; Class 1 (£45,000 − £12,570) × 8% = £2,594.40; £9,080.40.",
+    "Gross £45,000 + £10,000 = £55,000; net £45,919.60.",
+    "No drawdown income or UFPLS is paid, so the MPAA isn’t triggered: her money purchase contributions keep the full annual allowance."
+  ],
+  "source": "Pension fund return 5% a year (economic.pensionReturn, FCA intermediate projection rate); withdrawals come off on 6 April, before growth; charges are taken from the year-end value (FAT-67, FAT-68). Lump Sum Allowance £268,275 (FA 2004 s637P); PCLS 25% of the amount crystallised, UFPLS 25% tax-free (FA 2004 Sch 29 paras 1-3 and 4A; HMRC PTM063210, PTM063300). MPAA triggers: flexi-access drawdown income or an UFPLS; not a PCLS alone or a small pot lump sum (FA 2004 s227G; HMRC PTM056520). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). Pension income is taxed as pension income with no National Insurance (ITEPA 2003 Part 9; SSCBA 1992 s3 earnings exclude pensions). Class 1: primary threshold £12,570, 8% to the upper earnings limit £50,270 (SSCBA 1992 s8).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-07"
+  }
+}

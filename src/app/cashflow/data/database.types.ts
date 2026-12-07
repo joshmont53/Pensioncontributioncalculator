@@ -104,6 +104,174 @@ export type Database = {
           },
         ]
       }
+      asset_ownership: {
+        Row: {
+          asset_id: string
+          case_id: string
+          client_id: string
+          created_at: string
+          owner_id: string
+          person_id: string
+          share: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          case_id: string
+          client_id: string
+          created_at?: string
+          owner_id?: string
+          person_id: string
+          share: number
+          updated_at?: string
+        }
+        Update: {
+          asset_id?: string
+          case_id?: string
+          client_id?: string
+          created_at?: string
+          owner_id?: string
+          person_id?: string
+          share?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "asset_ownership_asset_id_case_id_fkey"
+            columns: ["asset_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "asset_ownership_asset_id_owner_id_fkey"
+            columns: ["asset_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "asset_ownership_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "asset_ownership_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
+      asset_types: {
+        Row: {
+          auto_fund_default: boolean
+          category: string
+          code: string
+          default_funding_priority: number | null
+          default_growth_key: string
+          label: string
+          sort_order: number
+        }
+        ComputedFields: never
+        Insert: {
+          auto_fund_default?: boolean
+          category: string
+          code: string
+          default_funding_priority?: number | null
+          default_growth_key: string
+          label: string
+          sort_order?: number
+        }
+        Update: {
+          auto_fund_default?: boolean
+          category?: string
+          code?: string
+          default_funding_priority?: number | null
+          default_growth_key?: string
+          label?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
+      assets: {
+        Row: {
+          annual_charge: number | null
+          asset_type: string
+          case_id: string
+          category: string
+          client_id: string
+          created_at: string
+          current_value: number
+          growth_rate: number | null
+          id: string
+          name: string
+          notes: string | null
+          owner_id: string
+          updated_at: string
+          value_as_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          annual_charge?: number | null
+          asset_type: string
+          case_id: string
+          category: string
+          client_id: string
+          created_at?: string
+          current_value: number
+          growth_rate?: number | null
+          id?: string
+          name: string
+          notes?: string | null
+          owner_id?: string
+          updated_at?: string
+          value_as_at: string
+        }
+        Update: {
+          annual_charge?: number | null
+          asset_type?: string
+          case_id?: string
+          category?: string
+          client_id?: string
+          created_at?: string
+          current_value?: number
+          growth_rate?: number | null
+          id?: string
+          name?: string
+          notes?: string | null
+          owner_id?: string
+          updated_at?: string
+          value_as_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assets_asset_type_category_fkey"
+            columns: ["asset_type", "category"]
+            isOneToOne: false
+            referencedRelation: "asset_types"
+            referencedColumns: ["code", "category"]
+          },
+          {
+            foreignKeyName: "assets_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "assets_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
       assumption_overrides: {
         Row: {
           case_id: string | null
@@ -175,8 +343,16 @@ export type Database = {
           client_id: string
           created_at: string
           id: string
+          lsa_used: number
+          lsdba_used: number
+          mpaa_triggered_on: string | null
           owner_id: string
+          pension_protection: string
           person_id: string
+          protected_amount: number | null
+          protected_lsa: number | null
+          protected_lsdba: number | null
+          small_pots_taken: number
           updated_at: string
         }
         ComputedFields: never
@@ -186,8 +362,16 @@ export type Database = {
           client_id: string
           created_at?: string
           id?: string
+          lsa_used?: number
+          lsdba_used?: number
+          mpaa_triggered_on?: string | null
           owner_id?: string
+          pension_protection?: string
           person_id: string
+          protected_amount?: number | null
+          protected_lsa?: number | null
+          protected_lsdba?: number | null
+          small_pots_taken?: number
           updated_at?: string
         }
         Update: {
@@ -196,8 +380,16 @@ export type Database = {
           client_id?: string
           created_at?: string
           id?: string
+          lsa_used?: number
+          lsdba_used?: number
+          mpaa_triggered_on?: string | null
           owner_id?: string
+          pension_protection?: string
           person_id?: string
+          protected_amount?: number | null
+          protected_lsa?: number | null
+          protected_lsdba?: number | null
+          small_pots_taken?: number
           updated_at?: string
         }
         Relationships: [
@@ -281,6 +473,65 @@ export type Database = {
             columns: ["cloned_from_case_id", "owner_id"]
             isOneToOne: false
             referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
+      cash_details: {
+        Row: {
+          account_type: string
+          asset_id: string
+          case_id: string
+          category: string
+          created_at: string
+          interest_rate: number | null
+          is_cash_isa: boolean
+          owner_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_type?: string
+          asset_id: string
+          case_id: string
+          category?: string
+          created_at?: string
+          interest_rate?: number | null
+          is_cash_isa?: boolean
+          owner_id?: string
+          updated_at?: string
+        }
+        Update: {
+          account_type?: string
+          asset_id?: string
+          case_id?: string
+          category?: string
+          created_at?: string
+          interest_rate?: number | null
+          is_cash_isa?: boolean
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cash_details_asset_id_case_id_fkey"
+            columns: ["asset_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "cash_details_asset_id_category_fkey"
+            columns: ["asset_id", "category"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "category"]
+          },
+          {
+            foreignKeyName: "cash_details_asset_id_owner_id_fkey"
+            columns: ["asset_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
             referencedColumns: ["id", "owner_id"]
           },
         ]
@@ -459,6 +710,68 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "people"
             referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
+      dc_pension_details: {
+        Row: {
+          asset_id: string
+          case_id: string
+          category: string
+          created_at: string
+          crystallised_value: number
+          owner_id: string
+          pension_type: string
+          protected_pension_age: number | null
+          tfc_rate: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          case_id: string
+          category?: string
+          created_at?: string
+          crystallised_value?: number
+          owner_id?: string
+          pension_type?: string
+          protected_pension_age?: number | null
+          tfc_rate?: number | null
+          updated_at?: string
+        }
+        Update: {
+          asset_id?: string
+          case_id?: string
+          category?: string
+          created_at?: string
+          crystallised_value?: number
+          owner_id?: string
+          pension_type?: string
+          protected_pension_age?: number | null
+          tfc_rate?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dc_pension_details_asset_id_case_id_fkey"
+            columns: ["asset_id", "case_id"]
+            isOneToOne: true
+            referencedRelation: "assets"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "dc_pension_details_asset_id_category_fkey"
+            columns: ["asset_id", "category"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "category"]
+          },
+          {
+            foreignKeyName: "dc_pension_details_asset_id_owner_id_fkey"
+            columns: ["asset_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "owner_id"]
           },
         ]
       }
@@ -721,6 +1034,7 @@ export type Database = {
           case_id: string
           created_at: string
           db_pension_id: string | null
+          dc_pension_id: string | null
           event_type: string
           id: string
           owner_id: string
@@ -738,6 +1052,7 @@ export type Database = {
           case_id: string
           created_at?: string
           db_pension_id?: string | null
+          dc_pension_id?: string | null
           event_type: string
           id?: string
           owner_id?: string
@@ -754,6 +1069,7 @@ export type Database = {
           case_id?: string
           created_at?: string
           db_pension_id?: string | null
+          dc_pension_id?: string | null
           event_type?: string
           id?: string
           owner_id?: string
@@ -780,6 +1096,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "db_pensions"
             referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "scenario_events_dc_pension_fkey"
+            columns: ["dc_pension_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "dc_pension_details"
+            referencedColumns: ["asset_id", "case_id"]
           },
           {
             foreignKeyName: "scenario_events_person_id_fkey"
@@ -1105,6 +1428,61 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "client_opens"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_cash_account: {
+        Args: { p_asset: Json; p_details: Json; p_id: string; p_owners: Json }
+        Returns: {
+          annual_charge: number | null
+          asset_type: string
+          case_id: string
+          category: string
+          client_id: string
+          created_at: string
+          current_value: number
+          growth_rate: number | null
+          id: string
+          name: string
+          notes: string | null
+          owner_id: string
+          updated_at: string
+          value_as_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "assets"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_dc_pension: {
+        Args: {
+          p_asset: Json
+          p_details: Json
+          p_id: string
+          p_person_id: string
+        }
+        Returns: {
+          annual_charge: number | null
+          asset_type: string
+          case_id: string
+          category: string
+          client_id: string
+          created_at: string
+          current_value: number
+          growth_rate: number | null
+          id: string
+          name: string
+          notes: string | null
+          owner_id: string
+          updated_at: string
+          value_as_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "assets"
           isOneToOne: true
           isSetofReturn: false
         }

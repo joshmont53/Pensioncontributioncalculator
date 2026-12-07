@@ -391,6 +391,10 @@ export const TAX_TABLE = {
     group: 'Pensions', label: 'Lump sum and death benefit allowance', unit: 'gbp', knownTo: 2027, projection: flat,
     segments: [seg(2026, 1073100, L, 'ootlar2026')],
   },
+  'pensions.smallPotLimit': {
+    group: 'Pensions', label: 'Small pot lump sum: most a pot can be', unit: 'gbp', knownTo: 2027, projection: flat,
+    segments: [seg(2026, 10000, L, 'smallPots', 'Since 27 March 2014. The whole pot is paid out')],
+  },
   'pensions.reliefBasicAmount': {
     group: 'Pensions', label: 'Gross contributions relievable with no earnings', unit: 'gbp', knownTo: 2026, projection: flat,
     segments: [seg(2026, 3600, L, 'pensionTaxRelief', 'Relief-at-source schemes only (£2,880 net). Otherwise relief is capped at 100% of relevant UK earnings')],

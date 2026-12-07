@@ -64,7 +64,7 @@ describe('the sidebar', () => {
     expect(sidebar().getByRole('button', { name: 'Case: Model 2026' })).toBeTruthy();
     expect(within(sidebar().getByRole('navigation', { name: 'Scenarios' })).getByRole('link', { name: /^Base/ }).getAttribute('aria-current')).toBe('page');
     const rows = facts().getAllByRole('listitem').map((li) => li.textContent);
-    expect(rows).toEqual(['People2', 'Income1', 'Pensions0', 'ExpenditurePhase 4', 'AssetsPhase 3', 'LiabilitiesPhase 4', 'ProtectionPhase 4', 'GoalsNot scheduled yet']);
+    expect(rows).toEqual(['People2', 'Income1', 'Pensions0', 'ExpenditurePhase 4', 'Assets0', 'LiabilitiesPhase 4', 'ProtectionPhase 4', 'GoalsNot scheduled yet']);
     expect(sidebar().getByRole('link', { name: 'Settings and assumptions' }).getAttribute('href')).toBe(`${at}/assumptions`);
   });
 

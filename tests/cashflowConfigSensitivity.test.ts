@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CONFIG_CONSUMERS, CONFIG_KEYS, CONFIG_REGISTRY, CONFIG_USAGE, ECONOMIC_KEYS, TAX_KEYS, TAX_TABLE, UPRATE_METHODS,
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
-  incomeTax, incomeTaxSettings, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
+  incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
-  dbPensionInYear, planDbPension, type DbPensionFacts, annuityInYear, type AnnuityFacts,
+  dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -235,6 +235,16 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
   incomeTax: (overrides) =>
     resolve(overrides, LAST).years.map((y) =>
       [5_000, 20_000, 60_000, 110_000, 130_000, 200_000].map((income) => incomeTax({ nonSavingsIncome: income }, incomeTaxSettings(y)).tax)),
+  // savings on top of non-savings income either side of every threshold, and with dividends above them, every year
+  savingsTax: (overrides) =>
+    resolve(overrides, LAST).years.map((y) => {
+      const s = incomeTaxSettings(y);
+      return [[8_000, 20_000, 0], [15_000, 4_000, 0], [45_000, 6_000, 0], [50_000, 271, 0], [125_000, 500, 0], [150_000, 2_000, 0], [30_000, 1_000, 20_000]]
+        .map(([nonSavingsIncome, savingsIncome, above]) => {
+          const nonSavings = incomeTax({ nonSavingsIncome, adjustedNetIncome: nonSavingsIncome + savingsIncome + above }, s);
+          return savingsTax({ savingsIncome, nonSavings, taxableIncomeAbove: above }, s, savingsTaxSettings(y)).tax;
+        });
+    }),
   tradingProfit: (overrides) =>
     resolve(overrides, LAST).years.map((y) =>
       [500, 2_500, 10_000].map((amount) => tradingProfit([{ amount, usesTradingAllowance: true }], settingNumber(y, 'trading.tradingAllowance')).profit)),
@@ -265,7 +275,8 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     ]);
   },
   // deferred schemes revalued by CPI and RPI and taken early (at 54, under the minimum pension age) with the most tax-free cash,
-  // one big enough to hit the Lump Sum Allowance, and one in payment rising with RPI; amounts and warnings, every year
+  // one big enough to hit the Lump Sum Allowance, one for someone with most of their Lump Sum and Death Benefit Allowance
+  // used (so it binds), and one in payment rising with RPI; amounts and warnings, every year
   dbPension: (overrides) => {
     const years = resolve(overrides, LAST).years;
     const rates = ratesFromConfig(years);
@@ -280,8 +291,10 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
       planDbPension(db({}), '1980-01-01', 2026, 'A', warnings)!,
       planDbPension(db({ revaluationType: 'rpi', annualPension: 200_000 }), '1980-01-01', 2026, 'B', warnings)!,
       planDbPension(db({ inPayment: true, startAgeYears: null, taxFreeCash: 'none' }), '1950-01-01', 2026, 'C', warnings)!,
+      planDbPension(db({ annualPension: 100_000 }), '1980-01-01', 2026, 'D', warnings)!,
     ];
-    const amounts = years.map((y) => plans.map((plan) => { const r = dbPensionInYear(plan, y.year, settings, rates, 2026, warnings, 'x'); return [r.pension, r.lumpSum]; }));
+    const accounts = plans.map((_, i) => new AllowanceAccount({ ...NO_ALLOWANCE_FACTS, lsdbaUsed: i === 3 ? 1_000_000 : 0 }));
+    const amounts = years.map((y) => plans.map((plan, i) => { const r = dbPensionInYear(plan, y.year, settings, rates, 2026, warnings, 'x', accounts[i]); return [r.pension, r.lumpSum]; }));
     return [amounts, warnings];
   },
   // annuities rising with CPI and with RPI (uncapped, so every rate change shows), every year
@@ -292,6 +305,36 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
       id: 'a', personId: 'p', provider: 'Acme', annualAmount: 6_000, amountAsAt: '2026-06-01', increaseType, increaseRate: null, increaseCap: null, endDate: null,
     });
     return years.map((y) => [annuityInYear(a('cpi'), y.year, rates, 2026).amount, annuityInYear(a('rpi'), y.year, rates, 2026).amount]);
+  },
+  // a DC pot growing at the pension fund return each year, when people born each year from 1966 to 1990 can first draw on it,
+  // drawdown income rising with CPI each year (FAT-68), and £400,000 crystallised each year by someone with most of their
+  // Lump Sum Allowance used, and by someone with most of their Lump Sum and Death Benefit Allowance used (FAT-69)
+  dcPension: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const minimum = (y: number) => settingNumber(years[y - 2026], 'pensions.normalMinimumPensionAge');
+    let value = 100_000;
+    const values = years.map((y) => (value = growDcPot({ crystallised: 0, uncrystallised: value }, dcGrowthRate({ growthRate: null }, y.year, rates), 0).uncrystallised.closing));
+    const access = Array.from({ length: 25 }, (_, i) => pensionAccessFrom(`${1966 + i}-07-01`, null, minimum, 2026, LAST).from);
+    const plan: DcPlanFacts = {
+      id: 'p', dcPensionId: 'dc', startAge: 60, sortOrder: 0, eventType: 'dc_drawdown',
+      params: { crystallise: 'none', crystalliseAmount: null, annualIncome: 10_000, endAge: null, increase: 'cpi', increaseRate: null },
+    };
+    const schedule = scheduleDcPlan(plan, '1966-01-01', { from: '2026-04-06', age: 55, protected: false }, 2026, LAST, 'x', []);
+    const income = years.map((y) => dcStepsForYear([schedule], y.year, rates).map((s) => (s.kind === 'small_pot' ? 0 : s.amount)));
+    const taxFree = years.map((y) => [{ lsaUsed: 250_000 }, { lsdbaUsed: 1_000_000 }].map((used) => {
+      const account = new AllowanceAccount({ ...NO_ALLOWANCE_FACTS, ...used });
+      return withdrawFromPot({ crystallised: 0, uncrystallised: 400_000 }, [{ kind: 'crystallise', planId: 'p', amount: 'all' }], null, (due) => account.take(y, y.year, due)).taxFree;
+    }));
+    // a £10,500 pot as a small pot each year (FAT-160): allowed or not by the limit
+    const smallPot = years.map((y) => smallPotBlock(10_500, y, false, 0)?.reason ?? 'ok');
+    return [values, access, income, taxFree, smallPot];
+  },
+  // a year's interest on £10,000 in an account with no rate of its own, every year
+  cashAccount: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    return years.map((y) => cashInterest(10_000, cashInterestRate({ interestRate: null }, y.year, rates), [{ personId: 'p', share: 1 }]).interest);
   },
 };
 

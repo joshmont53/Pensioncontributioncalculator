@@ -1,0 +1,89 @@
+{
+  "id": "projection-042",
+  "title": "A joint account split 50/50: £3,200 of interest, half to a higher rate and half to a basic rate taxpayer",
+  "phase": "3c",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1980-05-01",
+        "sex": "female"
+      },
+      {
+        "key": "bob",
+        "dateOfBirth": "1978-09-02",
+        "sex": "male"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 60000
+      },
+      {
+        "person": "bob",
+        "type": "employment",
+        "amount": 20000
+      }
+    ],
+    "cashAccounts": [
+      {
+        "id": "joint",
+        "owners": [
+          {
+            "person": "ann",
+            "share": 0.5
+          },
+          {
+            "person": "bob",
+            "share": 0.5
+          }
+        ],
+        "balance": 80000,
+        "interestRate": 0.04
+      }
+    ]
+  },
+  "expected": {
+    "joint.opening": 80000,
+    "joint.interest": 3200,
+    "joint.closing": 83200,
+    "ann.savingsInterest": 1600,
+    "ann.incomeTax": 11432,
+    "ann.personalSavingsAllowance": 500,
+    "ann.personalSavingsAllowanceUsed": 500,
+    "ann.savingsHigherRateTax": 440,
+    "ann.savingsTax": 440,
+    "ann.class1": 3210.6,
+    "ann.totalTax": 15082.6,
+    "ann.netIncome": 46517.4,
+    "bob.savingsInterest": 1600,
+    "bob.incomeTax": 1486,
+    "bob.startingRateAmount": 0,
+    "bob.personalSavingsAllowance": 1000,
+    "bob.personalSavingsAllowanceUsed": 1000,
+    "bob.savingsBasicRateTax": 120,
+    "bob.savingsTax": 120,
+    "bob.class1": 594.4,
+    "bob.totalTax": 2200.4,
+    "bob.netIncome": 19399.6,
+    "household.externalIncome": 80000,
+    "household.tax": 17283
+  },
+  "workings": [
+    "Interest £80,000 × 4% = £3,200, added to the account (£83,200). Each owns half, so each has £1,600 of savings income.",
+    "Ann (salary £60,000): £11,432 income tax and £3,210.60 Class 1 as in projection-040. Taxable income £47,430 + £1,600 is in the higher rate band: personal savings allowance £500; £1,100 × 40% = £440.",
+    "Bob (salary £20,000): (£20,000 − £12,570) × 20% = £1,486; Class 1 £7,430 × 8% = £594.40. Starting rate band £5,000 − £7,430: none left. Taxable income £7,430 + £1,600 = £9,030, basic rate: allowance £1,000; £600 × 20% = £120.",
+    "Ann: £15,082.60 tax, net £46,517.40. Bob: £2,200.40, net £19,399.60. Household tax £17,283.",
+    "External income is the salaries only, £80,000: the interest stays in the account."
+  ],
+  "source": "Savings income is taxed after non-savings income (ITA 2007 s16): any personal allowance left, then the starting rate for savings (0% on up to £5,000, reduced £1 for £1 by non-savings taxable income: ITA 2007 ss7, 12), then the personal savings allowance (£1,000 if none of the income is in the higher rate band, £500 if some is, £0 if some is in the additional rate band: ITA 2007 ss12A, 12B), then the savings rates (2026/27: 20%, 40%, 45%; 2027/28: 24%, 44%, 49%, Budget 2026 OOTLAR; docs/cashflow/tax-tables.md). Cash ISA interest is tax-free (ITTOIA 2005 s694; ISA Regulations 1998). Interest is the balance on 6 April × the rate and stays in the account; each owner is taxed on their share (FAT-73). Income tax: personal allowance £12,570 (frozen to 2030/31), tapered by £1 for every £2 of adjusted net income above £100,000; basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income above £125,140 (ITA 2007 ss6, 10, 35, 58). Class 1: primary threshold £12,570, 8% to the upper earnings limit £50,270, 2% above (SSCBA 1992 s8). Joint accounts: interest is split by the owners’ shares; for spouses and civil partners, equal shares unless they declare unequal beneficial interests on Form 17 (ITA 2007 ss836, 837).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-07"
+  }
+}

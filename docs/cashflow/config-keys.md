@@ -4,19 +4,19 @@
 
 Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
 
-109 settings.
+110 settings.
 
 ## Economic assumptions
 
 | Key | Setting | Default | Basis | Allowed | Used by |
 |---|---|---|---|---|---|
-| `economic.cpi` | CPI inflation | 2% from 2026/27 | Bank of England inflation target | -20% to 20% | Tax table projection; Income escalation; Real terms; Defined benefit pensions; Annuities in payment |
+| `economic.cpi` | CPI inflation | 2% from 2026/27 | Bank of England inflation target | -20% to 20% | Tax table projection; Income escalation; Real terms; Defined benefit pensions; Annuities in payment; Defined contribution pensions |
 | `economic.rpi` | RPI inflation | 3% from 2026/27; same as CPI inflation from 2030/31 | About CPI + 1% until RPI’s method is aligned with CPIH from February 2030; the same as CPI from 2030/31 | -20% to 20% | Tax table projection; Income escalation; Defined benefit pensions; Annuities in payment |
 | `economic.earnings` | Average earnings growth | 3.5% from 2026/27 | Long-run earnings growth assumption | -20% to 20% | Tax table projection; Income escalation |
 | `economic.salaryGrowth` | Salary growth | 3.5% from 2026/27 | In line with average earnings growth | -20% to 20% | Income escalation |
 | `economic.investmentReturn` | Investment return (ISA, GIA) | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Phase 5: asset growth |
-| `economic.pensionReturn` | Pension fund return | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Phase 5: asset growth |
-| `economic.cashReturn` | Cash interest | 3% from 2026/27 | Adviser assumption | -20% to 20% | Phase 5: asset growth |
+| `economic.pensionReturn` | Pension fund return | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Defined contribution pensions |
+| `economic.cashReturn` | Cash interest | 3% from 2026/27 | Adviser assumption | -20% to 20% | Cash accounts |
 | `economic.propertyGrowth` | Property growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Phase 5: asset growth |
 | `economic.rentalGrowth` | Rental growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Phase 3e: property income |
 | `economic.businessGrowth` | Business value growth | 2% from 2026/27 | Adviser assumption | -20% to 20% | Phase 5: asset growth |
@@ -31,10 +31,10 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `incomeTax.personalAllowance` | Personal allowance | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
-| `incomeTax.basicRateLimit` | Basic rate band (above the personal allowance) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
-| `incomeTax.additionalRateThreshold` | Additional rate threshold (taxable income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
-| `incomeTax.personalAllowanceIncomeLimit` | Personal allowance taper starts (adjusted net income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income |
+| `incomeTax.personalAllowance` | Personal allowance | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income; Income tax on savings income |
+| `incomeTax.basicRateLimit` | Basic rate band (above the personal allowance) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income; Income tax on savings income |
+| `incomeTax.additionalRateThreshold` | Additional rate threshold (taxable income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income; Income tax on savings income |
+| `incomeTax.personalAllowanceIncomeLimit` | Personal allowance taper starts (adjusted net income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income; Income tax on savings income |
 | `incomeTax.basicRate` | Basic rate | rate | 0% to 100% |  | Income tax on non-savings income |
 | `incomeTax.higherRate` | Higher rate | rate | 0% to 100% |  | Income tax on non-savings income |
 | `incomeTax.additionalRate` | Additional rate | rate | 0% to 100% |  | Income tax on non-savings income |
@@ -45,14 +45,14 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `savings.startingRateBand` | Starting rate for savings band | £ a year | £0 to £100,000,000 | yes | Phase 3c: savings interest |
-| `savings.startingRate` | Starting rate for savings | rate | 0% to 100% |  | Phase 3c: savings interest |
-| `savings.basicRate` | Savings basic rate | rate | 0% to 100% |  | Phase 3c: savings interest |
-| `savings.higherRate` | Savings higher rate | rate | 0% to 100% |  | Phase 3c: savings interest |
-| `savings.additionalRate` | Savings additional rate | rate | 0% to 100% |  | Phase 3c: savings interest |
-| `savings.personalSavingsAllowanceBasic` | Personal savings allowance: basic rate taxpayer | £ a year | £0 to £100,000,000 | yes | Phase 3c: savings interest |
-| `savings.personalSavingsAllowanceHigher` | Personal savings allowance: higher rate taxpayer | £ a year | £0 to £100,000,000 | yes | Phase 3c: savings interest |
-| `savings.personalSavingsAllowanceAdditional` | Personal savings allowance: additional rate taxpayer | £ a year | £0 to £100,000,000 | yes | Phase 3c: savings interest |
+| `savings.startingRateBand` | Starting rate for savings band | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
+| `savings.startingRate` | Starting rate for savings | rate | 0% to 100% |  | Income tax on savings income |
+| `savings.basicRate` | Savings basic rate | rate | 0% to 100% |  | Income tax on savings income |
+| `savings.higherRate` | Savings higher rate | rate | 0% to 100% |  | Income tax on savings income |
+| `savings.additionalRate` | Savings additional rate | rate | 0% to 100% |  | Income tax on savings income |
+| `savings.personalSavingsAllowanceBasic` | Personal savings allowance: basic rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
+| `savings.personalSavingsAllowanceHigher` | Personal savings allowance: higher rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
+| `savings.personalSavingsAllowanceAdditional` | Personal savings allowance: additional rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
 
 ### Dividends
 
@@ -135,14 +135,15 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
 | `pensions.annualAllowance` | Annual allowance | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
-| `pensions.moneyPurchaseAnnualAllowance` | Money purchase annual allowance | £ a year | £0 to £100,000,000 | yes | Phase 3b: DC pension withdrawals |
+| `pensions.moneyPurchaseAnnualAllowance` | Money purchase annual allowance | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks (FAT-70 finds when it applies) |
 | `pensions.taperThresholdIncome` | Tapered AA: threshold income | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `pensions.taperAdjustedIncome` | Tapered AA: adjusted income | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `pensions.taperMinimumAllowance` | Tapered AA: minimum | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
-| `pensions.lumpSumAllowance` | Lump sum allowance (max tax-free cash) | £ a year | £0 to £100,000,000 | yes | Defined benefit pensions; planned: Phase 3b: DC pension withdrawals |
-| `pensions.lumpSumDeathBenefitAllowance` | Lump sum and death benefit allowance | £ a year | £0 to £100,000,000 | yes | Phase 3b: DC pension withdrawals |
+| `pensions.lumpSumAllowance` | Lump sum allowance (max tax-free cash) | £ a year | £0 to £100,000,000 | yes | Defined benefit pensions; Defined contribution pensions |
+| `pensions.lumpSumDeathBenefitAllowance` | Lump sum and death benefit allowance | £ a year | £0 to £100,000,000 | yes | Defined benefit pensions; Defined contribution pensions; planned: Phase 8: lump sum death benefits |
+| `pensions.smallPotLimit` | Small pot lump sum: most a pot can be | £ a year | £0 to £100,000,000 | yes | Defined contribution pensions |
 | `pensions.reliefBasicAmount` | Gross contributions relievable with no earnings | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
-| `pensions.normalMinimumPensionAge` | Normal minimum pension age | age | 16 to 100, whole |  | Defined benefit pensions; planned: Phase 3b: DC pension withdrawals |
+| `pensions.normalMinimumPensionAge` | Normal minimum pension age | age | 16 to 100, whole |  | Defined benefit pensions; Defined contribution pensions |
 | `pensions.pensionTaxAllowanceThreshold` | Pension Tax Allowance: income up to which the full credit applies | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `pensions.pensionTaxAllowanceTaperEnd` | Pension Tax Allowance: income at which the credit is fully withdrawn | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 

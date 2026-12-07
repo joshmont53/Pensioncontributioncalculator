@@ -13,6 +13,7 @@ export type InvariantName =
   | 'net-equals-gross-minus-tax'
   | 'asset-reconciles'
   | 'asset-continuity'
+  | 'dc-pension-parts'
   | 'liability-reconciles'
   | 'liability-continuity'
   | 'transfers-balance'
@@ -31,8 +32,33 @@ export interface Violation {
 const m = formatMoney;
 const sumOf = <T>(items: T[], f: (t: T) => number) => items.reduce((s, t) => s + f(t), 0);
 
-function assetClosing(a: AssetYear): number {
+function assetClosing(a: Pick<AssetYear, 'opening' | 'growth' | 'charges' | 'contributions' | 'withdrawals' | 'transfersIn' | 'transfersOut'>): number {
   return a.opening + a.growth - a.charges + a.contributions - a.withdrawals + a.transfersIn - a.transfersOut;
+}
+
+/** A DC pension's crystallised and uncrystallised parts (FAT-67): each reconciles, never negative, and together they make the pot. */
+function checkDcParts(y: ProjectionYear, a: AssetYear, out: Violation[]) {
+  const d = a.dcPension;
+  if (!d) return;
+  const moved = { crystallised: d.crystallisedInYear, uncrystallised: -d.crystallisedInYear };
+  nonNegative(out, y.year, a.assetId, { crystallisedInYear: d.crystallisedInYear });
+  for (const k of ['crystallised', 'uncrystallised'] as const) {
+    const p = d[k];
+    nonNegative(out, y.year, `${a.assetId} ${k}`, {
+      opening: p.opening, closing: p.closing, charges: p.charges, contributions: p.contributions,
+      withdrawals: p.withdrawals, transfersIn: p.transfersIn, transfersOut: p.transfersOut,
+    });
+    const expected = assetClosing(p) + moved[k];
+    if (!moneyEqual(p.closing, expected)) {
+      out.push({ invariant: 'dc-pension-parts', year: y.year, subject: a.assetId, message: `${k} part: closing ${m(p.closing)} ≠ ${m(expected)}` });
+    }
+  }
+  for (const f of ['opening', 'growth', 'charges', 'contributions', 'withdrawals', 'transfersIn', 'transfersOut', 'closing'] as const) {
+    const sum = d.crystallised[f] + d.uncrystallised[f];
+    if (!moneyEqual(sum, a[f])) {
+      out.push({ invariant: 'dc-pension-parts', year: y.year, subject: a.assetId, message: `${f}: crystallised ${m(d.crystallised[f])} + uncrystallised ${m(d.uncrystallised[f])} ≠ the pot’s ${m(a[f])}` });
+    }
+  }
 }
 
 function liabilityClosing(l: LiabilityYear): number {
@@ -86,6 +112,8 @@ function checkYear(y: ProjectionYear, out: Violation[]) {
       });
     }
   }
+
+  for (const a of y.assets) checkDcParts(y, a, out);
 
   for (const l of y.liabilities) {
     nonNegative(out, y.year, l.liabilityId, {

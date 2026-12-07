@@ -6,13 +6,24 @@ import { id, timestamp } from './common.js';
 // FAT-159: scenario_events, a scenario's decisions (Phase 7 adds more types).
 // params is JSONB in the database, checked here by a strict schema per event
 // type, on save and when the engine reads it.
+//
+// FAT-68 adds DC pension withdrawal plans: each names its pot (dcPensionId)
+// and starts at an age (triggerKind 'age', triggerValue the age). Unlike the
+// pension choices, the base scenario has them too.
 
-export const SCENARIO_EVENT_TYPES = ['defer_state_pension', 'take_db_pension'] as const;
+export const PENSION_CHOICE_TYPES = ['defer_state_pension', 'take_db_pension'] as const;
+export const DC_WITHDRAWAL_TYPES = ['dc_drawdown', 'dc_ufpls', 'dc_tfc_only', 'dc_small_pot'] as const;
+export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES] as const;
+export type PensionChoiceType = (typeof PENSION_CHOICE_TYPES)[number];
+export type DcWithdrawalType = (typeof DC_WITHDRAWAL_TYPES)[number];
 export const EVENT_TRIGGER_KINDS = ['age', 'tax_year'] as const;
 export type ScenarioEventType = (typeof SCENARIO_EVENT_TYPES)[number];
 
 const MONTHS_MAX = 11; // not-config: months in a year less one
 const MAX_MONEY = 999_999_999_999.99; // not-config: numeric(14,2) range
+export const DC_PLAN_AGE_MIN = 40; // not-config: input limit (scenario_events_dc_withdrawal check)
+export const DC_PLAN_AGE_MAX = 100; // not-config: input limit (scenario_events_dc_withdrawal check)
+export const DC_PLAN_MAX_INCREASE = 0.2; // not-config(not a tax figure): input limit, as for the economic settings
 
 /** Defer the State Pension by a number of years, in place of the record's default. */
 export const DeferStatePensionParamsSchema = z.strictObject({
@@ -44,6 +55,84 @@ export const TakeDbPensionParamsSchema = z
   });
 export type TakeDbPensionParams = z.infer<typeof TakeDbPensionParamsSchema>;
 
+const planAge = (what: string) =>
+  z
+    .number({ error: `Enter the ${what}` })
+    .int(`The ${what} must be whole years`)
+    .min(DC_PLAN_AGE_MIN, `The ${what} must be ${DC_PLAN_AGE_MIN} or more`)
+    .max(DC_PLAN_AGE_MAX, `The ${what} must be ${DC_PLAN_AGE_MAX} or less`);
+const planMoney = (what: string) =>
+  z.number({ error: `Enter ${what}` }).min(0, `${what[0].toUpperCase()}${what.slice(1)} can’t be negative`).max(MAX_MONEY, `${what[0].toUpperCase()}${what.slice(1)} is too large`);
+
+/** How a regular amount rises each year after the plan's first: not at all, with CPI, or at a fixed rate. */
+export const PLAN_INCREASE_TYPES = ['none', 'cpi', 'fixed'] as const;
+export type PlanIncreaseType = (typeof PLAN_INCREASE_TYPES)[number];
+const increase = {
+  increase: z.enum(PLAN_INCREASE_TYPES),
+  increaseRate: z
+    .number({ error: 'Enter the increase' })
+    .min(0, 'The increase can’t be negative')
+    .max(DC_PLAN_MAX_INCREASE, `The increase must be ${DC_PLAN_MAX_INCREASE * 100}% or less`)
+    .nullable(),
+};
+type IncreaseFields = { increase: PlanIncreaseType; increaseRate: number | null };
+function checkIncrease(v: IncreaseFields, ctx: z.RefinementCtx) {
+  if (v.increase === 'fixed' && v.increaseRate == null) ctx.addIssue({ code: 'custom', path: ['increaseRate'], message: 'Enter the increase' });
+  if (v.increase !== 'fixed' && v.increaseRate != null) ctx.addIssue({ code: 'custom', path: ['increaseRate'], message: 'A rate is only for a fixed increase' });
+}
+/** What to crystallise when a plan starts: the whole uncrystallised fund, an amount of it, or (drawdown only) nothing more. */
+export const CRYSTALLISE_CHOICES = ['all', 'amount', 'none'] as const;
+export type CrystalliseChoice = (typeof CRYSTALLISE_CHOICES)[number];
+type CrystalliseFields = { crystallise: CrystalliseChoice; crystalliseAmount: number | null };
+function checkCrystallise(v: CrystalliseFields, ctx: z.RefinementCtx) {
+  if (v.crystallise === 'amount' && !v.crystalliseAmount) ctx.addIssue({ code: 'custom', path: ['crystalliseAmount'], message: 'Enter the amount to crystallise' });
+  if (v.crystallise !== 'amount' && v.crystalliseAmount != null) ctx.addIssue({ code: 'custom', path: ['crystalliseAmount'], message: 'An amount is only for crystallising “an amount”' });
+}
+
+/**
+ * Flexi-access drawdown (FAT-68): when the plan starts, crystallise all or an
+ * amount of the uncrystallised fund (or nothing more) and take its tax-free
+ * cash; then taxable income a year from the crystallised fund, from the start
+ * age to the end age (null: for life).
+ */
+export const DcDrawdownParamsSchema = z
+  .strictObject({
+    crystallise: z.enum(CRYSTALLISE_CHOICES),
+    crystalliseAmount: planMoney('the amount to crystallise').nullable(),
+    annualIncome: planMoney('the income a year'),
+    endAge: planAge('end age').nullable(),
+    ...increase,
+  })
+  .superRefine((v, ctx) => {
+    checkCrystallise(v, ctx);
+    checkIncrease(v, ctx);
+    if (v.crystallise === 'none' && v.annualIncome === 0) ctx.addIssue({ code: 'custom', path: ['annualIncome'], message: 'Enter the income a year, or something to crystallise' });
+  });
+export type DcDrawdownParams = z.infer<typeof DcDrawdownParamsSchema>;
+
+/** Uncrystallised funds pension lump sums (FAT-68): an amount a year from the uncrystallised fund, a quarter of each tax-free. */
+export const DcUfplsParamsSchema = z
+  .strictObject({
+    annualAmount: planMoney('the amount a year').gt(0, 'Enter the amount a year'),
+    endAge: planAge('end age').nullable(),
+    ...increase,
+  })
+  .superRefine(checkIncrease);
+export type DcUfplsParams = z.infer<typeof DcUfplsParamsSchema>;
+
+/** Tax-free cash only (FAT-68): when the plan starts, crystallise all or an amount and take its tax-free cash, with no income. */
+export const DcTfcOnlyParamsSchema = z
+  .strictObject({
+    crystallise: z.enum(['all', 'amount']),
+    crystalliseAmount: planMoney('the amount to crystallise').nullable(),
+  })
+  .superRefine(checkCrystallise);
+export type DcTfcOnlyParams = z.infer<typeof DcTfcOnlyParamsSchema>;
+
+/** Small pot lump sum (FAT-160): the whole pot paid as one lump sum at the start age. Nothing more to choose. */
+export const DcSmallPotParamsSchema = z.strictObject({});
+export type DcSmallPotParams = z.infer<typeof DcSmallPotParamsSchema>;
+
 export const ScenarioEventSchema = z.object({
   id,
   ownerId: id,
@@ -53,6 +142,7 @@ export const ScenarioEventSchema = z.object({
   personId: id.nullable(),
   statePensionId: id.nullable(),
   dbPensionId: id.nullable(),
+  dcPensionId: id.nullable(),
   triggerKind: z.enum(EVENT_TRIGGER_KINDS).nullable(),
   triggerValue: z.number().int().nullable(),
   /** Checked per event type by the schemas above (see eventParams). */
@@ -65,20 +155,46 @@ export type ScenarioEvent = z.infer<typeof ScenarioEventSchema>;
 
 const base = { caseId: id, scenarioId: id, personId: id.nullable().default(null) };
 
-/** Create or replace a scenario's pension choice (every field is saved). */
+const plan = { ...base, dcPensionId: id, triggerKind: z.literal('age').default('age'), triggerValue: planAge('start age') };
+const endAfterStart = (v: { triggerValue: number; params: { endAge: number | null } }, ctx: z.RefinementCtx) => {
+  if (v.params.endAge != null && v.params.endAge < v.triggerValue) ctx.addIssue({ code: 'custom', path: ['params', 'endAge'], message: 'The end age can’t be before the start age' });
+};
+
+/** Create or replace a scenario's pension choice or DC withdrawal plan (every field is saved). */
 export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...base, eventType: z.literal('defer_state_pension'), statePensionId: id, params: DeferStatePensionParamsSchema }),
   z.object({ ...base, eventType: z.literal('take_db_pension'), dbPensionId: id, params: TakeDbPensionParamsSchema }),
+  z.object({ ...plan, eventType: z.literal('dc_drawdown'), params: DcDrawdownParamsSchema }).superRefine(endAfterStart),
+  z.object({ ...plan, eventType: z.literal('dc_ufpls'), params: DcUfplsParamsSchema }).superRefine(endAfterStart),
+  z.object({ ...plan, eventType: z.literal('dc_tfc_only'), params: DcTfcOnlyParamsSchema }),
+  z.object({ ...plan, eventType: z.literal('dc_small_pot'), params: DcSmallPotParamsSchema }),
 ]);
 export type ScenarioEventSave = z.input<typeof ScenarioEventSaveSchema>;
 
-/** A stored event's params, checked for its type; null (with the reason) if they don't fit. */
-export function eventParams(e: Pick<ScenarioEvent, 'eventType' | 'params'>):
+/** A stored event's params, checked for its type. */
+export type EventParams =
   | { ok: true; eventType: 'defer_state_pension'; params: DeferStatePensionParams }
   | { ok: true; eventType: 'take_db_pension'; params: TakeDbPensionParams }
-  | { ok: false; reason: string } {
-  const schema = e.eventType === 'defer_state_pension' ? DeferStatePensionParamsSchema : TakeDbPensionParamsSchema;
-  const r = schema.safeParse(e.params);
+  | { ok: true; eventType: 'dc_drawdown'; params: DcDrawdownParams }
+  | { ok: true; eventType: 'dc_ufpls'; params: DcUfplsParams }
+  | { ok: true; eventType: 'dc_tfc_only'; params: DcTfcOnlyParams }
+  | { ok: true; eventType: 'dc_small_pot'; params: DcSmallPotParams };
+
+const PARAMS_SCHEMAS = {
+  defer_state_pension: DeferStatePensionParamsSchema,
+  take_db_pension: TakeDbPensionParamsSchema,
+  dc_drawdown: DcDrawdownParamsSchema,
+  dc_ufpls: DcUfplsParamsSchema,
+  dc_tfc_only: DcTfcOnlyParamsSchema,
+  dc_small_pot: DcSmallPotParamsSchema,
+} as const satisfies Record<ScenarioEventType, z.ZodType>;
+
+/** A stored event's params, checked for its type; null (with the reason) if they don't fit. */
+export function eventParams(e: Pick<ScenarioEvent, 'eventType' | 'params'>): EventParams | { ok: false; reason: string } {
+  const r = PARAMS_SCHEMAS[e.eventType].safeParse(e.params);
   if (!r.success) return { ok: false, reason: r.error.issues.map((i) => i.message).join('; ') };
-  return { ok: true, eventType: e.eventType, params: r.data } as never;
+  return { ok: true, eventType: e.eventType, params: r.data } as EventParams;
 }
+
+export const isPensionChoice = (t: ScenarioEventType): t is PensionChoiceType => (PENSION_CHOICE_TYPES as readonly string[]).includes(t);
+export const isDcWithdrawal = (t: ScenarioEventType): t is DcWithdrawalType => (DC_WITHDRAWAL_TYPES as readonly string[]).includes(t);

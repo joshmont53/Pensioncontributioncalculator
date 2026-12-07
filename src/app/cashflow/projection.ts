@@ -3,7 +3,7 @@
 
 import {
   cashReserveId, deathTaxYear, project, statePensionAge, taxYearLabel, taxYearOf,
-  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type ScenarioEvent,
+  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type ScenarioEvent,
 } from '@calc/core/cashflow';
 
 export interface ProjectionInputs {
@@ -15,6 +15,8 @@ export interface ProjectionInputs {
   statePensions: StatePension[];
   dbPensions: DbPension[];
   annuities?: Annuity[];
+  dcPensions?: DcPension[];
+  cashAccounts?: CashAccount[];
   /** The case's scenario decisions; the scenario's own are used (never the base's: FAT-159). */
   events?: ScenarioEvent[];
   overrides: AssumptionOverride[];
@@ -23,7 +25,7 @@ export interface ProjectionInputs {
 /** The scenario's projection. */
 export function scenarioProjection(d: ProjectionInputs): Projection {
   return project(
-    { caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions, dbPensions: d.dbPensions, annuities: d.annuities ?? [] },
+    { caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions, dbPensions: d.dbPensions, annuities: d.annuities ?? [], dcPensions: d.dcPensions ?? [], cashAccounts: d.cashAccounts ?? [] },
     { id: d.scenario.id, caseId: d.scenario.caseId, isBase: d.scenario.isBase, events: (d.events ?? []).filter((e) => e.scenarioId === d.scenario.id) },
     { overrides: d.overrides },
   );
@@ -100,8 +102,8 @@ export function yearSummary(y: ProjectionYear, people: Pick<Person, 'id' | 'firs
     tax: row.tax,
     net: row.net,
     taxRate: row.gross > 0 ? row.tax / row.gross : null,
-    saved: h.assetContributions / k,
-    drawn: h.assetWithdrawals / k,
+    saved: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.contributions, 0) / k,
+    drawn: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.withdrawals, 0) / k,
     unfunded: h.unfundedShortfall / k,
     reserves: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.closing, 0) / k,
   };

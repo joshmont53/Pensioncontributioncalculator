@@ -4,8 +4,8 @@
 // the schema, `pnpm typecheck:cashflow` fails on the line for that table.
 
 import type {
-  AgeAtDeathSet, EmploymentDetails, Income, IncomeSave, SelfEmploymentDetails, AssumptionOverride, AssumptionOverrideCreate, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, ClientOpen, Person, PersonCreate,
-  Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave, DbPension, DbPensionSave, Annuity, AnnuitySave, ScenarioEvent, ScenarioEventSave,
+  AgeAtDeathSet, PensionAllowancesSet, EmploymentDetails, Income, IncomeSave, SelfEmploymentDetails, AssumptionOverride, AssumptionOverrideCreate, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, ClientOpen, Person, PersonCreate,
+  Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave, DbPension, DbPensionSave, Annuity, AnnuitySave, Asset, AssetOwnership, DcPensionDetails, CashDetails, ScenarioEvent, ScenarioEventSave,
 } from '@calc/core/cashflow';
 import type { Database } from './database.types';
 import type { Camelize } from './caseConvert';
@@ -33,7 +33,7 @@ export const driftCheck: {
   // baseScenarioName goes to create_case, not to a cases column.
   cases: [MatchesRow<Case, RowOf<'cases'>>, FitsInsert<Omit<CaseCreate, 'baseScenarioName'>, InsertOf<'cases'>>];
   scenarios: [MatchesRow<Scenario, RowOf<'scenarios'>>, FitsInsert<ScenarioCreate, InsertOf<'scenarios'>>];
-  case_person_profiles: [MatchesRow<CasePersonProfile, RowOf<'case_person_profiles'>>, FitsInsert<AgeAtDeathSet, InsertOf<'case_person_profiles'>>];
+  case_person_profiles: [MatchesRow<CasePersonProfile, RowOf<'case_person_profiles'>>, FitsInsert<AgeAtDeathSet, InsertOf<'case_person_profiles'>>, FitsInsert<PensionAllowancesSet, InsertOf<'case_person_profiles'>>];
   assumption_overrides: [MatchesRow<AssumptionOverride, RowOf<'assumption_overrides'>>, FitsInsert<AssumptionOverrideCreate, InsertOf<'assumption_overrides'>>];
   // incomes are written through save_income; its details go to the detail tables.
   incomes: [MatchesRow<Income, RowOf<'incomes'>>, FitsInsert<Omit<IncomeSave, 'employment' | 'selfEmployment'>, InsertOf<'incomes'>>];
@@ -42,6 +42,12 @@ export const driftCheck: {
   client_opens: [MatchesRow<ClientOpen, RowOf<'client_opens'>>, FitsInsert<Pick<ClientOpen, 'clientId'>, InsertOf<'client_opens'>>];
   db_pensions: [MatchesRow<DbPension, RowOf<'db_pensions'>>, FitsInsert<DbPensionSave, InsertOf<'db_pensions'>>];
   annuities: [MatchesRow<Annuity, RowOf<'annuities'>>, FitsInsert<AnnuitySave, InsertOf<'annuities'>>];
+  // assets, asset_ownership and dc_pension_details are written through save_dc_pension
+  assets: [MatchesRow<Asset, RowOf<'assets'>>, FitsInsert<Pick<Asset, 'caseId' | 'clientId' | 'name' | 'currentValue' | 'valueAsAt' | 'growthRate' | 'annualCharge'>, InsertOf<'assets'>>];
+  asset_ownership: [MatchesRow<AssetOwnership, RowOf<'asset_ownership'>>, FitsInsert<Pick<AssetOwnership, 'assetId' | 'caseId' | 'clientId' | 'personId' | 'share'>, InsertOf<'asset_ownership'>>];
+  dc_pension_details: [MatchesRow<DcPensionDetails, RowOf<'dc_pension_details'>>, FitsInsert<Pick<DcPensionDetails, 'assetId' | 'caseId' | 'pensionType' | 'crystallisedValue' | 'tfcRate' | 'protectedPensionAge'>, InsertOf<'dc_pension_details'>>];
+  // cash_details is written through save_cash_account (FAT-73)
+  cash_details: [MatchesRow<CashDetails, RowOf<'cash_details'>>, FitsInsert<Pick<CashDetails, 'assetId' | 'caseId' | 'accountType' | 'interestRate' | 'isCashIsa'>, InsertOf<'cash_details'>>];
   // params is JSONB (Json in the types), checked by Zod per event type, so it's left out of the column match
   scenario_events: [MatchesRow<Omit<ScenarioEvent, 'params'>, Omit<RowOf<'scenario_events'>, 'params'>>, FitsInsert<ScenarioEventSave, InsertOf<'scenario_events'>>];
   state_pensions: [MatchesRow<StatePension, RowOf<'state_pensions'>>, FitsInsert<StatePensionSave, InsertOf<'state_pensions'>>];
@@ -52,7 +58,7 @@ export const driftCheck: {
   relationships: [true, true],
   cases: [true, true],
   scenarios: [true, true],
-  case_person_profiles: [true, true],
+  case_person_profiles: [true, true, true],
   assumption_overrides: [true, true],
   incomes: [true, true],
   employment_details: [true, true],
@@ -61,5 +67,9 @@ export const driftCheck: {
   state_pensions: [true, true],
   db_pensions: [true, true],
   annuities: [true, true],
+  assets: [true, true],
+  asset_ownership: [true, true],
+  dc_pension_details: [true, true],
+  cash_details: [true, true],
   scenario_events: [true, true],
 };

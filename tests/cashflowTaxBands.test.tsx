@@ -67,21 +67,21 @@ describe('the bands, at each edge', () => {
   it('£110,000: the allowance falls to £7,570 and the taper shows over £100,000 to £110,000', () => {
     const pic = annOn(110_000);
     expect(zones(pic)).toEqual([['nil', 0, 7_570], ['basic', 7_570, 45_270], ['higher', 45_270, 110_000]]);
-    expect(pic.taper).toEqual({ from: 100_000, to: 110_000 });
+    expect(pic.taper).toEqual({ from: 100_000, to: 110_000, effective: expect.closeTo(0.6) });
     expect(pic.thresholds).toEqual([0, 7_570, 45_270, 100_000]);
   });
 
   it('£125,140: no allowance left; the taper spans £100,000 to £125,140', () => {
     const pic = annOn(125_140);
     expect(zones(pic)).toEqual([['basic', 0, 37_700], ['higher', 37_700, 125_140]]);
-    expect(pic.taper).toEqual({ from: 100_000, to: 125_140 });
+    expect(pic.taper).toEqual({ from: 100_000, to: 125_140, effective: expect.closeTo(0.6) });
     expect(pic.thresholds).toEqual([0, 37_700, 100_000]);
   });
 
   it('£150,000: £24,860 at the additional rate; the taper stops at £125,140', () => {
     const pic = annOn(150_000);
     expect(zones(pic)).toEqual([['basic', 0, 37_700], ['higher', 37_700, 125_140], ['additional', 125_140, 150_000]]);
-    expect(pic.taper).toEqual({ from: 100_000, to: 125_140 });
+    expect(pic.taper).toEqual({ from: 100_000, to: 125_140, effective: expect.closeTo(0.6) });
     expect(pic.thresholds).toEqual([0, 37_700, 100_000, 125_140]);
   });
 

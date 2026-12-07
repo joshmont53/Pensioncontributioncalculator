@@ -1,0 +1,74 @@
+{
+  "id": "projection-038",
+  "title": "Retiree using the starting rate for savings: £14,000 annuity and £8,000 interest (£160,000 at 5%)",
+  "phase": "3c",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1956-04-06",
+        "sex": "female"
+      }
+    ],
+    "incomes": [],
+    "annuities": [
+      {
+        "id": "acme",
+        "person": "ann",
+        "annualAmount": 14000,
+        "amountAsAt": "2026-04-06"
+      }
+    ],
+    "cashAccounts": [
+      {
+        "id": "saver",
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ],
+        "balance": 160000,
+        "interestRate": 0.05
+      }
+    ]
+  },
+  "expected": {
+    "ann.annuity": 14000,
+    "ann.savingsInterest": 8000,
+    "ann.grossIncome": 22000,
+    "ann.incomeTax": 286,
+    "ann.savingsPersonalAllowance": 0,
+    "ann.startingRateAvailable": 3570,
+    "ann.startingRateAmount": 3570,
+    "ann.personalSavingsAllowance": 1000,
+    "ann.personalSavingsAllowanceUsed": 1000,
+    "ann.savingsBasicRateTax": 686,
+    "ann.savingsTax": 686,
+    "ann.nationalInsurance": 0,
+    "ann.totalTax": 972,
+    "ann.netIncome": 21028,
+    "saver.opening": 160000,
+    "saver.interest": 8000,
+    "saver.closing": 168000,
+    "household.externalIncome": 14000,
+    "household.cashReserves": 13028
+  },
+  "workings": [
+    "Ann is 70. The annuity, £14,000, is pension income with no National Insurance: (£14,000 − £12,570) × 20% = £286.",
+    "Interest: £160,000 × 5% = £8,000, added to the account (£168,000 at the year end).",
+    "Starting rate band: £5,000 − £1,430 of non-savings taxable income = £3,570 at 0%.",
+    "Personal savings allowance: taxable income £1,430 + £8,000 = £9,430, all in the basic rate band, so £1,000 at 0%.",
+    "The rest, £8,000 − £3,570 − £1,000 = £3,430, at 20% = £686.",
+    "Total tax £286 + £686 = £972; gross £22,000, net £21,028.",
+    "The interest stays in the account, so £21,028 − £8,000 = £13,028 is saved to the cash reserve."
+  ],
+  "source": "Savings income is taxed after non-savings income (ITA 2007 s16): any personal allowance left, then the starting rate for savings (0% on up to £5,000, reduced £1 for £1 by non-savings taxable income: ITA 2007 ss7, 12), then the personal savings allowance (£1,000 if none of the income is in the higher rate band, £500 if some is, £0 if some is in the additional rate band: ITA 2007 ss12A, 12B), then the savings rates (2026/27: 20%, 40%, 45%; 2027/28: 24%, 44%, 49%, Budget 2026 OOTLAR; docs/cashflow/tax-tables.md). Cash ISA interest is tax-free (ITTOIA 2005 s694; ISA Regulations 1998). Interest is the balance on 6 April × the rate and stays in the account; each owner is taxed on their share (FAT-73). Income tax: personal allowance £12,570 (frozen to 2030/31), tapered by £1 for every £2 of adjusted net income above £100,000; basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income above £125,140 (ITA 2007 ss6, 10, 35, 58). Class 1: primary threshold £12,570, 8% to the upper earnings limit £50,270, 2% above (SSCBA 1992 s8). Annuities in payment are pension income (ITEPA 2003 Part 9) with no National Insurance.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-07"
+  }
+}

@@ -1,3 +1,4 @@
+import type { MpaaStatus } from '../dcPension/mpaa.js';
 // The engine's output contract, version 1 (FAT-43, decision A).
 // `project(caseFacts, scenario, config)` (Phase 2) returns a Projection. The
 // year drill-down, charts, invariant checks and later the AI all read this.
@@ -8,6 +9,9 @@
 
 import type { IncomeTaxResult, IncomeTaxSettings } from '../tax/incomeTax.js';
 import type { NationalInsuranceResult, NationalInsuranceSettings } from '../tax/nationalInsurance.js';
+import type { DcPotParts } from '../dcPension/fund.js';
+import type { SavingsTaxResult, SavingsTaxSettings } from '../tax/savings.js';
+import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 
 export interface PersonYear {
   personId: string;
@@ -21,6 +25,8 @@ export interface PersonYear {
   netIncome: number;
   /** How the tax was worked out (people with income; FAT-61's tax-band visual reads this). */
   taxDetail?: PersonTaxDetail;
+  /** Set from the tax year the money purchase annual allowance is triggered (FAT-70), for Phase 4's contribution checks. */
+  mpaa?: MpaaStatus;
 }
 
 export interface PersonTaxDetail {
@@ -31,6 +37,9 @@ export interface PersonTaxDetail {
   nationalInsurance: NationalInsuranceResult;
   /** The NI rates and thresholds used, for showing them beside the figures. */
   nationalInsuranceSettings: NationalInsuranceSettings;
+  /** Income tax on savings interest (FAT-72), when there is taxable interest; stacked above `incomeTax`. */
+  savingsTax?: SavingsTaxResult;
+  savingsTaxSettings?: SavingsTaxSettings;
 }
 
 /** One asset (cash, ISA, GIA, pension, property, ...) for one year. */
@@ -51,6 +60,36 @@ export interface AssetYear {
   transfersIn: number;
   transfersOut: number;
   closing: number;
+  /** Whose it is this year, and what to call it (DC pensions; the cash reserves are named by their id). */
+  personId?: string;
+  label?: string;
+  /** A defined contribution pension (FAT-67): its two parts, which add up to the figures above. */
+  dcPension?: DcPensionAssetDetail;
+  /** A cash account (FAT-73): its interest is the growth above, and stays in the account. */
+  cashAccount?: CashAccountAssetDetail;
+}
+
+export interface CashAccountAssetDetail {
+  cashAccountId: string;
+  accountType: CashAccountType;
+  isCashIsa: boolean;
+  /** The interest rate used this year, and where it came from. */
+  interestRate: number;
+  rateSource: 'setting' | 'own';
+  /** Who owns it this year, and their shares (the interest is split the same way). */
+  owners: CashOwner[];
+}
+
+export interface DcPensionAssetDetail extends DcPotParts {
+  dcPensionId: string;
+  /** The person it was inherited from (it passes to the surviving client on death until Phase 8); null for the holder's own. */
+  inheritedFrom: string | null;
+  /** Growth rate and charge used this year, and where the rate came from. */
+  growthRate: number;
+  growthSource: 'setting' | 'own';
+  chargeRate: number;
+  /** The date money can first be taken (null: not in the projection); inherited pots can be drawn on at any age. */
+  accessibleFrom: string | null;
 }
 
 export interface LiabilityYear {
@@ -96,8 +135,12 @@ export interface AuditLine {
   statePensionId?: string;
   /** The defined benefit pension a line comes from (FAT-64). */
   dbPensionId?: string;
+  /** The cash account a line comes from (FAT-73). */
+  cashAccountId?: string;
   /** The annuity a line comes from (FAT-65). */
   annuityId?: string;
+  /** The defined contribution pension a line comes from (FAT-67). */
+  dcPensionId?: string;
   assetId?: string;
   liabilityId?: string;
   explanation?: string;

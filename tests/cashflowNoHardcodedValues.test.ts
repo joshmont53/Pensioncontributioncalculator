@@ -12,7 +12,7 @@ import { ECONOMIC_ASSUMPTIONS, TAX_KEYS, TAX_TABLE, type TaxKeyDef } from '@calc
 
 const ROOT = 'packages/core/src/cashflow';
 /** Where tax figures, economic defaults and life tables are meant to live. */
-const DATA_FILES = new Set(['taxTables/data.ts', 'taxTables/sources.ts', 'config/economic.ts', 'lifeExpectancy/onsCohort.ts', 'statePension/spaTables.ts', 'statePension/rules.ts', 'dbPension/rules.ts']);
+const DATA_FILES = new Set(['taxTables/data.ts', 'taxTables/sources.ts', 'config/economic.ts', 'lifeExpectancy/onsCohort.ts', 'statePension/spaTables.ts', 'statePension/rules.ts', 'dbPension/rules.ts', 'dcPension/rules.ts', 'lumpSumAllowance/rules.ts']);
 /** Plain arithmetic: nothing, one, halves and percentages. */
 const ALLOWED = new Set([0, 1, 2, 100]);
 

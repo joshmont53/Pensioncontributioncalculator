@@ -207,11 +207,13 @@ The forms check the same rules first, with names in the message (`relationshipIs
 |---|---|---|---|
 | case_id, person_id | uuid not null | 1 | unique together |
 | age_at_death | smallint | 1 | null means use the ONS default for DOB and sex. Scenarios can override (the `death` event) |
-| lsa_used | numeric(14,2) default 0 | 3b | tax-free cash already taken before the valuation date |
-| lsdba_used | numeric(14,2) default 0 | 3b | |
-| pension_protection | text check in ('none','fp2012','fp2014','fp2016','ip2014','ip2016','enhanced','primary') | 3b | |
-| protected_amount | numeric(14,2) | 3b | protected LTA or lump sum, depending on the type |
-| mpaa_triggered_on | date | 3b | if already triggered before the model |
+| lsa_used | numeric(14,2) not null default 0, ≥ 0 | 3b | Lump Sum Allowance used before the case's first year (FAT-69, built) |
+| lsdba_used | numeric(14,2) not null default 0, ≥ 0 | 3b | Lump Sum and Death Benefit Allowance used before then (FAT-69, built) |
+| pension_protection | text not null default 'none', check in ('none','fp2012','fp2014','fp2016','ip2014','ip2016','primary','enhanced','other') | 3b | FAT-69, built |
+| protected_amount | numeric(14,2) > 0 | 3b | individual protection only: the protected amount on the certificate (FAT-69, built) |
+| protected_lsa, protected_lsdba | numeric(14,2) > 0 | 3b | primary, enhanced and other only: both allowances from the certificate, LSDBA ≥ LSA (FAT-69, built) |
+| mpaa_triggered_on | date, ≥ 2015-04-06 | 3b | if triggered before the model (FAT-70, built) |
+| small_pots_taken | smallint not null default 0, 0 to 3 | 3b | personal small pot lump sums taken before the case (FAT-160, built) |
 | section24_finance_costs_bf | numeric(14,2) default 0 | 3e | unused finance costs brought forward |
 | capital_losses_bf | numeric(14,2) default 0 | 3h | |
 | nrb_used_by_late_spouse_pct / rnrb_used_by_late_spouse_pct | numeric(7,6) | 8 | only if the person's spouse has already died |
@@ -221,6 +223,16 @@ The forms check the same rules first, with names in the message (`relationshipIs
 - `client_id` is carried so composite foreign keys `(case_id, client_id) → cases` and `(person_id, client_id) → people` stop a profile mixing a case from one household with a person from another (`cases` gained `unique (id, client_id)` for this). Deleting the case or the person removes the profile.
 - A row is created only when something is overridden; the app upserts on `(case_id, person_id)` (`profiles.setAgeAtDeath`). "Use ONS default" sets `age_at_death` back to null.
 - `clone_case` copies the profiles (same `person_id`), so a cloned case keeps its overrides and they can then change independently.
+
+**As built (FAT-69,** migration `20261207030000_lump_sum_allowances.sql`, tests `supabase/tests/lump_sum_allowances.sql`**):**
+- The lump sum allowance columns above. `case_person_profiles_protection_figures` makes each protection carry exactly the figures it uses: individual protection the protected amount; primary, enhanced and other both allowances (LSDBA at least the LSA); fixed protection and none, no figures. `clone_case` copies them.
+- The app upserts only these columns on `(case_id, person_id)` (`profiles.setPensionAllowances`), so the age at death is kept, and the age at death upsert keeps them.
+- **The engine** (`packages/core/src/cashflow/lumpSumAllowance/`): each person's allowances are the standard ones (settings `pensions.lumpSumAllowance` and `pensions.lumpSumDeathBenefitAllowance`, for the year) unless a protection sets them: fixed protection 2012/2014/2016 £450,000 and £1,800,000 / £375,000 and £1,500,000 / £312,500 and £1,250,000; individual protection 2014/2016 a quarter of the protected amount up to £375,000 / £312,500, and the protected amount up to £1,500,000 / £1,250,000; primary, enhanced and other from the certificate. A protection never lowers them below the standard ones. These figures are statutory data with their sources in `lumpSumAllowance/rules.ts`.
+- Every tax-free lump sum uses the same amount of both allowances, so the most still available is the lower of what's left of each, starting from what was used before the model. A person's pensions use it in date order: DC withdrawals at the start of the year (pots in the order they were added), then DB tax-free cash at each scheme's start date.
+- Over the allowance: tax-free cash on crystallising is cut to what's left and the rest of the amount goes into drawdown (none when nothing's left); an UFPLS is taxed on the part of its tax-free quarter not covered; a DB scheme's tax-free cash is cut to what's left, so less pension is given up. Each is explained on its lines, with a warning the first time, and a "Lump Sum Allowance" note in each year tax-free cash is paid says what's used and left.
+- No UFPLS for someone with primary or enhanced protection whose protected lump sum is over £375,000 (PTM063300): their UFPLS plans aren't used, with a warning.
+- **MPAA trigger (FAT-70,** migration `20261207040000_mpaa_trigger.sql`**):** `mpaa_triggered_on` (null: not triggered before the model), saved with the allowances and copied by `clone_case`. The engine (`dcPension/mpaa.ts`) sets `PersonYear.mpaa` ({ triggeredOn, how }) from the tax year it applies: from the profile date, or from 6 April of the first year a DC withdrawal pays drawdown income or an UFPLS (HMRC PTM056520), with a "Triggers the MPAA" event and a warning. Tax-free cash alone, the State Pension, DB pensions and annuities don't trigger it; small pot lump sums aren't modelled yet (FAT-160). Phase 4 checks contributions against it; nothing is stored.
+- Not modelled: transitional tax-free amount certificates (enter the certificate's figure as the amount used), scheme-specific tax-free cash above the allowance, and lump sum death benefits (Phase 8).
 
 **Life expectancy and the year axis (FAT-48,** `packages/core/src/cashflow/lifeExpectancy/`, `timeline.ts`**):**
 - **Default:** ONS *Expectation of life, principal projection, UK*, 2024-based, **cohort** eₓ (published 15 May 2026), embedded as `onsCohort.ts`, years 2024 to 2060 and exact ages 0 to 100, generated by `scripts/cashflow/ons_cohort_life_tables.py` from the ONS workbook (`ukppp24ex.xlsx`). Source: https://www.ons.gov.uk/peoplepopulationandcommunity/birthsdeathsandmarriages/lifeexpectancies/datasets/expectationoflifeprincipalprojectionunitedkingdom. When ONS publishes a new edition, rerun the script and update the sample-figure tests.
@@ -389,6 +401,23 @@ One-to-one detail tables (PK = FK = `asset_id`, plus `owner_id`):
 | `business_details` | 5 | business_type, valuation_basis |
 | `tangible_details` | 5 | tangible_type (depreciation = negative growth_rate) |
 
+**As built (FAT-67,** migrations `20261207010000_assets.sql` and `20261207011000_check_asset_rules_branches.sql`, tests `supabase/tests/assets.sql`**):** the DC pension part only. (A first migration, `20261207000000_dc_pensions.sql`, made a separate `dc_pensions` table; the next one drops it, unused, in favour of this design.)
+- `asset_types` is seeded with one row, `dc_pension` (category pension, growth from `economic.pensionReturn`). Signed-in users can read it; changes ship as migrations.
+- `assets` as above, plus `client_id`, `value_as_at date not null` (the date of the value; the engine takes it as the value on 6 April of the first tax year) and `annual_charge numeric(9,6)` (0 to 10%, a share of the value after growth; null = none). `growth_rate` is limited to −20% to 20%. `name` is the provider or scheme. There is **no `is_system_reserve` yet**: it comes with the cash reserve (Phase 3c).
+- `asset_ownership` also carries `case_id` and `client_id` (for the clone guard and RLS checks); `share numeric(7,6)` in (0, 1]. Deleting a person who owns an asset is refused.
+- `dc_pension_details`: `pension_type` (default personal), `crystallised_value` (≤ the fund value), `tfc_rate` **nullable** (null = the standard rate; a protected rate in (0, 1], used from FAT-69), `protected_pension_age` 40 to 60. There is no `uncrystallised_value` column: it is the fund value less the crystallised value.
+- Deferred constraint triggers (`check_asset_rules()`) check at commit that shares total 1, a pension has exactly one owner, a pension has its details row, and the crystallised value isn't more than the fund value.
+- `save_dc_pension(p_id, p_asset, p_person_id, p_details)` saves all three rows in one transaction; the app always uses it. Deleting the asset deletes its ownership and details.
+- `clone_case` copies assets, their ownership and details (step 9).
+
+**As built (FAT-73,** migration `20261207060000_cash_accounts.sql`, tests `supabase/tests/cash_accounts.sql`**):** cash accounts, so savings interest can be taxed (Phase 3c). Interest comes from the account's balance and rate; savings interest isn't entered as an income record.
+- `asset_types` gains `cash_account` (category cash, interest from `economic.cashReturn`).
+- `cash_details`: `account_type` check (current, easy_access, notice, fixed_term; default easy_access), `interest_rate numeric(9,6)` 0 to 20%, nullable (null = the cash interest setting), `is_cash_isa boolean` default false. The interest rate lives here, not in `assets.growth_rate`: for cash, `assets.growth_rate` and `annual_charge` must be null. Not built yet: the access, emergency fund, minimum balance and `joint_tenancy` columns (Phase 5); on death a share passes to the other living owners in proportion to their shares, else to the surviving client.
+- `check_asset_rules()` gains a cash branch: the details row is required, the growth and charge columns are null, and a cash ISA has exactly one owner. A joint account has two or more owners whose shares total 1.
+- `save_cash_account(p_id, p_asset, p_owners, p_details)` saves the asset, its owners (`[{person_id, share}]`, replacing the old ones) and its details in one transaction.
+- `clone_case` copies `cash_details` too (step 9).
+- The engine (`cash/accounts.ts`, `projection/project.ts`): each year's interest is the balance on 6 April × the rate. It stays in the account and each owner's share is their savings income (FAT-72), or tax-free in a cash ISA. A share owned by someone who isn't a client is added to the account but not taxed (with a warning). The cash reserve (`is_system_reserve`) is still the engine's own, not stored.
+
 **`bond_premiums`** (Phase 3i): `asset_id`, `premium_date`, `amount`, `segments smallint`, `withdrawals_to_date numeric`, `previous_gains numeric`. There is one row per premium (top-up), because the 5% allowance and the years for top-slicing run per premium.
 
 **`subscription_lots`** (Phase 3j): `asset_id`, `lot_type` check (vct, eis, seis), `subscription_date`, `amount`, `relief_rate`, `claim_tax_year`, `carry_back boolean`.
@@ -425,7 +454,7 @@ Checks: a forecast and pre-2016 amounts are never both set, and there is always 
 | increase_type / _rate / _cap | as revaluation | Once paid, each April after it starts |
 | early_retirement_factor / late_retirement_factor | numeric(7,6) | % a year, simple, pro rata by month |
 | commutation_factor | numeric(6,2) > 0 | £ of cash per £1 a year of pension given up. Needed for tax-free cash |
-| tax_free_cash | text (none, maximum, amount) + `tax_free_cash_amount` | Maximum is the HMRC limit, 25% of (20 × the pension left + the cash). Every choice is capped at the Lump Sum Allowance setting, with a warning |
+| tax_free_cash | text (none, maximum, amount) + `tax_free_cash_amount` | Maximum is the HMRC limit, 25% of (20 × the pension left + the cash). Every choice is capped at what's left of the person's Lump Sum Allowance when it starts (FAT-69), with a warning, so less pension is given up |
 | survivor_rate | numeric 0–1 | Used from Phase 8 |
 | cetv / cetv_as_at | numeric(14,2) / date | Both or neither. Shown on the balance sheet only |
 
@@ -500,7 +529,7 @@ A single table with a few category-specific nullable columns (with check constra
 
 **`funding_priority_overrides`** (Phase 6): `scenario_id`, `asset_id`, `priority smallint`, `minimum_balance`, `excluded boolean`. Used for the custom order and per-asset floors.
 
-### 4.6 Scenario events (pension choices built in FAT-159; the rest in Phase 7; `death` in Phase 8)
+### 4.6 Scenario events (pension choices built in FAT-159, DC withdrawal plans in FAT-68; the rest in Phase 7; `death` in Phase 8)
 
 **As built (FAT-159,** migrations `20261206040000_scenario_events.sql` and `20261206041000_clone_case_scheme_variable.sql`, tests `supabase/tests/scenario_events.sql`**):** brought forward from Phase 7 for the pension choices only. A pension record holds the facts and a default choice; a scenario other than the base can make a different one.
 
@@ -513,6 +542,21 @@ A single table with a few category-specific nullable columns (with check constra
 - Copied by `duplicate_scenario` (same pensions) and `clone_case` (pointed at the copied scenarios and pensions; archived scenarios aren't copied, so neither are their choices).
 - **The base scenario always uses the records' defaults.** The engine ignores a scenario's choices while it is the base (it can become the base later), with a warning. A choice whose params don't fit, for a DB scheme already being paid, or for tax-free cash with no commutation factor, is not used, with a warning.
 - The engine swaps the chosen values into the pension facts before planning (`projection/choices.ts`), so the State Pension and DB calculations are unchanged, and adds a "Scenario choice" note in the first year.
+
+**As built (FAT-68,** migrations `20261207020000_dc_withdrawal_plans.sql` and `20261207021000_dc_withdrawal_check_nulls.sql`, tests `supabase/tests/dc_withdrawal_plans.sql`**):** DC pension withdrawal plans, also brought forward from Phase 7. A pot's record holds facts only; how money is taken from it is a scenario decision, and **the base scenario has plans too** (a pot has no default plan).
+
+| event_type | Record (real FK, cascade) | params |
+|---|---|---|
+| `dc_drawdown` | `dc_pension_id` | `crystallise` (all, amount, none), `crystalliseAmount`, `annualIncome` (gross, the first year's), `endAge` (null: for life), `increase` (none, cpi, fixed), `increaseRate` |
+| `dc_ufpls` | `dc_pension_id` | `annualAmount` (gross, the first year's), `endAge`, `increase`, `increaseRate` |
+| `dc_tfc_only` | `dc_pension_id` | `crystallise` (all, amount), `crystalliseAmount` |
+| `dc_small_pot` | `dc_pension_id` | none (FAT-160): the whole pot as one lump sum at the age; at most one per pot per scenario (`scenario_events_one_small_pot`) |
+
+- `dc_pension_id` (rather than the planned general `asset_id`) has the foreign key `(dc_pension_id, case_id)` → `dc_pension_details (asset_id, case_id)`, so a plan can only name a DC pension in its own case; deleting the pension deletes its plans.
+- A plan starts at an age: `trigger_kind = 'age'`, `trigger_value` 40 to 100 (the end age is in params). Any number of plans per pot per scenario.
+- Copied by `duplicate_scenario` and `clone_case` (step 9, with each pot).
+- The engine (`dcPension/withdrawals.ts`): ages are on 6 April; withdrawals come off at the start of the year, before growth; crystallisations, then UFPLS, then drawdown income, then a small pot; each capped at what's in its part of the pot.
+- **Small pots (FAT-160,** migration `20261207050000_small_pots.sql`, tests `supabase/tests/small_pots.sql`; HMRC PTM063700**):** paid in the first tax year the member is the age on 6 April, if the pot is then no more than `pensions.smallPotLimit` (£10,000) and they can draw on it; never moved later. A quarter of the uncrystallised part is tax-free, the rest and all the crystallised part is pension income; it uses none of the Lump Sum Allowance and doesn't trigger the MPAA. Personal pots (SIPP, personal, GPP, other) count towards 3 in a lifetime, starting from `case_person_profiles.small_pots_taken`; workplace and SSAS pots are occupational and not counted. A plan that can't be paid is skipped with a warning (never paid another way).
 
 Phase 7's planned design:
 
@@ -559,8 +603,8 @@ Phase 7's planned design:
 | 2b | FAT-152 | client_opens, mark_client_opened() |
 | 2 | FAT-20 | incomes, employment_details, self_employment_details, save_income() |
 | 3a | FAT-21 | state_pensions (FAT-63, built), db_pensions (FAT-64, built), annuities (FAT-65, built) |
-| 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details; profile columns (LSA, protection, MPAA) |
-| 3c | FAT-23 | cash_details |
+| 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details, save_dc_pension() (FAT-67, built); profile columns (LSA, protection: FAT-69, built; MPAA trigger: FAT-70, built) |
+| 3c | FAT-23 | asset_types `cash_account`, cash_details, save_cash_account() (FAT-73, built) |
 | 3d | FAT-24 | investment_details |
 | 3e | FAT-25 | rental_details, property_details; profile column (Section 24 b/f) |
 | 3f | FAT-26 | contributions |
@@ -571,7 +615,7 @@ Phase 7's planned design:
 | 4 | FAT-31 | outgoings, outgoing_shares, gift_details, liabilities, liability_ownership, protection_policies, policy_lives, pension_input_history |
 | 5 | FAT-32 | business_details, tangible_details; Cash Reserve per person |
 | 6 | FAT-33 | funding_strategies, funding_priority_overrides |
-| 7 | FAT-34 | scenario_events (pension choices brought forward in FAT-159, built); the other event types |
+| 7 | FAT-34 | scenario_events (pension choices brought forward in FAT-159 and DC withdrawal plans in FAT-68, built); the other event types |
 | 8 | FAT-35 | asset_iht_details, beneficiary_nominations, estate_distributions, lifetime_gifts; profile columns (late spouse NRB/RNRB) |
 | 10 | FAT-37 | assumption_presets, assumption_preset_values |
 

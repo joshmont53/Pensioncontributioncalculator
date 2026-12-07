@@ -84,6 +84,9 @@ const calls = (r: CashFlowRepository): Calls => ({
     listAll: () => r.profiles.listAll(),
     listByCase: () => r.profiles.listByCase(ID),
     setAgeAtDeath: () => r.profiles.setAgeAtDeath({ caseId: ID, clientId: ID, personId: ID2, ageAtDeath: 90 }),
+    setPensionAllowances: () => r.profiles.setPensionAllowances({
+      caseId: ID, clientId: ID, personId: ID2, lsaUsed: 1, lsdbaUsed: 1, pensionProtection: 'ip2014', protectedAmount: 1_400_000, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: '2022-05-01', smallPotsTaken: 1,
+    }),
   },
   incomes: {
     listAll: () => r.incomes.listAll(),
@@ -106,6 +109,18 @@ const calls = (r: CashFlowRepository): Calls => ({
     listByCase: () => r.annuities.listByCase(ID),
     save: () => r.annuities.save(null, { caseId: ID, clientId: ID, personId: ID2, provider: 'Live check', annualAmount: 1, amountAsAt: '2026-11-01' }),
     delete: () => r.annuities.delete(ID),
+  },
+  dcPensions: {
+    listAll: () => r.dcPensions.listAll(),
+    listByCase: () => r.dcPensions.listByCase(ID),
+    save: () => r.dcPensions.save(null, { caseId: ID, clientId: ID, personId: ID2, provider: 'Live check', fundValue: 1, valueAsAt: '2026-11-01' }),
+    delete: () => r.dcPensions.delete(ID),
+  },
+  cashAccounts: {
+    listAll: () => r.cashAccounts.listAll(),
+    listByCase: () => r.cashAccounts.listByCase(ID),
+    save: () => r.cashAccounts.save(null, { caseId: ID, clientId: ID, name: 'Live check', balance: 1, valueAsAt: '2026-11-01', owners: [{ personId: ID2, share: 1 }] }),
+    delete: () => r.cashAccounts.delete(ID),
   },
   scenarioEvents: {
     listAll: () => r.scenarioEvents.listAll(),
@@ -145,7 +160,17 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
     expect(methods(all)).toEqual(methods(repo));
   });
 
-  const cases = Object.entries(all).flatMap(([g, ms]) => Object.entries(ms).map(([m, fn]) => [`${g}.${m}`, fn] as const));
+  // extra calls for request shapes a method sends besides the one above
+  const extra = [
+    ['scenarioEvents.save (a DC withdrawal plan, FAT-68)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'dc_ufpls', personId: ID2, dcPensionId: ID2, triggerValue: 60,
+      params: { annualAmount: 10_000, endAge: null, increase: 'none', increaseRate: null },
+    })],
+    ['cashAccounts.save (joint, FAT-73)', () => repo.cashAccounts.save(ID, {
+      caseId: ID, clientId: ID, name: 'Live check', balance: 1, valueAsAt: '2026-11-01', interestRate: 0.04, owners: [{ personId: ID, share: 0.6 }, { personId: ID2, share: 0.4 }],
+    })],
+  ] as const;
+  const cases = [...Object.entries(all).flatMap(([g, ms]) => Object.entries(ms).map(([m, fn]) => [`${g}.${m}`, fn] as const)), ...extra];
   it.each(cases)('%s is accepted by the API (refused only for being signed out)', async (_name, fn) => {
     const outcome = await fn().then(
       () => 'succeeded signed out',

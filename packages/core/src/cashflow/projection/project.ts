@@ -7,17 +7,27 @@
 // Years run from the case's first tax year to the last client's final year
 // (the timeline, FAT-48). Each year, in order:
 //   1. opening   each client's cash reserve opens at last year's closing
-//   2. growth    nil until Phase 5 (asset growth)
-//   3. flows     incomes, annualised and escalated (FAT-55), State Pension
-//                (FAT-63), defined benefit pensions (FAT-64) and annuities
-//                (FAT-65): pensions and annuities are taxed as non-savings
-//                income with no NI; tax-free cash isn't taxed
-//   4. tax       income tax (FAT-57) and National Insurance (FAT-58), per person
-//   5. surplus   net income less outgoings (none until Phase 4) goes into the
+//   2. withdrawals  the scenario's DC pension withdrawal plans (FAT-68) take
+//                crystallisations, UFPLS and drawdown income from each pot at
+//                the start of the year
+//   3. growth    defined contribution pensions grow at their rate on what's
+//                left, less charges (FAT-67); cash accounts earn interest on
+//                their opening balance, which stays in the account (FAT-73);
+//                other assets from Phase 5
+//   4. flows     incomes, annualised and escalated (FAT-55), State Pension
+//                (FAT-63), defined benefit pensions (FAT-64), annuities
+//                (FAT-65) and DC withdrawals: pensions and annuities are taxed
+//                as non-savings income with no NI; tax-free cash isn't taxed
+//   5. tax       income tax on non-savings income (FAT-57) and on savings
+//                interest (FAT-72), and National Insurance (FAT-58), per person
+//   6. surplus   net income less outgoings (none until Phase 4), less interest
+//                left in cash accounts, goes into the
 //                person's cash reserve; a shortfall comes out of it, and what
 //                it can't cover is shown as unfunded
-//   6. closing   and, in a client's final year, their reserve passes to the
-//                surviving client (estate rules and IHT from Phase 8)
+//   7. closing   and, in a client's final year, their reserve and DC pensions
+//                pass to the surviving client, and their share of a cash
+//                account to the other owners or the survivor (estate rules, the tax on
+//                inherited pensions and IHT from Phase 8)
 // Every figure gets an audit line saying where it came from.
 //
 // A client's final year (the tax year they reach their age at death) is
@@ -36,11 +46,23 @@ import { longDate, statePensionAge, type StatePensionAge } from '../statePension
 import {
   canAccrueIn, planStatePension, qualifiesForYear, statePensionInYear, statePensionScheme, type SettingLookup, type StatePensionFacts, type StatePensionPlan,
 } from '../statePension/income.js';
+import { mpaaTrigger, type MpaaStatus } from '../dcPension/mpaa.js';
+import { AllowanceAccount, NO_ALLOWANCE_FACTS, ufplsBarred, type AllowanceFacts } from '../lumpSumAllowance/index.js';
+import { UFPLS_PROTECTED_LUMP_SUM_LIMIT } from '../lumpSumAllowance/rules.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
 import { annuityInYear, annuityIsProjected, type AnnuityFacts } from '../annuity/income.js';
+import { dcGrowthRate, dcPotTotals, growDcPot, pensionAccessFrom, type DcPensionFacts, type DcPotParts, type PensionAccess } from '../dcPension/fund.js';
+import { dcStepsForYear, isOccupationalPot, scheduleDcPlan, smallPotBlock, withdrawFromPot, type DcPlanFacts, type DcPlanSchedule, type DcWithdrawalYear } from '../dcPension/withdrawals.js';
+import {
+  DC_PCLS_FRACTION, NON_OCCUPATIONAL_SMALL_POTS, SMALL_POT_TAX_FREE_FRACTION, UFPLS_TAX_FREE_FRACTION,
+} from '../dcPension/rules.js';
+import { eventParams, isDcWithdrawal } from '../schemas/scenarioEvents.js';
 import { applyScenarioChoices, type ScenarioChoice } from './choices.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
 import { incomeTax, incomeTaxSettings, type IncomeTaxResult } from '../tax/incomeTax.js';
+import { savingsTax, savingsTaxSettings, type SavingsTaxResult } from '../tax/savings.js';
+import { cashInterest, cashInterestRate, passShare, type CashAccountFacts } from '../cash/accounts.js';
+import type { CashOwner } from '../schemas/cashAccounts.js';
 import { nationalInsurance, nationalInsuranceSettings } from '../tax/nationalInsurance.js';
 import { settingNumber } from '../tax/settings.js';
 import { tradingProfit } from '../tax/tradingAllowance.js';
@@ -62,7 +84,8 @@ export type ProjectIncome = Pick<
 export interface CaseFacts {
   caseRecord: Pick<Case, 'id' | 'startTaxYear' | 'valuationDate'>;
   people: readonly ProjectPerson[];
-  profiles: readonly Pick<CasePersonProfile, 'personId' | 'ageAtDeath'>[];
+  /** Each person's case profile; the lump sum allowance facts (FAT-69) default to none used and no protection. */
+  profiles: readonly (Pick<CasePersonProfile, 'personId' | 'ageAtDeath'> & Partial<AllowanceFacts> & Partial<Pick<CasePersonProfile, 'mpaaTriggeredOn' | 'smallPotsTaken'>>)[];
   incomes: readonly ProjectIncome[];
   /** State Pension records (FAT-63); none if left out. */
   statePensions?: readonly StatePensionFacts[];
@@ -70,6 +93,10 @@ export interface CaseFacts {
   dbPensions?: readonly DbPensionFacts[];
   /** Annuities already being paid (FAT-65); none if left out. */
   annuities?: readonly AnnuityFacts[];
+  /** Defined contribution pensions (FAT-67); none if left out. */
+  dcPensions?: readonly DcPensionFacts[];
+  /** Cash accounts (FAT-73); none if left out. */
+  cashAccounts?: readonly CashAccountFacts[];
 }
 
 /**
@@ -86,6 +113,10 @@ export interface ProjectionSettings {
 
 /** The id of a client's cash reserve in the projection's assets. */
 export const cashReserveId = (personId: string) => `cash-reserve:${personId}`;
+/** The id of a cash account in the projection's assets (FAT-73). */
+export const cashAccountAssetId = (cashAccountId: string) => `cash-account:${cashAccountId}`;
+/** The id of a DC pension in the projection's assets; an inherited one adds who inherited it. */
+export const dcPensionAssetId = (dcPensionId: string, inheritedBy?: string) => `dc-pension:${dcPensionId}${inheritedBy ? `:inherited-by:${inheritedBy}` : ''}`;
 
 /** 0.045 → "4.5%". */
 const percent = (rate: number) => `${Number((rate * 100).toFixed(2))}%`; // not-config: rate as a percentage, to 2 decimal places
@@ -116,6 +147,29 @@ interface PersonPlan {
   statePension: StatePensionPlan | null;
   dbPensions: DbPensionPlan[];
   annuities: AnnuityFacts[];
+  dcPensions: DcPensionFacts[];
+}
+
+/** A cash account as the projection runs: its balance and owners at the end of last year (FAT-73). */
+interface CashState {
+  facts: CashAccountFacts;
+  assetId: string;
+  balance: number;
+  owners: CashOwner[];
+}
+
+/** A DC pension as the projection runs: who holds it and its parts at the end of last year. */
+interface PotState {
+  assetId: string;
+  facts: DcPensionFacts;
+  holder: PersonPlan;
+  /** The person it was inherited from, if it was. */
+  inheritedFrom: PersonPlan | null;
+  access: PensionAccess;
+  /** The scenario's withdrawal plans for it (FAT-68); none once inherited. */
+  plans: DcPlanSchedule[];
+  crystallised: number;
+  uncrystallised: number;
 }
 
 function bandsText(r: IncomeTaxResult): string {
@@ -143,7 +197,7 @@ function plan(facts: CaseFacts, warnings: string[]): PersonPlan[] {
     const override = facts.profiles.find((pr) => pr.personId === person.id)?.ageAtDeath ?? null;
     const ons = person.dateOfBirth && person.sex ? onsAgeAtDeath(person.dateOfBirth, person.sex, c.valuationDate) : null;
     const ageAtDeath = !person.dateOfBirth ? null : override != null ? { age: override, source: 'adviser' as const } : ons ? { age: ons.ageAtDeath, source: 'ons' as const } : null;
-    return { person, ageAtDeath, spa: person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null, incomes: [], statePension: null, dbPensions: [], annuities: [] };
+    return { person, ageAtDeath, spa: person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null, incomes: [], statePension: null, dbPensions: [], annuities: [], dcPensions: [] };
   });
 
   const byId = new Map(plans.map((p) => [p.person.id, p]));
@@ -200,6 +254,20 @@ function plan(facts: CaseFacts, warnings: string[]): PersonPlan[] {
     }
   }
 
+  for (const d of facts.dcPensions ?? []) {
+    const owner = byId.get(d.personId);
+    if (!owner) {
+      warnings.push(`A defined contribution pension (${d.provider}) belongs to someone who has died or been archived, so it isn’t projected.`);
+    } else if (!owner.person.isClient) {
+      warnings.push(`The ${d.provider} pension of ${fullName(owner.person)}, who isn’t a client, isn’t projected.`);
+    } else {
+      if (taxYearOf(d.valueAsAt) !== c.startTaxYear) {
+        warnings.push(`${fullName(owner.person)}’s ${d.provider} pension value is at ${longDate(d.valueAsAt)}, outside ${taxYearLabel(c.startTaxYear)}; it’s used as the value on 6 April ${c.startTaxYear}, so update it if it has changed.`);
+      }
+      owner.dcPensions.push(d);
+    }
+  }
+
   for (const p of plans.filter((x) => x.person.isClient)) {
     if (!p.person.dateOfBirth) {
       warnings.push(`${fullName(p.person)} has no date of birth, so their life expectancy and State Pension age aren’t known: they are modelled to the end of the projection and National Insurance is charged every year.`);
@@ -216,14 +284,14 @@ const NO_EARNINGS: Earnings = { employment: 0, selfEmployedProfits: 0 };
 /** One person's incomes and tax for a year, and their earnings (for State Pension qualifying years). */
 function personYear(
   p: PersonPlan, year: number, age: number | null, base: number, rates: RateLookup, cfg: Parameters<typeof incomeTaxSettings>[0], lines: AuditLine[],
-  pensions: PensionIncome,
+  pensions: PensionIncome, savings: SavingsIncome,
 ): { py: PersonYear; earnings: Earnings } {
   const personId = p.person.id;
   const amounts = p.incomes
     .map((income) => ({ income, total: incomeInYear(income, year, base, rates).total }))
     .filter((a) => a.total > 0);
-  if (amounts.length === 0 && pensions.taxable <= 0 && pensions.taxFree <= 0) {
-    lines.push(...pensions.lines);
+  if (amounts.length === 0 && pensions.taxable <= 0 && pensions.taxFree <= 0 && savings.taxable <= 0 && savings.taxFree <= 0) {
+    lines.push(...pensions.lines, ...savings.lines);
     return { py: { personId, age, alive: true, grossIncome: 0, tax: 0, netIncome: 0 }, earnings: NO_EARNINGS };
   }
 
@@ -234,7 +302,7 @@ function personYear(
       explanation: incomeText(income, year, base, rates),
     });
   }
-  lines.push(...pensions.lines);
+  lines.push(...pensions.lines, ...savings.lines);
   const sum = (types: readonly IncomeType[]) => amounts.filter((a) => types.includes(a.income.incomeType)).reduce((t, a) => t + a.total, 0);
   const employment = amounts.filter((a) => a.income.incomeType === 'employment').map((a) => a.total);
   const trading = tradingProfit(
@@ -243,18 +311,22 @@ function personYear(
   );
   const partnership = sum(['partnership']);
   const nonSavingsIncome = employment.reduce((t, e) => t + e, 0) + trading.profit + partnership + sum(['other_taxable']) + pensions.taxable;
-  const grossIncome = amounts.reduce((t, a) => t + a.total, 0) + pensions.taxable + pensions.taxFree;
+  const grossIncome = amounts.reduce((t, a) => t + a.total, 0) + pensions.taxable + pensions.taxFree + savings.taxable + savings.taxFree;
 
   const itSettings = incomeTaxSettings(cfg);
-  const it = incomeTax({ nonSavingsIncome, taxResidency: p.person.taxResidency }, itSettings);
+  // adjusted net income (for the allowance taper) includes savings interest
+  const it = incomeTax({ nonSavingsIncome, adjustedNetIncome: nonSavingsIncome + savings.taxable, taxResidency: p.person.taxResidency }, itSettings);
+  const stSettings = savingsTaxSettings(cfg);
+  const st = savings.taxable > 0 ? savingsTax({ savingsIncome: savings.taxable, nonSavings: it }, itSettings, stSettings) : null;
   const niSettings = nationalInsuranceSettings(cfg);
   const ni = nationalInsurance({ taxYear: year, employmentEarnings: employment, class4Profits: trading.profit + partnership, statePensionAge: p.spa }, niSettings);
-  const tax = it.tax + ni.total;
+  const tax = it.tax + (st?.tax ?? 0) + ni.total;
 
   if (trading.allowanceUsed > 0) {
     lines.push({ id: `${year}:note:${personId}:trading-allowance`, category: 'note', personId, amount: trading.allowanceUsed, label: 'Trading allowance', explanation: `Taken off self-employment receipts marked “no expenses claimed”, leaving taxable profit of ${formatMoney(trading.profit)}.` });
   }
-  lines.push({ id: `${year}:tax:${personId}:income-tax`, category: 'tax', personId, amount: it.tax, label: 'Income tax', explanation: `On ${formatMoney(nonSavingsIncome)} of taxable income. ${bandsText(it)}.` });
+  lines.push({ id: `${year}:tax:${personId}:income-tax`, category: 'tax', personId, amount: it.tax, label: 'Income tax', explanation: `On ${formatMoney(nonSavingsIncome)} of taxable income${st ? ' other than savings interest' : ''}. ${bandsText(it)}.` });
+  if (st) lines.push({ id: `${year}:tax:${personId}:savings-tax`, category: 'tax', personId, amount: st.tax, label: 'Income tax on savings', explanation: savingsText(st) });
   if (ni.class1.total > 0) {
     const jobs = ni.class1.jobs.length;
     lines.push({
@@ -272,7 +344,10 @@ function personYear(
   notes.forEach((text, k) => lines.push({ id: `${year}:note:${personId}:${k}`, category: 'note', personId, amount: 0, label: 'Note', explanation: text }));
 
   return {
-    py: { personId, age, alive: true, grossIncome, tax, netIncome: grossIncome - tax, taxDetail: { incomeTax: it, incomeTaxSettings: itSettings, nationalInsurance: ni, nationalInsuranceSettings: niSettings } },
+    py: {
+      personId, age, alive: true, grossIncome, tax, netIncome: grossIncome - tax,
+      taxDetail: { incomeTax: it, incomeTaxSettings: itSettings, nationalInsurance: ni, nationalInsuranceSettings: niSettings, ...(st ? { savingsTax: st, savingsTaxSettings: stSettings } : {}) },
+    },
     earnings: { employment: employment.reduce((t, e) => t + e, 0), selfEmployedProfits: trading.profit + partnership },
   };
 }
@@ -280,12 +355,33 @@ function personYear(
 /** A person's pension income for a year: taxable pensions, tax-free cash, and their lines. */
 interface PensionIncome { taxable: number; taxFree: number; lines: AuditLine[] }
 
+/** A person's savings interest for a year (FAT-73): taxable, tax-free (cash ISAs), and its lines. All of it stays in the accounts. */
+interface SavingsIncome { taxable: number; taxFree: number; lines: AuditLine[] }
+const NO_SAVINGS: SavingsIncome = { taxable: 0, taxFree: 0, lines: [] };
+
+/** How the tax on savings interest was worked out (FAT-72). */
+function savingsText(st: SavingsTaxResult): string {
+  const parts: string[] = [];
+  if (st.personalAllowanceUsed > 0) parts.push(`${formatMoney(st.personalAllowanceUsed)} covered by the personal allowance`);
+  if (st.startingRate.amount > 0) parts.push(`${formatMoney(st.startingRate.amount)} at the ${percent(st.startingRate.rate)} starting rate for savings`);
+  const psa = st.personalSavingsAllowance;
+  if (psa.amount > 0) parts.push(`${formatMoney(psa.amount)} in the ${formatMoney(psa.allowance)} personal savings allowance`);
+  for (const b of st.bands) if (b.amount > 0) parts.push(`${formatMoney(b.amount)} at ${percent(b.rate)}`);
+  const which = psa.tier === 'basic' ? 'no income reaches the higher rate' : psa.tier === 'higher' ? 'some income reaches the higher rate' : 'some income reaches the additional rate';
+  return `On ${formatMoney(st.savingsIncome)} of savings interest, taxed after other income: ${parts.join('; ') || 'nothing to tax'}. The personal savings allowance is ${formatMoney(psa.allowance)} because ${which}.`;
+}
+
 /** Defined benefit pensions paid in a year, and any tax-free cash as one starts. */
-function dbPensionsYear(p: PersonPlan, year: number, settings: SettingLookup, rates: RateLookup, warnings: string[]): PensionIncome {
+function dbPensionsYear(p: PersonPlan, year: number, settings: SettingLookup, rates: RateLookup, warnings: string[], allowance: AllowanceAccount): PensionIncome {
   const out: PensionIncome = { taxable: 0, taxFree: 0, lines: [] };
   const personId = p.person.id;
+  // worked out in start date order, so tax-free cash uses up the Lump Sum Allowance in the order it's paid; listed as entered
+  const paid = new Map<DbPensionPlan, ReturnType<typeof dbPensionInYear>>();
+  for (const plan of [...p.dbPensions].sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''))) {
+    paid.set(plan, dbPensionInYear(plan, year, settings, rates, FIRST_TAX_YEAR, warnings, fullName(p.person), allowance));
+  }
   for (const plan of p.dbPensions) {
-    const r = dbPensionInYear(plan, year, settings, rates, FIRST_TAX_YEAR, warnings, fullName(p.person));
+    const r = paid.get(plan)!;
     const id = plan.facts.id;
     if (r.pension > 0) {
       out.taxable += r.pension;
@@ -341,6 +437,92 @@ function accrueStatePension(p: PersonPlan, year: number, earnings: Earnings, cfg
   });
 }
 
+const PLAN_KINDS = { dc_drawdown: 'drawdown', dc_ufpls: 'UFPLS', dc_tfc_only: 'tax-free cash', dc_small_pot: 'small pot' } as const;
+
+/** Said of tax-free cash cut back by the Lump Sum Allowance. */
+const overAllowance = (r: { taxFree: number; taxFreeDue: number }) =>
+  r.taxFree < r.taxFreeDue ? ` (of ${formatMoney(r.taxFreeDue)} due: all that was left of the Lump Sum Allowance)` : '';
+
+/** "Ann Smith’s drawdown plan (from 60) for the Acme SIPP pension". */
+function planName(plan: DcPlanFacts, person: string, provider: string): string {
+  return `${person}’s ${PLAN_KINDS[plan.eventType]} plan (from ${plan.startAge}) for the ${provider} pension`;
+}
+
+/**
+ * A pot's withdrawal lines for a year: what was crystallised (asset lines),
+ * and its tax-free cash and taxable income (income lines, into `income`), with
+ * a warning for each plan capped because the pot ran out.
+ */
+function dcWithdrawalLines(
+  pot: PotState, w: DcWithdrawalYear, year: number, lines: AuditLine[], income: PensionIncome,
+): { capped: { planId: string; warning: string }[] } {
+  const f = pot.facts;
+  const personId = pot.holder.person.id;
+  const name = fullName(pot.holder.person);
+  const capped: { planId: string; warning: string }[] = [];
+  const taxFree: string[] = [];
+  const taxable: string[] = [];
+  const pcls = f.tfcRate ?? DC_PCLS_FRACTION;
+  for (const r of w.steps) {
+    const plan = pot.plans.find((x) => x.plan.id === r.step.planId)!.plan;
+    const what = planName(plan, name, f.provider);
+    if (r.step.kind === 'crystallise') {
+      const short = r.capped ? ` (only ${formatMoney(r.amount)} of the ${formatMoney(r.requested)} asked for was left)` : '';
+      const protectedRate = f.tfcRate != null ? ' (the pot’s protected rate)' : '';
+      const cash = r.taxFree < r.taxFreeDue
+        ? `${percent(pcls)} tax-free cash${protectedRate} would be ${formatMoney(r.taxFreeDue)}, but only ${formatMoney(r.taxFree)} of the Lump Sum Allowance was left, so ${r.taxFree > 0 ? 'that’s paid' : 'none is paid'}`
+        : `${percent(pcls)} tax-free cash, ${formatMoney(r.taxFree)}${protectedRate}`;
+      lines.push({
+        id: `${year}:asset:${pot.assetId}:crystallised:${plan.id}`, category: 'asset', personId, dcPensionId: f.id, assetId: pot.assetId, amount: r.amount,
+        label: `Crystallised: ${f.provider}`,
+        explanation: `${formatMoney(r.amount)} crystallised${short}: ${cash}; ${formatMoney(r.amount - r.taxFree)} into drawdown.`,
+      });
+      if (r.taxFree > 0) taxFree.push(`${percent(pcls)} of ${formatMoney(r.amount)} crystallised, ${formatMoney(r.taxFree)}${overAllowance(r)}`);
+      if (r.capped) capped.push({ planId: plan.id, warning: `${what}: only ${formatMoney(r.amount)} of the ${formatMoney(r.requested)} to crystallise was left in ${taxYearLabel(year)}.` });
+      continue;
+    }
+    const short = r.capped ? `, capped at what was left (${formatMoney(r.requested)} planned)` : '';
+    if (r.step.kind === 'small_pot') {
+      if (r.amount > 0) {
+        const uncrystallised = r.taxFree / SMALL_POT_TAX_FREE_FRACTION;
+        const crystallised = r.amount - uncrystallised;
+        if (r.taxFree > 0) taxFree.push(`small pot lump sum of ${formatMoney(r.amount)}: ${percent(SMALL_POT_TAX_FREE_FRACTION)} of the ${formatMoney(uncrystallised)} uncrystallised, ${formatMoney(r.taxFree)}, using none of the Lump Sum Allowance`);
+        taxable.push(`small pot lump sum of ${formatMoney(r.amount)}, the whole pot: ${formatMoney(r.taxable)}, the taxable ${percent(1 - SMALL_POT_TAX_FREE_FRACTION)} of the uncrystallised part${crystallised > 0 ? ` and all ${formatMoney(crystallised)} crystallised` : ''}; it doesn’t trigger the money purchase annual allowance`);
+      }
+      continue;
+    }
+    if (r.step.kind === 'ufpls') {
+      if (r.amount > 0) {
+        if (r.taxFree > 0) taxFree.push(`UFPLS of ${formatMoney(r.amount)}${short}: ${percent(UFPLS_TAX_FREE_FRACTION)}, ${formatMoney(r.taxFree)}${overAllowance(r)}`);
+        taxable.push(r.taxFree < r.taxFreeDue
+          ? `UFPLS of ${formatMoney(r.amount)}${short}: ${formatMoney(r.taxable)}, the ${percent(1 - UFPLS_TAX_FREE_FRACTION)} plus the ${formatMoney(r.taxFreeDue - r.taxFree)} of its tax-free ${percent(UFPLS_TAX_FREE_FRACTION)} the Lump Sum Allowance didn’t cover`
+          : `UFPLS of ${formatMoney(r.amount)}${short}: the taxable ${percent(1 - UFPLS_TAX_FREE_FRACTION)}, ${formatMoney(r.taxable)}`);
+      }
+    } else if (r.amount > 0) {
+      const rises = r.step.factor !== 1 ? `, × ${Number(r.step.factor.toFixed(6))} with increases since ${taxYearLabel(r.step.firstYear)}` : '';
+      taxable.push(`drawdown income of ${formatMoney(r.amount)}${rises}${short}`);
+    }
+    if (r.capped) {
+      const from = r.step.kind === 'ufpls' ? 'uncrystallised' : 'in drawdown (crystallised)';
+      capped.push({ planId: plan.id, warning: `${what} runs short in ${taxYearLabel(year)}: only ${formatMoney(r.amount)} of the ${formatMoney(r.requested)} planned was left ${from}. Each year after takes what’s left, if anything.` });
+    }
+  }
+  const cap = (t: string) => `${t[0].toUpperCase()}${t.slice(1)}`;
+  if (w.taxFree > 0) {
+    income.lines.push({
+      id: `${year}:income:dc-tax-free-cash:${f.id}`, category: 'income', personId, dcPensionId: f.id, amount: w.taxFree, label: `Tax-free cash: ${f.provider}`,
+      explanation: `${cap(taxFree.join('; '))}. Not taxed.`,
+    });
+  }
+  if (w.taxable > 0) {
+    income.lines.push({
+      id: `${year}:income:dc-pension:${f.id}`, category: 'income', personId, dcPensionId: f.id, amount: w.taxable, label: `DC pension: ${f.provider}`,
+      explanation: `${cap(taxable.join('; '))}. Taxed as pension income, with no National Insurance.`,
+    });
+  }
+  return { capped };
+}
+
 /** Projects a case under one scenario, year by year. */
 export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings: ProjectionSettings): Projection {
   const c = facts.caseRecord;
@@ -380,6 +562,88 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
 
   /** Closing balance of each cash reserve, by asset id. */
   const reserves = new Map<string, number>();
+  const minimumPensionAge = (y: number) => settingNumber(settingsFor(y), 'pensions.normalMinimumPensionAge');
+  // the scenario's DC withdrawal plans (FAT-68): used in every scenario, the base included
+  const dcPlans: DcPlanFacts[] = [];
+  for (const e of scenario.events ?? []) {
+    if (!isDcWithdrawal(e.eventType)) continue;
+    const r = eventParams(e);
+    if (!r.ok || !e.dcPensionId || e.triggerValue == null) {
+      warnings.push(`A DC pension withdrawal plan couldn’t be read (${r.ok ? 'it has no pension or start age' : r.reason}), so it isn’t used.`);
+      continue;
+    }
+    dcPlans.push({ id: e.id, dcPensionId: e.dcPensionId, startAge: e.triggerValue, sortOrder: e.sortOrder ?? 0, eventType: r.eventType, params: r.params } as DcPlanFacts);
+  }
+  // each person's Lump Sum Allowance (FAT-69), used up across their pensions in date order
+  const accounts = new Map(plans.map((p) => {
+    const pr = choices.facts.profiles.find((x) => x.personId === p.person.id);
+    const n = NO_ALLOWANCE_FACTS;
+    return [p.person.id, new AllowanceAccount({
+      lsaUsed: pr?.lsaUsed ?? n.lsaUsed, lsdbaUsed: pr?.lsdbaUsed ?? n.lsdbaUsed, pensionProtection: pr?.pensionProtection ?? n.pensionProtection,
+      protectedAmount: pr?.protectedAmount ?? n.protectedAmount, protectedLsa: pr?.protectedLsa ?? n.protectedLsa, protectedLsdba: pr?.protectedLsdba ?? n.protectedLsdba,
+    })];
+  }));
+  let pots: PotState[] = clients.flatMap((p) => p.dcPensions.map((facts): PotState => {
+    const access: PensionAccess = p.person.dateOfBirth
+      ? pensionAccessFrom(p.person.dateOfBirth, facts.protectedPensionAge, minimumPensionAge, base, end)
+      : { from: null, age: null, protected: facts.protectedPensionAge != null };
+    const barred = ufplsBarred(accounts.get(p.person.id)!.facts);
+    const plans = dcPlans
+      .filter((x) => x.dcPensionId === facts.id)
+      .filter((x) => {
+        if (!barred || x.eventType !== 'dc_ufpls') return true;
+        warnings.push(`${planName(x, fullName(p.person), facts.provider)} isn’t used: an UFPLS can’t be paid to someone with primary or enhanced protection whose protected lump sum is over ${formatMoney(UFPLS_PROTECTED_LUMP_SUM_LIMIT)}.`);
+        return false;
+      })
+      .map((x) => scheduleDcPlan(x, p.person.dateOfBirth, access, base, end, planName(x, fullName(p.person), facts.provider), warnings));
+    return {
+      assetId: dcPensionAssetId(facts.id), facts, holder: p, inheritedFrom: null, access, plans,
+      crystallised: facts.crystallisedValue, uncrystallised: facts.fundValue - facts.crystallisedValue,
+    };
+  }));
+  // cash accounts (FAT-73): balance and owners at the end of last year
+  const clientsById = new Map(clients.map((p) => [p.person.id, p]));
+  const cash: CashState[] = (choices.facts.cashAccounts ?? []).map((f) => {
+    for (const o of f.owners) {
+      const owner = plans.find((p) => p.person.id === o.personId);
+      if (!owner || !owner.person.isClient) {
+        warnings.push(`${owner ? `${fullName(owner.person)}, who isn’t a client,` : 'Someone who has died or been archived'} owns ${percent(o.share)} of the ${f.name} account: the interest on that share is added to the account but isn’t taxed in the projection.`);
+      }
+    }
+    if (taxYearOf(f.valueAsAt) !== base) {
+      warnings.push(`The ${f.name} balance is at ${longDate(f.valueAsAt)}, outside ${taxYearLabel(base)}; it’s used as the balance on 6 April ${base}, so update it if it has changed.`);
+    }
+    return { facts: f, assetId: cashAccountAssetId(f.id), balance: f.balance, owners: f.owners.map((o) => ({ ...o })) };
+  });
+  const cappedPlans = new Set<string>();
+  const allowanceWarned = new Set<string>();
+  // small pot lump sums (FAT-160): non-occupational ones taken by each person, counting those before the case
+  const smallPots = new Map(plans.map((p) => [p.person.id, choices.facts.profiles.find((x) => x.personId === p.person.id)?.smallPotsTaken ?? 0]));
+  /** Whether a pot's small pot plan can be paid this year; if not, a warning says why and it isn't paid. Counts it if so. */
+  const smallPotAllowed = (pot: PotState, planId: string, year: number, cfg: Parameters<typeof settingNumber>[0]): boolean => {
+    const plan = pot.plans.find((x) => x.plan.id === planId)!.plan;
+    const what = planName(plan, fullName(pot.holder.person), pot.facts.provider);
+    const value = pot.crystallised + pot.uncrystallised;
+    const personId = pot.holder.person.id;
+    const occupational = isOccupationalPot(pot.facts.pensionType);
+    const block = smallPotBlock(value, cfg, occupational, smallPots.get(personId)!);
+    if (block?.reason === 'empty') warnings.push(`${what} isn’t used: the pot is empty by ${taxYearLabel(year)}.`);
+    if (block?.reason === 'over_limit') {
+      warnings.push(`${what} isn’t used: the pot is worth ${formatMoney(value)} on 6 April ${year}, more than the ${formatMoney(block.limit)} a small pot can be. Choose another withdrawal.`);
+    }
+    if (block?.reason === 'none_left') {
+      warnings.push(`${what} isn’t used: ${fullName(pot.holder.person)} has already taken the ${NON_OCCUPATIONAL_SMALL_POTS} small pots allowed from personal pensions (counting any before the case). Choose another withdrawal.`);
+    }
+    if (block) return false;
+    if (!occupational) smallPots.set(personId, smallPots.get(personId)! + 1);
+    return true;
+  };
+  // the money purchase annual allowance (FAT-70): since when it applies to each person
+  const mpaa = new Map<string, MpaaStatus>();
+  for (const p of plans) {
+    const on = choices.facts.profiles.find((x) => x.personId === p.person.id)?.mpaaTriggeredOn;
+    if (on) mpaa.set(p.person.id, { triggeredOn: on, how: 'before the projection' });
+  }
   const isAlive = (p: PersonPlan, year: number) => {
     const last = timeline.finalYear[p.person.id];
     if (last !== undefined && year > last) return false;
@@ -403,6 +667,16 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       for (const d of p.dbPensions) {
         if (d.start && taxYearOf(d.start) === year && isAlive(p, year)) {
           lines.push({ id: `${year}:event:${p.person.id}:db-start:${d.facts.id}`, category: 'event', personId: p.person.id, dbPensionId: d.facts.id, amount: 0, label: 'Takes DB pension', explanation: `${fullName(p.person)} takes their ${d.facts.schemeName} pension on ${longDate(d.start)}.` });
+        }
+      }
+      for (const pot of pots.filter((x) => x.holder === p && !x.inheritedFrom)) {
+        const from = pot.access.from;
+        if (from && from > `${base}-04-06` && taxYearOf(from) === year && isAlive(p, year)) {
+          lines.push({
+            id: `${year}:event:${p.person.id}:dc-access:${pot.facts.id}`, category: 'event', personId: p.person.id, dcPensionId: pot.facts.id, amount: 0,
+            label: 'Can draw on DC pension',
+            explanation: `${fullName(p.person)} can take money from their ${pot.facts.provider} pension from ${longDate(from)}, at ${pot.access.age} (${pot.access.protected ? 'its protected pension age' : 'the normal minimum pension age'}).`,
+          });
         }
       }
       if (year === base) {
@@ -433,17 +707,129 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
     }
 
+    // DC pension withdrawals, at the start of the year (FAT-68)
+    const draws = new Map<string, DcWithdrawalYear>();
+    const dcIncome = new Map<string, PensionIncome>();
+    for (const pot of pots) {
+      if (pot.inheritedFrom || pot.plans.length === 0 || !isAlive(pot.holder, year)) continue;
+      const personId = pot.holder.person.id;
+      const steps = dcStepsForYear(pot.plans, year, rates).filter((step) => step.kind !== 'small_pot' || smallPotAllowed(pot, step.planId, year, cfg));
+      if (steps.length === 0) continue;
+      const account = accounts.get(personId)!;
+      const w = withdrawFromPot({ crystallised: pot.crystallised, uncrystallised: pot.uncrystallised }, steps, pot.facts.tfcRate ?? null, (due) => account.take(cfg, year, due));
+      draws.set(pot.assetId, w);
+      const income = dcIncome.get(personId) ?? { taxable: 0, taxFree: 0, lines: [] };
+      dcIncome.set(personId, income);
+      const d = dcWithdrawalLines(pot, w, year, lines, income);
+      income.taxable += w.taxable;
+      income.taxFree += w.taxFree;
+      for (const c of d.capped) {
+        if (cappedPlans.has(c.planId)) continue;
+        cappedPlans.add(c.planId);
+        warnings.push(c.warning);
+      }
+      const trigger = mpaaTrigger(w);
+      if (trigger && !mpaa.has(personId)) {
+        const plan = pot.plans.find((x) => x.plan.id === trigger.planId)!.plan;
+        const what = trigger.kind === 'drawdown' ? `drawdown income from ${pot.facts.provider}` : `UFPLS from ${pot.facts.provider}`;
+        const status: MpaaStatus = { triggeredOn: `${year}-04-06`, how: `the first ${what}` };
+        mpaa.set(personId, status);
+        lines.push({
+          id: `${year}:event:${personId}:mpaa`, category: 'event', personId, dcPensionId: pot.facts.id, amount: 0, label: 'Triggers the MPAA',
+          explanation: `${fullName(pot.holder.person)}’s first ${what}, on ${longDate(status.triggeredOn)}, triggers the money purchase annual allowance: from ${taxYearLabel(year)}, their money purchase pension contributions are limited to it (checked from Phase 4).`,
+        });
+        warnings.push(`${planName(plan, fullName(pot.holder.person), pot.facts.provider)} triggers the money purchase annual allowance in ${taxYearLabel(year)}: pension contributions from then are limited to it.`);
+      }
+      if (w.steps.some((r) => r.taxFree < r.taxFreeDue) && !allowanceWarned.has(personId)) {
+        allowanceWarned.add(personId);
+        warnings.push(`${fullName(pot.holder.person)}’s Lump Sum Allowance runs out in ${taxYearLabel(year)}: from then, crystallising a DC pension pays tax-free cash only up to what’s left (the rest goes into drawdown), and an UFPLS is taxed on the part it doesn’t cover.`);
+      }
+    }
+
+    // an MPAA triggered before the projection: said once, in the first year
+    if (year === base) {
+      for (const p of plans) {
+        const m = mpaa.get(p.person.id);
+        if (m?.how !== 'before the projection') continue;
+        lines.push({
+          id: `${year}:note:${p.person.id}:mpaa`, category: 'note', personId: p.person.id, amount: 0, label: 'Money purchase annual allowance',
+          explanation: `Triggered on ${longDate(m.triggeredOn)}, before the projection: ${taxYearOf(m.triggeredOn) <= year ? 'it applies' : `it applies from ${taxYearLabel(taxYearOf(m.triggeredOn))}`} to their money purchase pension contributions (checked from Phase 4).`,
+        });
+      }
+    }
+
+    // cash accounts: a year's interest on the balance at 6 April, which stays in the account; each owner's share is their savings income
+    const savingsIncome = new Map<string, SavingsIncome>();
+    const cashYears: AssetYear[] = [];
+    for (const acct of cash) {
+      const f = acct.facts;
+      const rate = cashInterestRate(f, year, rates);
+      const source = f.interestRate == null ? 'the cash interest setting' : 'the account’s own rate';
+      const { interest, shares } = cashInterest(acct.balance, rate, acct.owners);
+      const joint = acct.owners.length > 1;
+      for (const sh of shares) {
+        const owner = clientsById.get(sh.personId);
+        if (!owner || !isAlive(owner, year) || sh.amount <= 0) continue;
+        const inc = savingsIncome.get(sh.personId) ?? { taxable: 0, taxFree: 0, lines: [] };
+        savingsIncome.set(sh.personId, inc);
+        if (f.isCashIsa) inc.taxFree += sh.amount;
+        else inc.taxable += sh.amount;
+        const share = acct.owners.find((o) => o.personId === sh.personId)!.share;
+        inc.lines.push({
+          id: `${year}:income:${f.isCashIsa ? 'cash-isa-interest' : 'savings-interest'}:${f.id}:${sh.personId}`, category: 'income', personId: sh.personId,
+          cashAccountId: f.id, assetId: acct.assetId, amount: sh.amount, label: `${f.isCashIsa ? 'Cash ISA interest' : 'Savings interest'}: ${f.name}`,
+          explanation: `${percent(rate)} (${source}) on ${formatMoney(acct.balance)}, the balance on 6 April${joint ? `: ${fullName(owner.person)}’s ${percent(share)} share of ${formatMoney(interest)}` : ''}. `
+            + `It stays in the account. ${f.isCashIsa ? 'Tax-free (cash ISA).' : 'Taxed as savings income.'}`,
+        });
+      }
+      const label = f.name;
+      cashYears.push({
+        assetId: acct.assetId, liquid: true, opening: acct.balance, growth: interest, charges: 0, contributions: 0, withdrawals: 0, transfersIn: 0, transfersOut: 0,
+        closing: acct.balance + interest, personId: joint ? undefined : acct.owners[0]?.personId, label,
+        cashAccount: { cashAccountId: f.id, accountType: f.accountType, isCashIsa: f.isCashIsa, interestRate: rate, rateSource: f.interestRate == null ? 'setting' : 'own', owners: acct.owners.map((o) => ({ ...o })) },
+      });
+      if (year === base) {
+        lines.push({
+          id: `${year}:note:cash-value:${f.id}`, category: 'note', cashAccountId: f.id, assetId: acct.assetId, amount: 0, label: `Cash account: ${f.name}`,
+          explanation: `The balance of ${formatMoney(f.balance)} (${longDate(f.valueAsAt)}) is taken as the balance on 6 April ${base}.`,
+        });
+      }
+      lines.push({
+        id: `${year}:asset:${acct.assetId}:interest`, category: 'asset', cashAccountId: f.id, assetId: acct.assetId, amount: interest, label: `Interest: ${label}`,
+        explanation: `${percent(rate)} (${source}) on the balance of ${formatMoney(acct.balance)}. Added to the account.`,
+      });
+    }
+
     // flows and tax
     const people: PersonYear[] = plans.map((p) => {
       if (!isAlive(p, year)) return { personId: p.person.id, age: null, alive: false, grossIncome: 0, tax: 0, netIncome: 0 };
       const sp = statePensionYear(p, year, settingsFor, rates);
-      const db = dbPensionsYear(p, year, settingsFor, rates, warnings);
+      const db = dbPensionsYear(p, year, settingsFor, rates, warnings, accounts.get(p.person.id)!);
       const an = annuitiesYear(p, year, rates);
-      const pensions: PensionIncome = { taxable: sp.amount + db.taxable + an.taxable, taxFree: db.taxFree, lines: [...sp.lines, ...db.lines, ...an.lines] };
-      const { py, earnings } = personYear(p, year, ty.ages[p.person.id], base, rates, cfg, lines, pensions);
+      const dc = dcIncome.get(p.person.id) ?? { taxable: 0, taxFree: 0, lines: [] };
+      const pensions: PensionIncome = {
+        taxable: sp.amount + db.taxable + an.taxable + dc.taxable, taxFree: db.taxFree + dc.taxFree, lines: [...sp.lines, ...db.lines, ...an.lines, ...dc.lines],
+      };
+      const { py, earnings } = personYear(p, year, ty.ages[p.person.id], base, rates, cfg, lines, pensions, savingsIncome.get(p.person.id) ?? NO_SAVINGS);
       accrueStatePension(p, year, earnings, cfg, lines);
-      return py;
+      const m = mpaa.get(p.person.id);
+      return m && taxYearOf(m.triggeredOn) <= year ? { ...py, mpaa: m } : py;
     });
+
+    // what each person's tax-free cash used of their Lump Sum Allowance this year (FAT-69)
+    for (const p of plans) {
+      const account = accounts.get(p.person.id)!;
+      const paid = account.paidIn.get(year) ?? 0;
+      const over = account.overIn.get(year) ?? 0;
+      if (paid <= 0 && over <= 0) continue;
+      const a = account.allowances(cfg);
+      lines.push({
+        id: `${year}:note:${p.person.id}:lump-sum-allowance`, category: 'note', personId: p.person.id, amount: paid, label: 'Lump Sum Allowance',
+        explanation: `${formatMoney(paid)} of tax-free cash this year${over > 0 ? `; ${formatMoney(over)} more was due, but the allowance didn’t cover it` : ''}. `
+          + `Used so far, counting ${formatMoney(account.facts.lsaUsed)} and ${formatMoney(account.facts.lsdbaUsed)} before the projection: ${formatMoney(account.lsaUsed)} of the ${formatMoney(a.lsa)} Lump Sum Allowance and ${formatMoney(account.lsdbaUsed)} of the ${formatMoney(a.lsdba)} Lump Sum and Death Benefit Allowance (${a.basis}). `
+          + `${formatMoney(account.left(cfg))} left.`,
+      });
+    }
 
     // surplus or shortfall, into or out of each living client's cash reserve
     let unfundedShortfall = 0;
@@ -454,13 +840,95 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const assetId = cashReserveId(p.person.id);
       const opening = reserves.get(assetId) ?? 0;
       const outgoings = 0; // spending arrives in Phase 4
-      const net = py.netIncome - outgoings;
+      // savings interest is income, but stays in the cash accounts
+      const interest = savingsIncome.get(p.person.id);
+      const kept = interest ? interest.taxable + interest.taxFree : 0;
+      const net = py.netIncome - kept - outgoings;
       const contributions = Math.max(0, net);
       const withdrawals = Math.min(opening, Math.max(0, -net));
       unfundedShortfall += Math.max(0, -net) - withdrawals;
       assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: 0, transfersOut: 0, closing: opening + contributions - withdrawals });
-      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: 'Income left after tax, saved in the cash reserve.' });
+      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${kept > 0 ? `, other than the ${formatMoney(kept)} of interest left in cash accounts,` : ''} saved in the cash reserve.` });
       if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
+    }
+
+    // defined contribution pensions: this year's withdrawals, then growth less charges on what's left (contributions from Phase 3f)
+    for (const pot of pots) {
+      if (!isAlive(pot.holder, year)) continue;
+      const f = pot.facts;
+      const rate = dcGrowthRate(f, year, rates);
+      const charge = f.annualCharge ?? 0;
+      const parts: DcPotParts = growDcPot({ crystallised: pot.crystallised, uncrystallised: pot.uncrystallised }, rate, charge, draws.get(pot.assetId)?.flows);
+      const t = dcPotTotals(parts);
+      const holder = pot.holder.person;
+      const label = pot.inheritedFrom ? `${f.provider} (inherited from ${fullName(pot.inheritedFrom.person)})` : f.provider;
+      const accessibleFrom = pot.inheritedFrom ? null : pot.access.from;
+      assets.push({
+        assetId: pot.assetId, liquid: !!pot.inheritedFrom || (accessibleFrom != null && accessibleFrom <= `${year + 1}-04-05`), ...t,
+        personId: holder.id, label,
+        dcPension: {
+          ...parts, dcPensionId: f.id, inheritedFrom: pot.inheritedFrom?.person.id ?? null,
+          growthRate: rate, growthSource: f.growthRate == null ? 'setting' : 'own', chargeRate: charge, accessibleFrom,
+        },
+      });
+      const source = f.growthRate == null ? 'the pension fund return setting' : 'the pot’s own rate';
+      if (year === base && !pot.inheritedFrom) {
+        lines.push({
+          id: `${year}:note:${holder.id}:dc-value:${f.id}`, category: 'note', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: 0, label: `DC pension: ${f.provider}`,
+          explanation: `The fund value of ${formatMoney(f.fundValue)} (${longDate(f.valueAsAt)})${f.crystallisedValue > 0 ? `, ${formatMoney(f.crystallisedValue)} of it crystallised,` : ''} is taken as the value on 6 April ${base}.`,
+        });
+      }
+      const invested = t.opening - t.withdrawals;
+      lines.push({
+        id: `${year}:asset:${pot.assetId}:growth`, category: 'asset', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: t.growth,
+        label: `Growth: ${label}`,
+        explanation: `${percent(rate)} (${source}) on ${formatMoney(invested)}${t.withdrawals > 0 ? `, the fund after ${formatMoney(t.withdrawals)} taken at the start of the year` : ''}.`,
+      });
+      if (t.charges > 0) {
+        lines.push({
+          id: `${year}:asset:${pot.assetId}:charges`, category: 'asset', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: t.charges,
+          label: `Charges: ${label}`, explanation: `${percent(charge)} a year on the fund after growth, ${formatMoney(invested + t.growth)}.`,
+        });
+      }
+    }
+
+    assets.push(...cashYears);
+
+    // a client's final year: their DC pensions pass to the surviving client as inherited pots
+    const passed: PotState[] = [];
+    for (const pot of pots) {
+      const p = pot.holder;
+      if (timeline.finalYear[p.person.id] !== year || year === end) continue;
+      const survivor = clients.find((o) => o !== p && isAlive(o, year + 1));
+      const from = assets.find((a) => a.assetId === pot.assetId);
+      if (!survivor || !from?.dcPension) continue;
+      const d = from.dcPension;
+      const assetId = dcPensionAssetId(pot.facts.id, survivor.person.id);
+      const moved = { crystallised: d.crystallised.closing, uncrystallised: d.uncrystallised.closing };
+      const zero = { opening: 0, growth: 0, charges: 0, contributions: 0, withdrawals: 0, transfersOut: 0 };
+      for (const k of ['crystallised', 'uncrystallised'] as const) {
+        d[k].transfersOut += moved[k];
+        d[k].closing -= moved[k];
+      }
+      const amount = moved.crystallised + moved.uncrystallised;
+      from.transfersOut += amount;
+      from.closing -= amount;
+      const label = `${pot.facts.provider} (inherited from ${fullName(p.person)})`;
+      assets.push({
+        assetId, liquid: true, ...zero, transfersIn: amount, closing: amount, personId: survivor.person.id, label,
+        dcPension: {
+          crystallised: { ...zero, transfersIn: moved.crystallised, closing: moved.crystallised },
+          uncrystallised: { ...zero, transfersIn: moved.uncrystallised, closing: moved.uncrystallised },
+          crystallisedInYear: 0, dcPensionId: pot.facts.id, inheritedFrom: p.person.id,
+          growthRate: d.growthRate, growthSource: d.growthSource, chargeRate: d.chargeRate, accessibleFrom: null,
+        },
+      });
+      lines.push({
+        id: `${year}:asset:${pot.assetId}:to-survivor`, category: 'asset', personId: p.person.id, dcPensionId: pot.facts.id, assetId: pot.assetId, amount,
+        label: `${pot.facts.provider} passes to ${fullName(survivor.person)}`,
+        explanation: 'On death the pension passes to the surviving client as an inherited pot. The tax on inherited pensions and inheritance tax come in Phase 8.',
+      });
+      passed.push({ ...pot, assetId, holder: survivor, inheritedFrom: p, plans: [], crystallised: 0, uncrystallised: 0 });
     }
 
     // a client's final year: their reserve passes to the surviving client
@@ -480,7 +948,35 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         label: `Cash reserve passes to ${fullName(survivor!.person)}`, explanation: 'On death the reserve passes to the surviving client. Estate rules and inheritance tax come in Phase 8.',
       });
     }
+    // a client's final year: their share of each cash account passes to the other owners still living, or else the surviving client
+    for (const acct of cash) {
+      for (const o of [...acct.owners]) {
+        const p = clientsById.get(o.personId);
+        if (!p || timeline.finalYear[p.person.id] !== year || year === end) continue;
+        const survivor = clients.find((x) => x !== p && isAlive(x, year + 1)) ?? null;
+        const next = passShare(acct.owners, p.person.id, (id) => { const q = clientsById.get(id); return !!q && isAlive(q, year + 1); }, survivor?.person.id ?? null);
+        if (!next) continue;
+        const to = next.filter((x) => (acct.owners.find((y) => y.personId === x.personId)?.share ?? 0) < x.share).map((x) => fullName(clientsById.get(x.personId)!.person));
+        acct.owners = next;
+        lines.push({
+          id: `${year}:asset:${acct.assetId}:share-passes:${p.person.id}`, category: 'asset', personId: p.person.id, cashAccountId: acct.facts.id, assetId: acct.assetId,
+          amount: (cashYears.find((a) => a.assetId === acct.assetId)?.closing ?? 0) * o.share,
+          label: `${fullName(p.person)}’s share of ${acct.facts.name} passes to ${to.join(' and ')}`,
+          explanation: `On death their ${percent(o.share)} share passes to ${to.join(' and ')}. Estate rules and inheritance tax come in Phase 8.`,
+        });
+      }
+    }
+    for (const acct of cash) acct.balance = cashYears.find((a) => a.assetId === acct.assetId)!.closing;
+
     for (const a of assets) reserves.set(a.assetId, a.closing);
+    pots = [...pots.filter((x) => !passed.some((q) => q.facts.id === x.facts.id)), ...passed];
+    for (const pot of pots) {
+      const a = assets.find((x) => x.assetId === pot.assetId);
+      if (a?.dcPension) {
+        pot.crystallised = a.dcPension.crystallised.closing;
+        pot.uncrystallised = a.dcPension.uncrystallised.closing;
+      }
+    }
 
     const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((t, x) => t + f(x), 0);
     return {
@@ -488,7 +984,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       economic: { cpi: rates('economic.cpi', year), rpi: rates('economic.rpi', year), earnings: rates('economic.earnings', year), salaryGrowth: rates('economic.salaryGrowth', year) },
       people, assets, liabilities: [], lines,
       household: {
-        externalIncome: sum(people, (p) => p.grossIncome),
+        // DC withdrawals are part of people's income, but come from an asset; so is savings interest, which stays in its account
+        externalIncome: sum(people, (p) => p.grossIncome) - sum([...draws.values()], (w) => w.taxFree + w.taxable) - sum([...savingsIncome.values()], (i) => i.taxable + i.taxFree),
         tax: sum(people, (p) => p.tax),
         outgoings: 0,
         assetContributions: sum(assets, (a) => a.contributions),

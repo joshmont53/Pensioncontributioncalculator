@@ -312,7 +312,10 @@ describe('scenarios', () => {
 });
 
 describe('profiles (FAT-48)', () => {
-  const profileRow = { id: P2, owner_id: OWNER, case_id: CASE, client_id: CLIENT, person_id: P1, age_at_death: 92, created_at: TS, updated_at: TS };
+  const profileRow = {
+    id: P2, owner_id: OWNER, case_id: CASE, client_id: CLIENT, person_id: P1, age_at_death: 92,
+    lsa_used: 0, lsdba_used: 0, pension_protection: 'none', protected_amount: null, protected_lsa: null, protected_lsdba: null, mpaa_triggered_on: null, small_pots_taken: 0, created_at: TS, updated_at: TS,
+  };
 
   it('sets an age at death by upserting on case and person', async () => {
     const { repo, calls } = fakeDb(ok(profileRow));
@@ -323,6 +326,24 @@ describe('profiles (FAT-48)', () => {
   it('refuses an age out of range without calling the database', async () => {
     const { repo, calls } = fakeDb();
     expect((await rejection(repo.profiles.setAgeAtDeath({ caseId: CASE, clientId: CLIENT, personId: P1, ageAtDeath: 126 }))).code).toBe('validation');
+    expect(calls).toEqual([]);
+  });
+
+  it('sets the lump sum allowances by upserting only their columns (FAT-69)', async () => {
+    const row = { ...profileRow, lsa_used: 25_000, lsdba_used: 100_000, pension_protection: 'ip2014', protected_amount: 1_400_000 };
+    const { repo, calls } = fakeDb(ok(row));
+    const input = { caseId: CASE, clientId: CLIENT, personId: P1, lsaUsed: 25_000, lsdbaUsed: 100_000, pensionProtection: 'ip2014' as const, protectedAmount: 1_400_000, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: '2022-05-01', smallPotsTaken: 1 };
+    const saved = await repo.profiles.setPensionAllowances(input);
+    expect(saved).toMatchObject({ ageAtDeath: 92, pensionProtection: 'ip2014', protectedAmount: 1_400_000 });
+    expect(calls[0].chain[0]).toEqual(['upsert', [{
+      case_id: CASE, client_id: CLIENT, person_id: P1, lsa_used: 25_000, lsdba_used: 100_000, pension_protection: 'ip2014', protected_amount: 1_400_000, protected_lsa: null, protected_lsdba: null, mpaa_triggered_on: '2022-05-01', small_pots_taken: 1,
+    }, { onConflict: 'case_id,person_id' }]]);
+  });
+
+  it('refuses a protection without its figures, without calling the database', async () => {
+    const { repo, calls } = fakeDb();
+    const input = { caseId: CASE, clientId: CLIENT, personId: P1, lsaUsed: 0, lsdbaUsed: 0, pensionProtection: 'enhanced' as const, protectedAmount: null, protectedLsa: 500_000, protectedLsdba: null, mpaaTriggeredOn: null, smallPotsTaken: 0 };
+    expect((await rejection(repo.profiles.setPensionAllowances(input))).code).toBe('validation');
     expect(calls).toEqual([]);
   });
 });
