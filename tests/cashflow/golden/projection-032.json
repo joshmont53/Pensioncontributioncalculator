@@ -1,0 +1,68 @@
+{
+  "id": "projection-032",
+  "title": "Phased UFPLS over 5 years from 60: £30,000 a year rising 2% from a £200,000 pot (the fifth year, 2030/31)",
+  "phase": "3b",
+  "calculator": "projection.year",
+  "taxYear": 2030,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1966-04-06",
+        "sex": "female"
+      }
+    ],
+    "incomes": [],
+    "dcPensions": [
+      {
+        "id": "sipp",
+        "person": "ann",
+        "fundValue": 200000
+      }
+    ],
+    "scenarioChoices": [
+      {
+        "type": "dc_ufpls",
+        "dcPension": "sipp",
+        "age": 60,
+        "params": {
+          "annualAmount": 30000,
+          "endAge": 64,
+          "increase": "fixed",
+          "increaseRate": 0.02
+        }
+      }
+    ]
+  },
+  "expected": {
+    "sipp.opening": 103373.46,
+    "sipp.withdrawals": 32472.96,
+    "sipp.taxFreeCash": 8118.24,
+    "sipp.taxable": 24354.72,
+    "sipp.growth": 3545.02,
+    "sipp.uncrystallised": 74445.52,
+    "sipp.crystallised": 0,
+    "sipp.closing": 74445.52,
+    "ann.lumpSumAllowanceUsed": 8118.24,
+    "ann.grossIncome": 32472.96,
+    "ann.incomeTax": 2356.94,
+    "ann.nationalInsurance": 0,
+    "ann.netIncome": 30116.02,
+    "ann.mpaaTriggered": 1
+  },
+  "workings": [
+    "Ann is 60 on 6 April 2026 (born 6 April 1966); ages are taken on 6 April. The plan pays an UFPLS each year she is 60 to 64: 2026/27 to 2030/31, five payments, from the uncrystallised pot (nothing is crystallised).",
+    "The payment rises 2% a year from the first: £30,000 × 1.02^n. Each comes off on 6 April, then the rest grows 5%:",
+    "2026/27: £200,000 − £30,000 = £170,000; + 5% = £178,500.",
+    "2027/28: £178,500 − £30,600 = £147,900; + 5% = £155,295.",
+    "2028/29: £155,295 − £31,212 = £124,083; + 5% = £130,287.15.",
+    "2029/30: £130,287.15 − £31,836.24 = £98,450.91; + 5% = £103,373.4555.",
+    "2030/31 (this fixture): opening £103,373.4555; UFPLS £30,000 × 1.02^4 = £32,472.9648; £70,900.4907 left; growth 5% = £3,545.024535; closing £74,445.515235 → £74,445.52.",
+    "A quarter of each UFPLS is tax-free: £8,118.2412 this year, well inside the Lump Sum Allowance (£7,500 + £7,650 + £7,803 + £7,959.06 + £8,118.24 = £39,030.30 over the five years). The taxable three quarters, £24,354.7236, is pension income.",
+    "Income tax: (£24,354.7236 − £12,570) × 20% = £2,356.94472 → £2,356.94. No NI on pension income. Net £32,472.9648 − £2,356.94472 = £30,116.02008 → £30,116.02.",
+    "The first UFPLS (6 April 2026) triggered the MPAA, so it applies in 2030/31."
+  ],
+  "source": "Pension fund return 5% a year (economic.pensionReturn, FCA intermediate projection rate); withdrawals come off on 6 April, before growth; charges are taken from the year-end value (FAT-67, FAT-68). Lump Sum Allowance £268,275 (FA 2004 s637P); PCLS 25% of the amount crystallised, UFPLS 25% tax-free (FA 2004 Sch 29 paras 1-3 and 4A; HMRC PTM063210, PTM063300). MPAA triggers: flexi-access drawdown income or an UFPLS; not a PCLS alone or a small pot lump sum (FA 2004 s227G; HMRC PTM056520). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). Pension income is taxed as pension income with no National Insurance (ITEPA 2003 Part 9; SSCBA 1992 s3 earnings exclude pensions).",
+  "signedOff": null
+}

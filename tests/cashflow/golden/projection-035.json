@@ -1,0 +1,62 @@
+{
+  "id": "projection-035",
+  "title": "The fund runs out: £100,000 fully crystallised at 60, then £30,000 a year drawdown; the third year takes what's left",
+  "phase": "3b",
+  "calculator": "projection.year",
+  "taxYear": 2028,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1966-04-06",
+        "sex": "female"
+      }
+    ],
+    "incomes": [],
+    "dcPensions": [
+      {
+        "id": "sipp",
+        "person": "ann",
+        "fundValue": 100000
+      }
+    ],
+    "scenarioChoices": [
+      {
+        "type": "dc_drawdown",
+        "dcPension": "sipp",
+        "age": 60,
+        "params": {
+          "crystallise": "all",
+          "crystalliseAmount": null,
+          "annualIncome": 30000,
+          "endAge": null,
+          "increase": "none",
+          "increaseRate": null
+        }
+      }
+    ]
+  },
+  "expected": {
+    "sipp.opening": 18112.5,
+    "sipp.withdrawals": 18112.5,
+    "sipp.taxFreeCash": 0,
+    "sipp.taxable": 18112.5,
+    "sipp.growth": 0,
+    "sipp.closing": 0,
+    "ann.dcPension": 18112.5,
+    "ann.grossIncome": 18112.5,
+    "ann.incomeTax": 1108.5,
+    "ann.netIncome": 17004,
+    "ann.mpaaTriggered": 1
+  },
+  "workings": [
+    "2026/27: Ann is 60. The whole £100,000 is crystallised: £25,000 tax-free cash, £75,000 into drawdown. £30,000 income comes out the same day: £45,000, + 5% = £47,250.",
+    "2027/28: £47,250 − £30,000 = £17,250, + 5% = £18,112.50.",
+    "2028/29 (this fixture): £30,000 is planned but only £18,112.50 is left. That much is paid, and the pot is empty with no growth (the engine warns that the plan runs short). Later years pay nothing.",
+    "Income tax: (£18,112.50 − £12,570) × 20% = £1,108.50. Net £18,112.50 − £1,108.50 = £17,004. No NI on pension income.",
+    "The MPAA, triggered by the first drawdown income in 2026/27, still applies."
+  ],
+  "source": "Pension fund return 5% a year (economic.pensionReturn, FCA intermediate projection rate); withdrawals come off on 6 April, before growth; charges are taken from the year-end value (FAT-67, FAT-68). Drawdown income is capped at what is left in the crystallised fund (FAT-68). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). Pension income is taxed as pension income with no National Insurance (ITEPA 2003 Part 9; SSCBA 1992 s3 earnings exclude pensions).",
+  "signedOff": null
+}

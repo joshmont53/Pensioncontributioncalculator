@@ -1,0 +1,86 @@
+{
+  "id": "projection-034",
+  "title": "Lump Sum Allowance runs out across two pots: £200,000 used before, then £50,000 tax-free cash from one pot and a £100,000 UFPLS from another",
+  "phase": "3b",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1966-04-06",
+        "sex": "female",
+        "lsaUsed": 200000,
+        "lsdbaUsed": 200000
+      }
+    ],
+    "incomes": [],
+    "dcPensions": [
+      {
+        "id": "first",
+        "person": "ann",
+        "fundValue": 200000
+      },
+      {
+        "id": "second",
+        "person": "ann",
+        "fundValue": 150000
+      }
+    ],
+    "scenarioChoices": [
+      {
+        "type": "dc_tfc_only",
+        "dcPension": "first",
+        "age": 60,
+        "params": {
+          "crystallise": "all",
+          "crystalliseAmount": null
+        }
+      },
+      {
+        "type": "dc_ufpls",
+        "dcPension": "second",
+        "age": 60,
+        "params": {
+          "annualAmount": 100000,
+          "endAge": 60,
+          "increase": "none",
+          "increaseRate": null
+        }
+      }
+    ]
+  },
+  "expected": {
+    "first.taxFreeCash": 50000,
+    "first.crystallisedInYear": 150000,
+    "first.crystallised": 157500,
+    "first.closing": 157500,
+    "second.withdrawals": 100000,
+    "second.taxFreeCash": 18275,
+    "second.taxable": 81725,
+    "second.uncrystallised": 52500,
+    "second.closing": 52500,
+    "ann.lumpSumAllowanceUsed": 68275,
+    "ann.dcTaxFreeCash": 68275,
+    "ann.dcPension": 81725,
+    "ann.grossIncome": 150000,
+    "ann.personalAllowance": 12570,
+    "ann.taxableIncome": 69155,
+    "ann.basicRateTax": 7540,
+    "ann.higherRateTax": 12582,
+    "ann.incomeTax": 20122,
+    "ann.netIncome": 129878,
+    "ann.mpaaTriggered": 1
+  },
+  "workings": [
+    "Ann has used £200,000 of her Lump Sum Allowance (and of the LSDBA) before the projection: £68,275 of the £268,275 is left.",
+    "Pots are taken in the order listed. First pot, 6 April 2026: the whole £200,000 is crystallised with tax-free cash only. 25% = £50,000, covered in full: £18,275 of the allowance is left. £150,000 goes into drawdown, + 5% = £157,500.",
+    "Second pot, the same day: a one-off £100,000 UFPLS (from 60 to 60). A quarter, £25,000, would be tax-free, but only £18,275 of the allowance is left: £18,275 is tax-free and the other £6,725 is taxed. Taxable £75,000 + £6,725 = £81,725. The allowance is now used up.",
+    "Second pot: £150,000 − £100,000 = £50,000 uncrystallised, + 5% = £52,500.",
+    "Income tax on £81,725 (under £100,000, so the full personal allowance): taxable £69,155; £37,700 × 20% = £7,540; £31,455 × 40% = £12,582; £20,122. No NI on pension income.",
+    "Gross £50,000 + £100,000 = £150,000; net £129,878. The UFPLS triggers the MPAA; the first pot’s tax-free cash alone wouldn’t."
+  ],
+  "source": "Pension fund return 5% a year (economic.pensionReturn, FCA intermediate projection rate); withdrawals come off on 6 April, before growth; charges are taken from the year-end value (FAT-67, FAT-68). Lump Sum Allowance £268,275 less what was used before (FA 2004 s637P, s637R). An UFPLS is tax-free only to the extent the member has enough available LSA; the rest is taxed as pension income (FA 2004 Sch 29 para 4A; HMRC PTM063300). PCLS 25% of the amount crystallised, within the allowance left (FA 2004 Sch 29 para 3). MPAA triggers: flexi-access drawdown income or an UFPLS; not a PCLS alone or a small pot lump sum (FA 2004 s227G; HMRC PTM056520). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). Pension income is taxed as pension income with no National Insurance (ITEPA 2003 Part 9; SSCBA 1992 s3 earnings exclude pensions).",
+  "signedOff": null
+}
