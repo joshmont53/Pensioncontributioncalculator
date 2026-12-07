@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import {
   AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideSchema, AssumptionOverrideUpdateSchema, checkOverrideValue,
   type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
-  AgeAtDeathSetSchema, CasePersonProfileSchema, type AgeAtDeathSet, type CasePersonProfile,
+  AgeAtDeathSetSchema, CasePersonProfileSchema, PensionAllowancesSetSchema, type AgeAtDeathSet, type CasePersonProfile, type PensionAllowancesSet,
   EmploymentDetailsSchema, IncomeSaveSchema, IncomeSchema, SelfEmploymentDetailsSchema, type IncomeSave, type IncomeWithDetails,
   CaseCloneSchema, CaseCreateSchema, CaseSchema, CaseUpdateSchema,
   ClientCreateSchema, ClientOpenSchema, ClientSchema, ClientUpdateSchema,
@@ -319,6 +319,22 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       setAgeAtDeath: (input: AgeAtDeathSet): Promise<CasePersonProfile> =>
         run(async () => {
           const v = validate(AgeAtDeathSetSchema, input);
+          return one(
+            CasePersonProfileSchema,
+            await db
+              .from('case_person_profiles')
+              .upsert(snakeize(v) as never, { onConflict: 'case_id,person_id' })
+              .select()
+              .single(),
+          );
+        }),
+      /**
+       * Sets the lump sum allowances used before the model and any protection (FAT-69).
+       * Only these columns are written, so the age at death is kept.
+       */
+      setPensionAllowances: (input: PensionAllowancesSet): Promise<CasePersonProfile> =>
+        run(async () => {
+          const v = validate(PensionAllowancesSetSchema, input);
           return one(
             CasePersonProfileSchema,
             await db

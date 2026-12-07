@@ -61,7 +61,7 @@ describe('tax-free cash only', () => {
     // only once: the next year just grows
     expect(asset(p, 2027).withdrawals).toBe(0);
     expect(asset(p, 2027).closing).toBeCloseTo(157_500 * 1.05, 9);
-    expect(p.warnings).toContain('Tax-free cash from DC pensions isn’t checked against the Lump Sum Allowance yet; that comes later in Phase 3b.');
+    expect(p.warnings.filter((w) => /Lump Sum Allowance/.test(w))).toEqual([]);
   });
 
   it('crystallises an amount, at the pot’s protected tax-free cash rate', () => {

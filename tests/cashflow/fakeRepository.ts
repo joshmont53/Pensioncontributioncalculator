@@ -9,7 +9,7 @@ import { vi } from 'vitest';
 import {
   AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideUpdateSchema, checkOverrideValue,
   type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
-  AgeAtDeathSetSchema, type AgeAtDeathSet, type CasePersonProfile,
+  AgeAtDeathSetSchema, PensionAllowancesSetSchema, type AgeAtDeathSet, type CasePersonProfile, type PensionAllowancesSet,
   CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioUpdateSchema,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientOpen, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
@@ -70,7 +70,9 @@ export function makeScenario(caseId: string, over: Partial<Scenario> = {}): Scen
 
 export function makeProfile(c: Pick<Case, 'id' | 'clientId'>, personId: string, over: Partial<CasePersonProfile> = {}): CasePersonProfile {
   const t = tick();
-  return { id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, ageAtDeath: null, createdAt: t, updatedAt: t, ...over };
+  return { id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, ageAtDeath: null,
+    lsaUsed: 0, lsdbaUsed: 0, pensionProtection: 'none', protectedAmount: null, protectedLsa: null, protectedLsdba: null,
+    createdAt: t, updatedAt: t, ...over };
 }
 
 export function makeStatePension(c: Pick<Case, 'id' | 'clientId'>, personId: string, over: Partial<StatePension> = {}): StatePension {
@@ -458,6 +460,15 @@ export function fakeRepository(initial: FakeData = {}) {
         const existing = db.profiles.find((p) => p.caseId === v.caseId && p.personId === v.personId);
         if (existing) return patch(db.profiles, existing.id, { ageAtDeath: v.ageAtDeath });
         const p = makeProfile({ id: v.caseId, clientId: v.clientId }, v.personId, { ageAtDeath: v.ageAtDeath });
+        db.profiles.push(p);
+        return { ...p };
+      }),
+      /** Upsert of the lump sum allowance columns only (FAT-69); the age at death is kept. */
+      setPensionAllowances: vi.fn(async (input: PensionAllowancesSet) => {
+        const { caseId, clientId, personId, ...allowances } = check(PensionAllowancesSetSchema, input);
+        const existing = db.profiles.find((p) => p.caseId === caseId && p.personId === personId);
+        if (existing) return patch(db.profiles, existing.id, allowances);
+        const p = makeProfile({ id: caseId, clientId }, personId, allowances);
         db.profiles.push(p);
         return { ...p };
       }),

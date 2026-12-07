@@ -222,7 +222,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const pensionsPanel = c && (
     <PensionsPanel
       key={pensionParam ?? ''} caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people}
-      statePensions={data.statePensions} dbPensions={data.dbPensions} annuities={data.annuities} dcPensions={data.dcPensions} scenario={scenario} events={data.events} initialOpen={pensionParam} reload={state.reload}
+      statePensions={data.statePensions} dbPensions={data.dbPensions} annuities={data.annuities} dcPensions={data.dcPensions} profiles={data.profiles} scenario={scenario} events={data.events} initialOpen={pensionParam} reload={state.reload}
     />
   );
 

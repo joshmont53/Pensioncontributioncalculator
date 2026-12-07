@@ -41,6 +41,8 @@ import { longDate, statePensionAge, type StatePensionAge } from '../statePension
 import {
   canAccrueIn, planStatePension, qualifiesForYear, statePensionInYear, statePensionScheme, type SettingLookup, type StatePensionFacts, type StatePensionPlan,
 } from '../statePension/income.js';
+import { AllowanceAccount, NO_ALLOWANCE_FACTS, ufplsBarred, type AllowanceFacts } from '../lumpSumAllowance/index.js';
+import { UFPLS_PROTECTED_LUMP_SUM_LIMIT } from '../lumpSumAllowance/rules.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
 import { annuityInYear, annuityIsProjected, type AnnuityFacts } from '../annuity/income.js';
 import { dcGrowthRate, dcPotTotals, growDcPot, pensionAccessFrom, type DcPensionFacts, type DcPotParts, type PensionAccess } from '../dcPension/fund.js';
@@ -71,7 +73,8 @@ export type ProjectIncome = Pick<
 export interface CaseFacts {
   caseRecord: Pick<Case, 'id' | 'startTaxYear' | 'valuationDate'>;
   people: readonly ProjectPerson[];
-  profiles: readonly Pick<CasePersonProfile, 'personId' | 'ageAtDeath'>[];
+  /** Each person's case profile; the lump sum allowance facts (FAT-69) default to none used and no protection. */
+  profiles: readonly (Pick<CasePersonProfile, 'personId' | 'ageAtDeath'> & Partial<AllowanceFacts>)[];
   incomes: readonly ProjectIncome[];
   /** State Pension records (FAT-63); none if left out. */
   statePensions?: readonly StatePensionFacts[];
@@ -323,11 +326,16 @@ function personYear(
 interface PensionIncome { taxable: number; taxFree: number; lines: AuditLine[] }
 
 /** Defined benefit pensions paid in a year, and any tax-free cash as one starts. */
-function dbPensionsYear(p: PersonPlan, year: number, settings: SettingLookup, rates: RateLookup, warnings: string[]): PensionIncome {
+function dbPensionsYear(p: PersonPlan, year: number, settings: SettingLookup, rates: RateLookup, warnings: string[], allowance: AllowanceAccount): PensionIncome {
   const out: PensionIncome = { taxable: 0, taxFree: 0, lines: [] };
   const personId = p.person.id;
+  // worked out in start date order, so tax-free cash uses up the Lump Sum Allowance in the order it's paid; listed as entered
+  const paid = new Map<DbPensionPlan, ReturnType<typeof dbPensionInYear>>();
+  for (const plan of [...p.dbPensions].sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''))) {
+    paid.set(plan, dbPensionInYear(plan, year, settings, rates, FIRST_TAX_YEAR, warnings, fullName(p.person), allowance));
+  }
   for (const plan of p.dbPensions) {
-    const r = dbPensionInYear(plan, year, settings, rates, FIRST_TAX_YEAR, warnings, fullName(p.person));
+    const r = paid.get(plan)!;
     const id = plan.facts.id;
     if (r.pension > 0) {
       out.taxable += r.pension;
@@ -386,6 +394,10 @@ function accrueStatePension(p: PersonPlan, year: number, earnings: Earnings, cfg
 const PLAN_KINDS = { dc_drawdown: 'drawdown', dc_ufpls: 'UFPLS', dc_tfc_only: 'tax-free cash' } as const;
 
 /** "Ann Smith’s drawdown plan (from 60) for the Acme SIPP pension". */
+/** Said of tax-free cash cut back by the Lump Sum Allowance. */
+const overAllowance = (r: { taxFree: number; taxFreeDue: number }) =>
+  r.taxFree < r.taxFreeDue ? ` (of ${formatMoney(r.taxFreeDue)} due: all that was left of the Lump Sum Allowance)` : '';
+
 function planName(plan: DcPlanFacts, person: string, provider: string): string {
   return `${person}’s ${PLAN_KINDS[plan.eventType]} plan (from ${plan.startAge}) for the ${provider} pension`;
 }
@@ -410,20 +422,26 @@ function dcWithdrawalLines(
     const what = planName(plan, name, f.provider);
     if (r.step.kind === 'crystallise') {
       const short = r.capped ? ` (only ${formatMoney(r.amount)} of the ${formatMoney(r.requested)} asked for was left)` : '';
+      const protectedRate = f.tfcRate != null ? ' (the pot’s protected rate)' : '';
+      const cash = r.taxFree < r.taxFreeDue
+        ? `${percent(pcls)} tax-free cash${protectedRate} would be ${formatMoney(r.taxFreeDue)}, but only ${formatMoney(r.taxFree)} of the Lump Sum Allowance was left, so ${r.taxFree > 0 ? 'that’s paid' : 'none is paid'}`
+        : `${percent(pcls)} tax-free cash, ${formatMoney(r.taxFree)}${protectedRate}`;
       lines.push({
         id: `${year}:asset:${pot.assetId}:crystallised:${plan.id}`, category: 'asset', personId, dcPensionId: f.id, assetId: pot.assetId, amount: r.amount,
         label: `Crystallised: ${f.provider}`,
-        explanation: `${formatMoney(r.amount)} crystallised${short}: ${percent(pcls)} tax-free cash, ${formatMoney(r.taxFree)}${f.tfcRate != null ? ' (the pot’s protected rate)' : ''}; ${formatMoney(r.amount - r.taxFree)} into drawdown.`,
+        explanation: `${formatMoney(r.amount)} crystallised${short}: ${cash}; ${formatMoney(r.amount - r.taxFree)} into drawdown.`,
       });
-      if (r.taxFree > 0) taxFree.push(`${percent(pcls)} of ${formatMoney(r.amount)} crystallised, ${formatMoney(r.taxFree)}`);
+      if (r.taxFree > 0) taxFree.push(`${percent(pcls)} of ${formatMoney(r.amount)} crystallised, ${formatMoney(r.taxFree)}${overAllowance(r)}`);
       if (r.capped) capped.push({ planId: plan.id, warning: `${what}: only ${formatMoney(r.amount)} of the ${formatMoney(r.requested)} to crystallise was left in ${taxYearLabel(year)}.` });
       continue;
     }
     const short = r.capped ? `, capped at what was left (${formatMoney(r.requested)} planned)` : '';
     if (r.step.kind === 'ufpls') {
       if (r.amount > 0) {
-        taxFree.push(`UFPLS of ${formatMoney(r.amount)}${short}: ${percent(UFPLS_TAX_FREE_FRACTION)}, ${formatMoney(r.taxFree)}`);
-        taxable.push(`UFPLS of ${formatMoney(r.amount)}${short}: the taxable ${percent(1 - UFPLS_TAX_FREE_FRACTION)}, ${formatMoney(r.taxable)}`);
+        if (r.taxFree > 0) taxFree.push(`UFPLS of ${formatMoney(r.amount)}${short}: ${percent(UFPLS_TAX_FREE_FRACTION)}, ${formatMoney(r.taxFree)}${overAllowance(r)}`);
+        taxable.push(r.taxFree < r.taxFreeDue
+          ? `UFPLS of ${formatMoney(r.amount)}${short}: ${formatMoney(r.taxable)}, the ${percent(1 - UFPLS_TAX_FREE_FRACTION)} plus the ${formatMoney(r.taxFreeDue - r.taxFree)} of its tax-free ${percent(UFPLS_TAX_FREE_FRACTION)} the Lump Sum Allowance didn’t cover`
+          : `UFPLS of ${formatMoney(r.amount)}${short}: the taxable ${percent(1 - UFPLS_TAX_FREE_FRACTION)}, ${formatMoney(r.taxable)}`);
       }
     } else if (r.amount > 0) {
       const rises = r.step.factor !== 1 ? `, × ${Number(r.step.factor.toFixed(6))} with increases since ${taxYearLabel(r.step.firstYear)}` : '';
@@ -501,12 +519,27 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     }
     dcPlans.push({ id: e.id, dcPensionId: e.dcPensionId, startAge: e.triggerValue, sortOrder: e.sortOrder ?? 0, eventType: r.eventType, params: r.params } as DcPlanFacts);
   }
+  // each person's Lump Sum Allowance (FAT-69), used up across their pensions in date order
+  const accounts = new Map(plans.map((p) => {
+    const pr = choices.facts.profiles.find((x) => x.personId === p.person.id);
+    const n = NO_ALLOWANCE_FACTS;
+    return [p.person.id, new AllowanceAccount({
+      lsaUsed: pr?.lsaUsed ?? n.lsaUsed, lsdbaUsed: pr?.lsdbaUsed ?? n.lsdbaUsed, pensionProtection: pr?.pensionProtection ?? n.pensionProtection,
+      protectedAmount: pr?.protectedAmount ?? n.protectedAmount, protectedLsa: pr?.protectedLsa ?? n.protectedLsa, protectedLsdba: pr?.protectedLsdba ?? n.protectedLsdba,
+    })];
+  }));
   let pots: PotState[] = clients.flatMap((p) => p.dcPensions.map((facts): PotState => {
     const access: PensionAccess = p.person.dateOfBirth
       ? pensionAccessFrom(p.person.dateOfBirth, facts.protectedPensionAge, minimumPensionAge, base, end)
       : { from: null, age: null, protected: facts.protectedPensionAge != null };
+    const barred = ufplsBarred(accounts.get(p.person.id)!.facts);
     const plans = dcPlans
       .filter((x) => x.dcPensionId === facts.id)
+      .filter((x) => {
+        if (!barred || x.eventType !== 'dc_ufpls') return true;
+        warnings.push(`${planName(x, fullName(p.person), facts.provider)} isn’t used: an UFPLS can’t be paid to someone with primary or enhanced protection whose protected lump sum is over ${formatMoney(UFPLS_PROTECTED_LUMP_SUM_LIMIT)}.`);
+        return false;
+      })
       .map((x) => scheduleDcPlan(x, p.person.dateOfBirth, access, base, end, planName(x, fullName(p.person), facts.provider), warnings));
     return {
       assetId: dcPensionAssetId(facts.id), facts, holder: p, inheritedFrom: null, access, plans,
@@ -514,7 +547,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     };
   }));
   const cappedPlans = new Set<string>();
-  let lsaWarned = false;
+  const allowanceWarned = new Set<string>();
   const isAlive = (p: PersonPlan, year: number) => {
     const last = timeline.finalYear[p.person.id];
     if (last !== undefined && year > last) return false;
@@ -585,9 +618,10 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       if (pot.inheritedFrom || pot.plans.length === 0 || !isAlive(pot.holder, year)) continue;
       const steps = dcStepsForYear(pot.plans, year, rates);
       if (steps.length === 0) continue;
-      const w = withdrawFromPot({ crystallised: pot.crystallised, uncrystallised: pot.uncrystallised }, steps, pot.facts.tfcRate ?? null);
-      draws.set(pot.assetId, w);
       const personId = pot.holder.person.id;
+      const account = accounts.get(personId)!;
+      const w = withdrawFromPot({ crystallised: pot.crystallised, uncrystallised: pot.uncrystallised }, steps, pot.facts.tfcRate ?? null, (due) => account.take(cfg, year, due));
+      draws.set(pot.assetId, w);
       const income = dcIncome.get(personId) ?? { taxable: 0, taxFree: 0, lines: [] };
       dcIncome.set(personId, income);
       const d = dcWithdrawalLines(pot, w, year, lines, income);
@@ -598,9 +632,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         cappedPlans.add(c.planId);
         warnings.push(c.warning);
       }
-      if (w.taxFree > 0 && !lsaWarned) {
-        lsaWarned = true;
-        warnings.push('Tax-free cash from DC pensions isn’t checked against the Lump Sum Allowance yet; that comes later in Phase 3b.');
+      if (w.steps.some((r) => r.taxFree < r.taxFreeDue) && !allowanceWarned.has(personId)) {
+        allowanceWarned.add(personId);
+        warnings.push(`${fullName(pot.holder.person)}’s Lump Sum Allowance runs out in ${taxYearLabel(year)}: from then, crystallising a DC pension pays tax-free cash only up to what’s left (the rest goes into drawdown), and an UFPLS is taxed on the part it doesn’t cover.`);
       }
     }
 
@@ -608,7 +642,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const people: PersonYear[] = plans.map((p) => {
       if (!isAlive(p, year)) return { personId: p.person.id, age: null, alive: false, grossIncome: 0, tax: 0, netIncome: 0 };
       const sp = statePensionYear(p, year, settingsFor, rates);
-      const db = dbPensionsYear(p, year, settingsFor, rates, warnings);
+      const db = dbPensionsYear(p, year, settingsFor, rates, warnings, accounts.get(p.person.id)!);
       const an = annuitiesYear(p, year, rates);
       const dc = dcIncome.get(p.person.id) ?? { taxable: 0, taxFree: 0, lines: [] };
       const pensions: PensionIncome = {
@@ -618,6 +652,21 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       accrueStatePension(p, year, earnings, cfg, lines);
       return py;
     });
+
+    // what each person's tax-free cash used of their Lump Sum Allowance this year (FAT-69)
+    for (const p of plans) {
+      const account = accounts.get(p.person.id)!;
+      const paid = account.paidIn.get(year) ?? 0;
+      const over = account.overIn.get(year) ?? 0;
+      if (paid <= 0 && over <= 0) continue;
+      const a = account.allowances(cfg);
+      lines.push({
+        id: `${year}:note:${p.person.id}:lump-sum-allowance`, category: 'note', personId: p.person.id, amount: paid, label: 'Lump Sum Allowance',
+        explanation: `${formatMoney(paid)} of tax-free cash this year${over > 0 ? `; ${formatMoney(over)} more was due, but the allowance didn’t cover it` : ''}. `
+          + `Used so far, counting ${formatMoney(account.facts.lsaUsed)} and ${formatMoney(account.facts.lsdbaUsed)} before the projection: ${formatMoney(account.lsaUsed)} of the ${formatMoney(a.lsa)} Lump Sum Allowance and ${formatMoney(account.lsdbaUsed)} of the ${formatMoney(a.lsdba)} Lump Sum and Death Benefit Allowance (${a.basis}). `
+          + `${formatMoney(account.left(cfg))} left.`,
+      });
+    }
 
     // surplus or shortfall, into or out of each living client's cash reserve
     let unfundedShortfall = 0;

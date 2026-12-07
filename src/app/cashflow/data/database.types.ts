@@ -343,8 +343,14 @@ export type Database = {
           client_id: string
           created_at: string
           id: string
+          lsa_used: number
+          lsdba_used: number
           owner_id: string
+          pension_protection: string
           person_id: string
+          protected_amount: number | null
+          protected_lsa: number | null
+          protected_lsdba: number | null
           updated_at: string
         }
         ComputedFields: never
@@ -354,8 +360,14 @@ export type Database = {
           client_id: string
           created_at?: string
           id?: string
+          lsa_used?: number
+          lsdba_used?: number
           owner_id?: string
+          pension_protection?: string
           person_id: string
+          protected_amount?: number | null
+          protected_lsa?: number | null
+          protected_lsdba?: number | null
           updated_at?: string
         }
         Update: {
@@ -364,8 +376,14 @@ export type Database = {
           client_id?: string
           created_at?: string
           id?: string
+          lsa_used?: number
+          lsdba_used?: number
           owner_id?: string
+          pension_protection?: string
           person_id?: string
+          protected_amount?: number | null
+          protected_lsa?: number | null
+          protected_lsdba?: number | null
           updated_at?: string
         }
         Relationships: [

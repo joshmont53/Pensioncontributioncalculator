@@ -84,6 +84,9 @@ const calls = (r: CashFlowRepository): Calls => ({
     listAll: () => r.profiles.listAll(),
     listByCase: () => r.profiles.listByCase(ID),
     setAgeAtDeath: () => r.profiles.setAgeAtDeath({ caseId: ID, clientId: ID, personId: ID2, ageAtDeath: 90 }),
+    setPensionAllowances: () => r.profiles.setPensionAllowances({
+      caseId: ID, clientId: ID, personId: ID2, lsaUsed: 1, lsdbaUsed: 1, pensionProtection: 'ip2014', protectedAmount: 1_400_000, protectedLsa: null, protectedLsdba: null,
+    }),
   },
   incomes: {
     listAll: () => r.incomes.listAll(),

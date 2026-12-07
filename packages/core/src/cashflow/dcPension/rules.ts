@@ -1,6 +1,6 @@
 // Tax-free cash from a defined contribution pension (FAT-68). Law, not
-// assumptions, so they are data here. The Lump Sum Allowance is a setting
-// (applied from FAT-69).
+// assumptions, so they are data here. The Lump Sum Allowance is a setting,
+// applied across a person's pensions in lumpSumAllowance/ (FAT-69).
 
 export const DC_TAX_FREE_SOURCES = {
   pcls: {

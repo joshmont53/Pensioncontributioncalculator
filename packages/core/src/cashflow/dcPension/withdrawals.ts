@@ -16,6 +16,9 @@
 // in this order: crystallisations, then UFPLS, then drawdown income (so
 // income can come from funds crystallised that year). Each is capped at what
 // is left in the part it comes from, and the cap is recorded.
+// Tax-free cash is limited by what's left of the member's Lump Sum Allowance
+// (FAT-69): on crystallising, only what's covered is paid and the rest of the
+// amount goes into drawdown; an UFPLS is taxed on the part not covered.
 //
 // Ages are taken on 6 April, when the year's withdrawals come off: a plan
 // runs in the tax years the member is at least its start age on 6 April, to
@@ -135,6 +138,8 @@ export interface DcStepResult {
   /** What was asked for (crystallise 'all': what there was). */
   requested: number;
   taxFree: number;
+  /** The tax-free cash due before the Lump Sum Allowance: `taxFree` is less when the allowance ran out (FAT-69). */
+  taxFreeDue: number;
   taxable: number;
   /** Less than asked for, because the part ran out. */
   capped: boolean;
@@ -151,8 +156,15 @@ export interface DcWithdrawalYear {
 /**
  * Takes a year's steps from a pot's opening parts. `tfcRate` is the tax-free
  * share of an amount crystallised for drawdown (null: the standard quarter).
+ * `takeTaxFree` is asked for each tax-free amount due and returns how much of
+ * it the person's Lump Sum Allowance still covers (FAT-69): crystallising
+ * pays only that much as tax-free cash and moves the rest into drawdown; an
+ * UFPLS is taxed on the rest.
  */
-export function withdrawFromPot(opening: { crystallised: number; uncrystallised: number }, steps: readonly DcStep[], tfcRate: number | null): DcWithdrawalYear {
+export function withdrawFromPot(
+  opening: { crystallised: number; uncrystallised: number }, steps: readonly DcStep[], tfcRate: number | null,
+  takeTaxFree: (due: number) => number = (due) => due,
+): DcWithdrawalYear {
   let uncrystallised = opening.uncrystallised;
   let crystallised = opening.crystallised;
   const out: DcWithdrawalYear = { flows: { withdrawals: { crystallised: 0, uncrystallised: 0 }, crystallisedInYear: 0 }, taxFree: 0, taxable: 0, steps: [] };
@@ -161,27 +173,29 @@ export function withdrawFromPot(opening: { crystallised: number; uncrystallised:
     if (step.kind === 'crystallise') {
       const requested = step.amount === 'all' ? uncrystallised : step.amount;
       const amount = Math.min(requested, uncrystallised);
-      const taxFree = amount * pcls;
+      const taxFreeDue = amount * pcls;
+      const taxFree = amount > 0 ? takeTaxFree(taxFreeDue) : 0;
       uncrystallised -= amount;
       crystallised += amount - taxFree;
       out.flows.withdrawals.uncrystallised += taxFree;
       out.flows.crystallisedInYear += amount - taxFree;
       out.taxFree += taxFree;
-      out.steps.push({ step, amount, requested, taxFree, taxable: 0, capped: amount < requested });
+      out.steps.push({ step, amount, requested, taxFree, taxFreeDue, taxable: 0, capped: amount < requested });
     } else if (step.kind === 'ufpls') {
       const amount = Math.min(step.amount, uncrystallised);
-      const taxFree = amount * UFPLS_TAX_FREE_FRACTION;
+      const taxFreeDue = amount * UFPLS_TAX_FREE_FRACTION;
+      const taxFree = amount > 0 ? takeTaxFree(taxFreeDue) : 0;
       uncrystallised -= amount;
       out.flows.withdrawals.uncrystallised += amount;
       out.taxFree += taxFree;
       out.taxable += amount - taxFree;
-      out.steps.push({ step, amount, requested: step.amount, taxFree, taxable: amount - taxFree, capped: amount < step.amount });
+      out.steps.push({ step, amount, requested: step.amount, taxFree, taxFreeDue, taxable: amount - taxFree, capped: amount < step.amount });
     } else {
       const amount = Math.min(step.amount, crystallised);
       crystallised -= amount;
       out.flows.withdrawals.crystallised += amount;
       out.taxable += amount;
-      out.steps.push({ step, amount, requested: step.amount, taxFree: 0, taxable: amount, capped: amount < step.amount });
+      out.steps.push({ step, amount, requested: step.amount, taxFree: 0, taxFreeDue: 0, taxable: amount, capped: amount < step.amount });
     }
   }
   return out;

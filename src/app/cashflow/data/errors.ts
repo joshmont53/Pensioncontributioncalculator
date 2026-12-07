@@ -62,6 +62,9 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   asset_ownership_total: 'The owners’ shares must add up to 100%.',
   asset_ownership_pension_one_owner: 'A pension has exactly one owner.',
   dc_pension_details_required: 'A pension needs its details.',
+  // FAT-69 lump sum allowances (20261207030000_lump_sum_allowances.sql)
+  case_person_profiles_protection_figures:
+    'Individual protection needs the protected amount; primary, enhanced or other protection needs the LSA and LSDBA from the certificate (the LSDBA at least the LSA).',
 };
 
 const CODE_DEFAULTS: Record<string, [RepositoryErrorCode, string]> = {

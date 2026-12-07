@@ -1,5 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import type { Annuity, AnnuitySave, DcPension, DcPensionSave, DbPension, DbPensionSave, Person, Scenario, ScenarioEvent, ScenarioEventSave, StatePension, StatePensionSave } from '@calc/core/cashflow';
+import type {
+  Annuity, AnnuitySave, CasePersonProfile, DcPension, DcPensionSave, DbPension, DbPensionSave, PensionAllowancesSet, Person, Scenario, ScenarioEvent, ScenarioEventSave,
+  StatePension, StatePensionSave,
+} from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError, Menu, MenuItem, MenuNote } from '../../kit';
 import { annuitySummary } from '../annuities';
 import { fullName } from '../clients';
@@ -14,6 +17,8 @@ import { dbPensionSummary } from '../dbPensions';
 import { dcPensionSummary } from '../dcPensions';
 import { plansFor } from '../dcWithdrawals';
 import { DcWithdrawalPlans } from '../components/DcWithdrawalPlans';
+import { PensionAllowancesForm } from '../components/PensionAllowancesForm';
+import { allowanceSummary } from '../lumpSumAllowance';
 import { choiceFor } from '../scenarioChoices';
 import { statePensionSummary } from '../statePensions';
 
@@ -27,6 +32,8 @@ interface Props {
   dbPensions?: DbPension[];
   annuities?: Annuity[];
   dcPensions?: DcPension[];
+  /** The case's person profiles: each client's lump sum allowances (FAT-69). */
+  profiles?: CasePersonProfile[];
   /** The open scenario and the case's scenario choices (FAT-159): a scenario other than the base can change a pension's default choice. */
   scenario?: Scenario | null;
   events?: ScenarioEvent[];
@@ -43,7 +50,7 @@ type Deleting = { kind: 'state'; record: StatePension } | { kind: 'db'; record: 
  * and defined contribution pots (FAT-67).
  * Grouped by person; each record opens into its form in place.
  */
-export function PensionsPanel({ caseId, clientId, valuationDate, people, statePensions, dbPensions = [], annuities = [], dcPensions = [], scenario = null, events = [], initialOpen = null, reload }: Props) {
+export function PensionsPanel({ caseId, clientId, valuationDate, people, statePensions, dbPensions = [], annuities = [], dcPensions = [], profiles = [], scenario = null, events = [], initialOpen = null, reload }: Props) {
   const repo = useRepository();
   const [open, setOpen] = useState<string | 'new-state' | 'new-db' | 'new-annuity' | 'new-dc' | null>(initialOpen);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
@@ -94,6 +101,11 @@ export function PensionsPanel({ caseId, clientId, valuationDate, people, statePe
 
   async function saveDc(id: string | null, values: DcPensionSave) {
     await repo.dcPensions.save(id, values);
+    reload();
+  }
+
+  async function saveAllowances(values: PensionAllowancesSet) {
+    await repo.profiles.setPensionAllowances(values);
     reload();
   }
 
@@ -236,6 +248,13 @@ export function PensionsPanel({ caseId, clientId, valuationDate, people, statePe
                   <DcWithdrawalPlans scenario={scenario} pot={d} plans={plansFor(events, scenario.id, d.id)} onSave={saveChoice} onDelete={clearChoice} />
                 ));
               })}
+              {person?.isClient && !person.archivedAt && !person.dateOfDeath && (dcPensions.some((d) => d.personId === personId) || dbPensions.some((d) => d.personId === personId && !d.inPayment)) && (() => {
+                const profile = profiles.find((x) => x.personId === personId);
+                const label = `Lump sum allowance, ${nameOf(personId)}`;
+                return row(`allowances:${personId}`, label, 'Lump sum allowance', null, allowanceSummary(profile), (
+                  <PensionAllowancesForm caseId={caseId} clientId={clientId} personId={personId} name={nameOf(personId)} profile={profile} onSave={saveAllowances} onDone={() => setOpen(null)} />
+                ));
+              })()}
             </ul>
           </section>
         );
@@ -245,7 +264,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, people, statePe
         {scenario?.isBase && (statePensions.length > 0 || dbPensions.some((d) => !d.inPayment)) && (
           <>The base scenario uses each pension’s own choices. To try a different deferral or retirement age, open another scenario: its choices show under each pension. </>
         )}
-        The income each pension and annuity pays is worked out in the projection and shown under Income. It’s taxed as income, with no National Insurance; tax-free cash isn’t taxed. Pension pots grow in the projection; their year-by-year values are in the year drill-down. Money is taken from a pot by the withdrawals under it, which belong to the scenario: drawdown, UFPLS or tax-free cash only, from an age. Buying an annuity with a pension pot is a scenario decision, from Phase 7.
+        The income each pension and annuity pays is worked out in the projection and shown under Income. It’s taxed as income, with no National Insurance; tax-free cash isn’t taxed. Pension pots grow in the projection; their year-by-year values are in the year drill-down. Money is taken from a pot by the withdrawals under it, which belong to the scenario: drawdown, UFPLS or tax-free cash only, from an age. Tax-free cash from all of a client’s pensions is limited by their lump sum allowance, in the order it’s paid. Buying an annuity with a pension pot is a scenario decision, from Phase 7.
       </p>
 
       <ConfirmDialog

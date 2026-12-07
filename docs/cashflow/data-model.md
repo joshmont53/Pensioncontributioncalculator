@@ -207,10 +207,11 @@ The forms check the same rules first, with names in the message (`relationshipIs
 |---|---|---|---|
 | case_id, person_id | uuid not null | 1 | unique together |
 | age_at_death | smallint | 1 | null means use the ONS default for DOB and sex. Scenarios can override (the `death` event) |
-| lsa_used | numeric(14,2) default 0 | 3b | tax-free cash already taken before the valuation date |
-| lsdba_used | numeric(14,2) default 0 | 3b | |
-| pension_protection | text check in ('none','fp2012','fp2014','fp2016','ip2014','ip2016','enhanced','primary') | 3b | |
-| protected_amount | numeric(14,2) | 3b | protected LTA or lump sum, depending on the type |
+| lsa_used | numeric(14,2) not null default 0, ≥ 0 | 3b | Lump Sum Allowance used before the case's first year (FAT-69, built) |
+| lsdba_used | numeric(14,2) not null default 0, ≥ 0 | 3b | Lump Sum and Death Benefit Allowance used before then (FAT-69, built) |
+| pension_protection | text not null default 'none', check in ('none','fp2012','fp2014','fp2016','ip2014','ip2016','primary','enhanced','other') | 3b | FAT-69, built |
+| protected_amount | numeric(14,2) > 0 | 3b | individual protection only: the protected amount on the certificate (FAT-69, built) |
+| protected_lsa, protected_lsdba | numeric(14,2) > 0 | 3b | primary, enhanced and other only: both allowances from the certificate, LSDBA ≥ LSA (FAT-69, built) |
 | mpaa_triggered_on | date | 3b | if already triggered before the model |
 | section24_finance_costs_bf | numeric(14,2) default 0 | 3e | unused finance costs brought forward |
 | capital_losses_bf | numeric(14,2) default 0 | 3h | |
@@ -221,6 +222,15 @@ The forms check the same rules first, with names in the message (`relationshipIs
 - `client_id` is carried so composite foreign keys `(case_id, client_id) → cases` and `(person_id, client_id) → people` stop a profile mixing a case from one household with a person from another (`cases` gained `unique (id, client_id)` for this). Deleting the case or the person removes the profile.
 - A row is created only when something is overridden; the app upserts on `(case_id, person_id)` (`profiles.setAgeAtDeath`). "Use ONS default" sets `age_at_death` back to null.
 - `clone_case` copies the profiles (same `person_id`), so a cloned case keeps its overrides and they can then change independently.
+
+**As built (FAT-69,** migration `20261207030000_lump_sum_allowances.sql`, tests `supabase/tests/lump_sum_allowances.sql`**):**
+- The lump sum allowance columns above. `case_person_profiles_protection_figures` makes each protection carry exactly the figures it uses: individual protection the protected amount; primary, enhanced and other both allowances (LSDBA at least the LSA); fixed protection and none, no figures. `clone_case` copies them.
+- The app upserts only these columns on `(case_id, person_id)` (`profiles.setPensionAllowances`), so the age at death is kept, and the age at death upsert keeps them.
+- **The engine** (`packages/core/src/cashflow/lumpSumAllowance/`): each person's allowances are the standard ones (settings `pensions.lumpSumAllowance` and `pensions.lumpSumDeathBenefitAllowance`, for the year) unless a protection sets them: fixed protection 2012/2014/2016 £450,000 and £1,800,000 / £375,000 and £1,500,000 / £312,500 and £1,250,000; individual protection 2014/2016 a quarter of the protected amount up to £375,000 / £312,500, and the protected amount up to £1,500,000 / £1,250,000; primary, enhanced and other from the certificate. A protection never lowers them below the standard ones. These figures are statutory data with their sources in `lumpSumAllowance/rules.ts`.
+- Every tax-free lump sum uses the same amount of both allowances, so the most still available is the lower of what's left of each, starting from what was used before the model. A person's pensions use it in date order: DC withdrawals at the start of the year (pots in the order they were added), then DB tax-free cash at each scheme's start date.
+- Over the allowance: tax-free cash on crystallising is cut to what's left and the rest of the amount goes into drawdown (none when nothing's left); an UFPLS is taxed on the part of its tax-free quarter not covered; a DB scheme's tax-free cash is cut to what's left, so less pension is given up. Each is explained on its lines, with a warning the first time, and a "Lump Sum Allowance" note in each year tax-free cash is paid says what's used and left.
+- No UFPLS for someone with primary or enhanced protection whose protected lump sum is over £375,000 (PTM063300): their UFPLS plans aren't used, with a warning.
+- Not modelled: transitional tax-free amount certificates (enter the certificate's figure as the amount used), scheme-specific tax-free cash above the allowance, and lump sum death benefits (Phase 8).
 
 **Life expectancy and the year axis (FAT-48,** `packages/core/src/cashflow/lifeExpectancy/`, `timeline.ts`**):**
 - **Default:** ONS *Expectation of life, principal projection, UK*, 2024-based, **cohort** eₓ (published 15 May 2026), embedded as `onsCohort.ts`, years 2024 to 2060 and exact ages 0 to 100, generated by `scripts/cashflow/ons_cohort_life_tables.py` from the ONS workbook (`ukppp24ex.xlsx`). Source: https://www.ons.gov.uk/peoplepopulationandcommunity/birthsdeathsandmarriages/lifeexpectancies/datasets/expectationoflifeprincipalprojectionunitedkingdom. When ONS publishes a new edition, rerun the script and update the sample-figure tests.
@@ -434,7 +444,7 @@ Checks: a forecast and pre-2016 amounts are never both set, and there is always 
 | increase_type / _rate / _cap | as revaluation | Once paid, each April after it starts |
 | early_retirement_factor / late_retirement_factor | numeric(7,6) | % a year, simple, pro rata by month |
 | commutation_factor | numeric(6,2) > 0 | £ of cash per £1 a year of pension given up. Needed for tax-free cash |
-| tax_free_cash | text (none, maximum, amount) + `tax_free_cash_amount` | Maximum is the HMRC limit, 25% of (20 × the pension left + the cash). Every choice is capped at the Lump Sum Allowance setting, with a warning |
+| tax_free_cash | text (none, maximum, amount) + `tax_free_cash_amount` | Maximum is the HMRC limit, 25% of (20 × the pension left + the cash). Every choice is capped at what's left of the person's Lump Sum Allowance when it starts (FAT-69), with a warning, so less pension is given up |
 | survivor_rate | numeric 0–1 | Used from Phase 8 |
 | cetv / cetv_as_at | numeric(14,2) / date | Both or neither. Shown on the balance sheet only |
 
@@ -581,7 +591,7 @@ Phase 7's planned design:
 | 2b | FAT-152 | client_opens, mark_client_opened() |
 | 2 | FAT-20 | incomes, employment_details, self_employment_details, save_income() |
 | 3a | FAT-21 | state_pensions (FAT-63, built), db_pensions (FAT-64, built), annuities (FAT-65, built) |
-| 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details, save_dc_pension() (FAT-67, built); profile columns (LSA, protection, MPAA) |
+| 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details, save_dc_pension() (FAT-67, built); profile columns (LSA, protection: FAT-69, built; MPAA) |
 | 3c | FAT-23 | cash_details |
 | 3d | FAT-24 | investment_details |
 | 3e | FAT-25 | rental_details, property_details; profile column (Section 24 b/f) |

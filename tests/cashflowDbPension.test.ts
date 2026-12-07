@@ -111,11 +111,14 @@ describe('tax-free cash by commutation', () => {
     expect(paid(db({ taxFreeCash: 'amount', taxFreeCashAmount: 900_000 }), 2035, w).lumpSum).toBeCloseTo(maximumTaxFreeCash(P, 12), 9);
     expect(w[0]).toMatch(/tax-free cash of £900,000.00 is more than the most allowed/);
   });
-  it('is capped at the Lump Sum Allowance, with a warning', () => {
+  it('is capped at the Lump Sum Allowance, with a warning, so less pension is given up (FAT-69)', () => {
     const w: string[] = [];
     const r = paid(db({ annualPension: 200_000, taxFreeCash: 'maximum' }), 2035, w);
     expect(r.lumpSum).toBe(lsa(2035));
-    expect(w.some((x) => /capped at the Lump Sum Allowance/.test(x))).toBe(true);
+    const P = 200_000 * 1.025 ** 9;
+    expect(r.pension).toBeCloseTo(((P - lsa(2035) / 12) * 9) / 12, 6);
+    expect(w.some((x) => /capped at the £268,275.00 left of their Lump Sum Allowance in 2035\/36 \(£[\d,.]+ wanted\), so less pension is given up/.test(x))).toBe(true);
+    expect(r.lumpExplanation).toMatch(/^The most allowed, £[\d,.]+, capped at the £268,275.00 of the Lump Sum Allowance left: £268,275.00 for/);
   });
 });
 

@@ -36,7 +36,7 @@ const data = {
     { clientId: smith.id, ownerId: OWNER, lastOpenedAt: '2026-12-05T17:30:00Z' },
     { clientId: patel.id, ownerId: OWNER, lastOpenedAt: '2026-11-24T15:00:00Z' },
   ],
-  profiles: [makeProfile(model, ann.id, { ageAtDeath: 95 }), makeProfile(model, bob.id, { ageAtDeath: 92 })],
+  profiles: [makeProfile(model, ann.id, { ageAtDeath: 95, pensionProtection: 'fp2016', lsaUsed: 25_000, lsdbaUsed: 25_000 }), makeProfile(model, bob.id, { ageAtDeath: 92 })],
   incomes: [
     makeIncome(model, ann.id, { description: 'Acme Ltd salary', amount: 60_000, endTaxYear: 2045, employment: {} }),
     makeIncome(model, bob.id, {

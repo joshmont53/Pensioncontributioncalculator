@@ -4,7 +4,7 @@ import {
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
   incomeTax, incomeTaxSettings, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
-  dbPensionInYear, planDbPension, type DbPensionFacts, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts,
+  dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -265,7 +265,8 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     ]);
   },
   // deferred schemes revalued by CPI and RPI and taken early (at 54, under the minimum pension age) with the most tax-free cash,
-  // one big enough to hit the Lump Sum Allowance, and one in payment rising with RPI; amounts and warnings, every year
+  // one big enough to hit the Lump Sum Allowance, one for someone with most of their Lump Sum and Death Benefit Allowance
+  // used (so it binds), and one in payment rising with RPI; amounts and warnings, every year
   dbPension: (overrides) => {
     const years = resolve(overrides, LAST).years;
     const rates = ratesFromConfig(years);
@@ -280,8 +281,10 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
       planDbPension(db({}), '1980-01-01', 2026, 'A', warnings)!,
       planDbPension(db({ revaluationType: 'rpi', annualPension: 200_000 }), '1980-01-01', 2026, 'B', warnings)!,
       planDbPension(db({ inPayment: true, startAgeYears: null, taxFreeCash: 'none' }), '1950-01-01', 2026, 'C', warnings)!,
+      planDbPension(db({ annualPension: 100_000 }), '1980-01-01', 2026, 'D', warnings)!,
     ];
-    const amounts = years.map((y) => plans.map((plan) => { const r = dbPensionInYear(plan, y.year, settings, rates, 2026, warnings, 'x'); return [r.pension, r.lumpSum]; }));
+    const accounts = plans.map((_, i) => new AllowanceAccount({ ...NO_ALLOWANCE_FACTS, lsdbaUsed: i === 3 ? 1_000_000 : 0 }));
+    const amounts = years.map((y) => plans.map((plan, i) => { const r = dbPensionInYear(plan, y.year, settings, rates, 2026, warnings, 'x', accounts[i]); return [r.pension, r.lumpSum]; }));
     return [amounts, warnings];
   },
   // annuities rising with CPI and with RPI (uncapped, so every rate change shows), every year
@@ -294,7 +297,8 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     return years.map((y) => [annuityInYear(a('cpi'), y.year, rates, 2026).amount, annuityInYear(a('rpi'), y.year, rates, 2026).amount]);
   },
   // a DC pot growing at the pension fund return each year, when people born each year from 1966 to 1990 can first draw on it,
-  // and drawdown income rising with CPI each year (FAT-68)
+  // drawdown income rising with CPI each year (FAT-68), and £400,000 crystallised each year by someone with most of their
+  // Lump Sum Allowance used, and by someone with most of their Lump Sum and Death Benefit Allowance used (FAT-69)
   dcPension: (overrides) => {
     const years = resolve(overrides, LAST).years;
     const rates = ratesFromConfig(years);
@@ -308,7 +312,11 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     };
     const schedule = scheduleDcPlan(plan, '1966-01-01', { from: '2026-04-06', age: 55, protected: false }, 2026, LAST, 'x', []);
     const income = years.map((y) => dcStepsForYear([schedule], y.year, rates).map((s) => s.amount));
-    return [values, access, income];
+    const taxFree = years.map((y) => [{ lsaUsed: 250_000 }, { lsdbaUsed: 1_000_000 }].map((used) => {
+      const account = new AllowanceAccount({ ...NO_ALLOWANCE_FACTS, ...used });
+      return withdrawFromPot({ crystallised: 0, uncrystallised: 400_000 }, [{ kind: 'crystallise', planId: 'p', amount: 'all' }], null, (due) => account.take(y, y.year, due)).taxFree;
+    }));
+    return [values, access, income, taxFree];
   },
 };
 

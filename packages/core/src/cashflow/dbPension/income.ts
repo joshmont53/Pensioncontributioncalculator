@@ -12,7 +12,8 @@
 //   3. tax-free cash: £1 a year of pension given up buys the commutation
 //      factor in cash. The most allowed is a quarter of the benefit's value
 //      (20 × the pension left + the cash), so L ≤ ¼·20·P ÷ (1 − ¼ + ¼·20 ÷ c);
-//      every choice is also capped at the Lump Sum Allowance setting;
+//      every choice is also capped at what's left of the person's Lump Sum
+//      Allowance when it starts (FAT-69), so less pension is given up;
 //   4. paid from the start date: whole months to 5 April in the first year,
 //      rising each later year with the increases in payment.
 // Already being paid: the amount at its as-at date, rising each later year
@@ -23,6 +24,7 @@ import { ESCALATION_RATE_KEYS, type RateLookup } from '../escalation.js';
 import { formatMoney } from '../money.js';
 import type { DbIndexation, DbPension } from '../schemas/dbPensions.js';
 import { longDate } from '../statePension/index.js';
+import { AllowanceAccount, NO_ALLOWANCE_FACTS } from '../lumpSumAllowance/index.js';
 import { settingNumber } from '../tax/settings.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 import { DB_VALUATION_FACTOR, MONTHS_IN_A_YEAR, PCLS_FRACTION } from './rules.js';
@@ -143,7 +145,9 @@ const durationText = (months: number) => {
   return [years, ms].filter(Boolean).join(' and ');
 };
 
-function workOutStart(plan: DbPensionPlan, settings: DbSettingLookup, rates: RateLookup, firstRefYear: number, warnings: string[], name: string): DbAtStart {
+function workOutStart(
+  plan: DbPensionPlan, settings: DbSettingLookup, rates: RateLookup, firstRefYear: number, warnings: string[], name: string, allowance: AllowanceAccount,
+): DbAtStart {
   const f = plan.facts;
   const start = plan.start!;
   const startYear = taxYearOf(start);
@@ -168,12 +172,17 @@ function workOutStart(plan: DbPensionPlan, settings: DbSettingLookup, rates: Rat
     if (f.taxFreeCash === 'amount' && (f.taxFreeCashAmount ?? 0) > max) {
       warnings.push(`${name}’s ${f.schemeName} tax-free cash of ${formatMoney(f.taxFreeCashAmount!)} is more than the most allowed (${formatMoney(max)}), so the most allowed is used.`);
     }
-    const lsa = settingNumber(cfg, 'pensions.lumpSumAllowance');
-    if (lumpSum > lsa) {
-      warnings.push(`${name}’s ${f.schemeName} tax-free cash is capped at the Lump Sum Allowance (${formatMoney(lsa)}). Tax-free cash from other pensions isn’t counted against it until Phase 3b.`);
-      lumpSum = lsa;
+    const due = lumpSum;
+    const left = allowance.left(cfg);
+    lumpSum = allowance.take(cfg, startYear, due);
+    const capped = lumpSum < due;
+    if (capped) {
+      warnings.push(lumpSum > 0
+        ? `${name}’s ${f.schemeName} tax-free cash is capped at the ${formatMoney(left)} left of their Lump Sum Allowance in ${taxYearLabel(startYear)} (${formatMoney(due)} wanted), so less pension is given up.`
+        : `${name}’s ${f.schemeName} pension pays no tax-free cash: their Lump Sum Allowance is used up by ${taxYearLabel(startYear)}, so no pension is given up for it.`);
     }
-    lumpExplanation = `${f.taxFreeCash === 'maximum' ? 'The most allowed' : 'As chosen'}: ${formatMoney(lumpSum)} for ${formatMoney(lumpSum / c)} a year of pension at a commutation factor of ${c}. Tax-free.`;
+    const what = `${f.taxFreeCash === 'maximum' ? 'The most allowed' : 'As chosen'}${capped ? `, ${formatMoney(due)}, capped at the ${formatMoney(left)} of the Lump Sum Allowance left` : ''}`;
+    lumpExplanation = lumpSum > 0 ? `${what}: ${formatMoney(lumpSum)} for ${formatMoney(lumpSum / c)} a year of pension at a commutation factor of ${c}. Tax-free.` : '';
   }
   const residual = full - (lumpSum && f.commutationFactor ? lumpSum / f.commutationFactor : 0);
 
@@ -196,9 +205,15 @@ export interface DbPensionYear {
 
 const NOTHING: DbPensionYear = { pension: 0, lumpSum: 0, explanation: '', lumpExplanation: '' };
 
-/** What the scheme pays in `year`. Warnings about the start (minimum pension age, caps) are added once, the first time it's worked out. */
+/**
+ * What the scheme pays in `year`. Warnings about the start (minimum pension
+ * age, caps) are added once, the first time it's worked out; that's when any
+ * tax-free cash is taken from `allowance` (the person's Lump Sum Allowance
+ * account; left out: the standard allowance, with none used).
+ */
 export function dbPensionInYear(
   plan: DbPensionPlan, year: number, settings: DbSettingLookup, rates: RateLookup, firstRefYear: number, warnings: string[] = [], name = '',
+  allowance?: AllowanceAccount,
 ): DbPensionYear {
   const f = plan.facts;
   const increases = (from: number) => indexationFactor(f.increaseType, f.increaseRate, f.increaseCap, from, year, rates);
@@ -211,7 +226,7 @@ export function dbPensionInYear(
   }
 
   if (year < taxYearOf(plan.start)) return NOTHING;
-  plan.atStart ??= workOutStart(plan, settings, rates, firstRefYear, warnings, name);
+  plan.atStart ??= workOutStart(plan, settings, rates, firstRefYear, warnings, name, allowance ?? new AllowanceAccount(NO_ALLOWANCE_FACTS));
   const s = plan.atStart;
   const factor = increases(s.startYear);
   const months = year === s.startYear ? Math.min(MONTHS_IN_A_YEAR, wholeMonthsBetween(plan.start, `${year + 1}-04-06`)) : MONTHS_IN_A_YEAR;
