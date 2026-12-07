@@ -46,5 +46,8 @@
     "Total tax £8,044.88 + £263.807650 = £8,308.687650 → £8,308.69. Net £51,532.20 − £8,308.687650 = £43,223.512350 → £43,223.51."
   ],
   "source": "New State Pension: full rate £241.30 a week in 2026/27, £250.70 in 2027/28, then the triple lock (highest of CPI 2%, earnings 3.5% and 2.5%) rounded to the nearest 5p: £259.45 in 2028/29, £268.55 in 2029/30 (docs/cashflow/tax-tables.md). Pensions Act 2014 ss3-4 (full rate × qualifying years / 35, minimum 10 years) and s17 + SI 2015/173 reg 10 (deferral: 1% for each 9 weeks). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). No Class 1 or Class 4 NI after State Pension age (SSCBA 1992 s6(1)(c) and s11/15(3)(b)). Class 1: primary threshold £12,570, 8% to the upper earnings limit (SSCBA 1992 s8), nothing on earnings from State Pension age (s6(1)), earnings taken as spread evenly through the year it is reached (agreed in FAT-58). State Pension age: Pensions Act 2007 Sch 3 Table 3 (born 6 October 1960 to 5 November 1960: 66 years and 7 months).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-07"
+  }
 }
