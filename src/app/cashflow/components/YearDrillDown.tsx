@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { longDate, taxYearLabel, type Annuity, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
+import { longDate, taxYearLabel, type Annuity, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
 import { agesText, incomeSourceRows, nonSavingsText, yearCash, type IncomeSourceRow } from '../drilldown';
 import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
@@ -341,6 +341,75 @@ function PensionContributionRows({ year, name, money }: { year: ProjectionYear; 
     <>
       {lines.map((l) => <Row key={l.id} label={`${name(l.personId!)}: ${l.label.replace('Pension contribution: ', '')}`} value={money(l.amount)} note={l.explanation} />)}
       <Row label="Total into pensions" kind="total" value={money(lines.reduce((t, l) => t + l.amount, 0))} />
+      {year.people.filter((p) => p.taxDetail?.relief && (p.taxDetail.relief.salarySacrifice || p.taxDetail.relief.netPay || p.taxDetail.relief.reliefAtSource)).map((p) => {
+        const r = p.taxDetail!.relief!;
+        const parts = [
+          r.salarySacrifice ? `${money(r.salarySacrifice.incomeTax + r.salarySacrifice.ni)} income tax and NI saved by salary sacrifice` : '',
+          r.netPay ? `${money(r.netPay.incomeTax)} income tax saved on net pay` : '',
+          r.reliefAtSource ? `${money(r.reliefAtSource.basicRateAdded)} added by the provider` : '',
+          r.reliefAtSource && r.reliefAtSource.higherRate > 0.005 ? `${money(r.reliefAtSource.higherRate)} through self-assessment` : '',
+        ].filter(Boolean);
+        const total = (r.salarySacrifice ? r.salarySacrifice.incomeTax + r.salarySacrifice.ni : 0) + (r.netPay?.incomeTax ?? 0) + (r.reliefAtSource ? r.reliefAtSource.basicRateAdded + r.reliefAtSource.higherRate : 0);
+        const own = (r.salarySacrifice?.amount ?? 0) + (r.netPay?.amount ?? 0) + (r.reliefAtSource?.gross ?? 0);
+        return (
+          <Row key={p.personId} label={`${name(p.personId)}’s effective relief`} note={parts.join('; ')} valueColor={GOOD}
+            value={`${money(total)}${own > 0 ? ` (${formatRate(Number((total / own).toFixed(3)))})` : ''}`} />
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * How much of a person's tax figures is relief on their contributions (FAT-84): salary sacrifice, net pay, relief at
+ * source and Gift Aid. Already in the tax above: the tax with and without each, from the engine.
+ */
+function ReliefSections({ d, money }: { d: PersonTaxDetail; money: (v: number) => string }) {
+  const r = d.relief;
+  if (!r) return null;
+  const note = (text: string) => <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>{text}</div>;
+  const saved = (v: number) => (v > 0.005 ? `−${money(v)}` : money(0));
+  return (
+    <>
+      {r.salarySacrifice && (
+        <>
+          <SectionLabel>Salary sacrifice</SectionLabel>
+          {note('Pay given up for an employer pension contribution: no income tax or NI on it. Already in the figures above.')}
+          <Row label="Salary given up" value={money(r.salarySacrifice.amount)} />
+          <Row label="Income tax saved" value={saved(r.salarySacrifice.incomeTax)} valueColor={GOOD} />
+          <Row label="NI saved" value={saved(r.salarySacrifice.ni)} valueColor={GOOD} />
+        </>
+      )}
+      {r.netPay && (
+        <>
+          <SectionLabel>Net pay pension contributions</SectionLabel>
+          {note('Taken from pay before income tax, so relieved at the highest rate paid; NI is still on the full pay. Already in the figures above.')}
+          <Row label="Taken from pay" value={money(r.netPay.amount)} />
+          <Row label="Income tax saved" value={saved(r.netPay.incomeTax)} valueColor={GOOD} />
+        </>
+      )}
+      {r.reliefAtSource && (
+        <>
+          <SectionLabel>Pension relief (relief at source)</SectionLabel>
+          {note('The provider adds basic rate tax. The gross contribution extends the basic and higher rate bands and comes off adjusted net income; a higher or additional rate taxpayer claims the extra relief through self-assessment. Already in the tax above.')}
+          <Row label="Paid by the client (net)" value={money(r.reliefAtSource.paid)} />
+          <Row label="Basic rate tax added by the provider" value={`+${money(r.reliefAtSource.basicRateAdded)}`} dim />
+          <Row label="Gross contribution" value={money(r.reliefAtSource.gross)} />
+          <Row label="Basic rate band extended by" value={money(r.reliefAtSource.gross)} dim />
+          <Row label="Extra relief through self-assessment" note={r.reliefAtSource.higherRate > 0.005 ? 'higher and additional rate, and any allowance restored' : 'none: no tax above the basic rate to relieve'} value={saved(r.reliefAtSource.higherRate)} valueColor={GOOD} />
+        </>
+      )}
+      {r.giftAid && (
+        <>
+          <SectionLabel>Gift Aid donations</SectionLabel>
+          {note('The charity claims basic rate tax. The gross donation extends the basic and higher rate bands and comes off adjusted net income; a higher or additional rate taxpayer claims the extra relief through self-assessment. Already in the tax above.')}
+          <Row label="Donations paid" value={money(r.giftAid.paid)} />
+          <Row label="Basic rate tax claimed by the charity" value={`+${money(r.giftAid.claimedByCharity)}`} dim />
+          <Row label="Gross Gift Aid" value={money(r.giftAid.gross)} />
+          <Row label="Basic rate band extended by" value={money(r.giftAid.gross)} dim />
+          <Row label="Extra relief through self-assessment" note={r.giftAid.higherRate > 0.005 ? 'higher and additional rate, and any allowance restored' : 'none: no tax above the basic rate to relieve'} value={saved(r.giftAid.higherRate)} valueColor={GOOD} />
+        </>
+      )}
     </>
   );
 }
@@ -553,6 +622,8 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
         </>
       )}
       {(pt || st || dt || s24 || gaCharge > 0) && <Row label="Total income tax" kind="total" value={money(it.tax + (pt?.tax ?? 0) + (st?.tax ?? 0) + (dt?.tax ?? 0) - (s24?.applied ?? 0) + gaCharge)} />}
+
+      <ReliefSections d={d} money={money} />
 
       <SectionLabel>National Insurance</SectionLabel>
       {ni.class1.total > 0 && (

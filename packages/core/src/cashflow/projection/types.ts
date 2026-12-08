@@ -65,6 +65,18 @@ export interface PersonTaxDetail {
   bandExtension?: { reliefAtSource: number; giftAid: number; total: number };
   /** Gift Aid donations (FAT-83), with any charge where the tax paid is less than the tax the charities claim (ITA 2007 ss423, 424). */
   giftAid?: GiftAidYear & { charge: number };
+  /**
+   * The tax relief each kind of contribution gives this year (FAT-84), already in the figures above: the tax with and
+   * without it, in the order they apply (salary sacrifice and net pay off pay, then relief at source, then Gift Aid).
+   * `higherRate` is the relief beyond the basic rate, claimed through self-assessment by a higher or additional rate
+   * taxpayer, including any personal allowance restored.
+   */
+  relief?: {
+    salarySacrifice?: { amount: number; incomeTax: number; ni: number };
+    netPay?: { amount: number; incomeTax: number };
+    reliefAtSource?: { paid: number; gross: number; basicRateAdded: number; higherRate: number };
+    giftAid?: { paid: number; gross: number; claimedByCharity: number; higherRate: number };
+  };
 }
 
 /** One asset (cash, ISA, GIA, pension, property, ...) for one year. */

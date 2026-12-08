@@ -192,3 +192,58 @@ describe('the Gift Aid charge (ITA 2007 ss423, 424)', () => {
     expect(py.tax).toBe(0);
   });
 });
+
+// ---------------------------------------------------------------------------
+// FAT-84: how much of the tax figures is relief, contribution by contribution.
+// ---------------------------------------------------------------------------
+describe('the relief each contribution gives', () => {
+  const workplace = (method: 'salary_sacrifice' | 'net_pay', share: number): GiftAidFacts => ({
+    ...base, id: `w${++n}`, assetId: 'pot', employmentIncomeId: 'job', method, employeeBasis: 'percent', employeeValue: share, employeeAmountIsNet: false,
+  });
+
+  it('relief at source on £110,000: £2,000 added by the provider and £4,000 more through self-assessment', () => {
+    const { d } = at(facts([job(110_000)], [ras(8_000)]));
+    expect(d.relief!.reliefAtSource!.paid).toBeCloseTo(8_000, 8);
+    expect(d.relief!.reliefAtSource!.gross).toBeCloseTo(10_000, 8);
+    expect(d.relief!.reliefAtSource!.basicRateAdded).toBeCloseTo(2_000, 8);
+    expect(d.relief!.reliefAtSource!.higherRate).toBeCloseTo(4_000, 8); // 33,432 − 29,432
+  });
+
+  it('Gift Aid on £110,000: the charity claims £2,000; £4,000 more through self-assessment', () => {
+    const { d } = at(facts([job(110_000)], [giftAid(8_000)]));
+    expect(d.relief!.giftAid).toEqual({ paid: 8_000, gross: expect.closeTo(10_000, 8), claimedByCharity: expect.closeTo(2_000, 8), higherRate: expect.closeTo(4_000, 8) });
+  });
+
+  // relief at source first: £5,000 gross alone gives adjusted net income £105,000, allowance £10,070, taxable £99,930,
+  // band £42,700: 8,540 + 57,230 × 40% = 31,432. So relief at source 33,432 − 31,432 = 2,000; Gift Aid 31,432 − 29,432 = 2,000
+  it('both together: relief at source is taken first, then Gift Aid', () => {
+    const { d } = at(facts([job(110_000)], [ras(4_000), giftAid(4_000)]));
+    expect(d.relief!.reliefAtSource!.higherRate).toBeCloseTo(2_000, 8);
+    expect(d.relief!.giftAid!.higherRate).toBeCloseTo(2_000, 8);
+  });
+
+  it('a basic rate taxpayer gets nothing more than the provider’s top-up', () => {
+    const { d } = at(facts([job(30_000)], [ras(800)]));
+    expect(d.relief!.reliefAtSource!.basicRateAdded).toBeCloseTo(200, 8);
+    expect(d.relief!.reliefAtSource!.higherRate).toBeCloseTo(0, 8);
+  });
+
+  // £60,000, 5% given up: tax on 57,000 is 10,232, on 60,000 11,432; NI on 57,000 3,150.60, on 60,000 3,210.60
+  it('salary sacrifice of £3,000 on £60,000: £1,200 of income tax and £60 of NI saved', () => {
+    const { d } = at(facts([job(60_000)], [workplace('salary_sacrifice', 0.05)]));
+    expect(d.relief!.salarySacrifice!.amount).toBeCloseTo(3_000, 8);
+    expect(d.relief!.salarySacrifice!.incomeTax).toBeCloseTo(1_200, 8);
+    expect(d.relief!.salarySacrifice!.ni).toBeCloseTo(60, 8);
+    expect(d.relief!.netPay).toBeUndefined();
+  });
+
+  it('net pay of £3,000 on £60,000: £1,200 of income tax saved, no NI', () => {
+    const { d } = at(facts([job(60_000)], [workplace('net_pay', 0.05)]));
+    expect(d.relief!.netPay).toEqual({ amount: expect.closeTo(3_000, 8), incomeTax: expect.closeTo(1_200, 8) });
+    expect(d.relief!.salarySacrifice).toBeUndefined();
+  });
+
+  it('no contributions, no relief figures', () => {
+    expect(at(facts([job(60_000)], [])).d.relief).toBeUndefined();
+  });
+});

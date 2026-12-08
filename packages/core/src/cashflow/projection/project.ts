@@ -86,7 +86,7 @@ import { settingFlag, settingNumber, settingNumberOrNull } from '../tax/settings
 import { tradingProfit } from '../tax/tradingAllowance.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 import { buildTimeline, type Timeline } from '../timeline.js';
-import type { AssetYear, AuditLine, PersonYear, Projection, ProjectionYear } from './types.js';
+import type { AssetYear, AuditLine, PersonTaxDetail, PersonYear, Projection, ProjectionYear } from './types.js';
 
 export type ProjectPerson = Pick<Person, 'id' | 'firstName' | 'lastName' | 'dateOfBirth' | 'sex' | 'taxResidency' | 'isClient' | 'dateOfDeath' | 'archivedAt'>;
 
@@ -505,43 +505,86 @@ function personYear(
   // adjusted net income for the allowance taper (ITA 2007 s58 steps 2 and 3) (FAT-83)
   const bandExtension = { reliefAtSource: contrib.reliefAtSourceGross, giftAid: giftAid.gross, total: contrib.reliefAtSourceGross + giftAid.gross };
   const usualSettings = incomeTaxSettings(cfg);
-  const itSettings = bandExtension.total > 0
-    ? { ...usualSettings, basicRateLimit: usualSettings.basicRateLimit + bandExtension.total, additionalRateThreshold: usualSettings.additionalRateThreshold + bandExtension.total }
-    : usualSettings;
-  const adjustedNetIncome = nonSavingsIncome + rental.taxable + savings.taxable + dividends - bandExtension.total;
   const stSettings = savingsTaxSettings(cfg);
   const dtSettings = dividendTaxSettings(cfg);
-  // Scottish taxpayers pay the Scottish rates on property income (ITA 2007 s11A); until Scottish tax is calculated (FAT-36), the main rates
-  const ptSettings = p.person.taxResidency === 'scotland' ? mainRatesAsPropertyRates(itSettings) : propertyTaxSettings(cfg);
-  // all four kinds of income together (FAT-75, FAT-79): property above other non-savings income, savings above that,
-  // dividends on top, the allowance set against them as the law asks; adjusted net income (for the taper) counts them all
-  const stacked = stackedIncomeTax(
-    { nonSavingsIncome, propertyIncome: rental.taxable, savingsIncome: savings.taxable, dividendIncome: dividends, adjustedNetIncome, taxResidency: p.person.taxResidency },
-    itSettings, stSettings, dtSettings, { allowancesAgainstOtherIncomeFirst: settingFlag(cfg, 'incomeTax.allowancesAgainstOtherIncomeFirst') }, ptSettings,
-  );
+  const rules = { allowancesAgainstOtherIncomeFirst: settingFlag(cfg, 'incomeTax.allowancesAgainstOtherIncomeFirst') };
+  /**
+   * Income tax on this year's income with `nonSavings` of other non-savings income and the bands extended by `extension`
+   * (which also comes off adjusted net income), after any Section 24 reduction. The year's figures use the actual
+   * income and extension; the relief figures (FAT-84) compare them with the tax without each contribution.
+   */
+  const incomeTaxFor = (nonSavings: number, extension: number) => {
+    const settings = extension > 0
+      ? { ...usualSettings, basicRateLimit: usualSettings.basicRateLimit + extension, additionalRateThreshold: usualSettings.additionalRateThreshold + extension }
+      : usualSettings;
+    // Scottish taxpayers pay the Scottish rates on property income (ITA 2007 s11A); until Scottish tax is calculated (FAT-36), the main rates
+    const property = p.person.taxResidency === 'scotland' ? mainRatesAsPropertyRates(settings) : propertyTaxSettings(cfg);
+    // all four kinds of income together (FAT-75, FAT-79): property above other non-savings income, savings above that,
+    // dividends on top, the allowance set against them as the law asks; adjusted net income (for the taper) counts them all
+    const ani = nonSavings + rental.taxable + savings.taxable + dividends - extension;
+    const stacked = stackedIncomeTax(
+      { nonSavingsIncome: nonSavings, propertyIncome: rental.taxable, savingsIncome: savings.taxable, dividendIncome: dividends, adjustedNetIncome: ani, taxResidency: p.person.taxResidency },
+      settings, stSettings, dtSettings, rules, property,
+    );
+    // Section 24 (FAT-80): a tax reduction on residential finance costs, at the basic rate (the property basic rate from
+    // 2027/28), on the lowest of the costs, the property profits and adjusted total income; never more than the tax due
+    let s24: Section24Result | null = null;
+    let s24Applied = 0;
+    if (rental.financeCosts > 0 || section24Bf > 0) {
+      const a = stacked.personalAllowance;
+      s24 = section24Relief({
+        financeCosts: rental.financeCosts, broughtForward: section24Bf, adjustedProfits: rental.taxable,
+        // net income less savings and dividends, less the allowances deducted (ITTOIA 2005 s274AA(6))
+        adjustedTotalIncome: nonSavings + rental.taxable - (a.nonSavings + a.property + a.savings + a.dividends),
+        rate: property.basicRate,
+      });
+      s24Applied = Math.min(s24.reduction, stacked.tax);
+    }
+    return { settings, property, ani, stacked, s24, s24Applied, charged: stacked.tax - s24Applied };
+  };
+  const actual = incomeTaxFor(nonSavingsIncome, bandExtension.total);
+  const { settings: itSettings, property: ptSettings, ani: adjustedNetIncome, stacked, s24, s24Applied } = actual;
   const it = stacked.incomeTax;
   const pt = stacked.propertyTax;
   const st = stacked.savingsTax;
   const dt = stacked.dividendTax;
   const niSettings = nationalInsuranceSettings(cfg);
   const ni = nationalInsurance({ taxYear: year, employmentEarnings: employmentForNi, class4Profits: trading.profit + partnership, statePensionAge: p.spa }, niSettings);
-  // Section 24 (FAT-80): a tax reduction on residential finance costs, at the basic rate (the property basic rate from
-  // 2027/28), on the lowest of the costs, the property profits and adjusted total income; never more than the tax due
-  let s24: Section24Result | null = null;
-  let s24Applied = 0;
-  if (rental.financeCosts > 0 || section24Bf > 0) {
-    const a = stacked.personalAllowance;
-    s24 = section24Relief({
-      financeCosts: rental.financeCosts, broughtForward: section24Bf, adjustedProfits: rental.taxable,
-      // net income less savings and dividends, less the allowances deducted (ITTOIA 2005 s274AA(6))
-      adjustedTotalIncome: nonSavingsIncome + rental.taxable - (a.nonSavings + a.property + a.savings + a.dividends),
-      rate: ptSettings.basicRate,
-    });
-    s24Applied = Math.min(s24.reduction, stacked.tax);
-  }
   // Gift Aid: the tax paid must be at least the basic rate tax the charities claim (ITA 2007 ss423, 424; no CGT until Phase 3h)
-  const incomeTaxCharged = stacked.tax - s24Applied;
+  const incomeTaxCharged = actual.charged;
   const giftAidChargeAmount = giftAidCharge(giftAid.taxTreatedAsDeducted, incomeTaxCharged);
+
+  // The relief each kind of contribution gives (FAT-84): the tax with and without it, taking them in the order they
+  // apply. Salary sacrifice and net pay come off pay first; then relief at source, then Gift Aid, extend the bands.
+  // Already in the figures above: this says how much of them is relief. The extra relief on relief at source and Gift
+  // Aid is what a higher or additional rate taxpayer claims through self-assessment (or a tax code change).
+  const sacrificedTotal = jobs.reduce((t, a) => t + sacrificed(a.income.id), 0);
+  let relief: PersonTaxDetail['relief'];
+  if (sacrificedTotal > 0 || contrib.netPayRelief > 0 || bandExtension.total > 0) {
+    const t2 = incomeTaxFor(nonSavingsIncome, 0).charged;
+    const t1 = contrib.netPayRelief > 0 ? incomeTaxFor(nonSavingsIncome + contrib.netPayRelief, 0).charged : t2;
+    const t0 = sacrificedTotal > 0 ? incomeTaxFor(nonSavingsIncome + contrib.netPayRelief + sacrificedTotal, 0).charged : t1;
+    const t3 = bandExtension.giftAid > 0 ? incomeTaxFor(nonSavingsIncome, bandExtension.reliefAtSource).charged : actual.charged;
+    const rasYears = contrib.contributions.filter((c) => c.method === 'relief_at_source');
+    relief = {
+      ...(sacrificedTotal > 0 ? {
+        salarySacrifice: {
+          amount: sacrificedTotal, incomeTax: t0 - t1,
+          ni: nationalInsurance({ taxYear: year, employmentEarnings: jobs.map((a) => a.total), class4Profits: trading.profit + partnership, statePensionAge: p.spa }, niSettings).total - ni.total,
+        },
+      } : {}),
+      ...(contrib.netPayRelief > 0 ? { netPay: { amount: contrib.netPayRelief, incomeTax: t1 - t2 } } : {}),
+      ...(bandExtension.reliefAtSource > 0 ? {
+        reliefAtSource: {
+          paid: rasYears.reduce((t, c) => t + c.clientPays, 0), gross: bandExtension.reliefAtSource,
+          basicRateAdded: rasYears.reduce((t, c) => t + c.topUp, 0), higherRate: t2 - t3,
+        },
+      } : {}),
+      ...(bandExtension.giftAid > 0 ? {
+        giftAid: { paid: giftAid.paid, gross: giftAid.gross, claimedByCharity: giftAid.taxTreatedAsDeducted, higherRate: t3 - actual.charged },
+      } : {}),
+    };
+  }
   const tax = incomeTaxCharged + giftAidChargeAmount + ni.total;
 
   if (trading.allowanceUsed > 0) {
@@ -601,6 +644,7 @@ function personYear(
         personalAllowanceSplit: stacked.personalAllowance,
         ...(bandExtension.total > 0 ? { bandExtension } : {}),
         ...(giftAid.donations.length > 0 ? { giftAid: { ...giftAid, charge: giftAidChargeAmount } } : {}),
+        ...(relief ? { relief } : {}),
       },
     },
     // earnings for State Pension qualifying years: what NI is charged on
