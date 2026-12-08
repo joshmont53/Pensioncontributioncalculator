@@ -12,7 +12,7 @@ export const SETTINGS_PATH = '/cash-flow/settings';
 export const assumptionsPath = (caseId: string, scenarioId: string) => `/cash-flow/cases/${caseId}/scenarios/${scenarioId}/assumptions`;
 
 /** Label for the value box, by unit. */
-export const VALUE_LABELS: Record<ConfigUnit, string> = { rate: 'Value (%)', gbp: 'Value (£)', gbpWeekly: 'Value (£ a week)', age: 'Value (age)', flag: 'Value' };
+export const VALUE_LABELS: Record<ConfigUnit, string> = { rate: 'Value (%)', gbp: 'Value (£)', gbpWeekly: 'Value (£ a week)', age: 'Value (age)', flag: 'Value', months: 'Value (months)' };
 
 /** How many tax years the year picker and "varies" check cover. */
 export const SETTINGS_YEARS = 50;
@@ -51,7 +51,7 @@ export function parseInput(def: ConfigKeyDef, text: string): { value: number } |
 /** "Allowed: -20% to 20%". */
 export function allowedText(def: ConfigKeyDef): string {
   if (def.unit === 'flag') return 'Yes or no';
-  const f = (n: number) => (def.unit === 'rate' ? `${Number((n * 100).toFixed(4))}%` : def.unit === 'age' ? String(n) : `£${n.toLocaleString('en-GB')}`);
+  const f = (n: number) => (def.unit === 'rate' ? `${Number((n * 100).toFixed(4))}%` : def.unit === 'age' ? String(n) : def.unit === 'months' ? `${n} months` : `£${n.toLocaleString('en-GB')}`);
   return `Allowed: ${f(def.min)} to ${f(def.max)}${def.integer ? ', whole numbers' : ''}`;
 }
 

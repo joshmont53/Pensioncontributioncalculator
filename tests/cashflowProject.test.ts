@@ -205,7 +205,7 @@ describe('types of income', () => {
     expect(y.people[0].tax).toBeCloseTo(744.975, 8);
   });
 
-  it('left out with a warning: rent, a non-client’s income, an archived or deceased owner’s income', () => {
+  it('left out with a warning: rent without a property, a non-client’s income, an archived or deceased owner’s income', () => {
     const alex = person();
     const child = person({ firstName: 'Kit', isClient: false, dateOfBirth: '2010-01-01' });
     const gone = person({ firstName: 'Lee', archivedAt: '2026-01-01T00:00:00Z' });
@@ -215,9 +215,9 @@ describe('types of income', () => {
       income(gone.id, { description: 'Old job' }),
     ], { [alex.id]: 90 }));
     expect(p.warnings).toEqual([
-      'Rental income (“Flat”) needs a property, which comes in Phase 3e, so it isn’t projected yet.',
       'An income (“Paper round”) belongs to Kit Smith, who isn’t a client, so it isn’t projected.',
       'An income (“Old job”) belongs to someone who has died or been archived, so it isn’t projected.',
+      'A rental income (“Flat”) has no property in the case, so it isn’t projected.',
     ]);
     expect(p.years[0].household.externalIncome).toBe(0);
     // the child is shown with an age, but no reserve

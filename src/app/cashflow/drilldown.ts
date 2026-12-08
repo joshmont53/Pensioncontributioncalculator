@@ -3,7 +3,7 @@
 // lines, tax from each person's tax detail. No components here, so Vite can
 // hot-reload the screens.
 
-import { statePensionScheme, type Annuity, type DividendTaxResult, type SavingsTaxResult, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear } from '@calc/core/cashflow';
+import { statePensionScheme, type Annuity, type DividendTaxResult, type PropertyTaxResult, type SavingsTaxResult, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear } from '@calc/core/cashflow';
 import { formatPounds, formatRate } from '../format';
 import { INCOME_TYPE_LABELS, TAX_TREATMENT, type IncomeKind } from './labels';
 
@@ -27,6 +27,8 @@ export interface IncomeSourceRow {
   dcPensionId?: string;
   /** The cash account an interest row comes from (FAT-73). */
   cashAccountId?: string;
+  /** The property a rental row comes from (FAT-78). */
+  propertyId?: string;
 }
 
 /** How an income rose this year, e.g. "Salary growth 3.5%". */
@@ -37,6 +39,7 @@ export function escalationText(income: Pick<IncomeWithDetails, 'escalationType' 
     case 'rpi': return `RPI ${formatRate(economic.rpi)}`;
     case 'earnings': return `Average earnings ${formatRate(economic.earnings)}`;
     case 'salary': return `Salary growth ${formatRate(economic.salaryGrowth)}`;
+    case 'rental': return `Rental growth ${formatRate(economic.rentalGrowth)}`;
     case 'fixed': return `Fixed ${formatRate(income.escalationRate ?? 0)}`;
   }
 }
@@ -114,6 +117,19 @@ export function incomeSourceRows(
       }
       const income = incomes.find((i) => i.id === l.incomeId);
       if (!income) throw new Error(`Income ${l.incomeId} isn’t loaded`);
+      if (l.propertyId) {
+        // the engine names the property in the line ("Rental profit: Flat 2"); the amount is this owner's share of the profit
+        const prop = year.assets.find((a) => a.property?.propertyId === l.propertyId)?.property;
+        // rent as a yield follows the property's value (FAT-163)
+        const gy = income.rental?.grossYield;
+        const escalation = gy != null ? `${formatRate(gy)} of the value; property growth${prop ? ` ${formatRate(prop.growthRate)}` : ''}` : escalationText(income, year.economic);
+        const share = prop && prop.owners.length > 1 ? prop.owners.find((o) => o.personId === l.personId)?.share : undefined;
+        return {
+          lineId: l.id, personId: l.personId!, incomeType: 'rental', category: 'Rental profit',
+          description: `${l.label.replace(/^[^:]*: /, '')}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`, amount: l.amount,
+          treatment: TAX_TREATMENT.rental, escalation, propertyId: l.propertyId,
+        };
+      }
       return {
         lineId: l.id,
         personId: l.personId!,
@@ -183,7 +199,10 @@ export function agesText(year: ProjectionYear, people: Pick<Person, 'id' | 'firs
 
 // ------------------------------------------------------------------ tax-band visual (FAT-61)
 
-export type ZoneKind = 'nil' | 'basic' | 'higher' | 'additional' | 'savingsNil' | 'savings' | 'dividendsNil' | 'dividends' | 'taxFree';
+export type ZoneKind = 'nil' | 'basic' | 'higher' | 'additional' | 'propertyNil' | 'property' | 'savingsNil' | 'savings' | 'dividendsNil' | 'dividends' | 'taxFree';
+
+/** The parts of the property income zone (FAT-79): any allowance set against it, then the property rates. */
+export type PropertyPart = 'allowance' | 'basic' | 'higher' | 'additional';
 
 /** The parts of the savings zone (FAT-73): the 0% parts, then the savings rates. */
 export type SavingsPart = 'allowance' | 'starting' | 'psa' | 'basic' | 'higher' | 'additional';
@@ -199,17 +218,19 @@ export interface BandZone {
   /** Income tax rate on the zone; null where none is charged yet. */
   rate: number | null;
   name: string;
-  /** Which part of the savings or dividends zone this is (savingsNil, savings, dividendsNil and dividends zones only). */
-  part?: SavingsPart | DividendPart;
+  /** Which part of the property, savings or dividends zone this is (not for the non-savings bands or tax-free income). */
+  part?: PropertyPart | SavingsPart | DividendPart;
 }
 
 export interface TaxBandPicture {
   gross: number;
-  /** Where non-savings income (taxed first through the allowance and bands) ends. */
+  /** Where non-savings income other than property income (taxed first through the allowance and bands) ends. */
   nonSavingsTo: number;
+  /** Where property income (FAT-79), taxed after other income and before savings, ends. */
+  propertyTo: number;
   /** Where savings interest ends and dividends start. */
   savingsTo: number;
-  /** Where taxable income ends: non-savings income, then savings interest, then dividends. */
+  /** Where taxable income ends: non-savings income, then property income, then savings interest, then dividends. */
   taxedTo: number;
   zones: BandZone[];
   /**
@@ -221,6 +242,10 @@ export interface TaxBandPicture {
   taper: { from: number; to: number; effective: number | null } | null;
   /** Ticks under the bar: £0, the allowance, the higher rate threshold, the taper limit, the additional rate threshold. */
   thresholds: number[];
+  /** How the property income was taxed (FAT-79), if there was any taxable property income. */
+  property: PropertyTaxResult | null;
+  /** Whether property income had rates of its own this year (from 2027/28), not the main rates. */
+  propertyRates: boolean;
   /** How the savings interest was taxed (FAT-72), if there was any taxable interest. */
   savings: SavingsTaxResult | null;
   /** How the dividends were taxed (FAT-76), if there were any. */
@@ -235,14 +260,20 @@ export interface TaxBandPicture {
   end: number;
 }
 
+/** The engine's notes for rent that isn't taxed. */
+const PROPERTY_RELIEF_NOTES = ['Rent-a-room relief', 'Property allowance', 'Rental losses brought forward'];
+
 const BAND_NAMES = { basic: 'Basic rate', higher: 'Higher rate', additional: 'Additional rate' } as const;
+const PROPERTY_BAND_NAMES = { basic: 'Property basic rate', higher: 'Property higher rate', additional: 'Property additional rate' } as const;
 const SAVINGS_BAND_NAMES = { basic: 'Savings basic rate', higher: 'Savings higher rate', additional: 'Savings additional rate' } as const;
 const DIVIDEND_PARTS = { basic: 'ordinary', higher: 'upper', additional: 'additional' } as const;
 const DIVIDEND_BAND_NAMES = { basic: 'Dividend ordinary rate', higher: 'Dividend upper rate', additional: 'Dividend additional rate' } as const;
 
 /**
  * One person's income laid along a bar, from the engine's figures:
- * non-savings income through the allowance and bands, then taxable savings
+ * non-savings income through the allowance and bands, then property income
+ * (any allowance set against it, then the property rates: the main rates
+ * before 2027/28), then taxable savings
  * interest (any allowance left, the starting rate for savings, the personal
  * savings allowance, then the savings rates), then dividends (any allowance
  * set against them, the dividend allowance, then the dividend rates), then
@@ -258,8 +289,12 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
   const s = d.incomeTaxSettings;
   const st = d.savingsTax ?? null;
   const dt = d.dividendTax ?? null;
+  const pt = d.propertyTax ?? null;
+  const ps = d.propertyTaxSettings;
+  const propertyRates = Boolean(pt && ps && (ps.basicRate !== s.basicRate || ps.higherRate !== s.higherRate || ps.additionalRate !== s.additionalRate));
   const nonSavingsTo = it.personalAllowanceUsed + it.taxableIncome;
-  const savingsTo = nonSavingsTo + (st?.savingsIncome ?? 0);
+  const propertyTo = nonSavingsTo + (pt?.propertyIncome ?? 0);
+  const savingsTo = propertyTo + (st?.savingsIncome ?? 0);
   const taxedTo = savingsTo + (dt?.dividendIncome ?? 0);
   const mine = rows.filter((r) => r.personId === personId);
   const allowance = year.lines.find((l) => l.personId === personId && l.label === 'Trading allowance')?.amount ?? 0;
@@ -272,13 +307,18 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
     zones.push({ kind: b.band, from: at, to: at + b.amount, rate: b.rate, name: BAND_NAMES[b.band] });
     at += b.amount;
   }
-  const add = (kind: ZoneKind, part: SavingsPart | DividendPart, amount: number, rate: number, name: string) => {
+  const add = (kind: ZoneKind, part: PropertyPart | SavingsPart | DividendPart, amount: number, rate: number, name: string) => {
     if (amount <= 0) return;
     zones.push({ kind, part, from: at, to: at + amount, rate, name });
     at += amount;
   };
-  if (st) {
+  if (pt) {
     at = nonSavingsTo;
+    add('propertyNil', 'allowance', pt.personalAllowanceUsed, 0, 'Personal allowance');
+    for (const b of pt.bands) add('property', b.band, b.amount, b.rate, PROPERTY_BAND_NAMES[b.band]);
+  }
+  if (st) {
+    at = propertyTo;
     add('savingsNil', 'allowance', st.personalAllowanceUsed, 0, 'Personal allowance');
     add(st.startingRate.rate === 0 ? 'savingsNil' : 'savings', 'starting', st.startingRate.amount, st.startingRate.rate, 'Starting rate for savings');
     add('savingsNil', 'psa', st.personalSavingsAllowance.amount, 0, 'Personal savings allowance');
@@ -297,12 +337,13 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
   const taperEnd = limit + 2 * s.personalAllowance;
   const taperTo = Math.min(taxedTo, taperEnd);
   const taper = it.adjustedNetIncome > limit && taxedTo > limit
-    ? { from: limit, to: taperTo, effective: taperTo <= nonSavingsTo ? s.higherRate * 1.5 : null }
+    ? { from: limit, to: taperTo, effective: taperTo <= nonSavingsTo || (taperTo <= propertyTo && !propertyRates) ? s.higherRate * 1.5 : null }
     : null;
 
   // where taxable income reaches a band edge, along the bar: the allowance can be in more than one place (s25)
   const taxable: [number, number][] = [ // [bar position where a taxed stretch starts, its length]
     [it.personalAllowanceUsed, it.taxableIncome],
+    ...(pt ? [[nonSavingsTo + pt.personalAllowanceUsed, pt.taxableProperty] as [number, number]] : []),
     ...(st ? [[nonSavingsTo + st.personalAllowanceUsed, st.taxableSavings] as [number, number]] : []),
     ...(dt ? [[savingsTo + dt.personalAllowanceUsed, dt.taxableDividends] as [number, number]] : []),
   ];
@@ -327,7 +368,11 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
       amount: r.amount,
     })),
     ...(allowance > 0 ? [{ label: 'Trading allowance', amount: allowance }] : []),
+    // rent that isn't taxed: the property allowance, rent-a-room relief and losses brought forward (FAT-78, FAT-79)
+    ...year.lines
+      .filter((l) => l.personId === personId && l.category === 'note' && l.amount > 0 && PROPERTY_RELIEF_NOTES.includes(l.label))
+      .map((l) => ({ label: l.label, amount: l.amount })),
   ];
   const end = Math.max(p.grossIncome, ...zones.map((z) => z.to), taper?.to ?? 0);
-  return { gross: p.grossIncome, nonSavingsTo, savingsTo, taxedTo, zones, taper, thresholds, savings: st, dividends: dt, taxFreeParts, end };
+  return { gross: p.grossIncome, nonSavingsTo, propertyTo, savingsTo, taxedTo, zones, taper, thresholds, property: pt, propertyRates, savings: st, dividends: dt, taxFreeParts, end };
 }

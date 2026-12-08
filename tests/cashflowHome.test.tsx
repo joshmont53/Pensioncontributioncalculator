@@ -36,7 +36,7 @@ const gone = makeClient({ name: 'Gone household', archivedAt: '2026-11-01T00:00:
 
 const homeData = (over: Partial<HomeData> = {}): HomeData => ({
   clients: [smith, patel, okafor], people: [ann, bob, ravi], cases: [model, review], scenarios: [base, patelBase],
-  opens: [], profiles, incomes: [salary, rent], statePensions: [annSp], dbPensions: [], annuities: [], dcPensions: [], cashAccounts: [], overrides: [cpi, patelCpi], ...over,
+  opens: [], profiles, incomes: [salary, rent], statePensions: [annSp], dbPensions: [], annuities: [], dcPensions: [], cashAccounts: [], properties: [], overrides: [cpi, patelCpi], ...over,
 });
 const fakeData = (over: Partial<FakeData> = {}): FakeData => ({
   clients: [smith, patel, okafor, gone], people: [ann, bob, ravi], cases: [model, review], scenarios: [base, patelBase],
@@ -63,7 +63,7 @@ describe('the projections behind Home', () => {
   it('flag clients whose projection has warnings, most first', () => {
     const list = needsAttention(clientProjections(homeData(), '2026-12-06'));
     expect(list.map((x) => x.projected.client.name)).toEqual(['Patel household']);
-    expect(list[0].issues[0]).toMatch(/Rental income \(“Flat”\) needs a property/);
+    expect(list[0].issues[0]).toMatch(/A rental income \(“Flat”\) has no property in the case/);
   });
 
   it('the recently opened client is the latest still listed', () => {

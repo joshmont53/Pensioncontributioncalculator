@@ -1,0 +1,72 @@
+{
+  "id": "projection-054",
+  "title": "Property rates from 2027/28: £45,000 salary, £18,000 rent, £2,000 expenses, £9,000 interest; property income across the basic and higher rate bands",
+  "phase": "3e",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1980-06-15"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 45000
+      },
+      {
+        "person": "ann",
+        "type": "rental",
+        "amount": 1500,
+        "frequency": "monthly",
+        "property": "flat",
+        "expenses": 2000
+      }
+    ],
+    "properties": [
+      {
+        "id": "flat",
+        "use": "buy_to_let",
+        "value": 300000,
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ],
+        "annualFinanceCosts": 9000
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 61000,
+    "ann.taxableIncome": 32430,
+    "ann.incomeTax": 6486,
+    "ann.propertyIncome": 16000,
+    "ann.propertyBasicRateTax": 1264.8,
+    "ann.propertyHigherRateTax": 4721.2,
+    "ann.propertyTax": 5986,
+    "ann.financeCosts": 9000,
+    "ann.section24Reduction": 2160,
+    "ann.section24CarriedForward": 0,
+    "ann.class1": 2594.4,
+    "ann.totalTax": 12906.4,
+    "ann.netIncome": 48093.6
+  },
+  "workings": [
+    "Profit £18,000 − £2,000 = £16,000; interest £9,000 not deducted.",
+    "Allowance against the salary first (ITA 2007 s25(3A), from 2027/28): £45,000 − £12,570 = £32,430 × 20% = £6,486.",
+    "Property from £32,430: £5,270 to the £37,700 band at the property basic rate 24% = £1,264.80; £10,730 at the property higher rate 44% = £4,721.20. £5,986.",
+    "Section 24 at the property basic rate: lowest of £9,000, £16,000 and £61,000 − £12,570 = £48,430 → £9,000 × 24% = £2,160.",
+    "Class 1: £32,430 × 8% = £2,594.40.",
+    "Total £6,486 + £5,986 − £2,160 + £2,594.40 = £12,906.40; net £61,000 − £12,906.40 = £48,093.60."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570, basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Property income is non-savings income with no National Insurance, taxed after other non-savings income (ITA 2007 s16A); at the main rates in 2026/27 and at the property rates from 2027/28: 24% / 44% / 49% (ITA 2007 s11CA, as announced; marked † in the tables). Section 24: no deduction for finance costs on a dwelling (ITTOIA 2005 s272A); instead a tax reduction at the basic rate (the property basic rate from 2027/28) on the lowest of the finance costs plus any brought forward, the property profits after losses, and adjusted total income (net income less savings and dividends, less allowances); the rest is carried forward (ss274A, 274AA). Method as HMRC's 'Changes to tax relief for residential landlords: how it's worked out, including case studies'. Section 24 at the property basic rate from 2027/28 (Finance Act 2026 Sch 1 para 40). Allowances against other income first from 2027/28 (ITA 2007 s25(3A)).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-08"
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "id": "projection-052",
+  "title": "Rent-a-room, 2026/27: a lodger paying £650 a month (£7,800) with £1,000 of expenses; the alternative method taxes £300",
+  "phase": "3e",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1980-06-15"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 40000
+      },
+      {
+        "person": "ann",
+        "type": "rental",
+        "amount": 650,
+        "frequency": "monthly",
+        "property": "home",
+        "expenses": 1000,
+        "rentARoom": true
+      }
+    ],
+    "properties": [
+      {
+        "id": "home",
+        "use": "main_residence",
+        "value": 400000,
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 46800,
+    "ann.rentalProfit": 6800,
+    "ann.rentARoomRelief": 6500,
+    "ann.propertyIncome": 300,
+    "ann.propertyBasicRateTax": 60,
+    "ann.propertyTax": 60,
+    "ann.taxableIncome": 27430,
+    "ann.incomeTax": 5486,
+    "ann.class1": 2194.4,
+    "ann.totalTax": 7740.4,
+    "ann.netIncome": 39059.6
+  },
+  "workings": [
+    "Rent £650 × 12 = £7,800, more than the £7,500 limit, so full relief isn't available.",
+    "Receipts less expenses: £7,800 − £1,000 = £6,800. Alternative method: £7,800 − £7,500 = £300, with no expenses (s797). £300 is less, so it's used: relief £6,500.",
+    "Salary: £40,000 − £12,570 = £27,430 × 20% = £5,486. Property: £300 from £27,430 × 20% = £60.",
+    "Class 1: £27,430 × 8% = £2,194.40.",
+    "Total £5,486 + £60 + £2,194.40 = £7,740.40. Gross £46,800, net £39,059.60."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570, basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Property income is non-savings income with no National Insurance, taxed after other non-savings income (ITA 2007 s16A); at the main rates in 2026/27 and at the property rates from 2027/28: 24% / 44% / 49% (ITA 2007 s11CA, as announced; marked † in the tables). Rent-a-room: limit £7,500, halved when shared (ITTOIA 2005 ss786, 789); full relief where receipts are within the limit (s793), otherwise the alternative method, receipts less the limit (s797), where that gives less profit.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-08"
+  }
+}

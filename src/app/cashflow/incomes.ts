@@ -48,16 +48,21 @@ export function incomeYearsText(i: Pick<IncomeWithDetails, 'frequency' | 'startT
 
 /** "£4,000 a month · 2026/27 onwards · rises with salary growth". */
 export function incomeSummary(i: IncomeWithDetails, caseStartTaxYear: number): string {
+  // rent as a yield follows the property's value (FAT-163); its escalation is for the expenses
+  if (i.rental?.grossYield != null) {
+    return [`${formatRate(i.rental.grossYield)} gross yield on the property’s value`, incomeYearsText(i, caseStartTaxYear), 'rises with the property’s value'].join(' · ');
+  }
   const parts = [`${formatMoney(i.amount)} ${i.frequency === 'one_off' ? '' : PER_FREQUENCY[i.frequency]}`.trim(), incomeYearsText(i, caseStartTaxYear)];
   // a one-off in a later year is uprated to that year; "no increase" is only worth saying for regular income
-  if (i.escalationType === 'none') {
-    if (i.frequency !== 'one_off') parts.push('no increase');
-  } else if (i.escalationType === 'fixed') {
-    parts.push(`rises ${formatRate(i.escalationRate ?? 0)} a year`);
-  } else {
-    parts.push(`rises with ${ESCALATION_LABELS[i.escalationType].replace(/^[A-Z][a-z]/, (s) => s.toLowerCase())}`);
-  }
+  if (i.escalationType !== 'none' || i.frequency !== 'one_off') parts.push(riseText(i));
   return parts.join(' · ');
+}
+
+/** "no increase", "rises 3% a year", "rises with CPI". */
+export function riseText(i: Pick<IncomeWithDetails, 'escalationType' | 'escalationRate'>): string {
+  if (i.escalationType === 'none') return 'no increase';
+  if (i.escalationType === 'fixed') return `rises ${formatRate(i.escalationRate ?? 0)} a year`;
+  return `rises with ${ESCALATION_LABELS[i.escalationType].replace(/^[A-Z][a-z]/, (s) => s.toLowerCase())}`;
 }
 
 /**
@@ -66,4 +71,17 @@ export function incomeSummary(i: IncomeWithDetails, caseStartTaxYear: number): s
  */
 export function incomeRecipients(people: Person[], keepPersonId?: string | null): Person[] {
   return people.filter((p) => (p.isClient && !p.archivedAt) || p.id === keepPersonId);
+}
+
+/** "From Flat 2 · 1 void month a year · £2,400 expenses a year" (FAT-78). */
+export function rentalText(
+  r: { voidMonths: number | null; annualExpenses: number; rentARoom?: boolean; grossYield?: number | null },
+  propertyName: string, expensesRise?: string,
+): string {
+  return [
+    `From ${propertyName}`,
+    r.rentARoom ? 'a room in the owners’ home (rent-a-room)' : '',
+    r.voidMonths == null ? 'void months from the setting' : `${r.voidMonths} void month${r.voidMonths === 1 ? '' : 's'} a year`,
+    r.annualExpenses > 0 ? `${formatMoney(r.annualExpenses)} expenses a year${r.grossYield != null && expensesRise ? `, ${expensesRise}` : ''}` : 'no expenses',
+  ].filter(Boolean).join(' · ');
 }

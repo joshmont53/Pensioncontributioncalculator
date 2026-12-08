@@ -4,7 +4,7 @@
 
 Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
 
-111 settings.
+112 settings.
 
 ## Economic assumptions
 
@@ -17,10 +17,11 @@ Every value below can be overridden as an adviser default, for a case, or for a 
 | `economic.investmentReturn` | Investment return (ISA, GIA) | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Phase 5: asset growth |
 | `economic.pensionReturn` | Pension fund return | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Defined contribution pensions |
 | `economic.cashReturn` | Cash interest | 3% from 2026/27 | Adviser assumption | -20% to 20% | Cash accounts |
-| `economic.propertyGrowth` | Property growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Phase 5: asset growth |
-| `economic.rentalGrowth` | Rental growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Phase 3e: property income |
+| `economic.propertyGrowth` | Property growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Property |
+| `economic.rentalGrowth` | Rental growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Income escalation; Rental income |
 | `economic.businessGrowth` | Business value growth | 2% from 2026/27 | Adviser assumption | -20% to 20% | Phase 5: asset growth |
 | `economic.tripleLockMinimum` | Triple lock minimum increase | 2.5% from 2026/27 | Triple lock policy | -20% to 20% | Tax table projection |
+| `economic.rentalVoidMonths` | Rental void months | 0 months from 2026/27 | Adviser assumption (agreed 2026-12-08): no void unless the adviser enters one | 0 months to 12 months | Rental income |
 
 ## Tax figures
 
@@ -68,11 +69,11 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `property.basicRate` | Property basic rate | rate | 0% to 100% |  | Phase 3e: property income |
-| `property.higherRate` | Property higher rate | rate | 0% to 100% |  | Phase 3e: property income |
-| `property.additionalRate` | Property additional rate | rate | 0% to 100% |  | Phase 3e: property income |
-| `property.propertyAllowance` | Property allowance | £ a year | £0 to £100,000,000 | yes | Phase 3e: property income |
-| `property.rentARoomLimit` | Rent a Room limit | £ a year | £0 to £100,000,000 | yes | Phase 3e: property income |
+| `property.basicRate` | Property basic rate | rate | 0% to 100% |  | Income tax on property income; The Section 24 tax reduction on residential finance costs, at the basic rate or the property basic rate (FAT-80) |
+| `property.higherRate` | Property higher rate | rate | 0% to 100% |  | Income tax on property income |
+| `property.additionalRate` | Property additional rate | rate | 0% to 100% |  | Income tax on property income |
+| `property.propertyAllowance` | Property allowance | £ a year | £0 to £100,000,000 | yes | Income tax on property income |
+| `property.rentARoomLimit` | Rent a Room limit | £ a year | £0 to £100,000,000 | yes | Income tax on property income |
 
 ### Trading income
 

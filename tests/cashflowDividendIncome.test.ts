@@ -49,7 +49,7 @@ describe('owner-director: salary and dividends (FAT-76)', () => {
     expect(py).toMatchObject({ grossIncome: 62_570 });
     expect(py.tax).toBeCloseTo(8_396.25, 8);
     expect(py.netIncome).toBeCloseTo(54_173.75, 8);
-    expect(d.personalAllowanceSplit).toEqual({ nonSavings: 12_570, savings: 0, dividends: 0 });
+    expect(d.personalAllowanceSplit).toEqual({ nonSavings: 12_570, property: 0, savings: 0, dividends: 0 });
 
     const line = y.lines.find((l) => l.id === '2026:tax:p1:dividend-tax')!;
     expect(line.amount).toBeCloseTo(8_396.25, 8);
@@ -80,7 +80,7 @@ describe('owner-director: salary and dividends (FAT-76)', () => {
 
   it('dividends alone: the allowance covers them first', () => {
     const d = first(run(facts([income('company_dividend', 20_000)]))).people[0].taxDetail!;
-    expect(d.personalAllowanceSplit).toEqual({ nonSavings: 0, savings: 0, dividends: 12_570 });
+    expect(d.personalAllowanceSplit).toEqual({ nonSavings: 0, property: 0, savings: 0, dividends: 12_570 });
     expect(d.dividendTax!.tax).toBeCloseTo(6_930 * 0.1075, 8); // 744.975
     expect(d.nationalInsurance.total).toBe(0);
   });
@@ -127,7 +127,7 @@ describe('the allowance set where it gives the least tax (ITA 2007 s25)', () => 
       .toContain('Only £12,300.00 of the allowance is set against this income, with £270.00 against dividends, as that gives less tax (ITA 2007 s25).');
     // 2027/28: same allowance, bands and dividend rates; the allowance must go against the salary first
     const d27 = y27.people[0].taxDetail!;
-    expect(d27.personalAllowanceSplit).toEqual({ nonSavings: 12_570, savings: 0, dividends: 0 });
+    expect(d27.personalAllowanceSplit).toEqual({ nonSavings: 12_570, property: 0, savings: 0, dividends: 0 });
     expect(d27.incomeTax.tax + d27.dividendTax!.tax).toBeCloseTo(10_882.25, 6);
     expect(y27.lines.find((l) => l.id === '2027:tax:p1:income-tax')!.explanation).not.toContain('s25');
   });

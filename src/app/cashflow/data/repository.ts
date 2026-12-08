@@ -3,8 +3,8 @@ import type { z } from 'zod';
 import {
   AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideSchema, AssumptionOverrideUpdateSchema, checkOverrideValue,
   type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
-  AgeAtDeathSetSchema, CasePersonProfileSchema, PensionAllowancesSetSchema, type AgeAtDeathSet, type CasePersonProfile, type PensionAllowancesSet,
-  EmploymentDetailsSchema, IncomeSaveSchema, IncomeSchema, SelfEmploymentDetailsSchema, type IncomeSave, type IncomeWithDetails,
+  AgeAtDeathSetSchema, CasePersonProfileSchema, PensionAllowancesSetSchema, Section24BroughtForwardSetSchema, type AgeAtDeathSet, type Section24BroughtForwardSet, type CasePersonProfile, type PensionAllowancesSet,
+  EmploymentDetailsSchema, IncomeSaveSchema, IncomeSchema, RentalDetailsSchema, SelfEmploymentDetailsSchema, type IncomeSave, type IncomeWithDetails,
   CaseCloneSchema, CaseCreateSchema, CaseSchema, CaseUpdateSchema,
   ClientCreateSchema, ClientOpenSchema, ClientSchema, ClientUpdateSchema,
   PersonCreateSchema, PersonSchema, PersonUpdateSchema,
@@ -15,6 +15,7 @@ import {
   AnnuitySaveSchema, AnnuitySchema, type Annuity, type AnnuitySave,
   AssetOwnershipSchema, AssetSchema, DcPensionDetailsSchema, DcPensionSaveSchema, dcPensionFromRows, type DcPension, type DcPensionSave,
   CashAccountSaveSchema, CashDetailsSchema, cashAccountFromRows, type CashAccount, type CashAccountSave,
+  PropertyDetailsSchema, PropertySaveSchema, propertyFromRows, type Property, type PropertySave,
   ScenarioEventSaveSchema, ScenarioEventSchema, type ScenarioEvent, type ScenarioEventSave,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate,
   type Client, type ClientCreate, type ClientOpen, type ClientUpdate,
@@ -100,18 +101,20 @@ function crud<T>(db: Db, table: Table, schema: z.ZodType<T>) {
  * tests/live/cashflowLiveQueries.test.ts.
  */
 export const INCOME_SELECT =
-  '*, employment_details!employment_details_income_id_owner_id_fkey(*), self_employment_details!self_employment_details_income_id_owner_id_fkey(*)';
+  '*, employment_details!employment_details_income_id_owner_id_fkey(*), self_employment_details!self_employment_details_income_id_owner_id_fkey(*), rental_details!rental_details_income_id_owner_id_fkey(*)';
 
 /** A row from incomes with its embedded 1:1 details (PostgREST returns an object, or null). */
 function toIncomeWithDetails(row: Record<string, unknown>): IncomeWithDetails {
-  const { employment_details: e, self_employment_details: se, ...income } = row;
+  const { employment_details: e, self_employment_details: se, rental_details: r, ...income } = row;
   const embedded = (v: unknown) => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null)) as object | null;
   const emp = embedded(e);
   const self = embedded(se);
+  const rental = embedded(r);
   return {
     ...IncomeSchema.parse(camelize(income)),
     employment: emp ? EmploymentDetailsSchema.parse(camelize(emp)) : null,
     selfEmployment: self ? SelfEmploymentDetailsSchema.parse(camelize(self)) : null,
+    rental: rental ? RentalDetailsSchema.parse(camelize(rental)) : null,
   };
 }
 
@@ -140,6 +143,19 @@ function toCashAccount(row: Record<string, unknown>): CashAccount {
   const ownerRows = list(owners);
   if (!d || ownerRows.length === 0) throw new RepositoryError('validation', 'A cash account record is incomplete.');
   return cashAccountFromRows(AssetSchema.parse(camelize(asset)), ownerRows.map((o) => AssetOwnershipSchema.parse(camelize(o))), CashDetailsSchema.parse(camelize(d)));
+}
+
+const PROPERTY_SELECT =
+  '*, asset_ownership!asset_ownership_asset_id_owner_id_fkey(*), property_details!property_details_asset_id_owner_id_fkey(*)';
+
+/** A property asset row with its embedded owners and details, as the combined record (FAT-78). */
+function toProperty(row: Record<string, unknown>): Property {
+  const { asset_ownership: owners, property_details: details, ...asset } = row;
+  const list = (v: unknown) => (Array.isArray(v) ? v : v ? [v] : []) as object[];
+  const [d] = list(details);
+  const ownerRows = list(owners);
+  if (!d || ownerRows.length === 0) throw new RepositoryError('validation', 'A property record is incomplete.');
+  return propertyFromRows(AssetSchema.parse(camelize(asset)), ownerRows.map((o) => AssetOwnershipSchema.parse(camelize(o))), PropertyDetailsSchema.parse(camelize(d)));
 }
 
 export function createCashFlowRepository(db: Db = getSupabase()) {
@@ -358,6 +374,19 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
               .single(),
           );
         }),
+      /** Sets the Section 24 finance costs brought forward from before the case (FAT-80); only that column is written. */
+      setSection24BroughtForward: (input: Section24BroughtForwardSet): Promise<CasePersonProfile> =>
+        run(async () => {
+          const v = validate(Section24BroughtForwardSetSchema, input);
+          return one(
+            CasePersonProfileSchema,
+            await db
+              .from('case_person_profiles')
+              .upsert(snakeize(v) as never, { onConflict: 'case_id,person_id' })
+              .select()
+              .single(),
+          );
+        }),
     },
 
     /** Income facts (FAT-20). An income and its type's details are saved together, atomically. */
@@ -383,8 +412,8 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       /** Creates (id null) or replaces an income and its details. */
       save: (id: string | null, input: IncomeSave): Promise<IncomeWithDetails> =>
         run(async () => {
-          const { employment, selfEmployment, ...income } = validate(IncomeSaveSchema, input);
-          const details = employment ?? selfEmployment;
+          const { employment, selfEmployment, rental, ...income } = validate(IncomeSaveSchema, input);
+          const details = employment ?? selfEmployment ?? rental;
           const saved = one(
             IncomeSchema,
             await db.rpc('save_income', {
@@ -562,6 +591,48 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       delete: (id: string) =>
         run(async () => {
           const { data, error } = await db.from('assets').delete().eq('id', id).eq('category', 'cash').select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /**
+     * Properties (FAT-78): several per case, owned by one person or jointly. Each is an asset (category property)
+     * with its owners and details, read and written together. Rental incomes link to them (incomes).
+     */
+    properties: {
+      /** Every case's properties, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<Property[]> =>
+        run(async () => {
+          const { data, error } = await db.from('assets').select(PROPERTY_SELECT).eq('category', 'property').order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toProperty(r as Record<string, unknown>));
+        }),
+      listByCase: (caseId: string): Promise<Property[]> =>
+        run(async () => {
+          const { data, error } = await db.from('assets').select(PROPERTY_SELECT).eq('case_id', caseId).eq('category', 'property').order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toProperty(r as Record<string, unknown>));
+        }),
+      /** Creates (id null) or replaces a property, its owners and its details (every field is saved), in one transaction. */
+      save: (id: string | null, input: PropertySave): Promise<Property> =>
+        run(async () => {
+          const v = validate(PropertySaveSchema, input);
+          const saved = one(AssetSchema, await db.rpc('save_property', {
+            p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
+            p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.value, valueAsAt: v.valueAsAt, growthRate: v.growthRate, notes: v.notes }) as never,
+            p_owners: v.owners.map((o) => snakeize(o)) as never,
+            p_details: snakeize({ propertyUse: v.propertyUse, purchasePrice: v.purchasePrice, purchaseDate: v.purchaseDate, purchaseCosts: v.purchaseCosts, jointTenancy: v.jointTenancy, annualFinanceCosts: v.annualFinanceCosts }) as never,
+          }));
+          const { data, error } = await db.from('assets').select(PROPERTY_SELECT).eq('id', saved.id).single();
+          if (error) throw fromDatabaseError(error);
+          return toProperty(data as Record<string, unknown>);
+        }),
+      /** Deletes the property; its owners and details go with it. Refused while it has rental income. */
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('assets').delete().eq('id', id).eq('category', 'property').select('id');
+          if (error?.code === '23503') throw new RepositoryError('invalid_reference', 'This property has rental income. Delete the rent (under Income) first.', [], error);
           if (error) throw fromDatabaseError(error);
           if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
         }),

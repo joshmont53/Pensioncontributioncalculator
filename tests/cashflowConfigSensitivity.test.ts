@@ -5,6 +5,7 @@ import {
   incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
   dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
+  propertyGrowthRate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -39,6 +40,7 @@ function testValue(key: ConfigKey, current: number): number {
   switch (d.unit) {
     case 'flag': return 1 - current;
     case 'age': return current < d.max ? current + 1 : current - 1;
+    case 'months': return current + 1.5 <= d.max ? current + 1.5 : current - 1.5;
     case 'rate': {
       const step = d.kind === 'economic' ? 0.03 : 0.05;
       return Number((current + step <= d.max ? current + step : current - step).toFixed(6));
@@ -48,7 +50,7 @@ function testValue(key: ConfigKey, current: number): number {
 }
 const outOfRange = (key: ConfigKey) => {
   const d = CONFIG_REGISTRY[key];
-  return d.unit === 'flag' ? 2 : d.max + (d.unit === 'rate' ? 0.01 : 1);
+  return d.unit === 'flag' ? 2 : d.max + (d.unit === 'rate' ? 0.01 : d.unit === 'months' ? 0.5 : 1);
 };
 
 describe('every setting changes at every level', () => {
@@ -344,6 +346,38 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     const rates = ratesFromConfig(years);
     return years.map((y) => cashInterest(10_000, cashInterestRate({ interestRate: null }, y.year, rates), [{ personId: 'p', share: 1 }]).interest);
   },
+  // the growth rate of a property with no rate of its own, every year
+  property: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    return years.map((y) => propertyGrowthRate({ growthRate: null }, y.year, rates));
+  },
+  // £1,000 a month rent with £2,000 of expenses, rising with rental growth, voids from the setting, every year
+  rentalIncome: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const r = {
+      amount: 1_000, frequency: 'monthly' as const, startTaxYear: null, endTaxYear: null, escalationType: 'rental' as const, escalationRate: null,
+      rental: { propertyAssetId: 'x', voidMonths: null, annualExpenses: 2_000 },
+    };
+    return years.map((y) => rentalInYear(r, y.year, 2026, rates));
+  },
+  // the reliefs on £5,000 of rent and an £8,000 lodger, no expenses; and property income in each band above a salary, every year
+  propertyTax: (overrides) =>
+    resolve(overrides, LAST).years.map((y) => {
+      const reliefs = propertyReliefs(
+        { rentARoom: { receipts: 8_000, expenses: 0, shared: false }, other: { receipts: 5_000, expenses: 0 } },
+        { propertyAllowance: settingNumber(y, 'property.propertyAllowance'), rentARoomLimit: settingNumber(y, 'property.rentARoomLimit') },
+      ).profit;
+      const rules = { allowancesAgainstOtherIncomeFirst: settingFlag(y, 'incomeTax.allowancesAgainstOtherIncomeFirst') };
+      const taxes = [[20_000, 10_000], [45_000, 20_000], [110_000, 100_000]].map(([n, r]) =>
+        stackedIncomeTax({ nonSavingsIncome: n, propertyIncome: r, savingsIncome: 0, dividendIncome: 0 }, incomeTaxSettings(y), savingsTaxSettings(y), dividendTaxSettings(y), rules, propertyTaxSettings(y)).propertyTax!.tax);
+      return [reliefs, ...taxes];
+    }),
+  // £8,000 of finance costs against £16,000 of profits, every year
+  section24: (overrides) =>
+    resolve(overrides, LAST).years.map((y) =>
+      section24Relief({ financeCosts: 8_000, broughtForward: 0, adjustedProfits: 16_000, adjustedTotalIncome: 33_430, rate: propertyTaxSettings(y).basicRate }).reduction),
 };
 
 describe('which calculations use each setting', () => {

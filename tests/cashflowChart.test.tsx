@@ -219,7 +219,7 @@ describe('the chart on the scenario screen', () => {
   it('lists what was left out, folded away under a count', async () => {
     await open();
     const tray = within(screen.getByRole('region', { name: 'Projection warnings' }));
-    expect(tray.getByText(/Rental income \(“Flat”\) needs a property/)).toBeTruthy();
+    expect(tray.getByText(/A rental income \(“Flat”\) has no property in the case/)).toBeTruthy();
     expect(tray.getByText(/^1 thing worth checking/)).toBeTruthy();
   });
 

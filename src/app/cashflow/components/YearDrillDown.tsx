@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { longDate, taxYearLabel, type Annuity, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
 import { agesText, incomeSourceRows, nonSavingsText, yearCash, type IncomeSourceRow } from '../drilldown';
+import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
 import type { Basis } from '../projection';
 import { Button, color, SegmentedControl, TabList } from '../../kit';
@@ -111,7 +112,8 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
   const pots = year.assets.filter((a) => a.dcPension);
   const cashAccounts = year.assets.filter((a) => a.cashAccount);
-  const hasAssets = pots.length > 0 || cashAccounts.length > 0;
+  const properties = year.assets.filter((a) => a.property);
+  const hasAssets = pots.length > 0 || cashAccounts.length > 0 || properties.length > 0;
   const placeholder = tab === 'assets' && hasAssets ? undefined : TABS.find((t) => t.id === tab)?.phase;
 
   return (
@@ -244,7 +246,13 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               {pots.map((a) => <DcPotCard key={a.assetId} asset={a} owner={name(a.personId!)} money={money} />)}
             </div>
           )}
+          {properties.length > 0 && (
+            <div className="grid gap-3 md:grid-cols-2">
+              {properties.map((a) => <PropertyCard key={a.assetId} asset={a} name={name} money={money} />)}
+            </div>
+          )}
           <p className="text-[12px]" style={{ color: TX.hint }}>
+            {properties.length > 0 && 'Property grows at its rate; rent from it is under Income detail. Selling, mortgages and capital gains tax come later. '}
             {cashAccounts.length > 0 && 'Cash accounts earn interest on the balance at the start of the year, which stays in the account; paying in and taking out arrive in Phase 5. '}
             {pots.length > 0 && 'Pension withdrawals come off at the start of the year; then each pot grows at its rate, less charges. Contributions arrive in Phase 3f. '}
             The balance sheet, other assets and the full pension picture arrive in Phase 5.
@@ -277,6 +285,21 @@ function CashAccountCard({ asset: a, name, money }: { asset: AssetYear; name: (i
       <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
         {c.isCashIsa ? 'The interest is tax-free.' : 'Each owner’s share of the interest is their savings income, taxed after their other income.'}
       </p>
+    </Card>
+  );
+}
+
+/** A property for the year (FAT-78): its growth and who owns it. */
+function PropertyCard({ asset: a, name, money }: { asset: AssetYear; name: (id: string) => string; money: (v: number) => string }) {
+  const p = a.property!;
+  const owners = p.owners.length === 1 ? name(p.owners[0].personId) : `Joint: ${p.owners.map((o) => `${name(o.personId)} ${formatRate(Number(o.share.toFixed(6)))}`).join(', ')}`;
+  return (
+    <Card title={`${a.label} (${PROPERTY_USE_LABELS[p.propertyUse].toLowerCase()})`}>
+      <Row label="Start of year" value={money(a.opening)} />
+      <Row label="Growth" note={`${formatRate(p.growthRate)}${p.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
+      {a.transfersOut > 0 && <Row label="Passes on at death" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
+      <Row label="End of year" kind="total" value={money(a.closing)} />
+      <Row label="Owner" value={owners} dim />
     </Card>
   );
 }
@@ -375,6 +398,8 @@ function IncomeSources({ rows, basis, firstYear, money, name, avatarIndex }: {
   );
 }
 
+const S24_LIMITS = { costs: 'the finance costs', profits: 'the property profits', income: 'adjusted total income' } as const;
+
 function TaxCard({ p, year, rows, label, index, money, k }: {
   p: PersonYear; year: ProjectionYear; rows: IncomeSourceRow[]; label: string; index: number; money: (v: number) => string; k: number;
 }) {
@@ -382,8 +407,12 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
   const it = d.incomeTax;
   const st = d.savingsTax;
   const dt = d.dividendTax;
+  const pt = d.propertyTax;
+  const ps = d.propertyTaxSettings;
+  const s24 = d.section24;
+  const ownRates = Boolean(pt && ps && (ps.basicRate !== d.incomeTaxSettings.basicRate || ps.higherRate !== d.incomeTaxSettings.higherRate || ps.additionalRate !== d.incomeTaxSettings.additionalRate));
   const split = d.personalAllowanceSplit;
-  const elsewhere = [split.savings > 0 ? `${money(split.savings)} against savings` : '', split.dividends > 0 ? `${money(split.dividends)} against dividends` : ''].filter(Boolean).join(', ');
+  const elsewhere = [split.property > 0 ? `${money(split.property)} against property income` : '', split.savings > 0 ? `${money(split.savings)} against savings` : '', split.dividends > 0 ? `${money(split.dividends)} against dividends` : ''].filter(Boolean).join(', ');
   const psa = st?.personalSavingsAllowance ?? { allowance: 0, amount: 0 };
   const ni = d.nationalInsurance;
   const s = d.nationalInsuranceSettings;
@@ -414,7 +443,37 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
         <Row key={b.band} label={`${bandNames[b.band]} (${formatRate(b.rate)})`} note={`on ${money(b.amount)}`} value={money(b.tax)} />
       ))}
       {it.taxableIncome === 0 && nonSavings && <Row label="All within personal allowance" note="no income tax on non-savings income" dim value="—" />}
-      {st || dt ? <Row label="Tax on non-savings income" kind="total" value={money(it.tax)} /> : <Row label="Total income tax" kind="total" value={money(it.tax)} />}
+      {pt || st || dt || s24 ? <Row label="Tax on non-savings income" kind="total" value={money(it.tax)} /> : <Row label="Total income tax" kind="total" value={money(it.tax)} />}
+
+      {pt && (
+        <>
+          <SectionLabel>Property income tax</SectionLabel>
+          <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>
+            {money(pt.propertyIncome)} property income, taxed after the other income{ownRates ? ', at the property rates (ITA 2007 s11CA)' : ', at the main rates (the property rates start in 2027/28)'}; no National Insurance
+          </div>
+          {pt.personalAllowanceUsed > 0 && <Row label="Personal allowance (0%)" note={`on ${money(pt.personalAllowanceUsed)}`} dim value="—" />}
+          {pt.bands.filter((b) => b.amount > 0).map((b) => (
+            <Row key={b.band} label={`${ownRates ? 'Property ' + bandNames[b.band].toLowerCase() : bandNames[b.band]} (${formatRate(b.rate)})`} note={`on ${money(b.amount)}`} value={money(b.tax)} />
+          ))}
+          {pt.taxableProperty === 0 && <Row label="All within personal allowance" note="no income tax on property income" dim value="—" />}
+          <Row label="Tax on property income" kind="total" value={money(pt.tax)} />
+        </>
+      )}
+      {s24 && (
+        <>
+          {!pt && <SectionLabel>Property income tax</SectionLabel>}
+          <Row
+            label={`Finance cost relief (Section 24, ${formatRate(s24.rate)})`}
+            note={`on ${money(s24.relieved)}, the lowest of ${S24_LIMITS[s24.limitedBy]}`}
+            value={s24.applied > 0 ? `−${money(s24.applied)}` : '—'} dim={s24.applied === 0}
+          />
+          <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>
+            {money(s24.financeCosts)} of mortgage interest{s24.broughtForward > 0 ? ` and ${money(s24.broughtForward)} brought forward` : ''}: not taken off the rent, a tax reduction instead
+            {s24.applied < s24.reduction - 0.005 ? `; capped at the tax due` : ''}
+            {s24.carriedForward > 0.005 ? `; ${money(s24.carriedForward)} carried forward` : ''}
+          </div>
+        </>
+      )}
 
       {st && (
         <>
@@ -446,7 +505,7 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
           <Row label="Tax on dividends" kind="total" value={money(dt.tax)} />
         </>
       )}
-      {(st || dt) && <Row label="Total income tax" kind="total" value={money(it.tax + (st?.tax ?? 0) + (dt?.tax ?? 0))} />}
+      {(pt || st || dt || s24) && <Row label="Total income tax" kind="total" value={money(it.tax + (pt?.tax ?? 0) + (st?.tax ?? 0) + (dt?.tax ?? 0) - (s24?.applied ?? 0))} />}
 
       <SectionLabel>National Insurance</SectionLabel>
       {ni.class1.total > 0 && (
@@ -496,7 +555,7 @@ function TaxCards({ year, rows, clients, money, k }: { year: ProjectionYear; row
 
 function NetIncomeSummary({ year, money }: { year: ProjectionYear; money: (v: number) => string }) {
   const gross = yearCash(year).gross;
-  const incomeTax = year.people.reduce((t, p) => t + (p.taxDetail?.incomeTax.tax ?? 0) + (p.taxDetail?.savingsTax?.tax ?? 0) + (p.taxDetail?.dividendTax?.tax ?? 0), 0);
+  const incomeTax = year.people.reduce((t, p) => t + (p.taxDetail?.incomeTax.tax ?? 0) + (p.taxDetail?.propertyTax?.tax ?? 0) + (p.taxDetail?.savingsTax?.tax ?? 0) + (p.taxDetail?.dividendTax?.tax ?? 0) - (p.taxDetail?.section24?.applied ?? 0), 0);
   const ni = year.people.reduce((t, p) => t + (p.taxDetail?.nationalInsurance.total ?? 0), 0);
   const net = gross - year.household.tax;
   const pct = (v: number) => (gross > 0 ? `${((v / gross) * 100).toFixed(1)}% of gross` : '');

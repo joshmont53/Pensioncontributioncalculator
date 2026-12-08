@@ -6,7 +6,7 @@ import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvid
 import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { signedIn } from '../../tests/cashflow/renderCashFlow';
 import {
-  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeDcPension, makeCashAccount, makeScenarioEvent, OWNER,
+  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeDcPension, makeCashAccount, makeProperty, makeScenarioEvent, OWNER,
 } from '../../tests/cashflow/fakeRepository';
 import '../../src/styles/index.css';
 import { KitGallery } from './KitGallery';
@@ -45,8 +45,29 @@ const data = {
     // Ravi is an owner-director (FAT-76): salary to the allowance, the rest as dividends
     makeIncome(patelCase, ravi.id, { description: 'Patel Ltd salary', amount: 12_570, escalationType: 'none', employment: { isDirector: true } }),
     makeIncome(patelCase, ravi.id, { incomeType: 'company_dividend', description: 'Patel Ltd', amount: 50_000, escalationType: 'none' }),
-    // rent needs a property (Phase 3), so the engine leaves it out with a warning: Home's "Needs attention"
+    // this rent has no property in the case, so the engine leaves it out with a warning: Home's "Needs attention"
     makeIncome(patelCase, null, { incomeType: 'rental', description: 'Flat', amount: 9_000, escalationType: 'cpi' }),
+    // the Smiths let a flat they own 70/30 (FAT-78): £1,100 a month, one void month, £2,400 expenses
+    makeIncome(model, null, {
+      incomeType: 'rental', description: 'Flat 3 rent', amount: 1_100, frequency: 'monthly', escalationType: 'rental',
+      rental: { propertyAssetId: id(13), voidMonths: 1, annualExpenses: 2_400 },
+    }),
+    // and a lodger in their home (FAT-79): £600 a month, £3,600 each, inside each one's halved rent-a-room limit
+    makeIncome(model, null, {
+      incomeType: 'rental', description: 'Lodger', amount: 600, frequency: 'monthly', escalationType: 'rental',
+      rental: { propertyAssetId: id(14), voidMonths: 0, annualExpenses: 0, rentARoom: true },
+    }),
+  ],
+  // the home as joint tenants, and the buy-to-let as tenants in common
+  properties: [
+    makeProperty(model, ann.id, {
+      id: id(14), name: '12 Elm Road', propertyUse: 'main_residence', value: 650_000, purchasePrice: 395_000, purchaseDate: '2012-07-20', purchaseCosts: 18_000,
+      jointTenancy: true, owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }],
+    }),
+    makeProperty(model, ann.id, {
+      id: id(13), name: 'Flat 3, Quay Street', value: 240_000, growthRate: 0.025, purchasePrice: 165_000, purchaseDate: '2017-03-01', annualFinanceCosts: 4_800,
+      owners: [{ personId: ann.id, share: 0.7 }, { personId: bob.id, share: 0.3 }],
+    }),
   ],
   statePensions: [
     makeStatePension(model, ann.id, { forecastWeekly: 221.2, weeklyAsAt: '2026-06-01' }),

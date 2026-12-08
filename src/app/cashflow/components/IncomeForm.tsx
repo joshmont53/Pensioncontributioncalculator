@@ -1,12 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   CERTAINTIES, DEFAULT_ESCALATION, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES_ENTERABLE, IncomeSaveSchema, taxYearLabel,
-  type Certainty, type EscalationType, type Frequency, type IncomeSave, type IncomeType, type IncomeWithDetails, type Person,
+  type Certainty, type EscalationType, type Frequency, type IncomeSave, type IncomeType, type IncomeWithDetails, type Person, type Property,
 } from '@calc/core/cashflow';
 import { Field, InlineForm, Input, Label, NativeSelect, Switch } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
 import { invalid } from '../formHelpers';
+import { formatPounds } from '../../format';
 import { incomeYearChoices, parseMoney, parsePercent, percentInput } from '../incomes';
 import { CERTAINTY_LABELS, ESCALATION_LABELS, FREQUENCY_LABELS, INCOME_TYPE_LABELS, INCOME_TYPE_NOTES } from '../labels';
 
@@ -26,13 +27,23 @@ type Fields = {
   bonusAmount: string;
   isDirector: boolean;
   usesTradingAllowance: boolean;
+  /** Rental income (FAT-78). */
+  propertyAssetId: string;
+  voidMonths: string;
+  annualExpenses: string;
+  /** A room let in the owner's own home (FAT-79). */
+  rentARoom: boolean;
+  /** Rent as an amount, or as a gross yield on the property's value (FAT-163). */
+  rentBasis: 'amount' | 'yield';
+  grossYield: string;
 };
-type ErrorKey = 'personId' | 'incomeType' | 'amount' | 'frequency' | 'startTaxYear' | 'endTaxYear' | 'escalationType' | 'escalationRate' | 'bonusAmount';
+type ErrorKey = 'personId' | 'incomeType' | 'amount' | 'frequency' | 'startTaxYear' | 'endTaxYear' | 'escalationType' | 'escalationRate' | 'bonusAmount'
+  | 'propertyAssetId' | 'voidMonths' | 'annualExpenses' | 'grossYield';
 type Errors = Partial<Record<ErrorKey, string>>;
 
 const money = (n: number | undefined) => (n == null ? '' : String(n));
 
-function fromIncome(i: IncomeWithDetails | undefined, recipients: Person[]): Fields {
+function fromIncome(i: IncomeWithDetails | undefined, recipients: Person[], properties: Property[]): Fields {
   const type: IncomeType = i?.incomeType ?? 'employment';
   return {
     personId: i?.personId ?? (recipients.length === 1 ? recipients[0].id : ''),
@@ -49,20 +60,34 @@ function fromIncome(i: IncomeWithDetails | undefined, recipients: Person[]): Fie
     bonusAmount: i?.employment && i.employment.bonusAmount > 0 ? String(i.employment.bonusAmount) : '',
     isDirector: i?.employment?.isDirector ?? false,
     usesTradingAllowance: i?.selfEmployment?.usesTradingAllowance ?? false,
+    propertyAssetId: i?.rental?.propertyAssetId ?? (properties.length === 1 ? properties[0].id : ''),
+    voidMonths: i?.rental?.voidMonths == null ? '' : String(i.rental.voidMonths),
+    annualExpenses: i?.rental && i.rental.annualExpenses > 0 ? String(i.rental.annualExpenses) : '',
+    rentARoom: i?.rental?.rentARoom ?? false,
+    rentBasis: i?.rental?.grossYield != null ? 'yield' : 'amount',
+    grossYield: percentInput(i?.rental?.grossYield ?? null),
   };
 }
 
-/** Form values → what save_income expects. Details are sent only for their own type. */
-function toSave(f: Fields, caseId: string, clientId: string): IncomeSave {
+/** Void months as typed: blank = the setting; otherwise a number (NaN for the schema to refuse). */
+const parseMonths = (s: string): number | null => (s.trim() === '' ? null : Number(s.trim()));
+
+/**
+ * Form values → what save_income expects. Details are sent only for their own type. Rent-a-room only for a main
+ * residence. Rent as a yield saves no amount (0, a year): the engine works it out from the property's value.
+ */
+function toSave(f: Fields, caseId: string, clientId: string, properties: Property[] = []): IncomeSave {
   const oneOff = f.frequency === 'one_off';
+  const rental = f.incomeType === 'rental';
+  const byYield = rental && f.rentBasis === 'yield';
   return {
     caseId,
     clientId,
-    personId: f.personId || null,
+    personId: rental ? null : f.personId || null,
     incomeType: f.incomeType,
     description: f.description,
-    amount: parseMoney(f.amount) as number,
-    frequency: f.frequency,
+    amount: byYield ? 0 : (parseMoney(f.amount) as number),
+    frequency: byYield ? 'annual' : f.frequency,
     startTaxYear: f.startTaxYear ? Number(f.startTaxYear) : null,
     endTaxYear: oneOff || !f.endTaxYear ? null : Number(f.endTaxYear),
     escalationType: f.escalationType,
@@ -70,6 +95,14 @@ function toSave(f: Fields, caseId: string, clientId: string): IncomeSave {
     certainty: f.certainty,
     employment: f.incomeType === 'employment' ? { bonusAmount: parseMoney(f.bonusAmount) ?? 0, isDirector: f.isDirector } : null,
     selfEmployment: f.incomeType === 'self_employment' ? { usesTradingAllowance: f.usesTradingAllowance } : null,
+    rental: rental && f.propertyAssetId
+      ? {
+        propertyAssetId: f.propertyAssetId, voidMonths: parseMonths(f.voidMonths), annualExpenses: parseMoney(f.annualExpenses) ?? 0,
+        rentARoom: f.rentARoom && properties.find((p) => p.id === f.propertyAssetId)?.propertyUse === 'main_residence',
+        // blank: NaN, for the schema to ask for it
+        grossYield: byYield ? (parsePercent(f.grossYield) ?? Number.NaN) : null,
+      }
+      : null,
   };
 }
 
@@ -77,7 +110,7 @@ function toSave(f: Fields, caseId: string, clientId: string): IncomeSave {
 function toErrors(issues: { path: PropertyKey[]; message: string }[]): Errors {
   const out: Errors = {};
   for (const i of issues) {
-    const k = (i.path[0] === 'employment' ? 'bonusAmount' : String(i.path[0])) as ErrorKey;
+    const k = (i.path[0] === 'employment' ? 'bonusAmount' : i.path[0] === 'rental' ? String(i.path[1] ?? 'propertyAssetId') : String(i.path[0])) as ErrorKey;
     out[k] ??= i.message;
   }
   return out;
@@ -90,6 +123,8 @@ interface Props {
   caseStartTaxYear: number;
   /** Who can receive it (see incomeRecipients). */
   recipients: Person[];
+  /** The case's properties, for rental income (FAT-78). */
+  properties?: Property[];
   /** Present when editing. */
   income?: IncomeWithDetails;
   /** Saves; throw to show the error and keep the form open. */
@@ -103,8 +138,8 @@ interface Props {
 }
 
 /** Add or edit an income, in place in the Income panel. Same rules as save_income and the database constraints. */
-export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, income, onSave, onDone, label, extra }: Props) {
-  const [fields, setFields] = useState<Fields>(() => fromIncome(income, recipients));
+export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, properties = [], income, onSave, onDone, label, extra }: Props) {
+  const [fields, setFields] = useState<Fields>(() => fromIncome(income, recipients, properties));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -113,16 +148,21 @@ export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, inc
   const text = (k: keyof Fields) => (e: { target: { value: string } }) => set(k, e.target.value as never);
 
   function setType(t: IncomeType) {
-    setFields((f) => ({ ...f, incomeType: t, escalationType: f.escalationChosen ? f.escalationType : DEFAULT_ESCALATION[t] }));
+    setFields((f) => ({
+      ...f, incomeType: t, escalationType: f.escalationChosen ? f.escalationType : DEFAULT_ESCALATION[t],
+      // rent is usually monthly; a new income switched to rental starts there
+      frequency: t === 'rental' && !income && f.frequency === 'annual' ? 'monthly' : f.frequency,
+    }));
   }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const values = toSave(fields, caseId, clientId);
+    const values = toSave(fields, caseId, clientId, properties);
     const parsed = IncomeSaveSchema.safeParse(values);
     const errs = parsed.success ? {} : toErrors(parsed.error.issues);
     // the schema's cross-field rules only run once every field is valid; say this one up front too
     if (!values.personId && values.incomeType !== 'rental') errs.personId ??= 'Choose who receives this income';
+    if (values.incomeType === 'rental' && !values.rental) errs.propertyAssetId ??= 'Choose the property';
     setErrors(errs);
     if (!parsed.success) return;
 
@@ -146,20 +186,46 @@ export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, inc
       ? 'Gross trading income: no expenses are claimed, so the trading allowance is deducted instead.'
       : INCOME_TYPE_NOTES[fields.incomeType];
   const firstYear = taxYearLabel(caseStartTaxYear);
+  const rental = fields.incomeType === 'rental';
+  const byYield = rental && fields.rentBasis === 'yield';
+  const property = properties.find((p) => p.id === fields.propertyAssetId);
+  const yieldRate = parsePercent(fields.grossYield);
+  const yieldHint = property && yieldRate != null && yieldRate > 0 && Number.isFinite(yieldRate)
+    ? `${formatPounds(yieldRate * property.value)} a year on ${property.name}’s ${formatPounds(property.value)} value. Each year it follows the property’s value, so it rises with the property’s growth.`
+    : 'Gross: before voids and expenses. Each year’s rent is this % of the property’s value at the start of the year, so it rises with the property’s growth.';
+  // rental growth is for rent; offered elsewhere only if an income already has it
+  const escalations = ESCALATION_TYPES.filter((t) => t !== 'rental' || rental || fields.escalationType === 'rental');
+  const frequencies = rental ? FREQUENCIES.filter((f) => f !== 'one_off' || fields.frequency === 'one_off') : FREQUENCIES;
 
   return (
     <InlineForm label={label} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={income ? 'Save changes' : 'Add income'} extra={extra}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="income-person" label="Received by" error={errors.personId}>
-          <NativeSelect id="income-person" value={fields.personId} onChange={text('personId')} {...invalid('income-person', errors.personId)}>
-            <option value="">Choose…</option>
-            {recipients.map((p) => (
-              <option key={p.id} value={p.id}>
-                {fullName(p)}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
+        {rental ? (
+          <Field
+            id="income-property" label="Property" error={errors.propertyAssetId}
+            hint={properties.length === 0 ? 'Add the property under Assets first.' : 'Split between its owners by their shares.'}
+          >
+            <NativeSelect id="income-property" value={fields.propertyAssetId} onChange={text('propertyAssetId')} {...invalid('income-property', errors.propertyAssetId)}>
+              <option value="">Choose…</option>
+              {properties.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+        ) : (
+          <Field id="income-person" label="Received by" error={errors.personId}>
+            <NativeSelect id="income-person" value={fields.personId} onChange={text('personId')} {...invalid('income-person', errors.personId)}>
+              <option value="">Choose…</option>
+              {recipients.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {fullName(p)}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+        )}
         <Field id="income-type" label="Type of income" error={errors.incomeType}>
           <NativeSelect id="income-type" value={fields.incomeType} onChange={(e) => setType(e.target.value as IncomeType)}>
             {types.map((t) => (
@@ -175,20 +241,35 @@ export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, inc
         <Input id="income-description" value={fields.description} onChange={text('description')} />
       </Field>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="income-amount" label="Amount (£)" error={errors.amount} hint={amountHint}>
-          <Input id="income-amount" inputMode="decimal" value={fields.amount} onChange={text('amount')} {...invalid('income-amount', errors.amount)} />
-        </Field>
-        <Field id="income-frequency" label="How often" error={errors.frequency}>
-          <NativeSelect id="income-frequency" value={fields.frequency} onChange={text('frequency')}>
-            {FREQUENCIES.map((f) => (
-              <option key={f} value={f}>
-                {FREQUENCY_LABELS[f]}
-              </option>
-            ))}
+      {rental && (
+        <Field id="income-rent-basis" label="Rent given as">
+          <NativeSelect id="income-rent-basis" value={fields.rentBasis} onChange={text('rentBasis')}>
+            <option value="amount">An amount (£)</option>
+            <option value="yield">A yield (% of the property’s value)</option>
           </NativeSelect>
         </Field>
-      </div>
+      )}
+
+      {byYield ? (
+        <Field id="income-yield" label="Gross yield (% a year)" error={errors.grossYield} hint={yieldHint}>
+          <Input id="income-yield" inputMode="decimal" value={fields.grossYield} onChange={text('grossYield')} {...invalid('income-yield', errors.grossYield)} />
+        </Field>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="income-amount" label="Amount (£)" error={errors.amount} hint={amountHint}>
+            <Input id="income-amount" inputMode="decimal" value={fields.amount} onChange={text('amount')} {...invalid('income-amount', errors.amount)} />
+          </Field>
+          <Field id="income-frequency" label="How often" error={errors.frequency}>
+            <NativeSelect id="income-frequency" value={fields.frequency} onChange={text('frequency')}>
+              {frequencies.map((f) => (
+                <option key={f} value={f}>
+                  {FREQUENCY_LABELS[f]}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+        </div>
+      )}
 
       {fields.incomeType === 'employment' && (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -198,6 +279,32 @@ export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, inc
           <div className="flex items-start gap-3 pt-7">
             <Switch id="income-director" checked={fields.isDirector} onCheckedChange={(v) => set('isDirector', v)} />
             <Label htmlFor="income-director">Company director</Label>
+          </div>
+        </div>
+      )}
+
+      {rental && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="income-voids" label="Void months a year (optional)" error={errors.voidMonths} hint="Months it’s empty, with no rent. Leave blank to use the rental void months setting.">
+            <Input id="income-voids" inputMode="decimal" value={fields.voidMonths} onChange={text('voidMonths')} {...invalid('income-voids', errors.voidMonths)} />
+          </Field>
+          <Field
+            id="income-expenses" label="Expenses a year (£, optional)" error={errors.annualExpenses}
+            hint={`Allowable letting costs: agent’s fees, repairs, insurance, service charges. Not mortgage interest, which comes in later. ${byYield ? 'Rise as set under “How the expenses increase”.' : 'Rise with the rent.'}`}
+          >
+            <Input id="income-expenses" inputMode="decimal" value={fields.annualExpenses} onChange={text('annualExpenses')} {...invalid('income-expenses', errors.annualExpenses)} />
+          </Field>
+        </div>
+      )}
+
+      {rental && properties.find((p) => p.id === fields.propertyAssetId)?.propertyUse === 'main_residence' && (
+        <div className="flex items-start gap-3 rounded-lg border border-line p-3">
+          <Switch id="income-rent-a-room" checked={fields.rentARoom} onCheckedChange={(v) => set('rentARoom', v)} />
+          <div className="space-y-1">
+            <Label htmlFor="income-rent-a-room">Room in my home (a lodger)</Label>
+            <p className="text-xs text-ink-muted">
+              Furnished rooms let in the owners’ own home: rent-a-room relief makes rent up to the Rent a Room limit tax-free (see Settings), halved for each owner if they share the rent.
+            </p>
           </div>
         </div>
       )}
@@ -240,16 +347,18 @@ export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, inc
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
           id="income-escalation"
-          label="How it increases"
+          label={byYield ? 'How the expenses increase' : 'How it increases'}
           error={errors.escalationType}
-          hint="Rates come from the case’s settings. Increases start the year after the first projected year."
+          hint={byYield
+            ? 'The rent follows the property’s value; this is for the expenses. Rates come from the case’s settings.'
+            : 'Rates come from the case’s settings. Increases start the year after the first projected year.'}
         >
           <NativeSelect
             id="income-escalation"
             value={fields.escalationType}
             onChange={(e) => setFields((f) => ({ ...f, escalationType: e.target.value as EscalationType, escalationChosen: true }))}
           >
-            {ESCALATION_TYPES.map((t) => (
+            {escalations.map((t) => (
               <option key={t} value={t}>
                 {ESCALATION_LABELS[t]}
               </option>

@@ -1,0 +1,72 @@
+{
+  "id": "projection-055",
+  "title": "Section 24 carried forward, 2027/28: £10,000 interest on £8,000 of profit each year; £2,000 carried from 2026/27, £4,000 on to 2028/29",
+  "phase": "3e",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1980-06-15"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 20000
+      },
+      {
+        "person": "ann",
+        "type": "rental",
+        "amount": 800,
+        "frequency": "monthly",
+        "property": "flat",
+        "expenses": 1600
+      }
+    ],
+    "properties": [
+      {
+        "id": "flat",
+        "use": "buy_to_let",
+        "value": 200000,
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ],
+        "annualFinanceCosts": 10000
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 28000,
+    "ann.incomeTax": 1486,
+    "ann.propertyIncome": 8000,
+    "ann.propertyBasicRateTax": 1920,
+    "ann.propertyTax": 1920,
+    "ann.financeCosts": 10000,
+    "ann.section24BroughtForward": 2000,
+    "ann.section24Relieved": 8000,
+    "ann.section24Reduction": 1920,
+    "ann.section24CarriedForward": 4000,
+    "ann.class1": 594.4,
+    "ann.totalTax": 2080.4,
+    "ann.netIncome": 25919.6
+  },
+  "workings": [
+    "Each year: rent £800 × 12 = £9,600 − £1,600 expenses = £8,000 profit (no rent or expense increases); interest £10,000.",
+    "2026/27: lowest of £10,000, profits £8,000, adjusted total income £28,000 − £12,570 = £15,430 → £8,000 × 20% = £1,600; £2,000 carried forward (as HMRC's example 4).",
+    "2027/28: relievable £10,000 + £2,000 = £12,000; profits £8,000; adjusted total income £15,430 → £8,000 × 24% (property basic rate) = £1,920; £4,000 carried forward.",
+    "Salary £20,000 − £12,570 = £7,430 × 20% = £1,486. Property £8,000 from £7,430 at 24% = £1,920. The reduction (£1,920) is within the £3,406 tax due, so all of it is given.",
+    "Class 1: £7,430 × 8% = £594.40. Total £1,486 + £1,920 − £1,920 + £594.40 = £2,080.40; net £28,000 − £2,080.40 = £25,919.60."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570, basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Property income is non-savings income with no National Insurance, taxed after other non-savings income (ITA 2007 s16A); at the main rates in 2026/27 and at the property rates from 2027/28: 24% / 44% / 49% (ITA 2007 s11CA, as announced; marked † in the tables). Section 24: no deduction for finance costs on a dwelling (ITTOIA 2005 s272A); instead a tax reduction at the basic rate (the property basic rate from 2027/28) on the lowest of the finance costs plus any brought forward, the property profits after losses, and adjusted total income (net income less savings and dividends, less allowances); the rest is carried forward (ss274A, 274AA). Method as HMRC's 'Changes to tax relief for residential landlords: how it's worked out, including case studies'. Section 24 at the property basic rate from 2027/28 (Finance Act 2026 Sch 1 para 40).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-08"
+  }
+}

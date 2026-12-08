@@ -40,7 +40,7 @@ describe('settings', () => {
 describe('dividend tax', () => {
   it('covers small dividends with the personal allowance', () => {
     const r = tax(0, 0, 600);
-    expect(r.personalAllowance).toEqual({ nonSavings: 0, savings: 0, dividends: 600 });
+    expect(r.personalAllowance).toEqual({ nonSavings: 0, property: 0, savings: 0, dividends: 600 });
     expect(r.tax).toBe(0);
   });
 
@@ -107,7 +107,7 @@ describe('the order the allowance is set against income (ITA 2007 s25)', () => {
     // Usual order: £5,000 against interest, £7,570 against dividends: £12,430 of dividends, £500 at 0%, £11,930 × 10.75% = £1,282.475.
     // Least tax: all £12,570 against dividends; the interest is then in the 0% starting rate band, and £7,430 of dividends: £500 at 0%, £6,930 × 10.75% = £744.975
     const r = tax(0, 5_000, 20_000);
-    expect(r.personalAllowance).toEqual({ nonSavings: 0, savings: 0, dividends: 12_570 });
+    expect(r.personalAllowance).toEqual({ nonSavings: 0, property: 0, savings: 0, dividends: 12_570 });
     expect(r.savingsTax!.startingRate.amount).toBe(5_000);
     expect(r.tax).toBeCloseTo(744.975, 9);
   });
@@ -127,7 +127,7 @@ describe('the order the allowance is set against income (ITA 2007 s25)', () => {
 
   it('2027/28: against other income first (s25(3A))', () => {
     const r = tax(50_000, 0, 10_000, Y27);
-    expect(r.personalAllowance).toEqual({ nonSavings: 12_570, savings: 0, dividends: 0 });
+    expect(r.personalAllowance).toEqual({ nonSavings: 12_570, property: 0, savings: 0, dividends: 0 });
     expect(r.tax).toBeCloseTo(10_882.25, 9);
   });
 
@@ -137,6 +137,15 @@ describe('the order the allowance is set against income (ITA 2007 s25)', () => {
     const r = tax(45_000, 1_000, 10_000);
     expect(r.savingsTax!.personalSavingsAllowance).toMatchObject({ tier: 'higher', allowance: 500, amount: 500 });
     expect(r.tax).toBeCloseTo(9_039.75, 9);
+  });
+
+  it('income below the allowance with pennies: no allowance is left over for dividends there aren’t (floating point)', () => {
+    // £3,000.1462 + £1,350.0226: (N + S) − N − S is 2.3e-13 in floating point, not 0; that crumb once went to dividends and broke the savings calculation
+    const r = tax(3_000.1462, 1_350.0226, 0);
+    expect(r.tax).toBe(0);
+    expect(r.personalAllowance.dividends).toBe(0);
+    expect(r.dividendTax).toBeNull();
+    for (let i = 0; i < 2_000; i++) expect(tax(3_000 + i * 0.0731, 1_350 + i * 0.0113, 0).tax).toBe(0);
   });
 
   it('never gives more tax than the usual order, and uses the whole allowance', () => {

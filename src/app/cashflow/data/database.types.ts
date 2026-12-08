@@ -352,6 +352,7 @@ export type Database = {
           protected_amount: number | null
           protected_lsa: number | null
           protected_lsdba: number | null
+          section24_finance_costs_bf: number
           small_pots_taken: number
           updated_at: string
         }
@@ -371,6 +372,7 @@ export type Database = {
           protected_amount?: number | null
           protected_lsa?: number | null
           protected_lsdba?: number | null
+          section24_finance_costs_bf?: number
           small_pots_taken?: number
           updated_at?: string
         }
@@ -389,6 +391,7 @@ export type Database = {
           protected_amount?: number | null
           protected_lsa?: number | null
           protected_lsdba?: number | null
+          section24_finance_costs_bf?: number
           small_pots_taken?: number
           updated_at?: string
         }
@@ -964,6 +967,74 @@ export type Database = {
           },
         ]
       }
+      property_details: {
+        Row: {
+          annual_finance_costs: number
+          asset_id: string
+          case_id: string
+          category: string
+          created_at: string
+          joint_tenancy: boolean
+          owner_id: string
+          property_use: string
+          purchase_costs: number | null
+          purchase_date: string | null
+          purchase_price: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          annual_finance_costs?: number
+          asset_id: string
+          case_id: string
+          category?: string
+          created_at?: string
+          joint_tenancy?: boolean
+          owner_id?: string
+          property_use: string
+          purchase_costs?: number | null
+          purchase_date?: string | null
+          purchase_price?: number | null
+          updated_at?: string
+        }
+        Update: {
+          annual_finance_costs?: number
+          asset_id?: string
+          case_id?: string
+          category?: string
+          created_at?: string
+          joint_tenancy?: boolean
+          owner_id?: string
+          property_use?: string
+          purchase_costs?: number | null
+          purchase_date?: string | null
+          purchase_price?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "property_details_asset_id_case_id_fkey"
+            columns: ["asset_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "property_details_asset_id_category_fkey"
+            columns: ["asset_id", "category"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "category"]
+          },
+          {
+            foreignKeyName: "property_details_asset_id_owner_id_fkey"
+            columns: ["asset_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
       relationships: {
         Row: {
           client_id: string
@@ -1026,6 +1097,88 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "people"
             referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
+      rental_details: {
+        Row: {
+          annual_expenses: number
+          case_id: string
+          created_at: string
+          gross_yield: number | null
+          income_id: string
+          income_type: string
+          owner_id: string
+          property_asset_id: string
+          property_category: string
+          rent_a_room: boolean
+          updated_at: string
+          void_months: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          annual_expenses?: number
+          case_id: string
+          created_at?: string
+          gross_yield?: number | null
+          income_id: string
+          income_type?: string
+          owner_id?: string
+          property_asset_id: string
+          property_category?: string
+          rent_a_room?: boolean
+          updated_at?: string
+          void_months?: number | null
+        }
+        Update: {
+          annual_expenses?: number
+          case_id?: string
+          created_at?: string
+          gross_yield?: number | null
+          income_id?: string
+          income_type?: string
+          owner_id?: string
+          property_asset_id?: string
+          property_category?: string
+          rent_a_room?: boolean
+          updated_at?: string
+          void_months?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rental_details_income_id_case_id_fkey"
+            columns: ["income_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "incomes"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "rental_details_income_id_income_type_fkey"
+            columns: ["income_id", "income_type"]
+            isOneToOne: false
+            referencedRelation: "incomes"
+            referencedColumns: ["id", "income_type"]
+          },
+          {
+            foreignKeyName: "rental_details_income_id_owner_id_fkey"
+            columns: ["income_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "incomes"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "rental_details_property_asset_id_case_id_fkey"
+            columns: ["property_asset_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "rental_details_property_asset_id_property_category_fkey"
+            columns: ["property_asset_id", "property_category"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "category"]
           },
         ]
       }
@@ -1510,6 +1663,31 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "incomes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_property: {
+        Args: { p_asset: Json; p_details: Json; p_id: string; p_owners: Json }
+        Returns: {
+          annual_charge: number | null
+          asset_type: string
+          case_id: string
+          category: string
+          client_id: string
+          created_at: string
+          current_value: number
+          growth_rate: number | null
+          id: string
+          name: string
+          notes: string | null
+          owner_id: string
+          updated_at: string
+          value_as_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "assets"
           isOneToOne: true
           isSetofReturn: false
         }
