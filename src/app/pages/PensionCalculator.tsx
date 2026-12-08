@@ -1,5 +1,5 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { calculatePension, solvePensionGoal, compareScenarios, pct, type PensionResult, type TaxConfig } from '@calc/core';
+import { asIfIncomeReduced, calculatePension, solvePensionGoal, compareScenarios, pct, type PensionResult, type TaxConfig } from '@calc/core';
 import { useTaxConfig } from '../hooks/useTaxConfig';
 import { useCalculatorState } from '../context/CalculatorContext';
 import { formatPounds } from '../format';
@@ -309,13 +309,14 @@ function Relief({ p, s, config }: { p: PensionResult; s: CalcState; config: TaxC
 
   // Non-dividend and dividend relief, broken out so it's clear which layer of the
   // income moved bands (see packages/core/src/taxEngine.ts for atTop/atBottom):
-  // before is tax at adjusted earnings, after is tax once both pension and Gift Aid are taken off.
+  // before is tax at adjusted earnings, after is tax with both pension and Gift Aid extending the bands, drawn as if
+  // they'd come off the income (FAT-164).
   const breakdown = (() => {
     if (grossContribution + grossGiftAid <= 0) return null;
     const before = p.pensionAdditionalRelief.atTop;
-    const after = p.giftAidAdditionalRelief.atBottom;
+    const after = asIfIncomeReduced(p.giftAidAdditionalRelief.atBottom, grossContribution + grossGiftAid);
     const beforeTaxable = before.nonDivBands.reduce((sum, b) => sum + b.amount, 0);
-    const afterTaxable = after.nonDivBands.reduce((sum, b) => sum + b.amount, 0);
+    const afterTaxable = after.taxableIncome;
     const divReliefTotal = p.pensionAdditionalRelief.divRelief + p.giftAidAdditionalRelief.divRelief;
     const rows = [
       { label: `Higher rate ${TR_B + TR_H}% (${TR_H}%)`, amount: p.combinedBands.fromHigher, relief: p.combinedBands.fromHigher * (TR_H / 100) },

@@ -4,8 +4,7 @@ import { CALCULATORS } from './cashflow/golden/calculators';
 import { loadFixtures } from './cashflow/golden/harness';
 
 // FAT-85: the Phase 3f golden cases cross-checked with the existing Pension Contribution Calculator (calculatePension,
-// 2026/27 only). Each case is entered in the calculator as the nearest equivalent; the figures should agree except
-// where a difference is explained below.
+// 2026/27 only). Each case is entered in the calculator as the nearest equivalent; the figures agree.
 
 const fixture = (id: string) => {
   const f = loadFixtures().find((x) => x.fixture.id === id)?.fixture;
@@ -19,19 +18,14 @@ const calculator = (over: Partial<PensionInputs>) => calculatePension({
 const penny = (a: number, b: number) => expect(Math.round(a * 100)).toBe(Math.round(b * 100));
 
 describe('Phase 3f golden cases against the existing Pension Contribution Calculator', () => {
-  it('projection-056, personal allowance restored by relief at source: agrees except for the restored allowance', () => {
+  it('projection-056, personal allowance restored by relief at source: the same', () => {
     const e = fixture('projection-056');
     const c = calculator({ employedEarnings: 110_000, netContribution: 8_000 });
-    // PAYE tax before the relief, and NI
+    // PAYE tax before the relief, the relief (FAT-164: was £3,000, the restored allowance relieved only at 20%), NI and take-home
     penny(c.grossIncomeTax, e['ann.incomeTax'] + e['ann.reliefAtSourceHigherRateRelief']);
+    penny(c.totalAdditionalRelief, e['ann.reliefAtSourceHigherRateRelief']);
     penny(c.class1NI, e['ann.class1']);
-    // The calculator's additional relief is £1,000 lower: it takes 20% of the fall in taxable income (£15,000, the
-    // £5,000 of allowance restored included) off the drop in tax, as if the provider had relieved the restored
-    // allowance too. The provider relieves only the £10,000 contribution (FA 2004 s192(1)), so the engine's £4,000 is
-    // right. Reported at FAT-85; the calculator is outside the cash flow modeller.
-    penny(c.totalAdditionalRelief, 3_000);
-    penny(e['ann.reliefAtSourceHigherRateRelief'], 4_000);
-    penny(c.takeHomePay + 1_000, e['ann.cashReserve']);
+    penny(c.takeHomePay, e['ann.cashReserve']);
   });
 
   it('projection-057, salary sacrifice across the upper earnings limit: the same', () => {
