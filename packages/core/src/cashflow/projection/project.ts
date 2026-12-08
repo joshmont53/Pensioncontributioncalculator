@@ -85,7 +85,7 @@ export type ProjectIncome = Pick<
   employment: Pick<EmploymentDetails, 'bonusAmount'> | null;
   selfEmployment: Pick<SelfEmploymentDetails, 'usesTradingAllowance'> | null;
   /** A rental income's property, void months and expenses (FAT-78). */
-  rental?: (Pick<RentalDetails, 'propertyAssetId' | 'voidMonths' | 'annualExpenses'> & Partial<Pick<RentalDetails, 'rentARoom'>>) | null;
+  rental?: (Pick<RentalDetails, 'propertyAssetId' | 'voidMonths' | 'annualExpenses'> & Partial<Pick<RentalDetails, 'rentARoom' | 'grossYield'>>) | null;
 };
 
 /** The case's facts, as the repository loads them. */
@@ -956,14 +956,16 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         explanation: `${percent(rate)} (${f.growthRate == null ? 'the property growth setting' : 'the property’s own rate'}) on ${formatMoney(prop.value)}, the value on 6 April.`,
       });
       for (const income of prop.rentals) {
-        const r = rentalInYear({ ...income, rental: income.rental! }, year, base, rates);
+        const r = rentalInYear({ ...income, rental: income.rental! }, year, base, rates, prop.value);
         if (r.rent <= 0) continue;
         const name = income.description ? `${f.name}, ${income.description}` : f.name;
         // rent-a-room relief: a room in the owners' main residence; the limit is halved when more than one owner has the rent (ITTOIA 2005 ss786, 789)
         const isRoom = Boolean(income.rental?.rentARoom) && f.propertyUse === 'main_residence';
         const receivers = prop.owners.filter((o) => o.share > 0 && clientsById.get(o.personId) && isAlive(clientsById.get(o.personId)!, year)).length;
         const steps = [
-          `Rent ${incomeText(income, year, base, rates)}: ${formatMoney(r.rent)}`,
+          income.rental?.grossYield != null
+            ? `Rent at a ${percent(income.rental.grossYield)} gross yield on the ${formatMoney(prop.value)} value at 6 April: ${formatMoney(r.rent)}`
+            : `Rent ${incomeText(income, year, base, rates)}: ${formatMoney(r.rent)}`,
           r.voids > 0 ? `less ${formatMoney(r.voids)} for ${r.voidMonths} void month${r.voidMonths === 1 ? '' : 's'} (${r.voidSource === 'own' ? 'the rental’s own figure' : 'the rental void months setting'})` : '',
           r.expenses > 0 ? `less ${formatMoney(r.expenses)} of expenses` : '',
         ].filter(Boolean).join(', ');

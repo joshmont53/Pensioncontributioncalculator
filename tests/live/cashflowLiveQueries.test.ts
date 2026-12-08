@@ -179,9 +179,9 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
       caseId: ID, clientId: ID, name: 'Live check', propertyUse: 'main_residence', value: 1, valueAsAt: '2026-11-01', growthRate: 0.02,
       purchasePrice: 1, purchaseDate: '2010-01-01', purchaseCosts: 1, jointTenancy: true, owners: [{ personId: ID, share: 0.5 }, { personId: ID2, share: 0.5 }],
     })],
-    ['incomes.save (rental, a room in the home, FAT-78, FAT-79)', () => repo.incomes.save(null, {
+    ['incomes.save (rental, a room in the home, as a yield, FAT-78, FAT-79, FAT-163)', () => repo.incomes.save(null, {
       caseId: ID, clientId: ID, personId: null, incomeType: 'rental', amount: 1, frequency: 'monthly', escalationType: 'rental',
-      rental: { propertyAssetId: ID2, voidMonths: 1, annualExpenses: 1, rentARoom: true },
+      rental: { propertyAssetId: ID2, voidMonths: 1, annualExpenses: 1, rentARoom: true, grossYield: 0.05 },
     })],
   ] as const;
   const cases = [...Object.entries(all).flatMap(([g, ms]) => Object.entries(ms).map(([m, fn]) => [`${g}.${m}`, fn] as const)), ...extra];

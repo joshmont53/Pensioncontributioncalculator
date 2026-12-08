@@ -261,3 +261,39 @@ describe('the property rates from 2027/28 (FAT-79)', () => {
     expect(d.propertyTax!.tax).toBeCloseTo(5_270 * 0.2 + 10_180 * 0.4, 8);
   });
 });
+
+describe('rent as a gross yield on the property’s value (FAT-163)', () => {
+  // the agreed example: 5% of £1,000,000 = £50,000; with 10% growth, 5% of £1,100,000 = £55,000 the next year
+  const home = property('y', [{ personId: alex.id, share: 0.6 }, { personId: jo.id, share: 0.4 }], { value: 1_000_000, growthRate: 0.1 });
+  const byYield = (over: Partial<ProjectIncome> = {}, expenses = 2_000) =>
+    rent('y', 0, { frequency: 'annual', voidMonths: 1, expenses, escalationType: 'none', ...over, rental: { propertyAssetId: 'y', voidMonths: 1, annualExpenses: expenses, grossYield: 0.05 } });
+  const line = (p: Projection, y: number, personId: string) => year(p, y).lines.find((l) => l.category === 'income' && l.personId === personId && l.propertyId === 'y')!;
+
+  it('follows the value each year, with voids and expenses off it, split by the shares', () => {
+    const p = run(facts([alex, jo], [byYield()], [home]));
+    // 2026/27: £50,000 − £50,000 × 1/12 − £2,000 = £43,833.33; Alex 60%, Jo 40%
+    expect(line(p, 2026, alex.id).amount).toBeCloseTo((50_000 - 50_000 / 12 - 2_000) * 0.6, 8);
+    expect(line(p, 2026, jo.id).amount).toBeCloseTo((50_000 - 50_000 / 12 - 2_000) * 0.4, 8);
+    expect(line(p, 2026, alex.id).explanation).toContain('Rent at a 5% gross yield on the £1,000,000.00 value at 6 April: £50,000.00');
+    // 2027/28: £55,000 − £55,000 × 1/12 − £2,000 (no increase on the expenses)
+    expect(line(p, 2027, alex.id).amount).toBeCloseTo((55_000 - 55_000 / 12 - 2_000) * 0.6, 8);
+    // 2028/29: £60,500
+    expect(line(p, 2028, jo.id).amount).toBeCloseTo((60_500 - 60_500 / 12 - 2_000) * 0.4, 8);
+  });
+
+  it('ignores the amount, and runs only in its years', () => {
+    const p = run(facts([alex, jo], [byYield({ amount: 9_999, startTaxYear: 2027, endTaxYear: 2027 })], [home]));
+    expect(line(p, 2026, alex.id)).toBeUndefined();
+    expect(line(p, 2027, alex.id).amount).toBeCloseTo((55_000 - 55_000 / 12 - 2_000) * 0.6, 8);
+    expect(line(p, 2028, alex.id)).toBeUndefined();
+  });
+
+  it('the escalation applies to the expenses only', () => {
+    const rates = ratesFromConfig(resolveConfig({ fromYear: 2026, toYear: 2027, overrides: [] }).years);
+    const terms = { amount: 0, frequency: 'annual' as const, startTaxYear: null, endTaxYear: null, escalationType: 'cpi' as const, escalationRate: null,
+      rental: { propertyAssetId: 'y', voidMonths: 0, annualExpenses: 1_000, grossYield: 0.04 } };
+    const r = rentalInYear(terms, 2027, 2026, rates, 500_000);
+    expect(r.rent).toBeCloseTo(20_000, 8);
+    expect(r.expenses).toBeCloseTo(1_000 * (1 + rates('economic.cpi', 2027)), 8);
+  });
+});

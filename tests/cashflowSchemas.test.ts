@@ -240,12 +240,18 @@ describe('incomes (FAT-20)', () => {
 
   it('accepts rental income without a person (split by the property’s ownership), with its property (FAT-78)', () => {
     const rent = { ...salary, incomeType: 'rental', personId: null, escalationType: 'rental', frequency: 'monthly', amount: 1_200 } as const;
-    expect(IncomeSaveSchema.parse({ ...rent, rental: { propertyAssetId: D } }).rental).toEqual({ propertyAssetId: D, voidMonths: null, annualExpenses: 0, rentARoom: false });
+    expect(IncomeSaveSchema.parse({ ...rent, rental: { propertyAssetId: D } }).rental).toEqual({ propertyAssetId: D, voidMonths: null, annualExpenses: 0, rentARoom: false, grossYield: null });
     expect(messages(IncomeSaveSchema.safeParse(rent))).toEqual(['rental.propertyAssetId: Choose the property']);
     expect(messages(IncomeSaveSchema.safeParse({ ...rent, personId: C, rental: { propertyAssetId: D } }))).toEqual(['personId: Rental income goes to the property’s owners, in their shares']);
     expect(messages(IncomeSaveSchema.safeParse({ ...rent, frequency: 'one_off', rental: { propertyAssetId: D } }))).toEqual(['frequency: Rent is received regularly: choose how often']);
     expect(messages(IncomeSaveSchema.safeParse({ ...rent, rental: { propertyAssetId: D, voidMonths: 12.5 } }))).toEqual(['rental.voidMonths: Void months must be 12 or fewer']);
     expect(messages(IncomeSaveSchema.safeParse({ ...rent, rental: { propertyAssetId: D, annualExpenses: -1 } }))).toEqual(['rental.annualExpenses: The expenses can’t be negative']);
+    // rent as a gross yield (FAT-163): above 0%, at most 100%, to 2 decimal places of a percent (numeric(6,4))
+    expect(IncomeSaveSchema.parse({ ...rent, rental: { propertyAssetId: D, grossYield: 0.0525 } }).rental?.grossYield).toBe(0.0525);
+    expect(messages(IncomeSaveSchema.safeParse({ ...rent, rental: { propertyAssetId: D, grossYield: 0 } }))).toEqual(['rental.grossYield: The yield must be more than 0%']);
+    expect(messages(IncomeSaveSchema.safeParse({ ...rent, rental: { propertyAssetId: D, grossYield: 1.2 } }))).toEqual(['rental.grossYield: The yield must be 100% or less']);
+    expect(messages(IncomeSaveSchema.safeParse({ ...rent, rental: { propertyAssetId: D, grossYield: 0.05125 } }))).toEqual(['rental.grossYield: Enter the yield to 2 decimal places at most']);
+    expect(messages(IncomeSaveSchema.safeParse({ ...rent, rental: { propertyAssetId: D, grossYield: Number.NaN } }))).toEqual(['rental.grossYield: Enter the yield']);
     expect(messages(IncomeSaveSchema.safeParse({ ...salary, rental: { propertyAssetId: D } }))).toEqual(['rental: Rental details are only for rental income']);
   });
 

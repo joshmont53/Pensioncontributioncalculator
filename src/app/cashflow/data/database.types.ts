@@ -1099,6 +1099,7 @@ export type Database = {
           annual_expenses: number
           case_id: string
           created_at: string
+          gross_yield: number | null
           income_id: string
           income_type: string
           owner_id: string
@@ -1113,6 +1114,7 @@ export type Database = {
           annual_expenses?: number
           case_id: string
           created_at?: string
+          gross_yield?: number | null
           income_id: string
           income_type?: string
           owner_id?: string
@@ -1126,6 +1128,7 @@ export type Database = {
           annual_expenses?: number
           case_id?: string
           created_at?: string
+          gross_yield?: number | null
           income_id?: string
           income_type?: string
           owner_id?: string

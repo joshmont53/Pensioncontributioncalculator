@@ -356,6 +356,12 @@ As built in Phase 3d (FAT-76): company dividends are taxed as dividend income, s
 - Scottish taxpayers: Scottish income tax isn't calculated yet (FAT-36), so their property income is taxed at the main rates, as their other income is (with the existing warning). Welsh taxpayers: the Welsh property rates (s11CB) are proposed at 10p each in the Welsh 2027-28 draft budget, which gives the same totals; not yet voted.
 - Section 24 (finance costs) is FAT-80. Partial relief (the allowance in place of expenses) rules out finance-cost relief that year; FAT-80 must check the section and take that into account.
 
+**As built (FAT-163,** migration `20261208110000_rental_yield.sql`, tests `supabase/tests/property_rental.sql`**):** rent as a gross yield on the property's value.
+- `rental_details.gross_yield numeric(6,4)`, nullable, 0 < yield ≤ 1 (0.05 = 5%). Null = a £ rent (`incomes.amount`). `save_income` saves it and `clone_case` copies it.
+- When set, each year's rent = the yield × the property's value at the start of the year (6 April; in the first year, the value entered for the property). It follows the property's growth (its own rate or the property growth setting), not rental growth: 5% of £1,000,000 = £50,000, then with 10% growth 5% of £1,100,000 = £55,000. Voids and expenses come off it as usual. The income's escalation applies to the expenses only. The app saves `amount` 0 and `frequency` annual for a yield rent; the engine doesn't use them. The start and end years still apply.
+- The app asks for the yield to 2 decimal places of a percent at most, so the database never rounds it.
+
+
 #### Spending: **Phase 4**
 
 **`outgoings`**
@@ -629,7 +635,7 @@ Phase 7's planned design:
 | 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details, save_dc_pension() (FAT-67, built); profile columns (LSA, protection: FAT-69, built; MPAA trigger: FAT-70, built) |
 | 3c | FAT-23 | asset_types `cash_account`, cash_details, save_cash_account() (FAT-73, built) |
 | 3d | FAT-24 | investment_details |
-| 3e | FAT-25 | asset_types `property`, property_details, save_property(), rental_details (FAT-78, built); rental_details.rent_a_room (FAT-79, built); profile column (Section 24 b/f) |
+| 3e | FAT-25 | asset_types `property`, property_details, save_property(), rental_details (FAT-78, built); rental_details.rent_a_room (FAT-79, built); rental_details.gross_yield (FAT-163, built); profile column (Section 24 b/f) |
 | 3f | FAT-26 | contributions |
 | 3g | FAT-27 | student_loans |
 | 3h | FAT-28 | property_details disposal/PRR columns; profile column (losses b/f) |

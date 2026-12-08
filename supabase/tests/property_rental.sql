@@ -165,15 +165,20 @@ begin
   set constraints all immediate;
   set constraints all deferred;
   if not (select rent_a_room from public.rental_details where income_id = rent.id) then raise exception 'FAIL: rent_a_room not saved'; end if;
+  -- a gross yield on the property's value (FAT-163)
+  rent := public.save_income(rent.id, inc || jsonb_build_object('amount', 0), jsonb_build_object('property_asset_id', btl.id, 'gross_yield', 0.05));
+  set constraints all immediate;
+  set constraints all deferred;
+  if (select gross_yield from public.rental_details where income_id = rent.id) is distinct from 0.05::numeric(6,4) then raise exception 'FAIL: gross_yield not saved'; end if;
   -- replaced: the setting's void months (null), no expenses, not rent-a-room
   rent := public.save_income(rent.id, inc || jsonb_build_object('amount', 1250), jsonb_build_object('property_asset_id', btl.id));
   set constraints all immediate;
   set constraints all deferred;
-  if (select row(i.amount, r.void_months, r.annual_expenses, r.rent_a_room) from public.incomes i join public.rental_details r on r.income_id = i.id where i.id = rent.id)
-     is distinct from row(1250::numeric(14,2), null::numeric(4,2), 0::numeric(14,2), false) then
+  if (select row(i.amount, r.void_months, r.annual_expenses, r.rent_a_room, r.gross_yield) from public.incomes i join public.rental_details r on r.income_id = i.id where i.id = rent.id)
+     is distinct from row(1250::numeric(14,2), null::numeric(4,2), 0::numeric(14,2), false, null::numeric(6,4)) then
     raise exception 'FAIL: rental income not replaced';
   end if;
-  update public.rental_details set rent_a_room = true where income_id = rent.id;
+  update public.rental_details set rent_a_room = true, gross_yield = 0.045 where income_id = rent.id;
 
   begin
     set constraints all deferred;
@@ -210,6 +215,10 @@ begin
   exception when check_violation then null; end;
   begin update public.rental_details set annual_expenses = -1 where income_id = rent.id; raise exception 'FAIL: negative expenses';
   exception when check_violation then null; end;
+  begin update public.rental_details set gross_yield = 0 where income_id = rent.id; raise exception 'FAIL: a zero yield';
+  exception when check_violation then null; end;
+  begin update public.rental_details set gross_yield = 1.5 where income_id = rent.id; raise exception 'FAIL: a yield over 1 (100 per cent)';
+  exception when check_violation then null; end;
   begin
     update public.incomes set escalation_type = 'house_prices' where id = rent.id;
     raise exception 'FAIL: unknown escalation';
@@ -234,9 +243,9 @@ begin
      is distinct from row(250000::numeric(14,2), 0.025::numeric(9,6), 'buy_to_let'::text, 180000::numeric(14,2), '2015-03-20'::date, 6500::numeric(14,2), 2::bigint) then
     raise exception 'FAIL: property not copied correctly';
   end if;
-  if (select row(i.amount, i.person_id, a.name, a.case_id, r.rent_a_room)
+  if (select row(i.amount, i.person_id, a.name, a.case_id, r.rent_a_room, r.gross_yield)
       from public.incomes i join public.rental_details r on r.income_id = i.id join public.assets a on a.id = r.property_asset_id where i.case_id = c2.id)
-     is distinct from row(1250::numeric(14,2), null::uuid, 'Flat 2'::text, c2.id, true) then
+     is distinct from row(1250::numeric(14,2), null::uuid, 'Flat 2'::text, c2.id, true, 0.045::numeric(6,4)) then
     raise exception 'FAIL: rent not copied to the copied property';
   end if;
 

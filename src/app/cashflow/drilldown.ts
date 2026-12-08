@@ -120,11 +120,14 @@ export function incomeSourceRows(
       if (l.propertyId) {
         // the engine names the property in the line ("Rental profit: Flat 2"); the amount is this owner's share of the profit
         const prop = year.assets.find((a) => a.property?.propertyId === l.propertyId)?.property;
+        // rent as a yield follows the property's value (FAT-163)
+        const gy = income.rental?.grossYield;
+        const escalation = gy != null ? `${formatRate(gy)} of the value; property growth${prop ? ` ${formatRate(prop.growthRate)}` : ''}` : escalationText(income, year.economic);
         const share = prop && prop.owners.length > 1 ? prop.owners.find((o) => o.personId === l.personId)?.share : undefined;
         return {
           lineId: l.id, personId: l.personId!, incomeType: 'rental', category: 'Rental profit',
           description: `${l.label.replace(/^[^:]*: /, '')}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`, amount: l.amount,
-          treatment: TAX_TREATMENT.rental, escalation: escalationText(income, year.economic), propertyId: l.propertyId,
+          treatment: TAX_TREATMENT.rental, escalation, propertyId: l.propertyId,
         };
       }
       return {

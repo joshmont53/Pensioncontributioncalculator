@@ -6,7 +6,7 @@ import { IncomeForm } from '../components/IncomeForm';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { formatMoney } from '../../format';
-import { incomeRecipients, incomeSummary, rentalText } from '../incomes';
+import { incomeRecipients, incomeSummary, rentalText, riseText } from '../incomes';
 import { CERTAINTY_LABELS, INCOME_TYPE_LABELS } from '../labels';
 import { annuityPeriod, annuitySummary } from '../annuities';
 import { dbFirstYear, dbPensionSummary } from '../dbPensions';
@@ -154,7 +154,7 @@ export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, income
                       {(i.employment?.bonusAmount ?? 0) > 0 && <span className="block text-ink-muted">Plus a bonus of {formatMoney(i.employment!.bonusAmount)} a year</span>}
                       {i.employment?.isDirector && <span className="block text-ink-muted">Company director</span>}
                       {i.selfEmployment?.usesTradingAllowance && <span className="block text-ink-muted">No expenses claimed: trading allowance used</span>}
-                      {i.rental && <span className="block text-ink-muted">{rentalText(i.rental, propertyName(i))}</span>}
+                      {i.rental && <span className="block text-ink-muted">{rentalText(i.rental, propertyName(i), riseText(i))}</span>}
                     </span>
                   </button>
                   {isOpen && form(i)}

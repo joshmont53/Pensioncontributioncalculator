@@ -117,6 +117,8 @@ export const RentalDetailsSchema = z.object({
   annualExpenses: z.number(),
   /** Rooms let in the owner's own home (a lodger): rent-a-room relief (FAT-79). Only counts for a main residence. */
   rentARoom: z.boolean(),
+  /** Rent as a gross yield on the property's value (0.05 = 5%; FAT-163): each year, the yield × the value at the start of the year. Null = the income's amount. */
+  grossYield: z.number().nullable(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -137,6 +139,10 @@ export const EmploymentDetailsInputSchema = z.object({
 export const SelfEmploymentDetailsInputSchema = z.object({
   usesTradingAllowance: z.boolean().default(false),
 });
+/** Steps the database keeps a yield to: numeric(6,4), 2 decimal places of a percent. */
+const YIELD_SCALE = 10_000; // not-config(not a tax figure): the column's scale
+const YIELD_TOLERANCE = 1e-6; // not-config: floating point tolerance, not a tax figure
+
 export const RentalDetailsInputSchema = z.object({
   propertyAssetId: id,
   voidMonths: z
@@ -147,6 +153,14 @@ export const RentalDetailsInputSchema = z.object({
     .default(null),
   annualExpenses: money('the expenses').default(0),
   rentARoom: z.boolean().default(false),
+  grossYield: z
+    .number({ error: 'Enter the yield' })
+    .gt(0, 'The yield must be more than 0%')
+    .max(1, 'The yield must be 100% or less')
+    // numeric(6,4) in the database: refuse what it would round
+    .refine((v) => Math.abs(v * YIELD_SCALE - Math.round(v * YIELD_SCALE)) < YIELD_TOLERANCE, 'Enter the yield to 2 decimal places at most')
+    .nullable()
+    .default(null),
 });
 
 /**

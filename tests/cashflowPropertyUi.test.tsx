@@ -208,6 +208,40 @@ describe('rental income', () => {
     expect(fake.db.incomes).toHaveLength(0);
   });
 
+  it('can be a gross yield on the property’s value (FAT-163)', async () => {
+    const house = joint();
+    const fake = fakeRepository(data({ properties: [house] }));
+    renderCashFlow(`${at}/income`, fake);
+    fireEvent.click(within(await incomeSection()).getByRole('button', { name: 'Add income' }));
+    set('Type of income', 'rental');
+    set('Rent given as', 'yield');
+    expect(screen.queryByLabelText('Amount (£)')).toBeNull();
+    expect(screen.queryByLabelText('How often')).toBeNull();
+    expect(screen.getByLabelText('How the expenses increase')).toBeTruthy();
+    set('Gross yield (% a year)', '5');
+    // £250,000 × 5%
+    expect(screen.getByText(/^£12,500 a year on 14 Mill Lane’s £250,000 value/)).toBeTruthy();
+    set('Gross yield (% a year)', '');
+    fireEvent.click(within(form()).getByRole('button', { name: 'Add income' }));
+    expect(await within(form()).findByText('Enter the yield')).toBeTruthy();
+    set('Gross yield (% a year)', '5');
+    set('Description (optional)', 'Mill Lane rent');
+    set('Expenses a year (£, optional)', '1,500');
+    set('How the expenses increase', 'cpi');
+    fireEvent.click(within(form()).getByRole('button', { name: 'Add income' }));
+    await waitFor(() => expect(fake.db.incomes).toHaveLength(1));
+    expect(fake.db.incomes[0]).toMatchObject({ amount: 0, frequency: 'annual', escalationType: 'cpi', rental: { propertyAssetId: house.id, grossYield: 0.05, annualExpenses: 1_500 } });
+    const row = await within(await incomeSection()).findByRole('listitem', { name: /Mill Lane rent/ });
+    expect(row.textContent).toContain('5% gross yield on the property’s value');
+    expect(row.textContent).toContain('rises with the property’s value');
+    expect(row.textContent).toContain('£1,500 expenses a year, rises with CPI');
+
+    // editing shows the yield back
+    fireEvent.click(within(row).getByRole('button'));
+    expect((screen.getByLabelText('Rent given as') as HTMLSelectElement).value).toBe('yield');
+    expect((screen.getByLabelText('Gross yield (% a year)') as HTMLInputElement).value).toBe('5');
+  });
+
   it('offers rent-a-room only for a main residence (FAT-79)', async () => {
     const home = makeProperty(model, ann.id, { name: '3 Oak Road', propertyUse: 'main_residence' });
     const fake = fakeRepository(data({ properties: [joint(), home] }));
