@@ -106,6 +106,44 @@ describe('calculateAdditionalRelief', () => {
   });
 });
 
+describe('calculateAdditionalRelief by band extension (FAT-164)', () => {
+  // 2026/27: allowance £12,570 tapered over £100,000 adjusted net income; basic rate band £37,700; dividends 10.75% / 35.75%
+  it('restores the personal allowance in full: £110,000 with £10,000 gross gives £4,000, not £3,000', () => {
+    // without: allowance £7,570, tax £7,540 + £64,730 × 40% = £33,432; with: allowance £12,570, basic band £47,700, £9,540 + £49,730 × 40% = £29,432
+    const r = calculateAdditionalRelief(DEFAULT_CONFIG, 110_000, 10_000, 0);
+    expect(r.atTop.nonDivTax).toBeCloseTo(33_432, 6);
+    expect(r.atBottom.nonDivTax).toBeCloseTo(29_432, 6);
+    expect(r.total).toBeCloseTo(4_000, 6);
+  });
+
+  it('Gift Aid after a pension contribution: £5,000 gross each on £110,000, £2,000 each', () => {
+    // pension: adjusted net income £105,000, allowance £10,070, basic band £42,700: £8,540 + £57,230 × 40% = £31,432; £33,432 − £31,432 = £2,000.
+    // Gift Aid then: £100,000, the full allowance, basic band £47,700: £29,432; £31,432 − £29,432 = £2,000.
+    const pension = calculateAdditionalRelief(DEFAULT_CONFIG, 110_000, 5_000, 0);
+    const giftAid = calculateAdditionalRelief(DEFAULT_CONFIG, 110_000, 5_000, 0, 5_000);
+    expect(pension.total).toBeCloseTo(2_000, 6);
+    expect(giftAid.total).toBeCloseTo(2_000, 6);
+  });
+
+  it('doesn’t move the allowance onto dividends: £12,570 salary and £15,000 dividends, all at the ordinary rate already, get nothing', () => {
+    expect(calculateAdditionalRelief(DEFAULT_CONFIG, 12_570, 5_000, 15_000).total).toBeCloseTo(0, 6);
+  });
+
+  it('moves dividends into the ordinary rate: £50,270 salary and £2,000 dividends, £1,500 taxed at 10.75% not 35.75%', () => {
+    expect(calculateAdditionalRelief(DEFAULT_CONFIG, 50_270, 60_000, 2_000).divRelief).toBeCloseTo(1_500 * 0.25, 6);
+  });
+
+  it('the results: take-home on £110,000 with £8,000 net into a pension', () => {
+    const r = calculatePension({
+      employedEarnings: 110_000, selfEmployedEarnings: 0, netContribution: 8_000, netGiftAid: 0, savingsInterest: 0, rentalProfit: 0, dividendIncome: 0,
+      hasStudentLoan: false, studentLoanPlan: 2, employerContribution: 0, salarySacrifice: 0, carryForward: [],
+    }, DEFAULT_CONFIG);
+    // £110,000 − £33,432 PAYE + £4,000 relief − £4,210.60 NI − £8,000 paid
+    expect(r.totalAdditionalRelief).toBeCloseTo(4_000, 6);
+    expect(r.takeHomePay).toBeCloseTo(68_357.4, 6);
+  });
+});
+
 describe('calculatePension student loan plans', () => {
   const base: PensionInputs = {
     employedEarnings: 40000, selfEmployedEarnings: 0, netContribution: 0, netGiftAid: 0,

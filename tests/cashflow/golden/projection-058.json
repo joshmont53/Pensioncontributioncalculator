@@ -1,0 +1,105 @@
+{
+  "id": "projection-058",
+  "title": "Net pay against relief at source for basic rate taxpayers, 2026/27: £30,000 each; Ann pays 5% (£1,500) by net pay, Bob £1,200 net (£1,500 gross) by relief at source",
+  "phase": "3f",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1980-06-15"
+      },
+      {
+        "key": "bob",
+        "dateOfBirth": "1978-03-02"
+      }
+    ],
+    "incomes": [
+      {
+        "id": "nhs",
+        "person": "ann",
+        "type": "employment",
+        "amount": 30000
+      },
+      {
+        "person": "bob",
+        "type": "employment",
+        "amount": 30000
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "nhs",
+        "person": "ann",
+        "fundValue": 0,
+        "growthRate": 0,
+        "annualCharge": 0
+      },
+      {
+        "id": "sipp",
+        "person": "bob",
+        "fundValue": 0,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "contributions": [
+      {
+        "person": "ann",
+        "method": "net_pay",
+        "pot": "nhs",
+        "employment": "nhs",
+        "basis": "percent",
+        "value": 0.05
+      },
+      {
+        "person": "bob",
+        "method": "relief_at_source",
+        "pot": "sipp",
+        "basis": "amount",
+        "value": 1200,
+        "net": true
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 30000,
+    "ann.netPayContributions": 1500,
+    "ann.netPayIncomeTaxSaved": 300,
+    "ann.taxableIncome": 15930,
+    "ann.incomeTax": 3186,
+    "ann.adjustedNetIncome": 28500,
+    "ann.class1": 1394.4,
+    "ann.totalTax": 4580.4,
+    "ann.netIncome": 25419.6,
+    "ann.cashReserve": 23919.6,
+    "nhs.contributions": 1500,
+    "bob.grossIncome": 30000,
+    "bob.reliefAtSourcePaid": 1200,
+    "bob.reliefAtSourceTopUp": 300,
+    "bob.reliefAtSourceGross": 1500,
+    "bob.reliefAtSourceHigherRateRelief": 0,
+    "bob.basicRateBandExtension": 1500,
+    "bob.taxableIncome": 17430,
+    "bob.incomeTax": 3486,
+    "bob.adjustedNetIncome": 28500,
+    "bob.class1": 1394.4,
+    "bob.totalTax": 4880.4,
+    "bob.netIncome": 25119.6,
+    "bob.cashReserve": 23919.6,
+    "sipp.contributions": 1500,
+    "household.cashReserves": 47839.2
+  },
+  "workings": [
+    "Ann, net pay: £1,500 comes off pay before income tax. Taxable £30,000 − £1,500 − £12,570 = £15,930 × 20% = £3,186 (£300 less than £3,486). NI is on the full £30,000: £17,430 × 8% = £1,394.40. Total tax £4,580.40; net income £25,419.60; less the £1,500 paid in, £23,919.60 to the cash reserve. Pot £1,500.",
+    "Bob, relief at source: pays £1,200; the provider adds £300 (£1,500 × 20%). Taxable £30,000 − £12,570 = £17,430 × 20% = £3,486; the band extension (to £39,200) changes nothing below the higher rate, so no further relief. NI £1,394.40. Total tax £4,880.40; net income £25,119.60; less £1,200, £23,919.60. Pot £1,500.",
+    "Both get £300 of relief on £1,500 gross and are left with the same £23,919.60; adjusted net income is £28,500 for each.",
+    "Cross-check, the existing Pension Contribution Calculator: Bob (net contribution £1,200) income tax £3,486, Class 1 £1,394.40, take-home £23,919.60 — the same. It has no net pay option; with the £1,500 entered as salary sacrifice its income tax is Ann's £3,186, and its NI (£1,274.40) differs only because salary sacrifice also saves NI and net pay doesn't."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570, tapered by £1 for every £2 of adjusted net income over £100,000 (ITA 2007 ss35, 58); basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% over £125,140. Class 1 primary: threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Net pay arrangement: the employer deducts the contribution from pay before PAYE, giving relief at the member's marginal rate (FA 2004 s193); NI is on pay before the deduction. Relief at source: FA 2004 s192, as projection-056; for a basic rate taxpayer the provider's 20% is all the relief. Adjusted net income: ITA 2007 s58 (net pay contributions are a deduction in calculating net income; gross relief at source contributions come off at step 2).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-08"
+  }
+}

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { longDate, taxYearLabel, type Annuity, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
+import { longDate, taxYearLabel, type Annuity, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
 import { agesText, incomeSourceRows, nonSavingsText, yearCash, type IncomeSourceRow } from '../drilldown';
 import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
@@ -150,8 +150,9 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <Row label="Tax & NI" value={`-${money(h.tax)}`} />
               <Row label="Net income" kind="total" value={money(net)} valueColor={NET_BLUE} />
               <div className="h-2" />
-              <Row label="Total outflows" note="spending from Phase 4" value={`-${money(h.outgoings)}`} />
+              <Row label="Total outflows" note={h.outgoings > 0 ? 'Gift Aid donations; spending from Phase 4' : 'spending from Phase 4'} value={`-${money(h.outgoings)}`} />
               {cash.kept > 0 && <Row label="Interest kept in cash accounts" value={`-${money(cash.kept)}`} />}
+              {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`-${money(cash.paidIn)}`} />}
               {cash.drawn > 0 && <Row label="From cash reserve" labelColor={GOOD} value={`+${money(cash.drawn)}`} valueColor={GOOD} />}
               <Row
                 label={h.unfundedShortfall > 0 ? 'Unfunded shortfall' : surplus > 0 ? 'Surplus' : '✔ Fully funded'} kind="grand"
@@ -161,12 +162,14 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               {cash.saved > 0 && <Row label={<span className="text-[11px]">Surplus saved to cash reserve</span>} labelColor={NET_BLUE} value={<span className="text-[11px]">{money(cash.saved)}</span>} valueColor={NET_BLUE} />}
             </Card>
             <Card title="Outflows by category">
-              <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No outflow records for this year. Spending arrives in Phase 4.</p>
+              {h.outgoings > 0
+                ? <><Row label="Gift Aid donations" value={money(h.outgoings)} /><p className="px-1 pt-2 text-[11.5px]" style={{ color: TX.hint }}>Other spending arrives in Phase 4.</p></>
+                : <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No outflow records for this year. Spending arrives in Phase 4.</p>}
             </Card>
             <Card title="Surplus / shortfall">
-              <SurplusBox surplus={net - cash.kept - h.outgoings} kept={cash.kept > 0} money={money} />
+              <SurplusBox surplus={net - cash.kept - cash.paidIn - h.outgoings} kept={cash.kept > 0} paidIn={cash.paidIn > 0} money={money} />
               <div className="mt-3">
-                <Row label="Monthly equivalent" value={`${net - cash.kept - h.outgoings >= 0 ? '+' : '-'}${money(Math.abs(net - cash.kept - h.outgoings) / 12)}`} valueColor={net - cash.kept - h.outgoings >= 0 ? GOOD : BAD} />
+                <Row label="Monthly equivalent" value={`${net - cash.kept - cash.paidIn - h.outgoings >= 0 ? '+' : '-'}${money(Math.abs(net - cash.kept - cash.paidIn - h.outgoings) / 12)}`} valueColor={net - cash.kept - cash.paidIn - h.outgoings >= 0 ? GOOD : BAD} />
                 <div className="h-2" />
                 <Row label={<span className="font-medium">Cash reserves (end of year)</span>} />
                 {reserves.map((a) => {
@@ -210,20 +213,23 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <TaxCards year={year} rows={rows} clients={clients} money={money} k={k} />
             </Card>
             <Card title="Tax relief on contributions">
-              <div className="mb-2.5 text-[11px] font-medium uppercase tracking-[.05em]" style={{ color: TX.hint }}>Pension contribution relief</div>
-              <p className="py-2.5 text-[11.5px]" style={{ color: TX.hint }}>No pension contributions yet. Contributions and their tax relief arrive in Phase 3f.</p>
+              <div className="mb-2.5 text-[11px] font-medium uppercase tracking-[.05em]" style={{ color: TX.hint }}>Pension contributions</div>
+              <PensionContributionRows year={year} name={name} money={money} />
+              <div className="mt-3 mb-2.5 text-[11px] font-medium uppercase tracking-[.05em]" style={{ color: TX.hint }}>Gift Aid</div>
+              <GiftAidRows year={year} name={name} money={money} />
             </Card>
             <Card title="Surplus / shortfall">
               <Row label="Projected gross income" value={money(cash.gross)} />
               <Row label="Total tax & NI" value={`−${money(h.tax)}`} valueColor={BAD} />
               <Row label="Projected net income" kind="total" value={money(net)} valueColor={GOOD} />
-              <Row label="Total outflows" note="spending from Phase 4" value={`−${money(h.outgoings)}`} />
-              <Row label={net - h.outgoings >= 0 ? 'Surplus' : 'Shortfall'} kind="grand" value={<span className="text-base">{net - h.outgoings >= 0 ? '+' : '−'}{money(Math.abs(net - h.outgoings))}</span>} valueColor={net - h.outgoings >= 0 ? GOOD : BAD} />
+              <Row label="Total outflows" note={h.outgoings > 0 ? 'Gift Aid donations; spending from Phase 4' : 'spending from Phase 4'} value={`−${money(h.outgoings)}`} />
+              {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`−${money(cash.paidIn)}`} />}
+              <Row label={net - h.outgoings - cash.paidIn >= 0 ? 'Surplus' : 'Shortfall'} kind="grand" value={<span className="text-base">{net - h.outgoings - cash.paidIn >= 0 ? '+' : '−'}{money(Math.abs(net - h.outgoings - cash.paidIn))}</span>} valueColor={net - h.outgoings - cash.paidIn >= 0 ? GOOD : BAD} />
               {cash.kept > 0 && <Row label={<span className="text-[11px]">Of which interest kept in cash accounts</span>} value={<span className="text-[11px]">{money(cash.kept)}</span>} dim />}
-              {net - h.outgoings > 0 && (
+              {net - h.outgoings - cash.paidIn > 0 && (
                 <div className="mt-3 rounded-lg border-[0.5px] border-[rgba(99,153,34,.3)] bg-[#EAF3DE] px-4 py-3.5 text-[12.5px] leading-[1.65] text-[#173404]">
-                  <strong className="mb-1 flex items-center gap-1.5 text-[13px]"><CircleCheck className="size-3.5" aria-hidden /> Surplus — {money(net - h.outgoings)}</strong>
-                  Net income is {money(net - h.outgoings)} a year ({money((net - h.outgoings) / 12)} a month) more than outgoings{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in the cash accounts; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
+                  <strong className="mb-1 flex items-center gap-1.5 text-[13px]"><CircleCheck className="size-3.5" aria-hidden /> Surplus — {money(net - h.outgoings - cash.paidIn)}</strong>
+                  Net income is {money(net - h.outgoings - cash.paidIn)} a year ({money((net - h.outgoings - cash.paidIn) / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in the cash accounts; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
                 </div>
               )}
             </Card>
@@ -327,13 +333,109 @@ function DcPotCard({ asset: a, owner, money }: { asset: AssetYear; owner: string
   );
 }
 
-function SurplusBox({ surplus, kept, money }: { surplus: number; kept: boolean; money: (v: number) => string }) {
+/** The year's pension contributions, pot by pot (FAT-82); how the relief shows on the tax card comes with FAT-84. */
+function PensionContributionRows({ year, name, money }: { year: ProjectionYear; name: (id: string) => string; money: (v: number) => string }) {
+  const lines = year.lines.filter((l) => l.category === 'asset' && l.id.includes(':contribution:'));
+  if (lines.length === 0) return <p className="py-2.5 text-[11.5px]" style={{ color: TX.hint }}>No pension contributions this year.</p>;
+  return (
+    <>
+      {lines.map((l) => <Row key={l.id} label={`${name(l.personId!)}: ${l.label.replace('Pension contribution: ', '')}`} value={money(l.amount)} note={l.explanation} />)}
+      <Row label="Total into pensions" kind="total" value={money(lines.reduce((t, l) => t + l.amount, 0))} />
+      {year.people.filter((p) => p.taxDetail?.relief && (p.taxDetail.relief.salarySacrifice || p.taxDetail.relief.netPay || p.taxDetail.relief.reliefAtSource)).map((p) => {
+        const r = p.taxDetail!.relief!;
+        const parts = [
+          r.salarySacrifice ? `${money(r.salarySacrifice.incomeTax + r.salarySacrifice.ni)} income tax and NI saved by salary sacrifice` : '',
+          r.netPay ? `${money(r.netPay.incomeTax)} income tax saved on net pay` : '',
+          r.reliefAtSource ? `${money(r.reliefAtSource.basicRateAdded)} added by the provider` : '',
+          r.reliefAtSource && r.reliefAtSource.higherRate > 0.005 ? `${money(r.reliefAtSource.higherRate)} through self-assessment` : '',
+        ].filter(Boolean);
+        const total = (r.salarySacrifice ? r.salarySacrifice.incomeTax + r.salarySacrifice.ni : 0) + (r.netPay?.incomeTax ?? 0) + (r.reliefAtSource ? r.reliefAtSource.basicRateAdded + r.reliefAtSource.higherRate : 0);
+        const own = (r.salarySacrifice?.amount ?? 0) + (r.netPay?.amount ?? 0) + (r.reliefAtSource?.gross ?? 0);
+        return (
+          <Row key={p.personId} label={`${name(p.personId)}’s effective relief`} note={parts.join('; ')} valueColor={GOOD}
+            value={`${money(total)}${own > 0 ? ` (${formatRate(Number((total / own).toFixed(3)))})` : ''}`} />
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * How much of a person's tax figures is relief on their contributions (FAT-84): salary sacrifice, net pay, relief at
+ * source and Gift Aid. Already in the tax above: the tax with and without each, from the engine.
+ */
+function ReliefSections({ d, money }: { d: PersonTaxDetail; money: (v: number) => string }) {
+  const r = d.relief;
+  if (!r) return null;
+  const note = (text: string) => <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>{text}</div>;
+  const saved = (v: number) => (v > 0.005 ? `−${money(v)}` : money(0));
+  return (
+    <>
+      {r.salarySacrifice && (
+        <>
+          <SectionLabel>Salary sacrifice</SectionLabel>
+          {note('Pay given up for an employer pension contribution: no income tax or NI on it. Already in the figures above.')}
+          <Row label="Salary given up" value={money(r.salarySacrifice.amount)} />
+          <Row label="Income tax saved" value={saved(r.salarySacrifice.incomeTax)} valueColor={GOOD} />
+          <Row label="NI saved" value={saved(r.salarySacrifice.ni)} valueColor={GOOD} />
+        </>
+      )}
+      {r.netPay && (
+        <>
+          <SectionLabel>Net pay pension contributions</SectionLabel>
+          {note('Taken from pay before income tax, so relieved at the highest rate paid; NI is still on the full pay. Already in the figures above.')}
+          <Row label="Taken from pay" value={money(r.netPay.amount)} />
+          <Row label="Income tax saved" value={saved(r.netPay.incomeTax)} valueColor={GOOD} />
+        </>
+      )}
+      {r.reliefAtSource && (
+        <>
+          <SectionLabel>Pension relief (relief at source)</SectionLabel>
+          {note('The provider adds basic rate tax. The gross contribution extends the basic and higher rate bands and comes off adjusted net income; a higher or additional rate taxpayer claims the extra relief through self-assessment. Already in the tax above.')}
+          <Row label="Paid by the client (net)" value={money(r.reliefAtSource.paid)} />
+          <Row label="Basic rate tax added by the provider" value={`+${money(r.reliefAtSource.basicRateAdded)}`} dim />
+          <Row label="Gross contribution" value={money(r.reliefAtSource.gross)} />
+          <Row label="Basic rate band extended by" value={money(r.reliefAtSource.gross)} dim />
+          <Row label="Extra relief through self-assessment" note={r.reliefAtSource.higherRate > 0.005 ? 'higher and additional rate, and any allowance restored' : 'none: no tax above the basic rate to relieve'} value={saved(r.reliefAtSource.higherRate)} valueColor={GOOD} />
+        </>
+      )}
+      {r.giftAid && (
+        <>
+          <SectionLabel>Gift Aid donations</SectionLabel>
+          {note('The charity claims basic rate tax. The gross donation extends the basic and higher rate bands and comes off adjusted net income; a higher or additional rate taxpayer claims the extra relief through self-assessment. Already in the tax above.')}
+          <Row label="Donations paid" value={money(r.giftAid.paid)} />
+          <Row label="Basic rate tax claimed by the charity" value={`+${money(r.giftAid.claimedByCharity)}`} dim />
+          <Row label="Gross Gift Aid" value={money(r.giftAid.gross)} />
+          <Row label="Basic rate band extended by" value={money(r.giftAid.gross)} dim />
+          <Row label="Extra relief through self-assessment" note={r.giftAid.higherRate > 0.005 ? 'higher and additional rate, and any allowance restored' : 'none: no tax above the basic rate to relieve'} value={saved(r.giftAid.higherRate)} valueColor={GOOD} />
+        </>
+      )}
+    </>
+  );
+}
+
+/** Each client's Gift Aid donations (FAT-83): paid, and grossed up. */
+function GiftAidRows({ year, name, money }: { year: ProjectionYear; name: (id: string) => string; money: (v: number) => string }) {
+  const given = year.people.filter((p) => p.taxDetail?.giftAid);
+  if (given.length === 0) return <p className="py-2.5 text-[11.5px]" style={{ color: TX.hint }}>No Gift Aid donations this year.</p>;
+  return (
+    <>
+      {given.flatMap((p) => p.taxDetail!.giftAid!.donations.map((d) => (
+        <Row key={`${p.personId}:${d.contributionId}`} label={`${name(p.personId)}: ${d.charityName ?? 'charity'}`} value={money(d.gross)}
+          note={`${money(d.paid)} paid; the charity claims ${money(d.gross - d.paid)}`} />
+      )))}
+      <Row label="Total grossed up" kind="total" value={money(given.reduce((t, p) => t + p.taxDetail!.giftAid!.gross, 0))} />
+    </>
+  );
+}
+
+function SurplusBox({ surplus, kept, paidIn = false, money }: { surplus: number; kept: boolean; paidIn?: boolean; money: (v: number) => string }) {
   const ok = surplus >= 0;
   return (
     <div className="rounded-[10px] p-4 text-center" style={{ background: ok ? color.brandSoft : color.dangerSoft, color: ok ? color.brand : color.danger }}>
       <div className="mb-1.5 flex items-center justify-center gap-1 text-[13px] font-medium">{ok ? <><CircleCheck className="size-3.5" aria-hidden /> Surplus</> : <><TriangleAlert className="size-3.5" aria-hidden /> Shortfall</>}</div>
       <div className="text-[28px] font-bold tabular-nums">{ok ? '+' : '-'}{money(Math.abs(surplus))}</div>
-      <div className="mt-1.5 text-[11px] opacity-80">{kept ? 'Net income, less interest kept in cash accounts, vs total outflows' : 'Net income vs total outflows'}</div>
+      <div className="mt-1.5 text-[11px] opacity-80">{`Net income${kept ? ', less interest kept in cash accounts' : ''}${paidIn ? ', less pension contributions paid' : ''}, vs total outflows`}</div>
     </div>
   );
 }
@@ -410,6 +512,9 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
   const pt = d.propertyTax;
   const ps = d.propertyTaxSettings;
   const s24 = d.section24;
+  // Gift Aid (FAT-83): any charge where too little tax is paid; the bands extended by relief at source and Gift Aid
+  const gaCharge = d.giftAid?.charge ?? 0;
+  const ext = d.bandExtension;
   const ownRates = Boolean(pt && ps && (ps.basicRate !== d.incomeTaxSettings.basicRate || ps.higherRate !== d.incomeTaxSettings.higherRate || ps.additionalRate !== d.incomeTaxSettings.additionalRate));
   const split = d.personalAllowanceSplit;
   const elsewhere = [split.property > 0 ? `${money(split.property)} against property income` : '', split.savings > 0 ? `${money(split.savings)} against savings` : '', split.dividends > 0 ? `${money(split.dividends)} against dividends` : ''].filter(Boolean).join(', ');
@@ -434,6 +539,11 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
           : `${money(it.personalAllowance)} exempt`}
       />
       {nonSavings && <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>{nonSavings}</div>}
+      {ext && (
+        <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>
+          Basic rate band {money(d.incomeTaxSettings.basicRateLimit)}, extended by {money(ext.total)} for {[ext.reliefAtSource > 0 ? `${money(ext.reliefAtSource)} of relief at source pension contributions` : '', ext.giftAid > 0 ? `${money(ext.giftAid)} of Gift Aid` : ''].filter(Boolean).join(' and ')} (gross); adjusted net income {money(it.adjustedNetIncome)}
+        </div>
+      )}
       {nonSavings && elsewhere && it.personalAllowanceUsed < it.personalAllowance - 0.005 && (
         <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>
           {money(it.personalAllowanceUsed)} of the allowance used here; {elsewhere}{it.personalAllowanceUsed < Math.min(it.personalAllowance, it.personalAllowanceUsed + it.taxableIncome) - 0.005 ? ', as that gives less tax (ITA 2007 s25)' : ''}
@@ -443,7 +553,7 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
         <Row key={b.band} label={`${bandNames[b.band]} (${formatRate(b.rate)})`} note={`on ${money(b.amount)}`} value={money(b.tax)} />
       ))}
       {it.taxableIncome === 0 && nonSavings && <Row label="All within personal allowance" note="no income tax on non-savings income" dim value="—" />}
-      {pt || st || dt || s24 ? <Row label="Tax on non-savings income" kind="total" value={money(it.tax)} /> : <Row label="Total income tax" kind="total" value={money(it.tax)} />}
+      {pt || st || dt || s24 || gaCharge > 0 ? <Row label="Tax on non-savings income" kind="total" value={money(it.tax)} /> : <Row label="Total income tax" kind="total" value={money(it.tax)} />}
 
       {pt && (
         <>
@@ -505,7 +615,15 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
           <Row label="Tax on dividends" kind="total" value={money(dt.tax)} />
         </>
       )}
-      {(pt || st || dt || s24) && <Row label="Total income tax" kind="total" value={money(it.tax + (pt?.tax ?? 0) + (st?.tax ?? 0) + (dt?.tax ?? 0) - (s24?.applied ?? 0))} />}
+      {gaCharge > 0 && (
+        <>
+          <SectionLabel>Gift Aid</SectionLabel>
+          <Row label="Gift Aid tax charge" note={`the charities claim ${money(d.giftAid!.taxTreatedAsDeducted)}; ITA 2007 ss423, 424`} value={money(gaCharge)} />
+        </>
+      )}
+      {(pt || st || dt || s24 || gaCharge > 0) && <Row label="Total income tax" kind="total" value={money(it.tax + (pt?.tax ?? 0) + (st?.tax ?? 0) + (dt?.tax ?? 0) - (s24?.applied ?? 0) + gaCharge)} />}
+
+      <ReliefSections d={d} money={money} />
 
       <SectionLabel>National Insurance</SectionLabel>
       {ni.class1.total > 0 && (
@@ -555,7 +673,7 @@ function TaxCards({ year, rows, clients, money, k }: { year: ProjectionYear; row
 
 function NetIncomeSummary({ year, money }: { year: ProjectionYear; money: (v: number) => string }) {
   const gross = yearCash(year).gross;
-  const incomeTax = year.people.reduce((t, p) => t + (p.taxDetail?.incomeTax.tax ?? 0) + (p.taxDetail?.propertyTax?.tax ?? 0) + (p.taxDetail?.savingsTax?.tax ?? 0) + (p.taxDetail?.dividendTax?.tax ?? 0) - (p.taxDetail?.section24?.applied ?? 0), 0);
+  const incomeTax = year.people.reduce((t, p) => t + (p.taxDetail?.incomeTax.tax ?? 0) + (p.taxDetail?.propertyTax?.tax ?? 0) + (p.taxDetail?.savingsTax?.tax ?? 0) + (p.taxDetail?.dividendTax?.tax ?? 0) - (p.taxDetail?.section24?.applied ?? 0) + (p.taxDetail?.giftAid?.charge ?? 0), 0);
   const ni = year.people.reduce((t, p) => t + (p.taxDetail?.nationalInsurance.total ?? 0), 0);
   const net = gross - year.household.tax;
   const pct = (v: number) => (gross > 0 ? `${((v / gross) * 100).toFixed(1)}% of gross` : '');

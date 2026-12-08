@@ -152,12 +152,13 @@ function checkYear(y: ProjectionYear, out: Violation[]) {
   }
 
   // Every pound in equals every pound out.
-  const sources = h.externalIncome + h.assetWithdrawals + h.newBorrowing + h.unfundedShortfall;
+  // Employers' pension contributions and the provider's relief at source top-up come from outside (FAT-82).
+  const sources = h.externalIncome + h.externalContributions + h.assetWithdrawals + h.newBorrowing + h.unfundedShortfall;
   const uses = h.tax + h.outgoings + h.assetContributions;
   if (!moneyEqual(sources, uses)) {
     out.push({
       invariant: 'cash-conserved', year: y.year,
-      message: `money in ${m(sources)} (income ${m(h.externalIncome)} + withdrawals ${m(h.assetWithdrawals)} + borrowing ${m(h.newBorrowing)} + unfunded ${m(h.unfundedShortfall)}) ≠ money out ${m(uses)} (tax ${m(h.tax)} + outgoings ${m(h.outgoings)} + contributions ${m(h.assetContributions)}); difference ${m(sources - uses)}`,
+      message: `money in ${m(sources)} (income ${m(h.externalIncome)} + employer and top-up contributions ${m(h.externalContributions)} + withdrawals ${m(h.assetWithdrawals)} + borrowing ${m(h.newBorrowing)} + unfunded ${m(h.unfundedShortfall)}) ≠ money out ${m(uses)} (tax ${m(h.tax)} + outgoings ${m(h.outgoings)} + contributions ${m(h.assetContributions)}); difference ${m(sources - uses)}`,
     });
   }
 }

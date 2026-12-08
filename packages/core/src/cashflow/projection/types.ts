@@ -15,6 +15,7 @@ import type { DividendTaxResult, DividendTaxSettings } from '../tax/dividends.js
 import type { PropertyTaxResult, PropertyTaxSettings } from '../tax/property.js';
 import type { Section24Result } from '../property/section24.js';
 import type { AllowanceSplit } from '../tax/stacked.js';
+import type { GiftAidYear } from '../contributions/giftAid.js';
 import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
 
@@ -56,6 +57,26 @@ export interface PersonTaxDetail {
   section24?: Section24Result & { applied: number };
   /** How the personal allowance was set against other non-savings income, property income, savings and dividends (ITA 2007 s25). */
   personalAllowanceSplit: AllowanceSplit;
+  /**
+   * How far the basic and higher rate limits were extended (FAT-83): by gross relief at source pension
+   * contributions (FA 2004 s192(4)) and grossed up Gift Aid (ITA 2007 s414(2)(b)). `incomeTaxSettings`
+   * already has the extended limits; this says by how much and why. Both also come off adjusted net income (s58).
+   */
+  bandExtension?: { reliefAtSource: number; giftAid: number; total: number };
+  /** Gift Aid donations (FAT-83), with any charge where the tax paid is less than the tax the charities claim (ITA 2007 ss423, 424). */
+  giftAid?: GiftAidYear & { charge: number };
+  /**
+   * The tax relief each kind of contribution gives this year (FAT-84), already in the figures above: the tax with and
+   * without it, in the order they apply (salary sacrifice and net pay off pay, then relief at source, then Gift Aid).
+   * `higherRate` is the relief beyond the basic rate, claimed through self-assessment by a higher or additional rate
+   * taxpayer, including any personal allowance restored.
+   */
+  relief?: {
+    salarySacrifice?: { amount: number; incomeTax: number; ni: number };
+    netPay?: { amount: number; incomeTax: number };
+    reliefAtSource?: { paid: number; gross: number; basicRateAdded: number; higherRate: number };
+    giftAid?: { paid: number; gross: number; claimedByCharity: number; higherRate: number };
+  };
 }
 
 /** One asset (cash, ISA, GIA, pension, property, ...) for one year. */
@@ -142,6 +163,8 @@ export interface HouseholdYear {
   outgoings: number;
   /** Σ asset contributions. */
   assetContributions: number;
+  /** Money into assets from outside the household (FAT-82): employer pension contributions (salary sacrifice included) and the provider's relief at source top-up. */
+  externalContributions: number;
   /** Σ asset withdrawals. */
   assetWithdrawals: number;
   /** Σ liability new borrowing. */

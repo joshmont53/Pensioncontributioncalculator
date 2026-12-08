@@ -87,7 +87,7 @@ function validProjection(seed: number): Projection {
       people: persons,
       assets,
       liabilities,
-      household: { externalIncome, tax, outgoings, assetContributions, assetWithdrawals, newBorrowing, unfundedShortfall },
+      household: { externalIncome, externalContributions: 0, tax, outgoings, assetContributions, assetWithdrawals, newBorrowing, unfundedShortfall },
       lines: [],
     });
     assetsClosing = assets.map((a) => a.closing);

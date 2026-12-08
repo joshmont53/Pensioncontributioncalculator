@@ -5,7 +5,7 @@ import {
   incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
   dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
-  propertyGrowthRate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief,
+  propertyGrowthRate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -378,6 +378,27 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
   section24: (overrides) =>
     resolve(overrides, LAST).years.map((y) =>
       section24Relief({ financeCosts: 8_000, broughtForward: 0, adjustedProfits: 16_000, adjustedTotalIncome: 33_430, rate: propertyTaxSettings(y).basicRate }).reduction),
+  // £5,000 of salary sacrifice from £60,000 (NI pay, over any cap), and £5,000 net relief at source on £2,000 of earnings (the basic amount), every year
+  pensionContributions: (overrides) =>
+    resolve(overrides, LAST).years.flatMap((y) => {
+      const s = {
+        basicRate: settingNumber(y, 'incomeTax.basicRate'), reliefBasicAmount: settingNumber(y, 'pensions.reliefBasicAmount'),
+        salarySacrificeNiCap: settingNumberOrNull(y, 'ni.salarySacrificeNicExemptCap'),
+      };
+      const c = (over: Partial<ContributionFacts>): ContributionFacts => ({
+        id: 'c', personId: 'p', assetId: 'a', employmentIncomeId: 'job', method: 'salary_sacrifice', employeeBasis: 'amount', employeeValue: 5_000, employeeAmountIsNet: false,
+        employerBasis: null, employerValue: null, frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'none', escalationRate: null, ...over,
+      });
+      const sacrifice = pensionContributionsYear([c({})], y.year, y.year, () => 0, new Map([['job', { salary: 60_000, bonus: 0 }]]), 0, s);
+      const ras = pensionContributionsYear([c({ method: 'relief_at_source', employmentIncomeId: null, employeeAmountIsNet: true })], y.year, y.year, () => 0, new Map([['job', { salary: 2_000, bonus: 0 }]]), 0, s);
+      return [sacrifice.payForNi.get('job')!, ras.contributions[0].topUp];
+    }),
+  // £800 a year Gift Aid, grossed up at the basic rate, every year
+  giftAid: (overrides) =>
+    resolve(overrides, LAST).years.map((y) => giftAidYear([{
+      id: 'g', personId: 'p', assetId: null, employmentIncomeId: null, method: 'gift_aid', employeeBasis: 'amount', employeeValue: 800, employeeAmountIsNet: true,
+      employerBasis: null, employerValue: null, frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'none', escalationRate: null,
+    }], y.year, y.year, () => 0, settingNumber(y, 'incomeTax.basicRate')).gross),
 };
 
 describe('which calculations use each setting', () => {

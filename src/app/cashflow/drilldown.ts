@@ -176,13 +176,16 @@ export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], pe
  * `kept` is the interest that stays in the cash accounts (FAT-73), so isn't
  * cash to spend or save; what was saved or drawn is the cash reserves' only.
  */
-export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; saved: number; drawn: number } {
+export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; paidIn: number; saved: number; drawn: number } {
   const gross = year.people.reduce((t, p) => t + p.grossIncome, 0);
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
   const kept = year.lines.filter((l) => l.category === 'income' && l.cashAccountId).reduce((t, l) => t + l.amount, 0);
+  const saved = reserves.reduce((t, a) => t + a.contributions, 0);
   return {
     gross, tax: year.household.tax, net: gross - year.household.tax, kept,
-    saved: reserves.reduce((t, a) => t + a.contributions, 0),
+    // paid into pensions (and from Phase 4 other savings) from take-home pay: what goes into assets other than the reserves, less what employers and providers add (FAT-82)
+    paidIn: Math.max(0, year.household.assetContributions - saved - year.household.externalContributions),
+    saved,
     drawn: reserves.reduce((t, a) => t + a.withdrawals, 0),
   };
 }
@@ -199,7 +202,7 @@ export function agesText(year: ProjectionYear, people: Pick<Person, 'id' | 'firs
 
 // ------------------------------------------------------------------ tax-band visual (FAT-61)
 
-export type ZoneKind = 'nil' | 'basic' | 'higher' | 'additional' | 'propertyNil' | 'property' | 'savingsNil' | 'savings' | 'dividendsNil' | 'dividends' | 'taxFree';
+export type ZoneKind = 'nil' | 'basic' | 'higher' | 'additional' | 'propertyNil' | 'property' | 'savingsNil' | 'savings' | 'dividendsNil' | 'dividends' | 'netPay' | 'taxFree' | 'salarySacrifice';
 
 /** The parts of the property income zone (FAT-79): any allowance set against it, then the property rates. */
 export type PropertyPart = 'allowance' | 'basic' | 'higher' | 'additional';
@@ -220,6 +223,18 @@ export interface BandZone {
   name: string;
   /** Which part of the property, savings or dividends zone this is (not for the non-savings bands or tax-free income). */
   part?: PropertyPart | SavingsPart | DividendPart;
+}
+
+/**
+ * Part of a band that's there because the bands were extended (FAT-84): by gross relief at source pension
+ * contributions, then by grossed up Gift Aid. At the basic rate limit it's income taxed at the basic rate, not the
+ * higher; at the additional rate threshold, at the higher rate, not the additional. Drawn over the bands.
+ */
+export interface BandExtensionZone {
+  kind: 'reliefAtSource' | 'giftAid';
+  edge: 'basic' | 'higher';
+  from: number;
+  to: number;
 }
 
 export interface TaxBandPicture {
@@ -252,6 +267,12 @@ export interface TaxBandPicture {
   dividends: DividendTaxResult | null;
   /** What makes up the tax-free zone. */
   taxFreeParts: { label: string; amount: number }[];
+  /** Where the extended bands (FAT-84) fall along the bar. */
+  extensions: BandExtensionZone[];
+  /** Adjusted net income, where the bands were extended: taxable income less gross relief at source contributions and Gift Aid (ITA 2007 s58). */
+  adjustedNetIncome: { at: number; reliefAtSource: number; giftAid: number } | null;
+  /** Rates for the tooltips of the relief zones. */
+  rates: { basic: number; higher: number; additional: number };
   /**
    * Where the bar ends: the end of the last thing drawn. Every bar is drawn
    * the same length, from £0 to here. Gross income for now; Phase 3f's relief
@@ -330,7 +351,13 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
     add('dividendsNil', 'dividendAllowance', dt.dividendAllowance.amount, 0, 'Dividend allowance');
     for (const b of dt.bands) add('dividends', DIVIDEND_PARTS[b.band], b.amount, b.rate, DIVIDEND_BAND_NAMES[b.band]);
   }
-  if (p.grossIncome - taxedTo > 0.005) zones.push({ kind: 'taxFree', from: taxedTo, to: p.grossIncome, rate: null, name: 'Tax-free' });
+  // net pay contributions: part of pay, taken off before income tax (FAT-82); then tax-free income; then pay given up by
+  // salary sacrifice, which isn't income at all, past the total (FAT-84)
+  const netPay = d.relief?.netPay?.amount ?? 0;
+  if (netPay > 0) zones.push({ kind: 'netPay', from: taxedTo, to: taxedTo + netPay, rate: null, name: 'Net pay pension contribution' });
+  if (p.grossIncome - taxedTo - netPay > 0.005) zones.push({ kind: 'taxFree', from: taxedTo + netPay, to: p.grossIncome, rate: null, name: 'Tax-free' });
+  const sacrificed = d.relief?.salarySacrifice?.amount ?? 0;
+  if (sacrificed > 0) zones.push({ kind: 'salarySacrifice', from: p.grossIncome, to: p.grossIncome + sacrificed, rate: null, name: 'Salary sacrifice' });
 
   // the taper works on adjusted net income, which counts savings interest and dividends: where the bar lies along it
   const limit = s.personalAllowanceIncomeLimit;
@@ -373,6 +400,25 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
       .filter((l) => l.personId === personId && l.category === 'note' && l.amount > 0 && PROPERTY_RELIEF_NOTES.includes(l.label))
       .map((l) => ({ label: l.label, amount: l.amount })),
   ];
+  // the extended part of each band edge, relief at source first, then Gift Aid, where income reaches it
+  const ext = d.bandExtension;
+  const extensions: BandExtensionZone[] = [];
+  if (ext) {
+    const edges: ['basic' | 'higher', number][] = [['basic', s.basicRateLimit], ['higher', Math.max(s.basicRateLimit, s.additionalRateThreshold)]];
+    for (const [edge, limit] of edges) {
+      const usual = limit - ext.total;
+      const parts: [BandExtensionZone['kind'], number, number][] = [['reliefAtSource', usual, usual + ext.reliefAtSource], ['giftAid', usual + ext.reliefAtSource, limit]];
+      for (const [kind, a, b] of parts) {
+        const from = barAt(a);
+        if (b - a <= 0 || !Number.isFinite(from) || from >= taxedTo) continue;
+        extensions.push({ kind, edge, from, to: Math.min(taxedTo, Number.isFinite(barAt(b)) ? barAt(b) : taxedTo) });
+      }
+    }
+  }
+  const adjustedNetIncome = ext ? { at: it.adjustedNetIncome, reliefAtSource: ext.reliefAtSource, giftAid: ext.giftAid } : null;
   const end = Math.max(p.grossIncome, ...zones.map((z) => z.to), taper?.to ?? 0);
-  return { gross: p.grossIncome, nonSavingsTo, propertyTo, savingsTo, taxedTo, zones, taper, thresholds, property: pt, propertyRates, savings: st, dividends: dt, taxFreeParts, end };
+  return {
+    gross: p.grossIncome, nonSavingsTo, propertyTo, savingsTo, taxedTo, zones, taper, thresholds, property: pt, propertyRates, savings: st, dividends: dt, taxFreeParts,
+    extensions, adjustedNetIncome, rates: { basic: s.basicRate, higher: s.higherRate, additional: s.additionalRate }, end,
+  };
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { calculatePension, compareScenarios, fmt, fmtD, pct, solvePensionGoal } from '@calc/core';
+import { asIfIncomeReduced, calculatePension, compareScenarios, fmt, fmtD, pct, solvePensionGoal } from '@calc/core';
 import type { GoalMode } from '@calc/core';
 import { usePensionState } from '@/state/PensionContext';
 import { useTaxConfig } from '@/state/TaxConfigContext';
@@ -307,9 +307,10 @@ export default function PensionResultsScreen() {
           <Body muted>Enter a contribution to see the breakdown.</Body>
         ) : (() => {
           const before = pensionAdditionalRelief.atTop;
-          const after = giftAidAdditionalRelief.atBottom;
+          // with both extending the bands, drawn as if they'd come off the income (FAT-164)
+          const after = asIfIncomeReduced(giftAidAdditionalRelief.atBottom, grossContribution + grossGiftAid);
           const beforeTaxable = before.nonDivBands.reduce((sum, b) => sum + b.amount, 0);
-          const afterTaxable = after.nonDivBands.reduce((sum, b) => sum + b.amount, 0);
+          const afterTaxable = after.taxableIncome;
           const divReliefTotal = pensionAdditionalRelief.divRelief + giftAidAdditionalRelief.divRelief;
           const bandRows = [
             { label: `Higher rate ${TR_B + TR_H}% (${TR_H}%)`, amount: combinedBands.fromHigher, relief: combinedBands.fromHigher * (TR_H / 100) },

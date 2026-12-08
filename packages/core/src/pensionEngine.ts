@@ -100,13 +100,13 @@ export function calculatePension(inputs: PensionInputs, config: TaxConfig) {
   const grossDividendTax = taxEngine.divTax;
 
   // ─── Additional relief: how much a gross contribution from `base` income gives back ──
-  // Delegates to taxEngine.ts's diff-of-computeTax implementation, which
-  // (unlike the old hand-derived band arithmetic) automatically captures both
-  // the personal-allowance-restoration effect and any dividend-band-shift
-  // effect a contribution causes — deliberately NOT netted for psaExempt here,
-  // consistent with the pre-existing behaviour of this calculation.
+  // Delegates to taxEngine.ts: the tax with and without the gross amounts
+  // extending the basic and higher rate limits (FAT-164), pension first, then
+  // Gift Aid. That captures the personal-allowance-restoration effect and any
+  // dividend-band-shift effect a contribution causes — deliberately NOT netted
+  // for psaExempt here, consistent with the pre-existing behaviour.
   const pensionAdditionalRelief = calculateAdditionalRelief(config, adjustedEarnings, grossContribution, dividendIncome);
-  const giftAidAdditionalRelief = calculateAdditionalRelief(config, adjustedEarnings - grossContribution, grossGiftAid, dividendIncome);
+  const giftAidAdditionalRelief = calculateAdditionalRelief(config, adjustedEarnings, grossGiftAid, dividendIncome, grossContribution);
   const totalAdditionalRelief = pensionAdditionalRelief.total + giftAidAdditionalRelief.total;
 
   // ─── Contribution band breakdown (for Card 2) ─────────────────────────────
@@ -242,7 +242,7 @@ export function calculatePension(inputs: PensionInputs, config: TaxConfig) {
   // rather than running off to the search boundary.
   const maxRelief = (() => {
     const pr = calculateAdditionalRelief(config, adjustedEarnings, adjustedEarnings, dividendIncome);
-    const gr = calculateAdditionalRelief(config, 0, grossGiftAid, dividendIncome);
+    const gr = calculateAdditionalRelief(config, adjustedEarnings, grossGiftAid, dividendIncome, adjustedEarnings);
     return pr.total + gr.total;
   })();
 
@@ -264,7 +264,7 @@ export function calculatePension(inputs: PensionInputs, config: TaxConfig) {
       const mid = (lo + hi) / 2;
       const g = mid / (1 - trb);
       const pr = calculateAdditionalRelief(config, adjustedEarnings, g, dividendIncome);
-      const gr = calculateAdditionalRelief(config, adjustedEarnings - g, grossGiftAid, dividendIncome);
+      const gr = calculateAdditionalRelief(config, adjustedEarnings, grossGiftAid, dividendIncome, g);
       if (pr.total + gr.total < target) lo = mid; else hi = mid;
     }
     return (lo + hi) / 2;
@@ -389,14 +389,14 @@ export function solvePensionGoal(pension: PensionResult, goal: PlannerGoal) {
   const computeTHP = (nc: number): number => {
     const gc = nc / (1 - trb);
     const pr = calculateAdditionalRelief(config, adjustedEarnings, gc, dividendIncome);
-    const gr = calculateAdditionalRelief(config, adjustedEarnings - gc, grossGiftAid, dividendIncome);
+    const gr = calculateAdditionalRelief(config, adjustedEarnings, grossGiftAid, dividendIncome, gc);
     return adjustedEarnings + dividendIncome - grossIncomeTax - grossDividendTax + pr.total + gr.total - class1NI - class4NI - studentLoan - nc - netGiftAid;
   };
 
   const toResult = (nc: number) => {
     const gc = nc / (1 - trb);
     const pr = calculateAdditionalRelief(config, adjustedEarnings, gc, dividendIncome);
-    const gr = calculateAdditionalRelief(config, adjustedEarnings - gc, grossGiftAid, dividendIncome);
+    const gr = calculateAdditionalRelief(config, adjustedEarnings, grossGiftAid, dividendIncome, gc);
     return {
       nc,
       gc,
@@ -505,7 +505,7 @@ export function compareScenarios(pension: PensionResult, scenarios: Scenario[]) 
     const gc  = s.netContribution / (1 - trb);
     const gga = s.netGiftAid / (1 - trb);
     const pr  = calculateAdditionalRelief(config, adjustedEarnings, gc, dividendIncome);
-    const gr  = calculateAdditionalRelief(config, adjustedEarnings - gc, gga, dividendIncome);
+    const gr  = calculateAdditionalRelief(config, adjustedEarnings, gga, dividendIncome, gc);
     const tar = pr.total + gr.total;
     const takeHome   = adjustedEarnings + dividendIncome - grossIncomeTax - grossDividendTax + tar - class1NI - class4NI - studentLoan - s.netContribution - s.netGiftAid;
     const totalWealth = takeHome + gc + gga;

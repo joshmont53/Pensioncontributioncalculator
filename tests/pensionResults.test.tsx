@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { useLayoutEffect } from 'react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
@@ -115,7 +117,9 @@ afterEach(() => {
 });
 
 const before = beforeTexts('pension');
-const sameFigures = (name: string, text: string) => expect(missingFigures(before.get(`pension results page > ${name}`)!, text)).toEqual([]);
+// FAT-164 corrected the relief in some cases: exactly these old figures may be gone, no others
+const corrected: Record<string, string[]> = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'calculators-before', 'fat164-corrected.json'), 'utf8')).cases;
+const sameFigures = (name: string, text: string) => expect(missingFigures(before.get(`pension results page > ${name}`)!, text)).toEqual(corrected[name] ?? []);
 
 describe('pension calculator', () => {
   for (const [profileName, profile] of Object.entries(PROFILES)) {

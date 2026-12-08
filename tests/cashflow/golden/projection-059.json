@@ -1,0 +1,63 @@
+{
+  "id": "projection-059",
+  "title": "Gift Aid for a higher rate taxpayer, 2026/27: £70,000 salary, £2,000 donated to charity",
+  "phase": "3f",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1980-06-15"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 70000
+      }
+    ],
+    "contributions": [
+      {
+        "person": "ann",
+        "method": "gift_aid",
+        "charity": "Oxfam",
+        "basis": "amount",
+        "value": 2000,
+        "net": true
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 70000,
+    "ann.giftAidPaid": 2000,
+    "ann.giftAidGross": 2500,
+    "ann.giftAidClaimedByCharity": 500,
+    "ann.basicRateBandExtension": 2500,
+    "ann.adjustedNetIncome": 67500,
+    "ann.taxableIncome": 57430,
+    "ann.basicRateTax": 8040,
+    "ann.higherRateTax": 6892,
+    "ann.incomeTax": 14932,
+    "ann.giftAidHigherRateRelief": 500,
+    "ann.giftAidCharge": 0,
+    "ann.class1": 3410.6,
+    "ann.totalTax": 18342.6,
+    "ann.netIncome": 51657.4,
+    "ann.cashReserve": 49657.4,
+    "household.outgoings": 2000
+  },
+  "workings": [
+    "Gross Gift Aid £2,000 / (1 − 20%) = £2,500; the charity claims £500.",
+    "Basic rate band extended by £2,500 to £40,200. Taxable £70,000 − £12,570 = £57,430: £40,200 × 20% = £8,040; £17,230 × 40% = £6,892; income tax £14,932. Without the gift: £7,540 + £19,730 × 40% = £7,892 = £15,432; relief through self-assessment £500 (£2,500 at the extra 20%).",
+    "Gift Aid charge: the tax paid, £14,932, is more than the £500 the charity claims, so none.",
+    "Class 1 £3,016 + £19,730 × 2% = £394.60 = £3,410.60. Total tax £18,342.60; net income £70,000 − £18,342.60 = £51,657.40; the £2,000 donation is spending: cash reserve £49,657.40. Adjusted net income £70,000 − £2,500 = £67,500.",
+    "Cross-check, the existing Pension Contribution Calculator (net Gift Aid £2,000): income tax before relief £15,432, additional relief £500, Class 1 £3,410.60, take-home £49,657.40 — the same."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570, tapered by £1 for every £2 of adjusted net income over £100,000 (ITA 2007 ss35, 58); basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% over £125,140. Class 1 primary: threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Gift Aid: the donation is treated as made net of basic rate tax, which the charity claims (ITA 2007 ss414, 520); the donor's basic rate limit is extended by the grossed up amount (s414(2)(b)), which also comes off adjusted net income (s58); a charge applies only where the donor's tax is less than the tax treated as deducted (ss423, 424). HMRC's 'Tax relief when you donate to a charity'.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-08"
+  }
+}
