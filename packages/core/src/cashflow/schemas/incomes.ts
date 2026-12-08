@@ -9,7 +9,7 @@ export const INCOME_TYPES = [
   'other_taxable', 'other_tax_free', 'gift_received', 'inheritance_received',
 ] as const;
 export const FREQUENCIES = ['weekly', 'monthly', 'quarterly', 'semi_annual', 'annual', 'one_off'] as const;
-export const ESCALATION_TYPES = ['none', 'cpi', 'rpi', 'earnings', 'salary', 'fixed'] as const;
+export const ESCALATION_TYPES = ['none', 'cpi', 'rpi', 'earnings', 'salary', 'rental', 'fixed'] as const;
 export const CERTAINTIES = ['confirmed', 'expected', 'possible'] as const;
 
 export type IncomeType = (typeof INCOME_TYPES)[number];
@@ -28,10 +28,14 @@ export const PAYMENTS_PER_YEAR: Record<Frequency, number> = {
 };
 
 /**
- * Types the Phase 2 screen offers. Rental needs a property (Phase 3e).
- * Company dividends are taxed as dividends (Phase 3d, FAT-76).
+ * Types the income screen offers: all of them. Rental income links to a
+ * property and is split by its owners' shares (FAT-78); company dividends are
+ * taxed as dividends (FAT-76).
  */
-export const INCOME_TYPES_ENTERABLE = INCOME_TYPES.filter((t) => t !== 'rental');
+export const INCOME_TYPES_ENTERABLE = INCOME_TYPES;
+
+/** Void months are entered in months a year (rental_details.void_months). */
+export const MAX_VOID_MONTHS = 12; // not-config: months in a year
 
 /** The escalation a new income of each type starts with. */
 export const DEFAULT_ESCALATION: Record<IncomeType, EscalationType> = {
@@ -39,7 +43,7 @@ export const DEFAULT_ESCALATION: Record<IncomeType, EscalationType> = {
   self_employment: 'earnings',
   partnership: 'earnings',
   company_dividend: 'cpi',
-  rental: 'cpi',
+  rental: 'rental',
   other_taxable: 'cpi',
   other_tax_free: 'cpi',
   gift_received: 'none',
@@ -99,10 +103,29 @@ export const SelfEmploymentDetailsSchema = z.object({
 });
 export type SelfEmploymentDetails = z.infer<typeof SelfEmploymentDetailsSchema>;
 
+/** A row of rental_details (FAT-78): every rental income has one. */
+export const RentalDetailsSchema = z.object({
+  incomeId: id,
+  ownerId: id,
+  caseId: id,
+  incomeType: z.literal('rental'),
+  propertyAssetId: id,
+  propertyCategory: z.literal('property'),
+  /** Months a year the property is empty; null = the rental void months setting. */
+  voidMonths: z.number().nullable(),
+  /** Allowable expenses a year, in the case's base-year money; they grow with the rent. */
+  annualExpenses: z.number(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+export type RentalDetails = z.infer<typeof RentalDetailsSchema>;
+
 /** An income with its type's details (null = none saved, so the defaults apply). */
 export type IncomeWithDetails = Income & {
   employment: EmploymentDetails | null;
   selfEmployment: SelfEmploymentDetails | null;
+  /** Always present for a rental income. */
+  rental?: RentalDetails | null;
 };
 
 export const EmploymentDetailsInputSchema = z.object({
@@ -111,6 +134,16 @@ export const EmploymentDetailsInputSchema = z.object({
 });
 export const SelfEmploymentDetailsInputSchema = z.object({
   usesTradingAllowance: z.boolean().default(false),
+});
+export const RentalDetailsInputSchema = z.object({
+  propertyAssetId: id,
+  voidMonths: z
+    .number({ error: 'Enter the void months' })
+    .min(0, 'Void months can’t be negative')
+    .max(MAX_VOID_MONTHS, `Void months must be ${MAX_VOID_MONTHS} or fewer`)
+    .nullable()
+    .default(null),
+  annualExpenses: money('the expenses').default(0),
 });
 
 /**
@@ -135,10 +168,19 @@ export const IncomeSaveSchema = z
     certainty: z.enum(CERTAINTIES).default('confirmed'),
     employment: EmploymentDetailsInputSchema.nullish().transform((v) => v ?? null),
     selfEmployment: SelfEmploymentDetailsInputSchema.nullish().transform((v) => v ?? null),
+    rental: RentalDetailsInputSchema.nullish().transform((v) => v ?? null),
   })
   .superRefine((v, ctx) => {
     if (v.incomeType !== 'rental' && v.personId == null) {
       ctx.addIssue({ code: 'custom', path: ['personId'], message: 'Choose who receives this income' });
+    }
+    if (v.incomeType === 'rental') {
+      // split by the property's owners' shares, so it has no single recipient
+      if (v.personId != null) ctx.addIssue({ code: 'custom', path: ['personId'], message: 'Rental income goes to the property’s owners, in their shares' });
+      if (!v.rental) ctx.addIssue({ code: 'custom', path: ['rental', 'propertyAssetId'], message: 'Choose the property' });
+      if (v.frequency === 'one_off') ctx.addIssue({ code: 'custom', path: ['frequency'], message: 'Rent is received regularly: choose how often' });
+    } else if (v.rental) {
+      ctx.addIssue({ code: 'custom', path: ['rental'], message: 'Rental details are only for rental income' });
     }
     if (v.startTaxYear != null && v.endTaxYear != null && v.endTaxYear < v.startTaxYear) {
       ctx.addIssue({ code: 'custom', path: ['endTaxYear'], message: 'The last year can’t be before the first year' });

@@ -342,6 +342,12 @@ As built in Phase 3d (FAT-76): company dividends are taxed as dividend income, s
 
 **`rental_details`** (1:1 where type = rental, Phase 3e): `property_asset_id` (not null, FK → assets), `void_months numeric(4,2)`, `annual_expenses numeric(14,2)`, `use_property_allowance boolean`, `rent_a_room boolean`.
 
+**As built (FAT-78,** migration `20261208000000_property_rental.sql`, tests `supabase/tests/property_rental.sql`**):** rental income linked to a property.
+- `incomes`: a rental has no `person_id` (check `incomes_rental_no_person`); it is split between the property's owners by their shares. `escalation_type` gains `rental` (rental growth, `economic.rentalGrowth`), the default for rent. A rental can't be `one_off`. `incomes` gains `unique (id, case_id)` so details can check the case.
+- `rental_details`: `income_id`, `owner_id`, `case_id`, `income_type` (= rental), `property_asset_id` and `property_category` (= property), `void_months numeric(4,2)` 0 to 12, **nullable** (null = the **rental void months** setting, `economic.rentalVoidMonths`, default 0; the plan called it `property.voidMonths`, but it is an economic assumption with its own unit, months), `annual_expenses numeric(14,2)` ≥ 0 (base-year money, rising with the rent). Foreign keys to `incomes (id, owner_id)`, `(id, income_type)` and `(id, case_id)` cascade; to `assets (id, case_id)` and `(id, category)` they don't, so a property with rent can't be deleted until the rent is (the app says so). `use_property_allowance` and `rent_a_room` come with FAT-79.
+- A deferred trigger (`check_rental_rules()`) requires a rental income to have its details. `save_income` saves them and removes them when the type changes; `clone_case` copies them, pointing at the copied income and property.
+- The engine (`property/rental.ts`, `projection/project.ts`): each year rent − voids (rent × void months ÷ 12) − expenses = profit, split by the owners' shares. A person's rental profits make one property business (ITTOIA 2005 s264): profits and losses are added together and a loss is carried forward against later rental profit (ITA 2007 s118). Until FAT-79 the taxable profit is non-savings income, with no NI, and not earnings for the State Pension. Gross income counts the profit, not a loss; the cash cost of a loss (expenses above the rent) comes with spending in Phase 4. A rental whose property isn't in the case is left out, with a warning.
+
 #### Spending: **Phase 4**
 
 **`outgoings`**
@@ -419,6 +425,13 @@ One-to-one detail tables (PK = FK = `asset_id`, plus `owner_id`):
 - `save_cash_account(p_id, p_asset, p_owners, p_details)` saves the asset, its owners (`[{person_id, share}]`, replacing the old ones) and its details in one transaction.
 - `clone_case` copies `cash_details` too (step 9).
 - The engine (`cash/accounts.ts`, `projection/project.ts`): each year's interest is the balance on 6 April × the rate. It stays in the account and each owner's share is their savings income (FAT-72), or tax-free in a cash ISA. A share owned by someone who isn't a client is added to the account but not taxed (with a warning). The cash reserve (`is_system_reserve`) is still the engine's own, not stored.
+
+**As built (FAT-78,** migration `20261208000000_property_rental.sql`, tests `supabase/tests/property_rental.sql`**):** property, so rental income can be linked to it (Phase 3e).
+- `asset_types` gains `property` (category property, growth from `economic.propertyGrowth`).
+- `property_details`: `property_use` as above (default buy_to_let), `purchase_price`, `purchase_date`, `purchase_costs` (all nullable, ≥ 0; kept for capital gains tax in 3h, unused until then), `joint_tenancy boolean` default false. The purchase date can't be after `assets.value_as_at` (a future purchase is a scenario event, Phase 7). Not built yet: `sale_costs_rate` and the PRR columns (3h). Growth uses `assets.growth_rate` (−20% to 20%, null = the setting); `annual_charge` must be null.
+- `check_asset_rules()` gains a property branch: the details row is required, no charge, the purchase date rule, and joint tenants are two or more owners with equal shares.
+- `save_property(p_id, p_asset, p_owners, p_details)` saves the asset, its owners and its details in one transaction. `clone_case` copies `property_details`.
+- The engine: the value on 6 April of the first tax year is the entered value (a warning if the valuation date is outside that year); it grows each year at its rate. Property isn't liquid: it can't fund a shortfall. On death a share passes like a cash account's, to the other living owners, else the surviving client; tenants in common passing under a will comes with Phase 8.
 
 **`bond_premiums`** (Phase 3i): `asset_id`, `premium_date`, `amount`, `segments smallint`, `withdrawals_to_date numeric`, `previous_gains numeric`. There is one row per premium (top-up), because the 5% allowance and the years for top-slicing run per premium.
 
@@ -608,7 +621,7 @@ Phase 7's planned design:
 | 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details, save_dc_pension() (FAT-67, built); profile columns (LSA, protection: FAT-69, built; MPAA trigger: FAT-70, built) |
 | 3c | FAT-23 | asset_types `cash_account`, cash_details, save_cash_account() (FAT-73, built) |
 | 3d | FAT-24 | investment_details |
-| 3e | FAT-25 | rental_details, property_details; profile column (Section 24 b/f) |
+| 3e | FAT-25 | asset_types `property`, property_details, save_property(), rental_details (FAT-78, built); profile column (Section 24 b/f) |
 | 3f | FAT-26 | contributions |
 | 3g | FAT-27 | student_loans |
 | 3h | FAT-28 | property_details disposal/PRR columns; profile column (losses b/f) |

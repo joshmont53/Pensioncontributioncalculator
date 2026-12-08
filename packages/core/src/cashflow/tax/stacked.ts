@@ -90,7 +90,9 @@ export function stackedIncomeTax(
   const P = Math.min(allowance, N + S + D);
   const usualN = Math.min(P, N);
   const usualS = Math.min(P - usualN, S);
-  let best = calculate(input, ani, { nonSavings: usualN, savings: usualS, dividends: P - usualN - usualS }, s, ss, ds);
+  // what's left, never more than the dividends or below 0: in floating point (N + S) − N − S can be a crumb, not 0
+  const usualD = Math.min(D, Math.max(0, P - usualN - usualS));
+  let best = calculate(input, ani, { nonSavings: usualN, savings: usualS, dividends: usualD }, s, ss, ds);
 
   // without dividends the usual order always gives the least tax (savings rates are never below the main rates'), so only search with them
   if (D <= 0 || P <= 0) return best;

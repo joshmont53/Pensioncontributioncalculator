@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { type Annuity, type DbPension, type IncomeWithDetails, type Person, type StatePension } from '@calc/core/cashflow';
+import { type Annuity, type DbPension, type IncomeWithDetails, type Person, type Property, type StatePension } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError } from '../../kit';
 import { fullName } from '../clients';
 import { IncomeForm } from '../components/IncomeForm';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { formatMoney } from '../../format';
-import { incomeRecipients, incomeSummary } from '../incomes';
+import { incomeRecipients, incomeSummary, rentalText } from '../incomes';
 import { CERTAINTY_LABELS, INCOME_TYPE_LABELS } from '../labels';
 import { annuityPeriod, annuitySummary } from '../annuities';
 import { dbFirstYear, dbPensionSummary } from '../dbPensions';
@@ -19,6 +19,8 @@ interface Props {
   /** Everyone in the household, archived included (an income may name someone since archived). */
   people: Person[];
   incomes: IncomeWithDetails[];
+  /** The case's properties, which rental income belongs to (FAT-78). */
+  properties?: Property[];
   /** Shown read-only: the engine works out their income (FAT-63). */
   statePensions?: StatePension[];
   /** Shown read-only, likewise (FAT-64). */
@@ -30,7 +32,7 @@ interface Props {
 }
 
 /** The Income section (FAT-153): grouped by who receives it; each income opens into its form in place. */
-export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, incomes, statePensions = [], dbPensions = [], annuities = [], onOpenPension, reload }: Props) {
+export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, incomes, properties = [], statePensions = [], dbPensions = [], annuities = [], onOpenPension, reload }: Props) {
   const repo = useRepository();
   const [open, setOpen] = useState<string | 'new' | null>(null);
   const [deleting, setDeleting] = useState<IncomeWithDetails | null>(null);
@@ -38,6 +40,10 @@ export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, income
 
   const byId = new Map(people.map((p) => [p.id, p]));
   const nameOf = (id: string | null) => (id && byId.has(id) ? fullName(byId.get(id)!) : 'No recipient');
+  /** Rental income has no single recipient: it's named by its property, and grouped on its own. */
+  const propertyName = (i: IncomeWithDetails) => properties.find((p) => p.id === i.rental?.propertyAssetId)?.name ?? 'No property';
+  const whoOf = (i: IncomeWithDetails) => (i.incomeType === 'rental' ? propertyName(i) : nameOf(i.personId));
+  const groupName = (id: string | null) => (id == null && incomes.some((i) => i.personId == null && i.incomeType === 'rental') ? 'Rental income' : nameOf(id));
   const titleOf = (i: IncomeWithDetails) => i.description ?? INCOME_TYPE_LABELS[i.incomeType];
   const noClients = incomeRecipients(people).length === 0;
 
@@ -88,12 +94,13 @@ export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, income
       clientId={clientId}
       caseStartTaxYear={caseStartTaxYear}
       recipients={incomeRecipients(people, income?.personId ?? null)}
+      properties={properties}
       income={income}
-      label={income ? `Edit ${titleOf(income)}, ${nameOf(income.personId)}` : 'Add income'}
+      label={income ? `Edit ${titleOf(income)}, ${whoOf(income)}` : 'Add income'}
       onSave={(v) => save(income?.id ?? null, v)}
       onDone={() => setOpen(null)}
       extra={income && (
-        <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeleting(income)} aria-label={`Delete ${titleOf(income)}, ${nameOf(income.personId)}`}>
+        <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeleting(income)} aria-label={`Delete ${titleOf(income)}, ${whoOf(income)}`}>
           Delete
         </Button>
       )}
@@ -121,12 +128,12 @@ export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, income
       )}
 
       {groups.map(({ personId, items, pensions, schemes, paidAnnuities }) => (
-        <section key={personId ?? 'none'} aria-label={nameOf(personId)} className="pt-2">
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">{nameOf(personId)}</h3>
+        <section key={personId ?? 'none'} aria-label={groupName(personId)} className="pt-2">
+          <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">{groupName(personId)}</h3>
           <ul className="space-y-2.5">
             {items.map((i) => {
               const title = titleOf(i);
-              const label = `${title}, ${nameOf(i.personId)}`;
+              const label = `${title}, ${whoOf(i)}`;
               const isOpen = open === i.id;
               return (
                 <li key={i.id} aria-label={label} className={`rounded-xl border ${isOpen ? 'border-brand' : 'border-line'}`}>
@@ -147,6 +154,7 @@ export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, income
                       {(i.employment?.bonusAmount ?? 0) > 0 && <span className="block text-ink-muted">Plus a bonus of {formatMoney(i.employment!.bonusAmount)} a year</span>}
                       {i.employment?.isDirector && <span className="block text-ink-muted">Company director</span>}
                       {i.selfEmployment?.usesTradingAllowance && <span className="block text-ink-muted">No expenses claimed: trading allowance used</span>}
+                      {i.rental && <span className="block text-ink-muted">{rentalText(i.rental, propertyName(i))}</span>}
                     </span>
                   </button>
                   {isOpen && form(i)}
@@ -169,7 +177,7 @@ export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, income
       ))}
 
       <p className="pt-3 text-sm text-ink-muted">
-        Amounts are in today’s money, as at the valuation date. Rental income needs a property, so it’s added with the property under Assets from Phase 3e.
+        Amounts are in today’s money, as at the valuation date. Rental income belongs to a property (add it under Assets first) and is split between its owners by their shares.
       </p>
 
       <ConfirmDialog

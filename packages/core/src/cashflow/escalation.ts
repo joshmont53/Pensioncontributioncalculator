@@ -41,6 +41,7 @@ export const ESCALATION_RATE_KEYS = {
   rpi: 'economic.rpi',
   earnings: 'economic.earnings',
   salary: 'economic.salaryGrowth',
+  rental: 'economic.rentalGrowth',
 } as const satisfies Record<Exclude<EscalationType, 'none' | 'fixed'>, EconomicKey>;
 
 export interface Escalation {

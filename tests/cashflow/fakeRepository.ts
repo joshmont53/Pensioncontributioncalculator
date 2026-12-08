@@ -21,6 +21,7 @@ import {
   AnnuitySaveSchema, type Annuity, type AnnuitySave,
   DcPensionSaveSchema, type DcPension, type DcPensionSave,
   CashAccountSaveSchema, type CashAccount, type CashAccountSave,
+  PropertySaveSchema, type Property, type PropertySave,
   ScenarioEventSaveSchema, type ScenarioEvent, type ScenarioEventSave,
 } from '@calc/core/cashflow';
 import { RepositoryError, toRepositoryError } from '../../src/app/cashflow/data/errors';
@@ -140,13 +141,14 @@ export function makeOverride(over: Partial<AssumptionOverride> & Pick<Assumption
 export function makeIncome(
   c: Pick<Case, 'id' | 'clientId'>,
   personId: string | null,
-  over: Partial<Omit<IncomeWithDetails, 'employment' | 'selfEmployment'>> & {
+  over: Partial<Omit<IncomeWithDetails, 'employment' | 'selfEmployment' | 'rental'>> & {
     employment?: Partial<NonNullable<IncomeWithDetails['employment']>> | null;
     selfEmployment?: Partial<NonNullable<IncomeWithDetails['selfEmployment']>> | null;
+    rental?: (Partial<NonNullable<IncomeWithDetails['rental']>> & { propertyAssetId: string }) | null;
   } = {},
 ): IncomeWithDetails {
   const t = tick();
-  const { employment, selfEmployment, ...rest } = over;
+  const { employment, selfEmployment, rental, ...rest } = over;
   const id = rest.id ?? newId();
   return {
     ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, incomeType: 'employment', description: null, amount: 50_000,
@@ -158,6 +160,18 @@ export function makeIncome(
     selfEmployment: selfEmployment
       ? { incomeId: id, ownerId: OWNER, incomeType: 'self_employment', usesTradingAllowance: false, createdAt: t, updatedAt: t, ...selfEmployment }
       : null,
+    rental: rental
+      ? { incomeId: id, ownerId: OWNER, caseId: c.id, incomeType: 'rental', propertyCategory: 'property', voidMonths: null, annualExpenses: 0, createdAt: t, updatedAt: t, ...rental }
+      : null,
+  };
+}
+
+export function makeProperty(c: Pick<Case, 'id' | 'clientId'>, personId: string, over: Partial<Property> = {}): Property {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, name: 'Flat 2', propertyUse: 'buy_to_let', value: 250_000, valueAsAt: '2026-06-01',
+    growthRate: null, purchasePrice: null, purchaseDate: null, purchaseCosts: null, jointTenancy: false, owners: [{ personId, share: 1 }], notes: null,
+    createdAt: t, updatedAt: t, ...over,
   };
 }
 
@@ -220,6 +234,7 @@ export interface FakeData {
   annuities?: Annuity[];
   dcPensions?: DcPension[];
   cashAccounts?: CashAccount[];
+  properties?: Property[];
   scenarioEvents?: ScenarioEvent[];
   clientOpens?: ClientOpen[];
 }
@@ -245,6 +260,7 @@ export function fakeRepository(initial: FakeData = {}) {
     annuities: [...(initial.annuities ?? [])],
     dcPensions: [...(initial.dcPensions ?? [])],
     cashAccounts: [...(initial.cashAccounts ?? [])],
+    properties: [...(initial.properties ?? [])],
     scenarioEvents: [...(initial.scenarioEvents ?? [])],
     clientOpens: [...(initial.clientOpens ?? [])],
   };
@@ -406,6 +422,9 @@ export function fakeRepository(initial: FakeData = {}) {
         for (const a of db.cashAccounts.filter((x) => x.caseId === src.id)) {
           db.cashAccounts.push(makeCashAccount(c, a.owners[0].personId, { ...a, id: newId(), caseId: c.id, owners: a.owners.map((o) => ({ ...o })) }));
         }
+        for (const a of db.properties.filter((x) => x.caseId === src.id)) {
+          db.properties.push(makeProperty(c, a.owners[0].personId, { ...a, id: newId(), caseId: c.id, owners: a.owners.map((o) => ({ ...o })) }));
+        }
         // scenario choices and withdrawal plans, pointing at the copied scenarios and pensions
         const to = (pensionId: string | null) => pensionId && newPension.get(pensionId)!;
         for (const e of db.scenarioEvents.filter((x) => x.caseId === src.id && newScenario.has(x.scenarioId))) {
@@ -492,11 +511,14 @@ export function fakeRepository(initial: FakeData = {}) {
       listByCase: vi.fn(async (caseId: string) => db.incomes.filter((i) => i.caseId === caseId).map((i) => structuredClone(i))),
       /** Like save_income: the whole record and its details are replaced; details of another type are dropped. */
       save: vi.fn(async (id: string | null, input: IncomeSave) => {
-        const { employment, selfEmployment, ...v } = check(IncomeSaveSchema, input);
+        const { employment, selfEmployment, rental, ...v } = check(IncomeSaveSchema, input);
         const old = id ? db.incomes.find((i) => i.id === id) : undefined;
         if (id && !old) throw new RepositoryError('not_found', 'Record not found.');
+        if (rental && !db.properties.some((x) => x.id === rental.propertyAssetId && x.caseId === v.caseId)) {
+          throw new RepositoryError('invalid_reference', 'That property isn’t in this case, or has been deleted.');
+        }
         const row = makeIncome({ id: v.caseId, clientId: v.clientId }, v.personId, {
-          ...v, id: old?.id, createdAt: old?.createdAt, employment, selfEmployment,
+          ...v, id: old?.id, createdAt: old?.createdAt, employment, selfEmployment, rental,
         });
         if (old) db.incomes.splice(db.incomes.indexOf(old), 1, row);
         else db.incomes.push(row);
@@ -577,6 +599,25 @@ export function fakeRepository(initial: FakeData = {}) {
         const i = db.cashAccounts.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.cashAccounts.splice(i, 1);
+      }),
+    },
+    properties: {
+      listAll: vi.fn(async () => db.properties.map((x) => ({ ...x, owners: x.owners.map((o) => ({ ...o })) }))),
+      listByCase: vi.fn(async (caseId: string) => db.properties.filter((x) => x.caseId === caseId).map((x) => ({ ...x, owners: x.owners.map((o) => ({ ...o })) }))),
+      /** Like the real one: every field is replaced. */
+      save: vi.fn(async (id: string | null, input: PropertySave) => {
+        const v = check(PropertySaveSchema, input);
+        if (id) return patch(db.properties, id, v);
+        const row = makeProperty({ id: v.caseId, clientId: v.clientId }, v.owners[0].personId, v);
+        db.properties.push(row);
+        return { ...row };
+      }),
+      /** Like the real one: refused while a rental income points at it. */
+      delete: vi.fn(async (id: string) => {
+        const i = db.properties.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        if (db.incomes.some((x) => x.rental?.propertyAssetId === id)) throw new RepositoryError('invalid_reference', 'This property has rental income. Delete the rent (under Income) first.');
+        db.properties.splice(i, 1);
       }),
     },
     scenarioEvents: {

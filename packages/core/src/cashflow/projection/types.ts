@@ -13,6 +13,7 @@ import type { DcPotParts } from '../dcPension/fund.js';
 import type { SavingsTaxResult, SavingsTaxSettings } from '../tax/savings.js';
 import type { DividendTaxResult, DividendTaxSettings } from '../tax/dividends.js';
 import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
+import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
 
 export interface PersonYear {
   personId: string;
@@ -73,6 +74,18 @@ export interface AssetYear {
   dcPension?: DcPensionAssetDetail;
   /** A cash account (FAT-73): its interest is the growth above, and stays in the account. */
   cashAccount?: CashAccountAssetDetail;
+  /** A property (FAT-78): its growth is the revaluation above. Not liquid. */
+  property?: PropertyAssetDetail;
+}
+
+export interface PropertyAssetDetail {
+  propertyId: string;
+  propertyUse: PropertyUse;
+  /** The growth rate used this year, and where it came from. */
+  growthRate: number;
+  rateSource: 'setting' | 'own';
+  /** Who owns it this year, and their shares (rent is split the same way). */
+  owners: PropertyOwner[];
 }
 
 export interface CashAccountAssetDetail {
@@ -143,6 +156,8 @@ export interface AuditLine {
   dbPensionId?: string;
   /** The cash account a line comes from (FAT-73). */
   cashAccountId?: string;
+  /** The property a line comes from (FAT-78). */
+  propertyId?: string;
   /** The annuity a line comes from (FAT-65). */
   annuityId?: string;
   /** The defined contribution pension a line comes from (FAT-67). */
@@ -161,7 +176,7 @@ export interface ProjectionYear {
    */
   cpiIndex: number;
   /** The year's escalation rates from the settings (0.035 = 3.5%), for showing how incomes rose. */
-  economic: { cpi: number; rpi: number; earnings: number; salaryGrowth: number };
+  economic: { cpi: number; rpi: number; earnings: number; salaryGrowth: number; rentalGrowth: number };
   people: PersonYear[];
   assets: AssetYear[];
   liabilities: LiabilityYear[];

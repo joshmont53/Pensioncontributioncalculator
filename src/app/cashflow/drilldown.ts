@@ -27,6 +27,8 @@ export interface IncomeSourceRow {
   dcPensionId?: string;
   /** The cash account an interest row comes from (FAT-73). */
   cashAccountId?: string;
+  /** The property a rental row comes from (FAT-78). */
+  propertyId?: string;
 }
 
 /** How an income rose this year, e.g. "Salary growth 3.5%". */
@@ -37,6 +39,7 @@ export function escalationText(income: Pick<IncomeWithDetails, 'escalationType' 
     case 'rpi': return `RPI ${formatRate(economic.rpi)}`;
     case 'earnings': return `Average earnings ${formatRate(economic.earnings)}`;
     case 'salary': return `Salary growth ${formatRate(economic.salaryGrowth)}`;
+    case 'rental': return `Rental growth ${formatRate(economic.rentalGrowth)}`;
     case 'fixed': return `Fixed ${formatRate(income.escalationRate ?? 0)}`;
   }
 }
@@ -114,6 +117,16 @@ export function incomeSourceRows(
       }
       const income = incomes.find((i) => i.id === l.incomeId);
       if (!income) throw new Error(`Income ${l.incomeId} isn’t loaded`);
+      if (l.propertyId) {
+        // the engine names the property in the line ("Rental profit: Flat 2"); the amount is this owner's share of the profit
+        const prop = year.assets.find((a) => a.property?.propertyId === l.propertyId)?.property;
+        const share = prop && prop.owners.length > 1 ? prop.owners.find((o) => o.personId === l.personId)?.share : undefined;
+        return {
+          lineId: l.id, personId: l.personId!, incomeType: 'rental', category: 'Rental profit',
+          description: `${l.label.replace(/^[^:]*: /, '')}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`, amount: l.amount,
+          treatment: TAX_TREATMENT.rental, escalation: escalationText(income, year.economic), propertyId: l.propertyId,
+        };
+      }
       return {
         lineId: l.id,
         personId: l.personId!,
@@ -141,6 +154,7 @@ export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], pe
     ['Employment', sum(['employment'])],
     ['Trading profit', sum(['self_employment']) - allowance],
     ['Partnership', sum(['partnership'])],
+    ['Rental profit', sum(['rental'])],
     ['State Pension', sum(['state_pension'])],
     ['DB pension', sum(['db_pension'])],
     ['DC pension', sum(['dc_pension'])],

@@ -5,7 +5,7 @@
 
 import type {
   AgeAtDeathSet, PensionAllowancesSet, EmploymentDetails, Income, IncomeSave, SelfEmploymentDetails, AssumptionOverride, AssumptionOverrideCreate, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, ClientOpen, Person, PersonCreate,
-  Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave, DbPension, DbPensionSave, Annuity, AnnuitySave, Asset, AssetOwnership, DcPensionDetails, CashDetails, ScenarioEvent, ScenarioEventSave,
+  Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave, DbPension, DbPensionSave, Annuity, AnnuitySave, Asset, AssetOwnership, DcPensionDetails, CashDetails, PropertyDetails, RentalDetails, ScenarioEvent, ScenarioEventSave,
 } from '@calc/core/cashflow';
 import type { Database } from './database.types';
 import type { Camelize } from './caseConvert';
@@ -36,7 +36,7 @@ export const driftCheck: {
   case_person_profiles: [MatchesRow<CasePersonProfile, RowOf<'case_person_profiles'>>, FitsInsert<AgeAtDeathSet, InsertOf<'case_person_profiles'>>, FitsInsert<PensionAllowancesSet, InsertOf<'case_person_profiles'>>];
   assumption_overrides: [MatchesRow<AssumptionOverride, RowOf<'assumption_overrides'>>, FitsInsert<AssumptionOverrideCreate, InsertOf<'assumption_overrides'>>];
   // incomes are written through save_income; its details go to the detail tables.
-  incomes: [MatchesRow<Income, RowOf<'incomes'>>, FitsInsert<Omit<IncomeSave, 'employment' | 'selfEmployment'>, InsertOf<'incomes'>>];
+  incomes: [MatchesRow<Income, RowOf<'incomes'>>, FitsInsert<Omit<IncomeSave, 'employment' | 'selfEmployment' | 'rental'>, InsertOf<'incomes'>>];
   employment_details: [MatchesRow<EmploymentDetails, RowOf<'employment_details'>>, FitsInsert<NonNullable<IncomeSave['employment']>, InsertOf<'employment_details'>>];
   // written only through mark_client_opened(client_id)
   client_opens: [MatchesRow<ClientOpen, RowOf<'client_opens'>>, FitsInsert<Pick<ClientOpen, 'clientId'>, InsertOf<'client_opens'>>];
@@ -48,6 +48,9 @@ export const driftCheck: {
   dc_pension_details: [MatchesRow<DcPensionDetails, RowOf<'dc_pension_details'>>, FitsInsert<Pick<DcPensionDetails, 'assetId' | 'caseId' | 'pensionType' | 'crystallisedValue' | 'tfcRate' | 'protectedPensionAge'>, InsertOf<'dc_pension_details'>>];
   // cash_details is written through save_cash_account (FAT-73)
   cash_details: [MatchesRow<CashDetails, RowOf<'cash_details'>>, FitsInsert<Pick<CashDetails, 'assetId' | 'caseId' | 'accountType' | 'interestRate' | 'isCashIsa'>, InsertOf<'cash_details'>>];
+  // property_details is written through save_property, rental_details through save_income (FAT-78)
+  property_details: [MatchesRow<PropertyDetails, RowOf<'property_details'>>, FitsInsert<Pick<PropertyDetails, 'assetId' | 'caseId' | 'propertyUse' | 'purchasePrice' | 'purchaseDate' | 'purchaseCosts' | 'jointTenancy'>, InsertOf<'property_details'>>];
+  rental_details: [MatchesRow<RentalDetails, RowOf<'rental_details'>>, FitsInsert<NonNullable<IncomeSave['rental']>, InsertOf<'rental_details'>>];
   // params is JSONB (Json in the types), checked by Zod per event type, so it's left out of the column match
   scenario_events: [MatchesRow<Omit<ScenarioEvent, 'params'>, Omit<RowOf<'scenario_events'>, 'params'>>, FitsInsert<ScenarioEventSave, InsertOf<'scenario_events'>>];
   state_pensions: [MatchesRow<StatePension, RowOf<'state_pensions'>>, FitsInsert<StatePensionSave, InsertOf<'state_pensions'>>];
@@ -71,5 +74,7 @@ export const driftCheck: {
   asset_ownership: [true, true],
   dc_pension_details: [true, true],
   cash_details: [true, true],
+  property_details: [true, true],
+  rental_details: [true, true],
   scenario_events: [true, true],
 };

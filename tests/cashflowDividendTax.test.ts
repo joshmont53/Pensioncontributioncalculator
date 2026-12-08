@@ -139,6 +139,15 @@ describe('the order the allowance is set against income (ITA 2007 s25)', () => {
     expect(r.tax).toBeCloseTo(9_039.75, 9);
   });
 
+  it('income below the allowance with pennies: no allowance is left over for dividends there aren’t (floating point)', () => {
+    // £3,000.1462 + £1,350.0226: (N + S) − N − S is 2.3e-13 in floating point, not 0; that crumb once went to dividends and broke the savings calculation
+    const r = tax(3_000.1462, 1_350.0226, 0);
+    expect(r.tax).toBe(0);
+    expect(r.personalAllowance.dividends).toBe(0);
+    expect(r.dividendTax).toBeNull();
+    for (let i = 0; i < 2_000; i++) expect(tax(3_000 + i * 0.0731, 1_350 + i * 0.0113, 0).tax).toBe(0);
+  });
+
   it('never gives more tax than the usual order, and uses the whole allowance', () => {
     for (const y of [Y26, Y27]) {
       for (const n of [0, 5_000, 12_570, 20_000, 37_000, 50_000, 60_000, 110_000]) {

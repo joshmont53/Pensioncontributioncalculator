@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { longDate, taxYearLabel, type Annuity, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
 import { agesText, incomeSourceRows, nonSavingsText, yearCash, type IncomeSourceRow } from '../drilldown';
+import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
 import type { Basis } from '../projection';
 import { Button, color, SegmentedControl, TabList } from '../../kit';
@@ -111,7 +112,8 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
   const pots = year.assets.filter((a) => a.dcPension);
   const cashAccounts = year.assets.filter((a) => a.cashAccount);
-  const hasAssets = pots.length > 0 || cashAccounts.length > 0;
+  const properties = year.assets.filter((a) => a.property);
+  const hasAssets = pots.length > 0 || cashAccounts.length > 0 || properties.length > 0;
   const placeholder = tab === 'assets' && hasAssets ? undefined : TABS.find((t) => t.id === tab)?.phase;
 
   return (
@@ -244,7 +246,13 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               {pots.map((a) => <DcPotCard key={a.assetId} asset={a} owner={name(a.personId!)} money={money} />)}
             </div>
           )}
+          {properties.length > 0 && (
+            <div className="grid gap-3 md:grid-cols-2">
+              {properties.map((a) => <PropertyCard key={a.assetId} asset={a} name={name} money={money} />)}
+            </div>
+          )}
           <p className="text-[12px]" style={{ color: TX.hint }}>
+            {properties.length > 0 && 'Property grows at its rate; rent from it is under Income detail. Selling, mortgages and capital gains tax come later. '}
             {cashAccounts.length > 0 && 'Cash accounts earn interest on the balance at the start of the year, which stays in the account; paying in and taking out arrive in Phase 5. '}
             {pots.length > 0 && 'Pension withdrawals come off at the start of the year; then each pot grows at its rate, less charges. Contributions arrive in Phase 3f. '}
             The balance sheet, other assets and the full pension picture arrive in Phase 5.
@@ -277,6 +285,21 @@ function CashAccountCard({ asset: a, name, money }: { asset: AssetYear; name: (i
       <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
         {c.isCashIsa ? 'The interest is tax-free.' : 'Each owner’s share of the interest is their savings income, taxed after their other income.'}
       </p>
+    </Card>
+  );
+}
+
+/** A property for the year (FAT-78): its growth and who owns it. */
+function PropertyCard({ asset: a, name, money }: { asset: AssetYear; name: (id: string) => string; money: (v: number) => string }) {
+  const p = a.property!;
+  const owners = p.owners.length === 1 ? name(p.owners[0].personId) : `Joint: ${p.owners.map((o) => `${name(o.personId)} ${formatRate(Number(o.share.toFixed(6)))}`).join(', ')}`;
+  return (
+    <Card title={`${a.label} (${PROPERTY_USE_LABELS[p.propertyUse].toLowerCase()})`}>
+      <Row label="Start of year" value={money(a.opening)} />
+      <Row label="Growth" note={`${formatRate(p.growthRate)}${p.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
+      {a.transfersOut > 0 && <Row label="Passes on at death" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
+      <Row label="End of year" kind="total" value={money(a.closing)} />
+      <Row label="Owner" value={owners} dim />
     </Card>
   );
 }

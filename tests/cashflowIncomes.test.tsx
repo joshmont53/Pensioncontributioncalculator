@@ -126,9 +126,9 @@ describe('adding an income', () => {
     expect(selectedText('First tax year')).toBe('From the start (2026/27)');
     expect(selectedText('Last tax year')).toBe('No end date');
     expect(selectedText('Certainty')).toBe('Confirmed');
-    // rental needs a property (Phase 3e)
+    // rental is offered (FAT-78); it goes to a property's owners, not a person
     const types = [...(screen.getByLabelText('Type of income') as HTMLSelectElement).options].map((o) => o.value);
-    expect(types).not.toContain('rental');
+    expect(types).toContain('rental');
   });
 
   it('picks the only client automatically', async () => {
@@ -153,7 +153,7 @@ describe('adding an income', () => {
     expect(fake.repo.incomes.save).toHaveBeenCalledWith(null, {
       caseId: model.id, clientId: household.id, personId: ben.id, incomeType: 'employment', description: 'Acme Ltd',
       amount: 72000, frequency: 'annual', startTaxYear: null, endTaxYear: 2035, escalationType: 'salary', escalationRate: null,
-      certainty: 'confirmed', employment: { bonusAmount: 8000, isDirector: true }, selfEmployment: null,
+      certainty: 'confirmed', employment: { bonusAmount: 8000, isDirector: true }, selfEmployment: null, rental: null,
     });
     expect(fake.db.incomes[0].employment).toMatchObject({ bonusAmount: 8000, isDirector: true });
   });

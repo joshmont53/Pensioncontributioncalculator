@@ -6,7 +6,7 @@
 export const ECONOMIC_KEYS = [
   'economic.cpi', 'economic.rpi', 'economic.earnings', 'economic.salaryGrowth', 'economic.investmentReturn',
   'economic.pensionReturn', 'economic.cashReturn', 'economic.propertyGrowth', 'economic.rentalGrowth', 'economic.businessGrowth',
-  'economic.tripleLockMinimum',
+  'economic.tripleLockMinimum', 'economic.rentalVoidMonths',
 ] as const;
 export type EconomicKey = (typeof ECONOMIC_KEYS)[number];
 
@@ -19,6 +19,10 @@ export interface EconomicAssumption {
   defaults: readonly EconomicDefault[];
   /** Why this default. */
   basis: string;
+  /** Not a yearly rate (the default): months a year, with its own range. */
+  unit?: 'months';
+  min?: number;
+  max?: number;
 }
 
 export const ECONOMIC_ASSUMPTIONS: Record<EconomicKey, EconomicAssumption> = {
@@ -90,6 +94,15 @@ export const ECONOMIC_ASSUMPTIONS: Record<EconomicKey, EconomicAssumption> = {
     description: 'The State Pension rises each year by the highest of CPI, average earnings growth and this.',
     defaults: [{ from: 2026, value: 0.025 }],
     basis: 'Triple lock policy',
+  },
+  'economic.rentalVoidMonths': {
+    label: 'Rental void months',
+    description: 'Months a year a let property is empty, for rentals without their own figure. No rent is received for them.',
+    defaults: [{ from: 2026, value: 0 }],
+    basis: 'Adviser assumption (agreed 2026-12-08): no void unless the adviser enters one',
+    unit: 'months',
+    min: 0,
+    max: 12, // not-config: months in a year
   },
 };
 export const ECONOMIC_MIN_RATE = -0.2;

@@ -5,7 +5,7 @@ import { CONFIG_KEYS, CONFIG_REGISTRY, formatConfigBound, type ConfigKey, type C
 import { canHaveUpratingRule } from './uprating.js';
 import { CONFIG_CONSUMERS, CONFIG_USAGE } from './usage.js';
 
-const UNIT_NAMES = { rate: 'rate', gbp: '£ a year', gbpWeekly: '£ a week', age: 'age', flag: 'yes/no (1/0)' } as const;
+const UNIT_NAMES = { rate: 'rate', gbp: '£ a year', gbpWeekly: '£ a week', age: 'age', flag: 'yes/no (1/0)', months: 'months a year' } as const;
 const esc = (s: string) => s.replace(/\|/g, '\\|');
 
 function range(d: ConfigKeyDef) {
@@ -17,7 +17,7 @@ function range(d: ConfigKeyDef) {
 export function describeEconomicDefault(key: EconomicKey) {
   return ECONOMIC_ASSUMPTIONS[key].defaults
     .map((x) => {
-      const v = 'value' in x ? formatConfigBound('rate', x.value) : `same as ${CONFIG_REGISTRY[x.sameAs].label}`;
+      const v = 'value' in x ? formatConfigBound(ECONOMIC_ASSUMPTIONS[key].unit ?? 'rate', x.value) : `same as ${CONFIG_REGISTRY[x.sameAs].label}`;
       return `${v} from ${taxYearLabel(x.from)}`;
     })
     .join('; ');

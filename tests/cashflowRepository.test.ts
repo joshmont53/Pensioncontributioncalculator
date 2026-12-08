@@ -498,7 +498,7 @@ describe('incomes (FAT-20)', () => {
     expect(income.selfEmployment).toBeNull();
     // each details table has two foreign keys to incomes, so the embed must name one (PGRST201 otherwise)
     expect(calls[0].chain[0]).toEqual(['select', [
-      '*, employment_details!employment_details_income_id_owner_id_fkey(*), self_employment_details!self_employment_details_income_id_owner_id_fkey(*)',
+      '*, employment_details!employment_details_income_id_owner_id_fkey(*), self_employment_details!self_employment_details_income_id_owner_id_fkey(*), rental_details!rental_details_income_id_owner_id_fkey(*)',
     ]]);
     expect(calls[0].chain[1]).toEqual(['eq', ['case_id', CASE]]);
   });

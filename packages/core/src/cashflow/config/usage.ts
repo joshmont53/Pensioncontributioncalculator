@@ -9,7 +9,7 @@ import type { ConfigKey } from './registry.js';
 /** Calculations that read settings. Each needs a probe in the sensitivity tests. */
 export const CONFIG_CONSUMERS = {
   taxTableProjection: 'Tax table projection: later years uprated by CPI, RPI, earnings or the triple lock',
-  incomeEscalation: 'Income escalation: amounts rising with CPI, RPI, earnings or salary growth (FAT-55)',
+  incomeEscalation: 'Income escalation: amounts rising with CPI, RPI, earnings, salary growth (FAT-55) or rental growth (FAT-78)',
   realTermsDeflator: 'Real terms: nominal amounts shown in today’s money, deflated by CPI (FAT-55)',
   incomeTax: 'Income tax on non-savings income: allowance taper and rUK bands (FAT-57)',
   savingsTax: 'Income tax on savings income: starting rate, personal savings allowance and savings rates (FAT-72)',
@@ -21,6 +21,8 @@ export const CONFIG_CONSUMERS = {
   annuity: 'Annuities in payment: increases by CPI or RPI (FAT-65)',
   dcPension: 'Defined contribution pensions: fund growth, the minimum pension age (FAT-67) and drawdown increases (FAT-68)',
   cashAccount: 'Cash accounts: interest at the cash interest setting, for accounts without their own rate (FAT-73)',
+  property: 'Property: value growth at the property growth setting, for properties without their own rate (FAT-78)',
+  rentalIncome: 'Rental income: rental growth, and void months for rentals without their own figure (FAT-78)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
 
@@ -40,8 +42,9 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'economic.investmentReturn': { usedBy: [], planned: ['Phase 5: asset growth'] },
   'economic.pensionReturn': { usedBy: ['dcPension'], planned: [] },
   'economic.cashReturn': { usedBy: ['cashAccount'], planned: [] },
-  'economic.propertyGrowth': { usedBy: [], planned: ['Phase 5: asset growth'] },
-  'economic.rentalGrowth': { usedBy: [], planned: ['Phase 3e: property income'] },
+  'economic.propertyGrowth': { usedBy: ['property'], planned: [] },
+  'economic.rentalGrowth': { usedBy: ['incomeEscalation', 'rentalIncome'], planned: [] },
+  'economic.rentalVoidMonths': { usedBy: ['rentalIncome'], planned: [] },
   'economic.businessGrowth': { usedBy: [], planned: ['Phase 5: asset growth'] },
   'incomeTax.personalAllowance': { usedBy: ['incomeTax', 'savingsTax'], planned: [] },
   'incomeTax.basicRateLimit': { usedBy: ['incomeTax', 'savingsTax'], planned: [] },

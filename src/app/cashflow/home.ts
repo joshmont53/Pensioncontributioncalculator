@@ -3,7 +3,7 @@
 // No components here, so Vite can hot-reload the page.
 
 import type {
-  AssumptionOverride, Case, CasePersonProfile, Client, ClientOpen, IncomeWithDetails, Person, Projection, Scenario, StatePension, DbPension, Annuity, DcPension, CashAccount,
+  AssumptionOverride, Case, CasePersonProfile, Client, ClientOpen, IncomeWithDetails, Person, Projection, Scenario, StatePension, DbPension, Annuity, DcPension, CashAccount, Property,
 } from '@calc/core/cashflow';
 import { currentCase, peopleText } from './clientsTable';
 import { scenarioProjection } from './projection';
@@ -25,6 +25,7 @@ export interface HomeData {
   annuities: Annuity[];
   dcPensions: DcPension[];
   cashAccounts: CashAccount[];
+  properties: Property[];
   overrides: AssumptionOverride[];
 }
 
@@ -67,6 +68,7 @@ export function clientProjections(d: HomeData, today: string): ClientProjection[
         annuities: d.annuities.filter((x) => x.caseId === kase.id),
         dcPensions: d.dcPensions.filter((x) => x.caseId === kase.id),
         cashAccounts: d.cashAccounts.filter((x) => x.caseId === kase.id),
+        properties: d.properties.filter((x) => x.caseId === kase.id),
         overrides: d.overrides.filter((o) => o.scope === 'global' || o.caseId === kase.id),
       });
     } catch (e) {

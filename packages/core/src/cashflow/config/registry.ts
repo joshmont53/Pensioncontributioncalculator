@@ -7,7 +7,8 @@ import { TAX_KEYS, TAX_TABLE, type TaxKey, type TaxUnit } from '../taxTables/dat
 import { ECONOMIC_ASSUMPTIONS, ECONOMIC_KEYS, ECONOMIC_MAX_RATE, ECONOMIC_MIN_RATE, type EconomicKey } from './economic.js';
 
 export type ConfigKey = TaxKey | EconomicKey;
-export type ConfigUnit = TaxUnit;
+/** Tax units, and months (an economic assumption: rental void months). */
+export type ConfigUnit = TaxUnit | 'months';
 
 export interface ConfigKeyDef {
   key: ConfigKey;
@@ -28,6 +29,7 @@ export const UNIT_RANGES: Record<ConfigUnit, { min: number; max: number; integer
   gbpWeekly: { min: 0, max: 100_000, integer: false }, // not-config(not a tax figure): override range limit
   age: { min: 16, max: 100, integer: true }, // not-config: override range limit
   flag: { min: 0, max: 1, integer: true },
+  months: { min: 0, max: 12, integer: false }, // not-config: months in a year
 };
 
 const taxDefs = TAX_KEYS.map((key): ConfigKeyDef => {
@@ -35,17 +37,20 @@ const taxDefs = TAX_KEYS.map((key): ConfigKeyDef => {
   return { key, kind: 'tax', group: d.group, label: d.label, unit: d.unit as ConfigUnit, ...UNIT_RANGES[d.unit as ConfigUnit] };
 });
 
-const economicDefs = ECONOMIC_KEYS.map((key): ConfigKeyDef => ({
-  key,
-  kind: 'economic',
-  group: 'Economic assumptions',
-  label: ECONOMIC_ASSUMPTIONS[key].label,
-  description: ECONOMIC_ASSUMPTIONS[key].description,
-  unit: 'rate',
-  min: ECONOMIC_MIN_RATE,
-  max: ECONOMIC_MAX_RATE,
-  integer: false,
-}));
+const economicDefs = ECONOMIC_KEYS.map((key): ConfigKeyDef => {
+  const a = ECONOMIC_ASSUMPTIONS[key];
+  return {
+    key,
+    kind: 'economic',
+    group: 'Economic assumptions',
+    label: a.label,
+    description: a.description,
+    unit: a.unit ?? 'rate',
+    min: a.min ?? ECONOMIC_MIN_RATE,
+    max: a.max ?? ECONOMIC_MAX_RATE,
+    integer: false,
+  };
+});
 
 export const CONFIG_REGISTRY = Object.fromEntries([...economicDefs, ...taxDefs].map((d) => [d.key, d])) as Record<ConfigKey, ConfigKeyDef>;
 export const CONFIG_KEYS = Object.keys(CONFIG_REGISTRY) as ConfigKey[];
@@ -58,6 +63,7 @@ const money = (n: number) => `£${n.toLocaleString('en-GB')}`;
 
 /** Display form of a range end, in the key's unit. */
 export function formatConfigBound(unit: ConfigUnit, n: number): string {
+  if (unit === 'months') return `${n} ${n === 1 ? 'month' : 'months'}`;
   return unit === 'rate' ? pct(n) : unit === 'gbp' || unit === 'gbpWeekly' ? money(n) : String(n);
 }
 

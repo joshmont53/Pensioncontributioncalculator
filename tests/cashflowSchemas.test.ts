@@ -14,6 +14,7 @@ import {
 const A = '10000000-0000-4000-a000-000000000001';
 const B = '20000000-0000-4000-a000-000000000002';
 const C = '20000000-0000-4000-a000-000000000003';
+const D = '30000000-0000-4000-a000-000000000004';
 
 const messages = (r: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }) =>
   r.success ? [] : r.error!.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
@@ -46,8 +47,9 @@ describe('tax year helpers', () => {
 describe('allowed values match the database check constraints', () => {
   const dir = join(__dirname, '..', 'supabase', 'migrations');
   const sql = readdirSync(dir).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+  // the latest definition: a later migration can widen a list (e.g. escalation_type, FAT-78)
   const listFor = (column: string) => {
-    const m = new RegExp(`${column}\\s+in\\s*\\(([^)]*)\\)`).exec(sql);
+    const m = [...sql.matchAll(new RegExp(`check\\s*\\(\\s*${column}\\s+in\\s*\\(([^)]*)\\)`, 'g'))].at(-1);
     if (!m) throw new Error(`no check constraint found for ${column}`);
     return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
   };
@@ -217,7 +219,7 @@ describe('incomes (FAT-20)', () => {
   it('fills the defaults and turns missing optional fields into null', () => {
     expect(IncomeSaveSchema.parse({ ...salary, description: '  ', employment: { isDirector: true } })).toEqual({
       ...salary, description: null, startTaxYear: null, endTaxYear: null, escalationRate: null, certainty: 'confirmed',
-      employment: { bonusAmount: 0, isDirector: true }, selfEmployment: null,
+      employment: { bonusAmount: 0, isDirector: true }, selfEmployment: null, rental: null,
     });
   });
 
@@ -236,8 +238,15 @@ describe('incomes (FAT-20)', () => {
     expect(messages(IncomeSaveSchema.safeParse({ ...salary, ...change }))).toEqual([message]);
   });
 
-  it('accepts rental income without a person (split by the property’s ownership)', () => {
-    expect(IncomeSaveSchema.safeParse({ ...salary, incomeType: 'rental', personId: null, escalationType: 'cpi' }).success).toBe(true);
+  it('accepts rental income without a person (split by the property’s ownership), with its property (FAT-78)', () => {
+    const rent = { ...salary, incomeType: 'rental', personId: null, escalationType: 'rental', frequency: 'monthly', amount: 1_200 } as const;
+    expect(IncomeSaveSchema.parse({ ...rent, rental: { propertyAssetId: D } }).rental).toEqual({ propertyAssetId: D, voidMonths: null, annualExpenses: 0 });
+    expect(messages(IncomeSaveSchema.safeParse(rent))).toEqual(['rental.propertyAssetId: Choose the property']);
+    expect(messages(IncomeSaveSchema.safeParse({ ...rent, personId: C, rental: { propertyAssetId: D } }))).toEqual(['personId: Rental income goes to the property’s owners, in their shares']);
+    expect(messages(IncomeSaveSchema.safeParse({ ...rent, frequency: 'one_off', rental: { propertyAssetId: D } }))).toEqual(['frequency: Rent is received regularly: choose how often']);
+    expect(messages(IncomeSaveSchema.safeParse({ ...rent, rental: { propertyAssetId: D, voidMonths: 12.5 } }))).toEqual(['rental.voidMonths: Void months must be 12 or fewer']);
+    expect(messages(IncomeSaveSchema.safeParse({ ...rent, rental: { propertyAssetId: D, annualExpenses: -1 } }))).toEqual(['rental.annualExpenses: The expenses can’t be negative']);
+    expect(messages(IncomeSaveSchema.safeParse({ ...salary, rental: { propertyAssetId: D } }))).toEqual(['rental: Rental details are only for rental income']);
   });
 
   it('accepts a one-off in a single year, and a fixed increase with its rate', () => {

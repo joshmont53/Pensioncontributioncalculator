@@ -72,6 +72,7 @@ export const INCOME_TYPE_NOTES: Partial<Record<IncomeType, string>> = {
   self_employment: 'Taxable profit, after allowable expenses.',
   partnership: 'Their share of the partnership’s taxable profit.',
   company_dividend: 'Dividends from their own company. Taxed as dividends, after all other income; no National Insurance.',
+  rental: 'The rent due, before voids and expenses. Split between the property’s owners by their shares, and the profit taxed as income with no National Insurance.',
   other_tax_free: 'Not taxed, and not counted towards any allowance.',
   gift_received: 'Not taxed for the recipient.',
   inheritance_received: 'Received after any inheritance tax; not taxed for the recipient.',
@@ -103,6 +104,7 @@ export const ESCALATION_LABELS: Record<EscalationType, string> = {
   rpi: 'RPI',
   earnings: 'Average earnings growth',
   salary: 'Salary growth',
+  rental: 'Rental growth',
   fixed: 'A fixed % a year',
 };
 
@@ -118,7 +120,7 @@ export const TAX_TREATMENT: Record<IncomeKind, { label: string; tone: 'earned' |
   self_employment: { label: 'Income tax · trading', tone: 'earned' },
   partnership: { label: 'Income tax · trading', tone: 'earned' },
   company_dividend: { label: 'Income tax · dividends, no NI', tone: 'dividend' },
-  rental: { label: 'Income tax · property', tone: 'earned' },
+  rental: { label: 'Income tax · property, no NI', tone: 'earned' },
   other_taxable: { label: 'Income tax', tone: 'earned' },
   other_tax_free: { label: 'Tax-free', tone: 'free' },
   gift_received: { label: 'Tax-free', tone: 'free' },

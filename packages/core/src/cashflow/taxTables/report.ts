@@ -8,7 +8,8 @@ import { describeEconomicDefault } from '../config/report.js';
 const gbp = (n: number, pence: boolean) =>
   `£${n.toLocaleString('en-GB', { minimumFractionDigits: pence ? 2 : 0, maximumFractionDigits: pence ? 2 : 0 })}`;
 
-export function formatTaxValue(value: TaxValue, unit: TaxUnit): string {
+/** A value in its unit; `months` is for the rental void months assumption. */
+export function formatTaxValue(value: TaxValue, unit: TaxUnit | 'months'): string {
   if (value === null) return '–';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   switch (unit) {
@@ -17,6 +18,7 @@ export function formatTaxValue(value: TaxValue, unit: TaxUnit): string {
     case 'rate': return `${Number((value * 100).toFixed(4))}%`;
     case 'age': return String(value);
     case 'flag': return value ? 'Yes' : 'No';
+    case 'months': return `${value} ${value === 1 ? 'month' : 'months'}`;
   }
 }
 

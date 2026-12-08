@@ -24,7 +24,7 @@ describe('registry', () => {
   it('has the economic assumptions', () => {
     expect([...ECONOMIC_KEYS].sort()).toEqual([
       'economic.businessGrowth', 'economic.cashReturn', 'economic.cpi', 'economic.earnings', 'economic.investmentReturn',
-      'economic.pensionReturn', 'economic.propertyGrowth', 'economic.rentalGrowth', 'economic.rpi', 'economic.salaryGrowth',
+      'economic.pensionReturn', 'economic.propertyGrowth', 'economic.rentalGrowth', 'economic.rentalVoidMonths', 'economic.rpi', 'economic.salaryGrowth',
       'economic.tripleLockMinimum',
     ]);
     expect(CONFIG_KEYS).toHaveLength(TAX_KEYS.length + ECONOMIC_KEYS.length);
