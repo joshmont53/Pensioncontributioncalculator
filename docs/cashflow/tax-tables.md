@@ -20,6 +20,7 @@ RPI 3% from 2026/27; same as CPI inflation from 2030/31, earnings 3.5%; triple l
 | Basic rate | **20%** | **20%** | 20% ‡ | 20% ‡ | 20% ‡ | 20% ‡ | [2]; after 2027/28: unchanged |  |
 | Higher rate | **40%** | **40%** | 40% ‡ | 40% ‡ | 40% ‡ | 40% ‡ | [2]; after 2027/28: unchanged |  |
 | Additional rate | **45%** | **45%** | 45% ‡ | 45% ‡ | 45% ‡ | 45% ‡ | [2]; after 2027/28: unchanged |  |
+| Allowances set against other income before savings and dividends | **No** | **Yes** | Yes ‡ | Yes ‡ | Yes ‡ | Yes ‡ | [3]; after 2027/28: unchanged | In whatever order gives the least tax (s25(2)). Against other income first, then savings and dividends in whatever order gives the least tax (s25(3A)) |
 | Marriage allowance (transferable) | **£1,260** | **£1,260** | **£1,260** | **£1,260** | **£1,260** | £1,290 ‡ | [2]; after 2030/31: CPI | 10% of the personal allowance rounded up to £10, so frozen with it to 2030-31 |
 | Blind person's allowance | **£3,250** | *£3,370 †* | £3,440 ‡ | £3,510 ‡ | £3,590 ‡ | £3,670 ‡ | [2]; after 2027/28: CPI |  |
 
@@ -27,7 +28,7 @@ RPI 3% from 2026/27; same as CPI inflation from 2030/31, earnings 3.5%; triple l
 
 | Item | 2026/27 | 2027/28 | 2028/29 | 2029/30 | 2030/31 | 2031/32 | Source / rule | Notes |
 |---|--:|--:|--:|--:|--:|--:|---|---|
-| Starting rate for savings band | **£5,000** | **£5,000** | **£5,000** | **£5,000** | **£5,000** | £5,000 ‡ | [3]; after 2030/31: unchanged | Kept at £5,000 to 2030-31; reduced £1 for £1 by non-savings income above the PA |
+| Starting rate for savings band | **£5,000** | **£5,000** | **£5,000** | **£5,000** | **£5,000** | £5,000 ‡ | [4]; after 2030/31: unchanged | Kept at £5,000 to 2030-31; reduced £1 for £1 by non-savings income above the PA |
 | Starting rate for savings | **0%** | **0%** | 0% ‡ | 0% ‡ | 0% ‡ | 0% ‡ | [2]; after 2027/28: unchanged |  |
 | Savings basic rate | **20%** | *24% †* | 24% ‡ | 24% ‡ | 24% ‡ | 24% ‡ | [2]; after 2027/28: unchanged | Budget 2025 +2pp and Budget 2026 +2pp from 2027-28 |
 | Savings higher rate | **40%** | *44% †* | 44% ‡ | 44% ‡ | 44% ‡ | 44% ‡ | [2]; after 2027/28: unchanged |  |
@@ -52,14 +53,14 @@ RPI 3% from 2026/27; same as CPI inflation from 2030/31, earnings 3.5%; triple l
 | Property basic rate | **20%** | *24% †* | 24% ‡ | 24% ‡ | 24% ‡ | 24% ‡ | [2]; after 2027/28: unchanged | Main rates apply in 2026-27. Separate property rates from 2027-28 (England, Wales, NI) |
 | Property higher rate | **40%** | *44% †* | 44% ‡ | 44% ‡ | 44% ‡ | 44% ‡ | [2]; after 2027/28: unchanged |  |
 | Property additional rate | **45%** | *49% †* | 49% ‡ | 49% ‡ | 49% ‡ | 49% ‡ | [2]; after 2027/28: unchanged |  |
-| Property allowance | **£1,000** | £1,000 ‡ | £1,000 ‡ | £1,000 ‡ | £1,000 ‡ | £1,000 ‡ | [4]; after 2026/27: unchanged |  |
-| Rent a Room limit | **£7,500** | £7,500 ‡ | £7,500 ‡ | £7,500 ‡ | £7,500 ‡ | £7,500 ‡ | [5]; after 2026/27: unchanged | Halved to £3,750 if shared with someone else |
+| Property allowance | **£1,000** | £1,000 ‡ | £1,000 ‡ | £1,000 ‡ | £1,000 ‡ | £1,000 ‡ | [5]; after 2026/27: unchanged |  |
+| Rent a Room limit | **£7,500** | £7,500 ‡ | £7,500 ‡ | £7,500 ‡ | £7,500 ‡ | £7,500 ‡ | [6]; after 2026/27: unchanged | Halved to £3,750 if shared with someone else |
 
 ## Trading income
 
 | Item | 2026/27 | 2027/28 | 2028/29 | 2029/30 | 2030/31 | 2031/32 | Source / rule | Notes |
 |---|--:|--:|--:|--:|--:|--:|---|---|
-| Trading allowance | **£1,000** | *£3,000 †* | £3,000 ‡ | £3,000 ‡ | £3,000 ‡ | £3,000 ‡ | [4] [6]; after 2027/28: unchanged | To be uprated with the full new State Pension to 2029-30; later figures not yet published |
+| Trading allowance | **£1,000** | *£3,000 †* | £3,000 ‡ | £3,000 ‡ | £3,000 ‡ | £3,000 ‡ | [5] [7]; after 2027/28: unchanged | To be uprated with the full new State Pension to 2029-30; later figures not yet published |
 
 ## National Insurance
 
@@ -70,7 +71,7 @@ RPI 3% from 2026/27; same as CPI inflation from 2030/31, earnings 3.5%; triple l
 | Lower earnings limit (State Pension qualifying year) | **£129.00/wk** | *£133.00/wk †* | £136.00/wk ‡ | £139.00/wk ‡ | £142.00/wk ‡ | £145.00/wk ‡ | [2]; after 2027/28: CPI |  |
 | Employee rate (PT to UEL) | **8%** | **8%** | 8% ‡ | 8% ‡ | 8% ‡ | 8% ‡ | [2]; after 2027/28: unchanged |  |
 | Employee rate (above UEL) | **2%** | **2%** | 2% ‡ | 2% ‡ | 2% ‡ | 2% ‡ | [2]; after 2027/28: unchanged |  |
-| Employer secondary threshold | **£5,000** | **£5,000** | £5,100 ‡ | £5,202 ‡ | £5,307 ‡ | £5,414 ‡ | [7]; after 2027/28: CPI |  |
+| Employer secondary threshold | **£5,000** | **£5,000** | £5,100 ‡ | £5,202 ‡ | £5,307 ‡ | £5,414 ‡ | [8]; after 2027/28: CPI |  |
 | Employer rate | **15%** | **15%** | 15% ‡ | 15% ‡ | 15% ‡ | 15% ‡ | [2]; after 2027/28: unchanged |  |
 | Class 4 lower profits limit | **£12,570** | **£12,570** | **£12,570** | **£12,570** | **£12,570** | £12,830 ‡ | [1]; after 2030/31: = incomeTax.personalAllowance |  |
 | Class 4 upper profits limit | **£50,270** | **£50,270** | **£50,270** | **£50,270** | **£50,270** | £51,330 ‡ | [1]; after 2030/31: = incomeTax.personalAllowance + incomeTax.basicRateLimit |  |
@@ -79,7 +80,7 @@ RPI 3% from 2026/27; same as CPI inflation from 2030/31, earnings 3.5%; triple l
 | Class 2 small profits threshold | **£7,105** | *£7,355 †* | £7,503 ‡ | £7,654 ‡ | £7,808 ‡ | £7,965 ‡ | [2]; after 2027/28: CPI |  |
 | Class 2 voluntary rate | **£3.65/wk** | *£3.80/wk †* | £3.90/wk ‡ | £4.00/wk ‡ | £4.10/wk ‡ | £4.20/wk ‡ | [2]; after 2027/28: CPI |  |
 | Class 3 voluntary rate | **£18.40/wk** | *£19.05/wk †* | £19.45/wk ‡ | £19.85/wk ‡ | £20.25/wk ‡ | £20.65/wk ‡ | [2]; after 2027/28: CPI |  |
-| Salary sacrifice pension contributions free of NI (cap) | **–** | **–** | **–** | *£2,000 †* | £2,000 ‡ | £2,000 ‡ | [8]; after 2029/30: unchanged | No cap before 6 April 2029. Employee and employer NI due above £2,000 a year |
+| Salary sacrifice pension contributions free of NI (cap) | **–** | **–** | **–** | *£2,000 †* | £2,000 ‡ | £2,000 ‡ | [9]; after 2029/30: unchanged | No cap before 6 April 2029. Employee and employer NI due above £2,000 a year |
 
 ## Capital gains tax
 
@@ -99,18 +100,18 @@ RPI 3% from 2026/27; same as CPI inflation from 2030/31, earnings 3.5%; triple l
 
 | Item | 2026/27 | 2027/28 | 2028/29 | 2029/30 | 2030/31 | 2031/32 | Source / rule | Notes |
 |---|--:|--:|--:|--:|--:|--:|---|---|
-| Nil rate band | **£325,000** | **£325,000** | **£325,000** | **£325,000** | **£325,000** | £332,000 ‡ | [3]; after 2030/31: CPI | Frozen until 5 April 2031; CPI-indexed by default afterwards |
-| Residence nil rate band | **£175,000** | **£175,000** | **£175,000** | **£175,000** | **£175,000** | £179,000 ‡ | [3]; after 2030/31: CPI | Frozen until 5 April 2031 |
-| Residence nil rate band taper starts (estate value) | **£2,000,000** | **£2,000,000** | **£2,000,000** | **£2,000,000** | **£2,000,000** | £2,040,000 ‡ | [3]; after 2030/31: CPI | £1 of RNRB lost per £2 above this |
+| Nil rate band | **£325,000** | **£325,000** | **£325,000** | **£325,000** | **£325,000** | £332,000 ‡ | [4]; after 2030/31: CPI | Frozen until 5 April 2031; CPI-indexed by default afterwards |
+| Residence nil rate band | **£175,000** | **£175,000** | **£175,000** | **£175,000** | **£175,000** | £179,000 ‡ | [4]; after 2030/31: CPI | Frozen until 5 April 2031 |
+| Residence nil rate band taper starts (estate value) | **£2,000,000** | **£2,000,000** | **£2,000,000** | **£2,000,000** | **£2,000,000** | £2,040,000 ‡ | [4]; after 2030/31: CPI | £1 of RNRB lost per £2 above this |
 | Death rate | **40%** | **40%** | 40% ‡ | 40% ‡ | 40% ‡ | 40% ‡ | [2]; after 2027/28: unchanged |  |
 | Reduced rate (10%+ of net estate to charity) | **36%** | **36%** | 36% ‡ | 36% ‡ | 36% ‡ | 36% ‡ | [2]; after 2027/28: unchanged |  |
 | Chargeable lifetime transfers rate | **20%** | **20%** | 20% ‡ | 20% ‡ | 20% ‡ | 20% ‡ | [2]; after 2027/28: unchanged |  |
-| 100% agricultural and business property relief allowance | **£2,500,000** | **£2,500,000** | **£2,500,000** | **£2,500,000** | **£2,500,000** | £2,550,000 ‡ | [9]; after 2030/31: CPI | Combined APR/BPR at 100% up to this; unused amount transferable to a spouse. Fixed to 2030-31 (Budget 2025, raised from £1m Dec 2025); CPI after is an assumption |
-| APR/BPR relief above the allowance | **50%** | **50%** | 50% ‡ | 50% ‡ | 50% ‡ | 50% ‡ | [9]; after 2027/28: unchanged |  |
-| BPR on AIM and other unlisted-market shares | **50%** | **50%** | 50% ‡ | 50% ‡ | 50% ‡ | 50% ‡ | [9]; after 2027/28: unchanged |  |
-| Unused pension funds and death benefits in the estate | **No** | **Yes** | Yes ‡ | Yes ‡ | Yes ‡ | Yes ‡ | [10]; after 2027/28: unchanged | Deaths on or after 6 April 2027 (Finance Act 2026); death-in-service benefits excluded |
-| Gifts: annual exemption | **£3,000** | £3,000 ‡ | £3,000 ‡ | £3,000 ‡ | £3,000 ‡ | £3,000 ‡ | [11]; after 2026/27: unchanged | Unused amount carries forward one year |
-| Gifts: small gifts per person | **£250** | £250 ‡ | £250 ‡ | £250 ‡ | £250 ‡ | £250 ‡ | [11]; after 2026/27: unchanged |  |
+| 100% agricultural and business property relief allowance | **£2,500,000** | **£2,500,000** | **£2,500,000** | **£2,500,000** | **£2,500,000** | £2,550,000 ‡ | [10]; after 2030/31: CPI | Combined APR/BPR at 100% up to this; unused amount transferable to a spouse. Fixed to 2030-31 (Budget 2025, raised from £1m Dec 2025); CPI after is an assumption |
+| APR/BPR relief above the allowance | **50%** | **50%** | 50% ‡ | 50% ‡ | 50% ‡ | 50% ‡ | [10]; after 2027/28: unchanged |  |
+| BPR on AIM and other unlisted-market shares | **50%** | **50%** | 50% ‡ | 50% ‡ | 50% ‡ | 50% ‡ | [10]; after 2027/28: unchanged |  |
+| Unused pension funds and death benefits in the estate | **No** | **Yes** | Yes ‡ | Yes ‡ | Yes ‡ | Yes ‡ | [11]; after 2027/28: unchanged | Deaths on or after 6 April 2027 (Finance Act 2026); death-in-service benefits excluded |
+| Gifts: annual exemption | **£3,000** | £3,000 ‡ | £3,000 ‡ | £3,000 ‡ | £3,000 ‡ | £3,000 ‡ | [12]; after 2026/27: unchanged | Unused amount carries forward one year |
+| Gifts: small gifts per person | **£250** | £250 ‡ | £250 ‡ | £250 ‡ | £250 ‡ | £250 ‡ | [12]; after 2026/27: unchanged |  |
 
 ## Pensions
 
@@ -118,86 +119,87 @@ RPI 3% from 2026/27; same as CPI inflation from 2030/31, earnings 3.5%; triple l
 |---|--:|--:|--:|--:|--:|--:|---|---|
 | Annual allowance | **£60,000** | **£60,000** | £60,000 ‡ | £60,000 ‡ | £60,000 ‡ | £60,000 ‡ | [2]; after 2027/28: unchanged |  |
 | Money purchase annual allowance | **£10,000** | **£10,000** | £10,000 ‡ | £10,000 ‡ | £10,000 ‡ | £10,000 ‡ | [2]; after 2027/28: unchanged |  |
-| Tapered AA: threshold income | **£200,000** | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | [12]; after 2026/27: unchanged |  |
+| Tapered AA: threshold income | **£200,000** | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | [13]; after 2026/27: unchanged |  |
 | Tapered AA: adjusted income | **£260,000** | **£260,000** | £260,000 ‡ | £260,000 ‡ | £260,000 ‡ | £260,000 ‡ | [2]; after 2027/28: unchanged | £1 of AA lost per £2 above this |
-| Tapered AA: minimum | **£10,000** | £10,000 ‡ | £10,000 ‡ | £10,000 ‡ | £10,000 ‡ | £10,000 ‡ | [12]; after 2026/27: unchanged |  |
+| Tapered AA: minimum | **£10,000** | £10,000 ‡ | £10,000 ‡ | £10,000 ‡ | £10,000 ‡ | £10,000 ‡ | [13]; after 2026/27: unchanged |  |
 | Lump sum allowance (max tax-free cash) | **£268,275** | **£268,275** | £268,275 ‡ | £268,275 ‡ | £268,275 ‡ | £268,275 ‡ | [2]; after 2027/28: unchanged |  |
 | Lump sum and death benefit allowance | **£1,073,100** | **£1,073,100** | £1,073,100 ‡ | £1,073,100 ‡ | £1,073,100 ‡ | £1,073,100 ‡ | [2]; after 2027/28: unchanged |  |
-| Small pot lump sum: most a pot can be | **£10,000** | **£10,000** | £10,000 ‡ | £10,000 ‡ | £10,000 ‡ | £10,000 ‡ | [13]; after 2027/28: unchanged | Since 27 March 2014. The whole pot is paid out |
-| Gross contributions relievable with no earnings | **£3,600** | £3,600 ‡ | £3,600 ‡ | £3,600 ‡ | £3,600 ‡ | £3,600 ‡ | [14]; after 2026/27: unchanged | Relief-at-source schemes only (£2,880 net). Otherwise relief is capped at 100% of relevant UK earnings |
-| Normal minimum pension age | **55** | **55** | **57** | 57 ‡ | 57 ‡ | 57 ‡ | [15]; after 2028/29: unchanged | From 6 April 2028; some members have a protected lower age |
-| Pension Tax Allowance: income up to which the full credit applies | **–** | *£13,037 †* | *£13,037 †* | *£13,037 †* | *– †* | – ‡ | [16]; after 2030/31: unchanged | Not available before 2027-28. Over State Pension age; up to ~£94 credit, withdrawn £1 per £3 above. 2028-29 and 2029-30 to be uprated (not yet published). Ends after 2029-30 |
-| Pension Tax Allowance: income at which the credit is fully withdrawn | **–** | *£13,319 †* | *£13,319 †* | *£13,319 †* | *– †* | – ‡ | [16]; after 2030/31: unchanged |  |
+| Small pot lump sum: most a pot can be | **£10,000** | **£10,000** | £10,000 ‡ | £10,000 ‡ | £10,000 ‡ | £10,000 ‡ | [14]; after 2027/28: unchanged | Since 27 March 2014. The whole pot is paid out |
+| Gross contributions relievable with no earnings | **£3,600** | £3,600 ‡ | £3,600 ‡ | £3,600 ‡ | £3,600 ‡ | £3,600 ‡ | [15]; after 2026/27: unchanged | Relief-at-source schemes only (£2,880 net). Otherwise relief is capped at 100% of relevant UK earnings |
+| Normal minimum pension age | **55** | **55** | **57** | 57 ‡ | 57 ‡ | 57 ‡ | [16]; after 2028/29: unchanged | From 6 April 2028; some members have a protected lower age |
+| Pension Tax Allowance: income up to which the full credit applies | **–** | *£13,037 †* | *£13,037 †* | *£13,037 †* | *– †* | – ‡ | [17]; after 2030/31: unchanged | Not available before 2027-28. Over State Pension age; up to ~£94 credit, withdrawn £1 per £3 above. 2028-29 and 2029-30 to be uprated (not yet published). Ends after 2029-30 |
+| Pension Tax Allowance: income at which the credit is fully withdrawn | **–** | *£13,319 †* | *£13,319 †* | *£13,319 †* | *– †* | – ‡ | [17]; after 2030/31: unchanged |  |
 
 ## State Pension
 
 | Item | 2026/27 | 2027/28 | 2028/29 | 2029/30 | 2030/31 | 2031/32 | Source / rule | Notes |
 |---|--:|--:|--:|--:|--:|--:|---|---|
-| New State Pension (full rate) | **£241.30/wk** | *£250.70/wk †* | £259.45/wk ‡ | £268.55/wk ‡ | £277.95/wk ‡ | £287.70/wk ‡ | [17] [18]; after 2027/28: triple lock | Proposed rate (£13,036.40 a year) |
-| Basic State Pension (full rate, pre-2016 pensioners) | **£184.90/wk** | £191.35/wk ‡ | £198.05/wk ‡ | £205.00/wk ‡ | £212.20/wk ‡ | £219.65/wk ‡ | [19]; after 2026/27: triple lock |  |
-| Deferral increase for every 9 weeks put off (new State Pension) | **1%** | **1%** | 1% ‡ | 1% ‡ | 1% ‡ | 1% ‡ | [20]; after 2027/28: unchanged | About 5.8% for each year deferred; the extra rises with CPI |
+| New State Pension (full rate) | **£241.30/wk** | *£250.70/wk †* | £259.45/wk ‡ | £268.55/wk ‡ | £277.95/wk ‡ | £287.70/wk ‡ | [18] [19]; after 2027/28: triple lock | Proposed rate (£13,036.40 a year) |
+| Basic State Pension (full rate, pre-2016 pensioners) | **£184.90/wk** | £191.35/wk ‡ | £198.05/wk ‡ | £205.00/wk ‡ | £212.20/wk ‡ | £219.65/wk ‡ | [20]; after 2026/27: triple lock |  |
+| Deferral increase for every 9 weeks put off (new State Pension) | **1%** | **1%** | 1% ‡ | 1% ‡ | 1% ‡ | 1% ‡ | [21]; after 2027/28: unchanged | About 5.8% for each year deferred; the extra rises with CPI |
 
 ## ISAs
 
 | Item | 2026/27 | 2027/28 | 2028/29 | 2029/30 | 2030/31 | 2031/32 | Source / rule | Notes |
 |---|--:|--:|--:|--:|--:|--:|---|---|
 | ISA subscription limit | **£20,000** | **£20,000** | £20,000 ‡ | £20,000 ‡ | £20,000 ‡ | £20,000 ‡ | [2]; after 2027/28: unchanged |  |
-| Cash ISA limit (under 65) | **£20,000** | **£20,000** | £20,000 ‡ | £20,000 ‡ | £20,000 ‡ | £20,000 ‡ | [21]; after 2027/28: unchanged | Planned cut to £12,000 from April 2027 was cancelled at Budget 2026 |
+| Cash ISA limit (under 65) | **£20,000** | **£20,000** | £20,000 ‡ | £20,000 ‡ | £20,000 ‡ | £20,000 ‡ | [22]; after 2027/28: unchanged | Planned cut to £12,000 from April 2027 was cancelled at Budget 2026 |
 | Junior ISA limit | **£9,000** | **£9,000** | £9,000 ‡ | £9,000 ‡ | £9,000 ‡ | £9,000 ‡ | [2]; after 2027/28: unchanged |  |
-| Lifetime ISA limit (part of the ISA limit) | **£4,000** | £4,000 ‡ | £4,000 ‡ | £4,000 ‡ | £4,000 ‡ | £4,000 ‡ | [22]; after 2026/27: unchanged | Can pay in until age 50 |
-| Lifetime ISA government bonus | **25%** | 25% ‡ | 25% ‡ | 25% ‡ | 25% ‡ | 25% ‡ | [22]; after 2026/27: unchanged |  |
-| Lifetime ISA withdrawal charge (unauthorised) | **25%** | 25% ‡ | 25% ‡ | 25% ‡ | 25% ‡ | 25% ‡ | [22]; after 2026/27: unchanged | No charge from 60, for a first home, terminal illness or on death |
+| Lifetime ISA limit (part of the ISA limit) | **£4,000** | £4,000 ‡ | £4,000 ‡ | £4,000 ‡ | £4,000 ‡ | £4,000 ‡ | [23]; after 2026/27: unchanged | Can pay in until age 50 |
+| Lifetime ISA government bonus | **25%** | 25% ‡ | 25% ‡ | 25% ‡ | 25% ‡ | 25% ‡ | [23]; after 2026/27: unchanged |  |
+| Lifetime ISA withdrawal charge (unauthorised) | **25%** | 25% ‡ | 25% ‡ | 25% ‡ | 25% ‡ | 25% ‡ | [23]; after 2026/27: unchanged | No charge from 60, for a first home, terminal illness or on death |
 
 ## Venture capital schemes
 
 | Item | 2026/27 | 2027/28 | 2028/29 | 2029/30 | 2030/31 | 2031/32 | Source / rule | Notes |
 |---|--:|--:|--:|--:|--:|--:|---|---|
-| EIS income tax relief | **30%** | 30% ‡ | 30% ‡ | 30% ‡ | 30% ‡ | 30% ‡ | [23]; after 2026/27: unchanged |  |
-| EIS annual limit | **£1,000,000** | £1,000,000 ‡ | £1,000,000 ‡ | £1,000,000 ‡ | £1,000,000 ‡ | £1,000,000 ‡ | [23]; after 2026/27: unchanged | £2m if the excess is in knowledge-intensive companies |
-| EIS annual limit incl. knowledge-intensive | **£2,000,000** | £2,000,000 ‡ | £2,000,000 ‡ | £2,000,000 ‡ | £2,000,000 ‡ | £2,000,000 ‡ | [23]; after 2026/27: unchanged |  |
-| SEIS income tax relief | **50%** | 50% ‡ | 50% ‡ | 50% ‡ | 50% ‡ | 50% ‡ | [23]; after 2026/27: unchanged |  |
-| SEIS annual limit | **£200,000** | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | [23]; after 2026/27: unchanged |  |
-| VCT income tax relief | **20%** | 20% ‡ | 20% ‡ | 20% ‡ | 20% ‡ | 20% ‡ | [23]; after 2026/27: unchanged | Cut from 30% for shares issued from 6 April 2026 |
-| VCT annual limit | **£200,000** | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | [23]; after 2026/27: unchanged |  |
+| EIS income tax relief | **30%** | 30% ‡ | 30% ‡ | 30% ‡ | 30% ‡ | 30% ‡ | [24]; after 2026/27: unchanged |  |
+| EIS annual limit | **£1,000,000** | £1,000,000 ‡ | £1,000,000 ‡ | £1,000,000 ‡ | £1,000,000 ‡ | £1,000,000 ‡ | [24]; after 2026/27: unchanged | £2m if the excess is in knowledge-intensive companies |
+| EIS annual limit incl. knowledge-intensive | **£2,000,000** | £2,000,000 ‡ | £2,000,000 ‡ | £2,000,000 ‡ | £2,000,000 ‡ | £2,000,000 ‡ | [24]; after 2026/27: unchanged |  |
+| SEIS income tax relief | **50%** | 50% ‡ | 50% ‡ | 50% ‡ | 50% ‡ | 50% ‡ | [24]; after 2026/27: unchanged |  |
+| SEIS annual limit | **£200,000** | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | [24]; after 2026/27: unchanged |  |
+| VCT income tax relief | **20%** | 20% ‡ | 20% ‡ | 20% ‡ | 20% ‡ | 20% ‡ | [24]; after 2026/27: unchanged | Cut from 30% for shares issued from 6 April 2026 |
+| VCT annual limit | **£200,000** | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | £200,000 ‡ | [24]; after 2026/27: unchanged |  |
 
 ## Student loans
 
 | Item | 2026/27 | 2027/28 | 2028/29 | 2029/30 | 2030/31 | 2031/32 | Source / rule | Notes |
 |---|--:|--:|--:|--:|--:|--:|---|---|
-| Plan 1 repayment threshold | **£26,900** | *£28,005 †* | £28,845 ‡ | £29,710 ‡ | £30,305 ‡ | £30,910 ‡ | [7] [24]; after 2027/28: RPI |  |
-| Plan 2 repayment threshold | **£29,385** | *£29,385 †* | *£29,385 †* | *£29,385 †* | £29,975 ‡ | £30,575 ‡ | [7] [24] [25]; after 2029/30: RPI | Maintained to 2029-30 (Budget 2025); RPI from April 2030 |
-| Plan 4 repayment threshold | **£33,795** | £34,810 ‡ | £35,855 ‡ | £36,930 ‡ | £37,670 ‡ | £38,425 ‡ | [7]; after 2026/27: RPI | 2027-28 figure not yet found |
-| Plan 5 repayment threshold | **£25,000** | *£26,025 †* | £26,805 ‡ | £27,610 ‡ | £28,160 ‡ | £28,725 ‡ | [7] [24]; after 2027/28: RPI |  |
-| Postgraduate loan repayment threshold | **£21,000** | **£21,000** | £21,000 ‡ | £21,000 ‡ | £21,000 ‡ | £21,000 ‡ | [7]; after 2027/28: unchanged |  |
-| Repayment rate (plans 1, 2, 4, 5) | **9%** | **9%** | 9% ‡ | 9% ‡ | 9% ‡ | 9% ‡ | [7]; after 2027/28: unchanged |  |
-| Postgraduate repayment rate | **6%** | **6%** | 6% ‡ | 6% ‡ | 6% ‡ | 6% ‡ | [7]; after 2027/28: unchanged |  |
-| Unearned income ignored unless over | **£2,000** | £2,000 ‡ | £2,000 ‡ | £2,000 ‡ | £2,000 ‡ | £2,000 ‡ | [26]; after 2026/27: unchanged | If over £2,000, ALL unearned income counts, not just the excess (HMRC CSLM16035) |
+| Plan 1 repayment threshold | **£26,900** | *£28,005 †* | £28,845 ‡ | £29,710 ‡ | £30,305 ‡ | £30,910 ‡ | [8] [25]; after 2027/28: RPI |  |
+| Plan 2 repayment threshold | **£29,385** | *£29,385 †* | *£29,385 †* | *£29,385 †* | £29,975 ‡ | £30,575 ‡ | [8] [25] [26]; after 2029/30: RPI | Maintained to 2029-30 (Budget 2025); RPI from April 2030 |
+| Plan 4 repayment threshold | **£33,795** | £34,810 ‡ | £35,855 ‡ | £36,930 ‡ | £37,670 ‡ | £38,425 ‡ | [8]; after 2026/27: RPI | 2027-28 figure not yet found |
+| Plan 5 repayment threshold | **£25,000** | *£26,025 †* | £26,805 ‡ | £27,610 ‡ | £28,160 ‡ | £28,725 ‡ | [8] [25]; after 2027/28: RPI |  |
+| Postgraduate loan repayment threshold | **£21,000** | **£21,000** | £21,000 ‡ | £21,000 ‡ | £21,000 ‡ | £21,000 ‡ | [8]; after 2027/28: unchanged |  |
+| Repayment rate (plans 1, 2, 4, 5) | **9%** | **9%** | 9% ‡ | 9% ‡ | 9% ‡ | 9% ‡ | [8]; after 2027/28: unchanged |  |
+| Postgraduate repayment rate | **6%** | **6%** | 6% ‡ | 6% ‡ | 6% ‡ | 6% ‡ | [8]; after 2027/28: unchanged |  |
+| Unearned income ignored unless over | **£2,000** | £2,000 ‡ | £2,000 ‡ | £2,000 ‡ | £2,000 ‡ | £2,000 ‡ | [27]; after 2026/27: unchanged | If over £2,000, ALL unearned income counts, not just the excess (HMRC CSLM16035) |
 
 ## Sources
 
 1. [Maintaining Income Tax and equivalent NICs thresholds until 5 April 2031](https://www.gov.uk/government/publications/maintaining-income-tax-and-equivalent-national-insurance-contributions-thresholds-until-5-april-2031): checked 2026-12-04
 2. [Budget 2026 OOTLAR, Annex A: rates and allowances (2026-27 and 2027-28)](https://www.gov.uk/government/publications/budget-2026-overview-of-tax-legislation-and-rates-ootlar/annex-a-rates-and-allowances): checked 2026-12-04
-3. [Budget 2025 OOTLAR (threshold freezes to 2030-31, IHT bands, starting rate for savings)](https://www.gov.uk/government/publications/budget-2025-overview-of-tax-legislation-and-rates-ootlar/budget-2025-overview-of-tax-legislation-and-rates-ootlar): checked 2026-12-04
-4. [Tax Confident: extra income (property and trading allowances)](https://taxconfident.campaign.gov.uk/working-life/changing-work-income/extra-income/): checked 2026-12-04
-5. [HS223 Rent a Room Scheme (2026)](https://www.gov.uk/government/publications/rent-a-room-for-traders-hs223-self-assessment-helpsheet/hs223-rent-a-room-scheme-2026): checked 2026-12-04
-6. [Increasing the trading allowance (to £3,000 from 6 April 2027)](https://www.gov.uk/government/publications/income-tax-increasing-the-trading-allowance/increasing-the-trading-allowance): checked 2026-12-04
-7. [Rates and thresholds for employers 2026 to 2027](https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027): checked 2026-12-04
-8. [Changes to salary sacrifice for pensions from April 2029](https://www.gov.uk/government/publications/changes-to-salary-sacrifice-for-pensions-from-april-2029/changes-to-salary-sacrifice-for-pensions-from-april-2029): checked 2026-12-04
-9. [Agricultural property relief and business property relief changes](https://www.gov.uk/government/publications/changes-to-agricultural-property-relief-and-business-property-relief/agricultural-property-relief-and-business-property-relief-changes): checked 2026-12-04
-10. [Inheritance Tax: unused pension funds and death benefits (from 6 April 2027)](https://www.gov.uk/government/publications/inheritance-tax-unused-pension-funds-and-death-benefits/inheritance-tax-unused-pension-funds-and-death-benefits): checked 2026-12-04
-11. [How Inheritance Tax works: rules on giving gifts](https://www.gov.uk/inheritance-tax/gifts): checked 2026-12-04
-12. [Pension schemes rates and allowances](https://www.gov.uk/government/publications/rates-and-allowances-pension-schemes/pension-schemes-rates): checked 2026-12-04
-13. [HMRC Pensions Tax Manual PTM063700: small pension payments (regulations 11, 11A and 12, SI 2009/1171)](https://www.gov.uk/hmrc-internal-manuals/pensions-tax-manual/ptm063700): checked 2026-12-04
-14. [Tax on your private pension contributions: tax relief (£2,880 net / £3,600 gross with no earnings)](https://www.gov.uk/tax-on-your-private-pension/pension-tax-relief): checked 2026-12-04
-15. [Increasing normal minimum pension age (55 to 57 from 6 April 2028, Finance Act 2022)](https://www.gov.uk/government/publications/increasing-normal-minimum-pension-age): checked 2026-12-04
-16. [Pension Tax Allowance explainer](https://www.gov.uk/government/publications/pension-tax-allowance-explainer/pension-tax-allowance-explainer): checked 2026-12-04
-17. [The new State Pension: what you'll get](https://www.gov.uk/new-state-pension/what-youll-get): checked 2026-12-04
-18. [Proposed benefit and pension rates 2027 to 2028](https://www.gov.uk/government/publications/benefit-and-pension-rates-2027-to-2028/proposed-benefit-and-pension-rates-2027-to-2028): checked 2026-12-04
-19. [Benefit and pension rates 2026 to 2027](https://www.gov.uk/government/publications/benefit-and-pension-rates-2026-to-2027/proposed-benefit-and-pension-rates-2026-to-2027): checked 2026-12-04
-20. [Delay (defer) your State Pension: what you get](https://www.gov.uk/deferring-state-pension/what-you-get): checked 2026-12-06
-21. [ISA: changes to reporting (cash ISA limit reduction not implemented, Budget 2026)](https://www.gov.uk/government/publications/changes-to-individual-savings-account-reporting/individual-savings-account-changes-to-reporting): checked 2026-12-04
-22. [Lifetime ISA](https://www.gov.uk/lifetime-isa): checked 2026-12-04
-23. [Tax relief for investors using venture capital schemes](https://www.gov.uk/guidance/venture-capital-schemes-tax-relief-for-investors): checked 2026-12-04
-24. [Student loans interest rates and repayment threshold announcement (2027 to 2028)](https://www.gov.uk/government/news/student-loans-interest-rates-and-repayment-threshold-announcement--7): checked 2026-12-04
-25. [Budget 2025 (Plan 2 student loan threshold maintained 2027-28 to 2029-30)](https://www.gov.uk/government/publications/budget-2025-document/budget-2025-html): checked 2026-12-04
-26. [Tell HMRC about a student or postgraduate loan in your tax return (unearned income over £2,000)](https://www.gov.uk/guidance/tell-hmrc-about-a-student-loan-in-your-tax-return): checked 2026-12-04
+3. [Income Tax Act 2007 s25: the order allowances are deducted in (s25(3A), other income first, from 2027-28: Finance Act 2026 s6)](https://www.legislation.gov.uk/ukpga/2007/3/section/25): checked 2026-12-07
+4. [Budget 2025 OOTLAR (threshold freezes to 2030-31, IHT bands, starting rate for savings)](https://www.gov.uk/government/publications/budget-2025-overview-of-tax-legislation-and-rates-ootlar/budget-2025-overview-of-tax-legislation-and-rates-ootlar): checked 2026-12-04
+5. [Tax Confident: extra income (property and trading allowances)](https://taxconfident.campaign.gov.uk/working-life/changing-work-income/extra-income/): checked 2026-12-04
+6. [HS223 Rent a Room Scheme (2026)](https://www.gov.uk/government/publications/rent-a-room-for-traders-hs223-self-assessment-helpsheet/hs223-rent-a-room-scheme-2026): checked 2026-12-04
+7. [Increasing the trading allowance (to £3,000 from 6 April 2027)](https://www.gov.uk/government/publications/income-tax-increasing-the-trading-allowance/increasing-the-trading-allowance): checked 2026-12-04
+8. [Rates and thresholds for employers 2026 to 2027](https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027): checked 2026-12-04
+9. [Changes to salary sacrifice for pensions from April 2029](https://www.gov.uk/government/publications/changes-to-salary-sacrifice-for-pensions-from-april-2029/changes-to-salary-sacrifice-for-pensions-from-april-2029): checked 2026-12-04
+10. [Agricultural property relief and business property relief changes](https://www.gov.uk/government/publications/changes-to-agricultural-property-relief-and-business-property-relief/agricultural-property-relief-and-business-property-relief-changes): checked 2026-12-04
+11. [Inheritance Tax: unused pension funds and death benefits (from 6 April 2027)](https://www.gov.uk/government/publications/inheritance-tax-unused-pension-funds-and-death-benefits/inheritance-tax-unused-pension-funds-and-death-benefits): checked 2026-12-04
+12. [How Inheritance Tax works: rules on giving gifts](https://www.gov.uk/inheritance-tax/gifts): checked 2026-12-04
+13. [Pension schemes rates and allowances](https://www.gov.uk/government/publications/rates-and-allowances-pension-schemes/pension-schemes-rates): checked 2026-12-04
+14. [HMRC Pensions Tax Manual PTM063700: small pension payments (regulations 11, 11A and 12, SI 2009/1171)](https://www.gov.uk/hmrc-internal-manuals/pensions-tax-manual/ptm063700): checked 2026-12-04
+15. [Tax on your private pension contributions: tax relief (£2,880 net / £3,600 gross with no earnings)](https://www.gov.uk/tax-on-your-private-pension/pension-tax-relief): checked 2026-12-04
+16. [Increasing normal minimum pension age (55 to 57 from 6 April 2028, Finance Act 2022)](https://www.gov.uk/government/publications/increasing-normal-minimum-pension-age): checked 2026-12-04
+17. [Pension Tax Allowance explainer](https://www.gov.uk/government/publications/pension-tax-allowance-explainer/pension-tax-allowance-explainer): checked 2026-12-04
+18. [The new State Pension: what you'll get](https://www.gov.uk/new-state-pension/what-youll-get): checked 2026-12-04
+19. [Proposed benefit and pension rates 2027 to 2028](https://www.gov.uk/government/publications/benefit-and-pension-rates-2027-to-2028/proposed-benefit-and-pension-rates-2027-to-2028): checked 2026-12-04
+20. [Benefit and pension rates 2026 to 2027](https://www.gov.uk/government/publications/benefit-and-pension-rates-2026-to-2027/proposed-benefit-and-pension-rates-2026-to-2027): checked 2026-12-04
+21. [Delay (defer) your State Pension: what you get](https://www.gov.uk/deferring-state-pension/what-you-get): checked 2026-12-06
+22. [ISA: changes to reporting (cash ISA limit reduction not implemented, Budget 2026)](https://www.gov.uk/government/publications/changes-to-individual-savings-account-reporting/individual-savings-account-changes-to-reporting): checked 2026-12-04
+23. [Lifetime ISA](https://www.gov.uk/lifetime-isa): checked 2026-12-04
+24. [Tax relief for investors using venture capital schemes](https://www.gov.uk/guidance/venture-capital-schemes-tax-relief-for-investors): checked 2026-12-04
+25. [Student loans interest rates and repayment threshold announcement (2027 to 2028)](https://www.gov.uk/government/news/student-loans-interest-rates-and-repayment-threshold-announcement--7): checked 2026-12-04
+26. [Budget 2025 (Plan 2 student loan threshold maintained 2027-28 to 2029-30)](https://www.gov.uk/government/publications/budget-2025-document/budget-2025-html): checked 2026-12-04
+27. [Tell HMRC about a student or postgraduate loan in your tax return (unearned income over £2,000)](https://www.gov.uk/guidance/tell-hmrc-about-a-student-loan-in-your-tax-return): checked 2026-12-04

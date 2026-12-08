@@ -338,6 +338,8 @@ Detail tables carry `income_type` with a composite foreign key to `incomes (id, 
 
 Phase 2 decisions (FAT-20): company dividends are stored now and taxed in Phase 3d; employee NI is worked out on annual earnings (exact for directors, a close approximation for others when a bonus is paid).
 
+As built in Phase 3d (FAT-76): company dividends are taxed as dividend income, stacked above non-savings and savings income, with no NI and not counted as earnings for State Pension qualifying years. A person's three kinds of income go through `stackedIncomeTax` together, which sets the personal allowance against them as ITA 2007 s25 requires; the projection keeps the split in `taxDetail.personalAllowanceSplit` and says so in the income tax line when the allowance isn't simply set against non-savings income first. Partnership profit shares stay non-savings income with Class 4 NI. A director's salary pays Class 1 like any other (there is no "own company, no NI" rule); `is_director` is stored but changes no figure. No new tables or columns.
+
 **`rental_details`** (1:1 where type = rental, Phase 3e): `property_asset_id` (not null, FK → assets), `void_months numeric(4,2)`, `annual_expenses numeric(14,2)`, `use_property_allowance boolean`, `rent_a_room boolean`.
 
 #### Spending: **Phase 4**

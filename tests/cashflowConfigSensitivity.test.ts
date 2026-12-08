@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CONFIG_CONSUMERS, CONFIG_KEYS, CONFIG_REGISTRY, CONFIG_USAGE, ECONOMIC_KEYS, TAX_KEYS, TAX_TABLE, UPRATE_METHODS,
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
-  incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
+  incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
   dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
@@ -245,6 +245,14 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
           return savingsTax({ savingsIncome, nonSavings, taxableIncomeAbove: above }, s, savingsTaxSettings(y)).tax;
         });
     }),
+  // dividends either side of every threshold, alone and on top of other income and savings (where the allowance's order matters), every year
+  dividendTax: (overrides) =>
+    resolve(overrides, LAST).years.map((y) =>
+      [[0, 0, 600], [0, 5_000, 20_000], [50_000, 0, 10_000], [8_000, 4_000, 20_000], [12_570, 0, 50_000], [30_000, 0, 30_000], [45_000, 1_000, 20_000], [100_000, 0, 30_000], [150_000, 0, 10_000]]
+        .map(([nonSavingsIncome, savingsIncome, dividendIncome]) => stackedIncomeTax(
+          { nonSavingsIncome, savingsIncome, dividendIncome }, incomeTaxSettings(y), savingsTaxSettings(y), dividendTaxSettings(y),
+          { allowancesAgainstOtherIncomeFirst: settingFlag(y, 'incomeTax.allowancesAgainstOtherIncomeFirst') },
+        ).tax)),
   tradingProfit: (overrides) =>
     resolve(overrides, LAST).years.map((y) =>
       [500, 2_500, 10_000].map((amount) => tradingProfit([{ amount, usesTradingAllowance: true }], settingNumber(y, 'trading.tradingAllowance')).profit)),

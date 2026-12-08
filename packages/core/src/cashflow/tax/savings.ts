@@ -8,6 +8,8 @@
 //    against non-savings income first: from 2027/28 the law says so (Budget
 //    2025); before that s25(2) asks for the order that gives the least tax,
 //    and with savings taxed at the main rates or less, that's the same order.
+//    With dividends too it may not be: stackedIncomeTax (FAT-75) then decides
+//    how much of the allowance each part gets, and passes the savings share.
 // 2. Starting rate for savings: the savings within the lowest £5,000 of
 //    taxable income (after allowances) (s12). Non-savings income uses it up
 //    first, £1 for £1; it only covers income that would be at the basic rate.

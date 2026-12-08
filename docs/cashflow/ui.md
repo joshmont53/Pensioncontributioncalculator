@@ -168,7 +168,8 @@ in the FAT-149 mockups:
   results on the right update as you type. The old `/results` addresses redirect
   to the page.
 - Every section of the old results pages is kept and open. The contribution
-  planner, the comparison and the carry forward inputs start closed.
+  planner, the comparison and the carry forward inputs start closed; the planner
+  and the comparison sit at the top of the pension page, above the results.
 - The student loan page starts in today's money. A switch gives future (nominal)
   amounts.
 - The pension page keeps its detailed income and tax bands chart, with today's
@@ -200,6 +201,12 @@ How the engine works it out is in `packages/core/src/cashflow/statePension/incom
 
 - **The Assets section** (`workspace/AssetsPanel.tsx`) lists the case's cash accounts under *Cash*, with *Cash ISA* and *Joint* badges and a one-line summary (type, balance and date, rate or "the cash interest setting", how the interest is taxed, the owners). *Add cash account* and each row open `CashAccountForm` in place: provider or account name, account type, *Interest* (Taxable or Cash ISA (tax-free)), balance, as at (the case's valuation date by default), interest (% a year, optional: blank uses the cash interest setting), and the owner: one client, or *Joint* between the first two clients with the first client's share (50% by default). A cash ISA has one owner. The sidebar counts the accounts. Pension pots stay under Pensions; investments and property come in Phases 3d, 3e and 5.
 - **In the year drill-down**, each owner's share of the interest is an income row: "Savings interest" ("Income tax · savings, no NI") or "Cash ISA interest" ("Tax-free (cash ISA)"), saying a joint owner's share and the rate; the interest stays in the account. On the band bar, taxable interest sits after the other income, as it is taxed after it: its 0% parts (any personal allowance left, the starting rate for savings, the personal savings allowance) in pale sand, then the savings rates in deepening ochre, each with a hover tooltip; cash ISA interest is in the tax-free zone. The taper's effective rate (1.5 × the higher rate) is labelled only where non-savings income alone is in it. The tax card adds *Savings income tax* (the allowance, starting rate, personal savings allowance and savings band rows), with *Tax on non-savings income*, *Tax on savings* and *Total income tax*. The *Assets & liabilities* tab has a card per account (start of year, interest at its rate and where the rate came from, end of year, the owners). Gross income on the Summary includes the interest; what's saved or drawn is the cash reserves' only.
+
+## Dividends in the year drill-down (FAT-76)
+
+- Company dividends are income rows with the treatment "Income tax · dividends, no NI" (a violet pill).
+- On the band bar they come after savings interest, as they are taxed after all other income: any personal allowance set against them and the dividend allowance at 0% (pale lilac), then the dividend ordinary, upper and additional rates in deepening violet, each with a hover tooltip, and a violet edge where they start. Band-edge ticks follow taxable income, so with a tapered allowance the higher rate tick moves down (e.g. £43,985 on £12,570 salary + £100,000 dividends). The taper's effective rate isn't labelled when dividends are in it.
+- The tax card adds *Dividend income tax* (personal allowance, dividend allowance and dividend rate rows) with *Tax on dividends*, then *Total income tax* over all three. When part of the allowance is set against savings or dividends, the non-savings section says how much was used where, and cites ITA 2007 s25 where that gives less tax than the usual order.
 
 ## Numbers
 

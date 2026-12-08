@@ -218,6 +218,8 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       const band = (name: string) => it?.bands.find((b) => b.band === name)?.tax ?? 0;
       const st = p.taxDetail?.savingsTax;
       const savingsBand = (name: string) => st?.bands.find((b) => b.band === name)?.tax ?? 0;
+      const dt = p.taxDetail?.dividendTax;
+      const dividendBand = (name: string) => dt?.bands.find((b) => b.band === name)?.tax ?? 0;
       Object.assign(out, {
         [`${k}.grossIncome`]: p.grossIncome,
         [`${k}.tradingAllowance`]: y.lines.find((l) => l.personId === k && l.label === 'Trading allowance')?.amount ?? 0,
@@ -226,11 +228,11 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         [`${k}.basicRateTax`]: band('basic'),
         [`${k}.higherRateTax`]: band('higher'),
         [`${k}.additionalRateTax`]: band('additional'),
-        /** Income tax on non-savings income only; savings tax is `savingsTax` (FAT-72, FAT-73). */
+        /** Income tax on non-savings income only; savings tax is `savingsTax` (FAT-72, FAT-73), dividend tax `dividendTax` (FAT-76). */
         [`${k}.incomeTax`]: it?.tax ?? 0,
         [`${k}.savingsInterest`]: income(k, 'savings-interest'),
         [`${k}.cashIsaInterest`]: income(k, 'cash-isa-interest'),
-        /** Personal allowance left after non-savings income, set against savings. */
+        /** Personal allowance set against savings (what's left after non-savings income, unless ITA 2007 s25 sets it elsewhere). */
         [`${k}.savingsPersonalAllowance`]: st?.personalAllowanceUsed ?? 0,
         [`${k}.startingRateAvailable`]: st?.startingRate.available ?? 0,
         [`${k}.startingRateAmount`]: st?.startingRate.amount ?? 0,
@@ -240,6 +242,15 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         [`${k}.savingsHigherRateTax`]: savingsBand('higher'),
         [`${k}.savingsAdditionalRateTax`]: savingsBand('additional'),
         [`${k}.savingsTax`]: st?.tax ?? 0,
+        // dividends (FAT-76): above savings; the bands are named for the main rates (basic = ordinary, higher = upper)
+        [`${k}.dividends`]: dt?.dividendIncome ?? 0,
+        /** Personal allowance set against dividends. */
+        [`${k}.dividendPersonalAllowance`]: dt?.personalAllowanceUsed ?? 0,
+        [`${k}.dividendAllowanceUsed`]: dt?.dividendAllowance.amount ?? 0,
+        [`${k}.dividendOrdinaryRateTax`]: dividendBand('basic'),
+        [`${k}.dividendUpperRateTax`]: dividendBand('higher'),
+        [`${k}.dividendAdditionalRateTax`]: dividendBand('additional'),
+        [`${k}.dividendTax`]: dt?.tax ?? 0,
         [`${k}.class1`]: ni?.class1.total ?? 0,
         [`${k}.class1AnnualMaximumReduction`]: ni?.class1.annualMaximumReduction ?? 0,
         [`${k}.class4`]: ni?.class4.total ?? 0,

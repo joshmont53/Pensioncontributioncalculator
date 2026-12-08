@@ -59,12 +59,14 @@ import {
 import { eventParams, isDcWithdrawal } from '../schemas/scenarioEvents.js';
 import { applyScenarioChoices, type ScenarioChoice } from './choices.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
-import { incomeTax, incomeTaxSettings, type IncomeTaxResult } from '../tax/incomeTax.js';
-import { savingsTax, savingsTaxSettings, type SavingsTaxResult } from '../tax/savings.js';
+import { incomeTaxSettings, type IncomeTaxResult } from '../tax/incomeTax.js';
+import { savingsTaxSettings, type SavingsTaxResult } from '../tax/savings.js';
+import { dividendTaxSettings, type DividendTaxResult } from '../tax/dividends.js';
+import { stackedIncomeTax } from '../tax/stacked.js';
 import { cashInterest, cashInterestRate, passShare, type CashAccountFacts } from '../cash/accounts.js';
 import type { CashOwner } from '../schemas/cashAccounts.js';
 import { nationalInsurance, nationalInsuranceSettings } from '../tax/nationalInsurance.js';
-import { settingNumber } from '../tax/settings.js';
+import { settingFlag, settingNumber } from '../tax/settings.js';
 import { tradingProfit } from '../tax/tradingAllowance.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 import { buildTimeline, type Timeline } from '../timeline.js';
@@ -134,10 +136,8 @@ const INCOME_WORDS: Record<IncomeType, string> = {
   rental: 'Rental income', other_taxable: 'Other taxable income', other_tax_free: 'Tax-free income', gift_received: 'Gift received',
   inheritance_received: 'Inheritance received',
 };
-/** Taxed as non-savings income now. Company dividends wait for Phase 3d, rent for Phase 3e. */
+/** Taxed as non-savings income. Company dividends are taxed as dividends (FAT-76); rent waits for Phase 3e. */
 const NON_SAVINGS: readonly IncomeType[] = ['employment', 'self_employment', 'partnership', 'other_taxable'];
-
-export const DIVIDENDS_NOT_TAXED_NOTE = 'Company dividends are included in income but not yet taxed: dividend tax comes in Phase 3d.';
 
 interface PersonPlan {
   person: ProjectPerson;
@@ -313,20 +313,30 @@ function personYear(
   const nonSavingsIncome = employment.reduce((t, e) => t + e, 0) + trading.profit + partnership + sum(['other_taxable']) + pensions.taxable;
   const grossIncome = amounts.reduce((t, a) => t + a.total, 0) + pensions.taxable + pensions.taxFree + savings.taxable + savings.taxFree;
 
+  const dividends = sum(['company_dividend']);
   const itSettings = incomeTaxSettings(cfg);
-  // adjusted net income (for the allowance taper) includes savings interest
-  const it = incomeTax({ nonSavingsIncome, adjustedNetIncome: nonSavingsIncome + savings.taxable, taxResidency: p.person.taxResidency }, itSettings);
   const stSettings = savingsTaxSettings(cfg);
-  const st = savings.taxable > 0 ? savingsTax({ savingsIncome: savings.taxable, nonSavings: it }, itSettings, stSettings) : null;
+  const dtSettings = dividendTaxSettings(cfg);
+  // all three kinds of income together (FAT-75): savings above non-savings, dividends above savings, the allowance set
+  // against them as the law asks; adjusted net income (for the allowance taper) counts all three
+  const stacked = stackedIncomeTax(
+    { nonSavingsIncome, savingsIncome: savings.taxable, dividendIncome: dividends, taxResidency: p.person.taxResidency },
+    itSettings, stSettings, dtSettings, { allowancesAgainstOtherIncomeFirst: settingFlag(cfg, 'incomeTax.allowancesAgainstOtherIncomeFirst') },
+  );
+  const it = stacked.incomeTax;
+  const st = stacked.savingsTax;
+  const dt = stacked.dividendTax;
   const niSettings = nationalInsuranceSettings(cfg);
   const ni = nationalInsurance({ taxYear: year, employmentEarnings: employment, class4Profits: trading.profit + partnership, statePensionAge: p.spa }, niSettings);
-  const tax = it.tax + (st?.tax ?? 0) + ni.total;
+  const tax = stacked.tax + ni.total;
 
   if (trading.allowanceUsed > 0) {
     lines.push({ id: `${year}:note:${personId}:trading-allowance`, category: 'note', personId, amount: trading.allowanceUsed, label: 'Trading allowance', explanation: `Taken off self-employment receipts marked “no expenses claimed”, leaving taxable profit of ${formatMoney(trading.profit)}.` });
   }
-  lines.push({ id: `${year}:tax:${personId}:income-tax`, category: 'tax', personId, amount: it.tax, label: 'Income tax', explanation: `On ${formatMoney(nonSavingsIncome)} of taxable income${st ? ' other than savings interest' : ''}. ${bandsText(it)}.` });
+  const others = [st ? 'savings interest' : '', dt ? 'dividends' : ''].filter(Boolean).join(' and ');
+  lines.push({ id: `${year}:tax:${personId}:income-tax`, category: 'tax', personId, amount: it.tax, label: 'Income tax', explanation: `On ${formatMoney(nonSavingsIncome)} of taxable income${others ? ` other than ${others}` : ''}. ${bandsText(it)}.${allowanceSplitText(stacked.personalAllowance, nonSavingsIncome, it.personalAllowance)}` });
   if (st) lines.push({ id: `${year}:tax:${personId}:savings-tax`, category: 'tax', personId, amount: st.tax, label: 'Income tax on savings', explanation: savingsText(st) });
+  if (dt) lines.push({ id: `${year}:tax:${personId}:dividend-tax`, category: 'tax', personId, amount: dt.tax, label: 'Income tax on dividends', explanation: dividendText(dt) });
   if (ni.class1.total > 0) {
     const jobs = ni.class1.jobs.length;
     lines.push({
@@ -340,13 +350,16 @@ function personYear(
       explanation: `On profits of ${formatMoney(ni.class4.profits)}${ni.class4.annualMaximumReduction > 0 ? `, reduced by ${formatMoney(ni.class4.annualMaximumReduction)} because Class 1 was paid too (annual maximum)` : ''}.`,
     });
   }
-  const notes = [...it.warnings, ...trading.warnings, ...ni.notes, ...(sum(['company_dividend']) > 0 ? [DIVIDENDS_NOT_TAXED_NOTE] : [])];
+  const notes = [...it.warnings, ...trading.warnings, ...ni.notes];
   notes.forEach((text, k) => lines.push({ id: `${year}:note:${personId}:${k}`, category: 'note', personId, amount: 0, label: 'Note', explanation: text }));
 
   return {
     py: {
       personId, age, alive: true, grossIncome, tax, netIncome: grossIncome - tax,
-      taxDetail: { incomeTax: it, incomeTaxSettings: itSettings, nationalInsurance: ni, nationalInsuranceSettings: niSettings, ...(st ? { savingsTax: st, savingsTaxSettings: stSettings } : {}) },
+      taxDetail: { incomeTax: it, incomeTaxSettings: itSettings, nationalInsurance: ni, nationalInsuranceSettings: niSettings, ...(st ? { savingsTax: st, savingsTaxSettings: stSettings } : {}),
+        ...(dt ? { dividendTax: dt, dividendTaxSettings: dtSettings } : {}),
+        personalAllowanceSplit: stacked.personalAllowance,
+      },
     },
     earnings: { employment: employment.reduce((t, e) => t + e, 0), selfEmployedProfits: trading.profit + partnership },
   };
@@ -369,6 +382,27 @@ function savingsText(st: SavingsTaxResult): string {
   for (const b of st.bands) if (b.amount > 0) parts.push(`${formatMoney(b.amount)} at ${percent(b.rate)}`);
   const which = psa.tier === 'basic' ? 'no income reaches the higher rate' : psa.tier === 'higher' ? 'some income reaches the higher rate' : 'some income reaches the additional rate';
   return `On ${formatMoney(st.savingsIncome)} of savings interest, taxed after other income: ${parts.join('; ') || 'nothing to tax'}. The personal savings allowance is ${formatMoney(psa.allowance)} because ${which}.`;
+}
+
+/** How the tax on dividends was worked out (FAT-76). */
+function dividendText(dt: DividendTaxResult): string {
+  const parts: string[] = [];
+  if (dt.personalAllowanceUsed > 0) parts.push(`${formatMoney(dt.personalAllowanceUsed)} covered by the personal allowance`);
+  if (dt.dividendAllowance.amount > 0) parts.push(`${formatMoney(dt.dividendAllowance.amount)} in the ${formatMoney(dt.dividendAllowance.allowance)} dividend allowance (0%, but it uses up band)`);
+  for (const b of dt.bands) if (b.amount > 0) parts.push(`${formatMoney(b.amount)} at ${percent(b.rate)}`);
+  return `On ${formatMoney(dt.dividendIncome)} of dividends, taxed after all other income: ${parts.join('; ') || 'nothing to tax'}. No National Insurance on dividends.`;
+}
+
+/**
+ * Said when the personal allowance isn't simply set against non-savings
+ * income first: some goes against savings or dividends because that gives
+ * less tax (ITA 2007 s25(2)). Empty in the usual case.
+ */
+function allowanceSplitText(split: { nonSavings: number; savings: number; dividends: number }, nonSavingsIncome: number, allowance: number): string {
+  const usual = Math.min(allowance, nonSavingsIncome);
+  if (split.nonSavings >= usual - 0.005) return ''; // not-config: half a penny, a rounding tolerance
+  const against = [split.savings > 0 ? `${formatMoney(split.savings)} against savings interest` : '', split.dividends > 0 ? `${formatMoney(split.dividends)} against dividends` : ''].filter(Boolean).join(' and ');
+  return ` Only ${formatMoney(split.nonSavings)} of the allowance is set against this income, with ${against}, as that gives less tax (ITA 2007 s25).`;
 }
 
 /** Defined benefit pensions paid in a year, and any tax-free cash as one starts. */

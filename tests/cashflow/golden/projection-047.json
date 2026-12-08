@@ -1,0 +1,57 @@
+{
+  "id": "projection-047",
+  "title": "£150,000 salary and £50,000 dividends, 2026/27: dividends at the additional rate",
+  "phase": "3d",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 150000
+      },
+      {
+        "person": "ann",
+        "type": "company_dividend",
+        "amount": 50000
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 200000,
+    "ann.personalAllowance": 0,
+    "ann.taxableIncome": 150000,
+    "ann.basicRateTax": 7540,
+    "ann.higherRateTax": 34976,
+    "ann.additionalRateTax": 11187,
+    "ann.incomeTax": 53703,
+    "ann.class1": 5010.6,
+    "ann.dividends": 50000,
+    "ann.dividendPersonalAllowance": 0,
+    "ann.dividendAllowanceUsed": 500,
+    "ann.dividendOrdinaryRateTax": 0,
+    "ann.dividendUpperRateTax": 0,
+    "ann.dividendAdditionalRateTax": 19478.25,
+    "ann.dividendTax": 19478.25,
+    "ann.totalTax": 78191.85,
+    "ann.netIncome": 121808.15
+  },
+  "workings": [
+    "Adjusted net income £200,000: no personal allowance.",
+    "Salary: £37,700 × 20% = £7,540; £87,440 × 40% = £34,976; £24,860 × 45% = £11,187. Income tax £53,703.",
+    "Class 1: £37,700 × 8% = £3,016 + £99,730 × 2% = £1,994.60 = £5,010.60.",
+    "Dividends start at £150,000, above £125,140: £500 at 0% (the allowance still applies to additional rate taxpayers), then £49,500 × 39.35% = £19,478.25.",
+    "Total £53,703 + £5,010.60 + £19,478.25 = £78,191.85; net £121,808.15."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15). Dividends: dividend allowance £500 (ITA 2007 s13A), ordinary rate 10.75% (ITA 2007 s8). Additional rate 45% on taxable income over £125,140; dividend upper rate 35.75%, additional rate 39.35% (ITA 2007 s8).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-08"
+  }
+}

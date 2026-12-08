@@ -29,7 +29,7 @@ export const PAYMENTS_PER_YEAR: Record<Frequency, number> = {
 
 /**
  * Types the Phase 2 screen offers. Rental needs a property (Phase 3e).
- * Company dividends are stored now and taxed from Phase 3d.
+ * Company dividends are taxed as dividends (Phase 3d, FAT-76).
  */
 export const INCOME_TYPES_ENTERABLE = INCOME_TYPES.filter((t) => t !== 'rental');
 
@@ -46,7 +46,7 @@ export const DEFAULT_ESCALATION: Record<IncomeType, EscalationType> = {
   inheritance_received: 'none',
 };
 
-/** Income types whose recipient pays income tax on them (company dividends from Phase 3d). */
+/** Income types whose recipient pays income tax on them. */
 export const TAXABLE_INCOME_TYPES: readonly IncomeType[] = ['employment', 'self_employment', 'partnership', 'company_dividend', 'rental', 'other_taxable'];
 
 const MAX_MONEY = 999_999_999_999.99; // not-config: numeric(14,2) column

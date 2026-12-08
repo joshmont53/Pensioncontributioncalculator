@@ -556,9 +556,9 @@ exports[`calculateAdditionalRelief > contribution grid 1`] = `
     "div": 60000,
     "reduction": 5000,
     "relief": {
-      "divRelief": 1125,
+      "divRelief": 466.25,
       "nonDivRelief": 1027,
-      "total": 2152,
+      "total": 1493.25,
     },
     "top": 50270,
   },

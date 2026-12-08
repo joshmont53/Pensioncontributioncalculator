@@ -1,0 +1,53 @@
+{
+  "id": "projection-046",
+  "title": "£12,570 salary and £100,000 dividends, 2026/27: dividends pushing the personal allowance into the taper",
+  "phase": "3d",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 12570
+      },
+      {
+        "person": "ann",
+        "type": "company_dividend",
+        "amount": 100000
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 112570,
+    "ann.personalAllowance": 6285,
+    "ann.taxableIncome": 6285,
+    "ann.incomeTax": 1257,
+    "ann.class1": 0,
+    "ann.dividends": 100000,
+    "ann.dividendPersonalAllowance": 0,
+    "ann.dividendAllowanceUsed": 500,
+    "ann.dividendOrdinaryRateTax": 3323.3625,
+    "ann.dividendUpperRateTax": 24519.1375,
+    "ann.dividendAdditionalRateTax": 0,
+    "ann.dividendTax": 27842.5,
+    "ann.totalTax": 29099.5,
+    "ann.netIncome": 83470.5
+  },
+  "workings": [
+    "Adjusted net income £112,570 includes the dividends: £12,570 over £100,000, so the allowance falls by £6,285 to £6,285.",
+    "Salary taxable £12,570 − £6,285 = £6,285 × 20% = £1,257. No Class 1 (salary at the primary threshold).",
+    "Dividends start at £6,285: £500 at 0%, then £30,915 × 10.75% = £3,323.3625 to £37,700, then £68,585 × 35.75% = £24,519.1375. Dividend tax £27,842.50.",
+    "Total £29,099.50; net £83,470.50."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15). Dividends: dividend allowance £500 (ITA 2007 s13A), ordinary rate 10.75% (ITA 2007 s8). Personal allowance set where it gives the least tax (ITA 2007 s25(2)); from 2027/28 against other income before savings and dividends (s25(3A), Finance Act 2026 s6).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-08"
+  }
+}

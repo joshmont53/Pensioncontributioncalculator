@@ -1,0 +1,52 @@
+{
+  "id": "projection-044",
+  "title": "Owner-director, 2026/27: £12,570 salary and £50,000 dividends",
+  "phase": "3d",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 12570
+      },
+      {
+        "person": "ann",
+        "type": "company_dividend",
+        "amount": 50000
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 62570,
+    "ann.taxableIncome": 0,
+    "ann.incomeTax": 0,
+    "ann.class1": 0,
+    "ann.dividends": 50000,
+    "ann.dividendPersonalAllowance": 0,
+    "ann.dividendAllowanceUsed": 500,
+    "ann.dividendOrdinaryRateTax": 3999,
+    "ann.dividendUpperRateTax": 4397.25,
+    "ann.dividendAdditionalRateTax": 0,
+    "ann.dividendTax": 8396.25,
+    "ann.totalTax": 8396.25,
+    "ann.netIncome": 54173.75
+  },
+  "workings": [
+    "The salary is exactly the personal allowance: no income tax. It is at the primary threshold, so no Class 1 either (a director pays Class 1 like any employee; this salary just doesn’t reach it).",
+    "Dividends start at £0 of taxable income: £500 in the dividend allowance at 0%, then £37,200 × 10.75% = £3,999 to the end of the basic rate band (£37,700).",
+    "The last £12,300 × 35.75% = £4,397.25. No National Insurance on dividends.",
+    "Total tax £8,396.25; gross £62,570, net £54,173.75."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15). Dividends: dividend allowance £500 (ITA 2007 s13A), ordinary rate 10.75% (ITA 2007 s8). Additional rate 45% on taxable income over £125,140; dividend upper rate 35.75%, additional rate 39.35% (ITA 2007 s8).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-08"
+  }
+}

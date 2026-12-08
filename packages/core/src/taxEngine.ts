@@ -68,17 +68,24 @@ export function computeTax(config: TaxConfig, nonDivGross: number, divGross: num
   const nonDivTax = nonDivBands.reduce((sum, b) => sum + b.tax, 0);
 
   // ─── Dividend leg: stacks on top of nonDivGross in total-income terms.
-  // Zones are defined by the standard band boundaries; the £0 zone below
-  // taperedPA reflects any personal allowance left unused by the
-  // non-dividend stream (only relevant when nonDivGross < taperedPA,
-  // e.g. a low-salary/high-dividend company director). ─────────────────
+  // The £0 zone below taperedPA reflects any personal allowance left unused
+  // by the non-dividend stream (only relevant when nonDivGross < taperedPA,
+  // e.g. a low-salary/high-dividend company director). The bands are on
+  // taxable income, as in the non-dividend leg: the ordinary rate covers the
+  // basic rate band (B1 − B0) above the tapered allowance, and the additional
+  // rate starts at basicWidth + higherWidth of taxable income. With the
+  // whole allowance these are B1 and B3; when it tapers they move down with
+  // it (FAT-161: fixed boundaries at B1 and B3 taxed up to £6,285 too much
+  // at the ordinary rate). ───────────────────────────────────────────────
   const divStart = nonDivGross;
   const divEnd = totalAllSources;
+  const ordinaryTo = taperedPA + basicWidth;
+  const upperTo = taperedPA + basicWidth + higherWidth;
   const zones: Array<{ lo: number; hi: number; rate: number; label: string }> = [
     { lo: 0, hi: taperedPA, rate: 0, label: 'Unused personal allowance' },
-    { lo: taperedPA, hi: B1, rate: DIV_ORDINARY, label: 'Ordinary dividend rate' },
-    { lo: B1, hi: B3, rate: DIV_UPPER, label: 'Upper dividend rate' },
-    { lo: B3, hi: Infinity, rate: DIV_ADDITIONAL, label: 'Additional dividend rate' },
+    { lo: taperedPA, hi: ordinaryTo, rate: DIV_ORDINARY, label: 'Ordinary dividend rate' },
+    { lo: ordinaryTo, hi: upperTo, rate: DIV_UPPER, label: 'Upper dividend rate' },
+    { lo: upperTo, hi: Infinity, rate: DIV_ADDITIONAL, label: 'Additional dividend rate' },
   ];
 
   let remainingAllowance = DIVIDEND_ALLOWANCE;
