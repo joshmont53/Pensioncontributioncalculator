@@ -1,0 +1,48 @@
+{
+  "id": "projection-048",
+  "title": "£50,000 salary and £10,000 dividends, 2026/27: £270 of the allowance set against dividends, as that gives less tax",
+  "phase": "3d",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 50000
+      },
+      {
+        "person": "ann",
+        "type": "company_dividend",
+        "amount": 10000
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 60000,
+    "ann.taxableIncome": 37700,
+    "ann.incomeTax": 7540,
+    "ann.class1": 2994.4,
+    "ann.dividends": 10000,
+    "ann.dividendPersonalAllowance": 270,
+    "ann.dividendAllowanceUsed": 500,
+    "ann.dividendOrdinaryRateTax": 0,
+    "ann.dividendUpperRateTax": 3299.725,
+    "ann.dividendTax": 3299.725,
+    "ann.totalTax": 13834.125,
+    "ann.netIncome": 46165.875
+  },
+  "workings": [
+    "Usual order: salary taxable £37,430 × 20% = £7,486; dividends from £37,430, the £500 allowance uses the last £270 of the basic rate band, £9,500 × 35.75% = £3,396.25. £10,882.25.",
+    "With £270 of the allowance against the dividends: salary taxable £37,700 × 20% = £7,540 (+£54); dividends £9,730 from £37,700, £500 at 0%, £9,230 × 35.75% = £3,299.725 (−£96.525). £10,839.725, £42.525 less, so the law sets the allowance this way (s25(2)).",
+    "Class 1 is on the salary and doesn’t depend on the allowance: £37,430 × 8% = £2,994.40.",
+    "Total £7,540 + £3,299.725 + £2,994.40 = £13,834.125; net £46,165.875."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15). Dividends: dividend allowance £500 (ITA 2007 s13A), ordinary rate 10.75% (ITA 2007 s8). Personal allowance set where it gives the least tax (ITA 2007 s25(2)); from 2027/28 against other income before savings and dividends (s25(3A), Finance Act 2026 s6).",
+  "signedOff": null
+}

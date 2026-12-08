@@ -1,0 +1,49 @@
+{
+  "id": "projection-049",
+  "title": "£50,000 salary and £10,000 dividends, 2027/28: the allowance must go against the salary first",
+  "phase": "3d",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "startTaxYear": 2027,
+    "people": [
+      {
+        "key": "ann"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 50000
+      },
+      {
+        "person": "ann",
+        "type": "company_dividend",
+        "amount": 10000
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 60000,
+    "ann.taxableIncome": 37430,
+    "ann.incomeTax": 7486,
+    "ann.class1": 2994.4,
+    "ann.dividends": 10000,
+    "ann.dividendPersonalAllowance": 0,
+    "ann.dividendAllowanceUsed": 500,
+    "ann.dividendOrdinaryRateTax": 0,
+    "ann.dividendUpperRateTax": 3396.25,
+    "ann.dividendTax": 3396.25,
+    "ann.totalTax": 13876.65,
+    "ann.netIncome": 46123.35
+  },
+  "workings": [
+    "The same income as projection-048, a year later. The allowance, bands and dividend rates are unchanged.",
+    "From 2027/28 allowances go against other income before dividends (s25(3A)): salary taxable £37,430 × 20% = £7,486.",
+    "Dividends from £37,430: £500 at 0% (£270 of it in the basic rate band), then £9,500 × 35.75% = £3,396.25.",
+    "Class 1 £2,994.40. Total £13,876.65, £42.525 more than in 2026/27; net £46,123.35."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15). Dividends: dividend allowance £500 (ITA 2007 s13A), ordinary rate 10.75% (ITA 2007 s8). Personal allowance set where it gives the least tax (ITA 2007 s25(2)); from 2027/28 against other income before savings and dividends (s25(3A), Finance Act 2026 s6).",
+  "signedOff": null
+}
