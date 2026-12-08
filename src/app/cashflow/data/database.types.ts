@@ -1577,6 +1577,74 @@ export type Database = {
           },
         ]
       }
+      student_loans: {
+        Row: {
+          balance: number
+          balance_as_at: string
+          case_id: string
+          client_id: string
+          created_at: string
+          first_loan_before_cutoff: boolean
+          first_repayment_tax_year: number
+          id: string
+          owner_id: string
+          person_id: string
+          plan: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          balance: number
+          balance_as_at: string
+          case_id: string
+          client_id: string
+          created_at?: string
+          first_loan_before_cutoff?: boolean
+          first_repayment_tax_year: number
+          id?: string
+          owner_id?: string
+          person_id: string
+          plan: string
+          updated_at?: string
+        }
+        Update: {
+          balance?: number
+          balance_as_at?: string
+          case_id?: string
+          client_id?: string
+          created_at?: string
+          first_loan_before_cutoff?: boolean
+          first_repayment_tax_year?: number
+          id?: string
+          owner_id?: string
+          person_id?: string
+          plan?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_loans_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "student_loans_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "student_loans_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never

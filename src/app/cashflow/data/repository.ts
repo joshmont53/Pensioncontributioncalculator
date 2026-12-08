@@ -14,6 +14,7 @@ import {
   DbPensionSaveSchema, DbPensionSchema, type DbPension, type DbPensionSave,
   AnnuitySaveSchema, AnnuitySchema, type Annuity, type AnnuitySave,
   ContributionSaveSchema, ContributionSchema, type Contribution, type ContributionSave,
+  StudentLoanSaveSchema, StudentLoanSchema, type StudentLoan, type StudentLoanSave,
   AssetOwnershipSchema, AssetSchema, DcPensionDetailsSchema, DcPensionSaveSchema, dcPensionFromRows, type DcPension, type DcPensionSave,
   CashAccountSaveSchema, CashDetailsSchema, cashAccountFromRows, type CashAccount, type CashAccountSave,
   PropertyDetailsSchema, PropertySaveSchema, propertyFromRows, type Property, type PropertySave,
@@ -530,6 +531,29 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       delete: (id: string) =>
         run(async () => {
           const { data, error } = await db.from('contributions').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /** Student loans (FAT-86): one per plan per person per case. The engine works out the repayments. */
+    studentLoans: {
+      /** Every case's student loans, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<StudentLoan[]> =>
+        run(async () => rows(StudentLoanSchema, await db.from('student_loans').select('*').order('created_at').order('id'))),
+      listByCase: (caseId: string): Promise<StudentLoan[]> =>
+        run(async () => rows(StudentLoanSchema, await db.from('student_loans').select('*').eq('case_id', caseId).order('created_at').order('id'))),
+      /** Creates (id null) or replaces a student loan (every field is saved). */
+      save: (id: string | null, input: StudentLoanSave): Promise<StudentLoan> =>
+        run(async () => {
+          const v = snakeize(validate(StudentLoanSaveSchema, input));
+          return id
+            ? one(StudentLoanSchema, await db.from('student_loans').update(v as never).eq('id', id).select().single())
+            : one(StudentLoanSchema, await db.from('student_loans').insert(v as never).select().single());
+        }),
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('student_loans').delete().eq('id', id).select('id');
           if (error) throw fromDatabaseError(error);
           if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
         }),

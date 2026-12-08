@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   CaseSchema, ClientSchema, deathTaxYear, taxYearLabel,
-  type AssumptionOverride, type Case, type OverrideLevel, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type ScenarioEvent, type Contribution,
+  type AssumptionOverride, type Case, type OverrideLevel, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type ScenarioEvent, type Contribution, type StudentLoan,
 } from '@calc/core/cashflow';
 import { Badge, cardClass, ErrorState, LoadingState, Notice, SegmentedControl, SlideOver } from '../../kit';
 import { casePath } from '../cases';
@@ -26,13 +26,14 @@ import { IncomePanel } from './IncomePanel';
 import { PensionsPanel } from './PensionsPanel';
 import { ContributionsPanel } from './ContributionsPanel';
 import { AssetsPanel } from './AssetsPanel';
+import { LiabilitiesPanel } from './LiabilitiesPanel';
 import { NewTabIcon } from './icons';
 import { PeoplePanel } from './PeoplePanel';
 import { KeyFigures, WarningsTray, YearPanel } from './ScenarioOverview';
 import { FACT_SECTIONS, isFactSection, openingScenario, type FactSection, type PageSection } from './sections';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 
-export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets';
+export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'liabilities';
 
 interface WorkspaceData {
   /** The address the data was loaded for (see `loadKey`). */
@@ -55,10 +56,11 @@ interface WorkspaceData {
   cashAccounts: CashAccount[];
   properties: Property[];
   contributions: Contribution[];
+  studentLoans: StudentLoan[];
   events: ScenarioEvent[];
 }
 
-const EMPTY: WorkspaceData = { key: '', client: null, people: [], relationships: [], cases: [], caseRecord: null, scenarios: [], profiles: [], overrides: [], incomes: [], statePensions: [], dbPensions: [], annuities: [], dcPensions: [], cashAccounts: [], properties: [], contributions: [], events: [] };
+const EMPTY: WorkspaceData = { key: '', client: null, people: [], relationships: [], cases: [], caseRecord: null, scenarios: [], profiles: [], overrides: [], incomes: [], statePensions: [], dbPensions: [], annuities: [], dcPensions: [], cashAccounts: [], properties: [], contributions: [], studentLoans: [], events: [] };
 
 /**
  * The client workspace (FAT-153), which replaced the separate client, case and scenario pages.
@@ -124,7 +126,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     ]);
     if (!client) return EMPTY;
     if (!caseRecord) return { ...EMPTY, client, people, relationships, cases };
-    const [scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, contributions, events] = await Promise.all([
+    const [scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, contributions, studentLoans, events] = await Promise.all([
       repo.scenarios.listByCase(caseRecord.id, { includeArchived: true }),
       repo.profiles.listByCase(caseRecord.id),
       repo.overrides.listForCase(caseRecord.id),
@@ -136,9 +138,10 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       repo.cashAccounts.listByCase(caseRecord.id),
       repo.properties.listByCase(caseRecord.id),
       repo.contributions.listByCase(caseRecord.id),
+      repo.studentLoans.listByCase(caseRecord.id),
       repo.scenarioEvents.listByCase(caseRecord.id),
     ]);
-    return { key: '', client, people, relationships, cases, caseRecord, scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, contributions, events };
+    return { key: '', client, people, relationships, cases, caseRecord, scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, contributions, studentLoans, events };
   }
 
   const fresh = state.status === 'ready' && state.data.key === loadKey;
@@ -152,7 +155,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const projected = useMemo(() => {
     if (!c || !scenario) return null;
     try {
-      const p = scenarioProjection({ caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, statePensions: data.statePensions, dbPensions: data.dbPensions, annuities: data.annuities, dcPensions: data.dcPensions, cashAccounts: data.cashAccounts, properties: data.properties, contributions: data.contributions, events: data.events, overrides: data.overrides });
+      const p = scenarioProjection({ caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, statePensions: data.statePensions, dbPensions: data.dbPensions, annuities: data.annuities, dcPensions: data.dcPensions, cashAccounts: data.cashAccounts, properties: data.properties, contributions: data.contributions, studentLoans: data.studentLoans, events: data.events, overrides: data.overrides });
       return { projection: p, rows: { nominal: chartRows(p, active, 'nominal'), real: chartRows(p, active, 'real') }, error: null };
     } catch (e) {
       return { projection: null, rows: null, error: e instanceof Error ? e.message : String(e) };
@@ -196,6 +199,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       pensionCount={data.statePensions.length + data.dbPensions.length + data.annuities.length + data.dcPensions.length}
       assetCount={data.cashAccounts.length + data.properties.length}
       contributionCount={data.contributions.length}
+      liabilityCount={data.studentLoans.length}
       panel={panel}
       onOpenSection={openSection}
       sectionHref={sectionHref}
@@ -247,6 +251,10 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     <AssetsPanel caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people} cashAccounts={data.cashAccounts} properties={data.properties} incomes={data.incomes} profiles={data.profiles} reload={state.reload} />
   );
 
+  const liabilitiesPanel = c && (
+    <LiabilitiesPanel caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} valuationDate={c.valuationDate} people={data.people} studentLoans={data.studentLoans} reload={state.reload} />
+  );
+
   const main = (() => {
     if (view === 'people') return <SectionPage title="People" description={`Everyone in the ${client.name}. Clients are modelled in the cash flow.`}>{peoplePanel}</SectionPage>;
     if (!c) return <NoCase name={client.name} />;
@@ -255,6 +263,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     if (view === 'assets') return <SectionPage title="Assets" description={`${c.name}: property and cash accounts; pension pots are under Pensions. The chart updates when you save.`}>{assetsPanel}</SectionPage>;
     if (view === 'pensions') return <SectionPage title="Pensions" description={`${c.name}: State Pension, other guaranteed pension income and pension pots. The chart updates when you save.`}>{pensionsPanel}</SectionPage>;
     if (view === 'contributions') return <SectionPage title="Contributions" description={`${c.name}: pension contributions and Gift Aid donations. The chart updates when you save.`}>{contributionsPanel}</SectionPage>;
+    if (view === 'liabilities') return <SectionPage title="Liabilities" description={`${c.name}: student loans so far; mortgages and other loans come in Phase 4. The chart updates when you save.`}>{liabilitiesPanel}</SectionPage>;
 
     const living = livingPeople(active);
     const expectancies = lifeExpectancies(living, data.profiles, c);
@@ -369,7 +378,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   })();
 
   const section = FACT_SECTIONS.find((s) => s.key === panel);
-  const panelHref = panel === 'people' || panel === 'income' || panel === 'pensions' || panel === 'contributions' || panel === 'assets' ? sectionHref(panel) : null;
+  const panelHref = panel === 'people' || panel === 'income' || panel === 'pensions' || panel === 'contributions' || panel === 'assets' || panel === 'liabilities' ? sectionHref(panel) : null;
 
   return (
     <div className="flex min-h-full flex-col bg-surface font-app text-ink lg:flex-row">
@@ -403,6 +412,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
         {panel === 'income' && (incomePanel || <p className="text-sm text-ink-muted">Add a case first: income belongs to a case.</p>)}
         {panel === 'pensions' && (pensionsPanel || <p className="text-sm text-ink-muted">Add a case first: pensions belong to a case.</p>)}
         {panel === 'contributions' && (contributionsPanel || <p className="text-sm text-ink-muted">Add a case first: contributions belong to a case.</p>)}
+        {panel === 'liabilities' && (liabilitiesPanel || <p className="text-sm text-ink-muted">Add a case first: liabilities belong to a case.</p>)}
         {panel === 'assets' && (assetsPanel || <p className="text-sm text-ink-muted">Add a case first: assets belong to a case.</p>)}
         {section?.later && (
           <div className="space-y-2 text-sm">
@@ -420,6 +430,7 @@ function panelDescription(panel: FactSection | null, household: string): string 
   if (panel === 'income') return 'The chart updates when you save.';
   if (panel === 'pensions') return 'State Pension, other guaranteed pension income and pension pots. The chart updates when you save.';
   if (panel === 'contributions') return 'Pension contributions and Gift Aid donations. The chart updates when you save.';
+  if (panel === 'liabilities') return 'Student loans so far; mortgages and other loans come in Phase 4. The chart updates when you save.';
   if (panel === 'assets') return 'Cash accounts so far; pension pots are under Pensions. The chart updates when you save.';
   return undefined;
 }

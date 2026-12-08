@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { longDate, taxYearLabel, type Annuity, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
+import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, type Annuity, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
 import { agesText, incomeSourceRows, nonSavingsText, yearCash, type IncomeSourceRow } from '../drilldown';
 import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
@@ -637,7 +637,17 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
       {ni.total === 0 && <Row label="No National Insurance" note={ni.class4.overStatePensionAge ? 'over State Pension age' : 'no earnings or profits above the thresholds'} dim value="—" />}
       <Row label="Total NI" kind="total" value={money(ni.total)} />
 
-      <Row label="Total tax & NI" kind="grand" value={money(p.tax)} />
+      {d.studentLoan && (
+        <>
+          <SectionLabel>Student loans</SectionLabel>
+          {d.studentLoan.loans.map((l) => (
+            <Row key={l.loanId} label={`${STUDENT_LOAN_PLAN_LABELS[l.plan]} (${formatRate(l.rate)})`} note={`over ${money(l.threshold)}`} value={money(l.repayment)} />
+          ))}
+          <Row label="Student loan repayments" kind="total" note={d.studentLoan.basis === 'paye' ? 'through PAYE, each job on its own' : 'through self-assessment'} value={money(d.studentLoan.total)} />
+        </>
+      )}
+
+      <Row label={d.studentLoan ? 'Total tax, NI & student loans' : 'Total tax & NI'} kind="grand" value={money(p.tax)} />
       {p.grossIncome > 0 && (
         <div className="text-right text-[10.5px]" style={{ color: TX.hint }}>
           {formatRate(Number((p.tax / p.grossIncome).toFixed(3)))} effective rate on gross income ({formatRate(Number((ni.total / p.grossIncome).toFixed(3)))} is NI)
@@ -675,6 +685,7 @@ function NetIncomeSummary({ year, money }: { year: ProjectionYear; money: (v: nu
   const gross = yearCash(year).gross;
   const incomeTax = year.people.reduce((t, p) => t + (p.taxDetail?.incomeTax.tax ?? 0) + (p.taxDetail?.propertyTax?.tax ?? 0) + (p.taxDetail?.savingsTax?.tax ?? 0) + (p.taxDetail?.dividendTax?.tax ?? 0) - (p.taxDetail?.section24?.applied ?? 0) + (p.taxDetail?.giftAid?.charge ?? 0), 0);
   const ni = year.people.reduce((t, p) => t + (p.taxDetail?.nationalInsurance.total ?? 0), 0);
+  const studentLoans = year.people.reduce((t, p) => t + (p.taxDetail?.studentLoan?.total ?? 0), 0);
   const net = gross - year.household.tax;
   const pct = (v: number) => (gross > 0 ? `${((v / gross) * 100).toFixed(1)}% of gross` : '');
   const wrow = 'flex items-baseline justify-between gap-1.5 border-b-[0.5px] border-black/5 py-[5px] text-[12.5px] last:border-b-0';
@@ -684,6 +695,7 @@ function NetIncomeSummary({ year, money }: { year: ProjectionYear; money: (v: nu
         <div className={wrow}><span style={{ color: TX.sec }}>Total gross income</span><span className="font-medium tabular-nums text-brand">+{money(gross)}</span></div>
         {incomeTax > 0 && <div className={wrow}><span style={{ color: TX.sec }}>Income tax</span><span className="font-medium tabular-nums text-danger">−{money(incomeTax)}</span></div>}
         {ni > 0 && <div className={wrow}><span style={{ color: TX.sec }}>National Insurance</span><span className="font-medium tabular-nums text-danger">−{money(ni)}</span></div>}
+        {studentLoans > 0 && <div className={wrow}><span style={{ color: TX.sec }}>Student loan repayments</span><span className="font-medium tabular-nums text-danger">−{money(studentLoans)}</span></div>}
         <div className="mt-2 flex items-baseline justify-between border-t-2 border-black/15 pt-2 text-sm font-bold">
           <span>Projected net income</span><span className="tabular-nums text-brand">{money(net)}</span>
         </div>

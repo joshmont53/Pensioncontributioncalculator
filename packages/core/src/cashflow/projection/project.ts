@@ -47,6 +47,7 @@ import { cpiDeflator, escalationFactor, incomeInYear, ratesFromConfig, type Rate
 import { onsAgeAtDeath } from '../lifeExpectancy/index.js';
 import { formatMoney } from '../money.js';
 import { giftAidCharge, giftAidYear, type GiftAidFacts, type GiftAidYear } from '../contributions/giftAid.js';
+import { studentLoanRepayments, studentLoanSettings, studentLoanText, type StudentLoanFacts } from '../studentLoans/repayment.js';
 import { pensionContributionsYear, type ContributionFacts, type ContributionYear, type EmploymentPay, type PensionContributionsYear } from '../contributions/pension.js';
 import type { Case } from '../schemas/cases.js';
 import type { EmploymentDetails, IncomeType, IncomeWithDetails, RentalDetails, SelfEmploymentDetails } from '../schemas/incomes.js';
@@ -121,6 +122,8 @@ export interface CaseFacts {
   properties?: readonly PropertyFacts[];
   /** Pension contributions into DC pensions (FAT-82) and Gift Aid donations (FAT-83); none if left out. */
   contributions?: readonly GiftAidFacts[];
+  /** Student loans (FAT-86); none if left out. */
+  studentLoans?: readonly StudentLoanFacts[];
 }
 
 /**
@@ -176,6 +179,8 @@ interface PersonPlan {
   contributions: ContributionFacts[];
   /** Gift Aid donations (FAT-83). */
   giftAid: GiftAidFacts[];
+  /** Student loans (FAT-86). */
+  studentLoans: StudentLoanFacts[];
 }
 
 /** A property as the projection runs: its value and owners at the end of last year, and its rental incomes (FAT-78). */
@@ -346,7 +351,7 @@ function plan(facts: CaseFacts, warnings: string[]): PersonPlan[] {
     const override = facts.profiles.find((pr) => pr.personId === person.id)?.ageAtDeath ?? null;
     const ons = person.dateOfBirth && person.sex ? onsAgeAtDeath(person.dateOfBirth, person.sex, c.valuationDate) : null;
     const ageAtDeath = !person.dateOfBirth ? null : override != null ? { age: override, source: 'adviser' as const } : ons ? { age: ons.ageAtDeath, source: 'ons' as const } : null;
-    return { person, ageAtDeath, spa: person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null, incomes: [], statePension: null, dbPensions: [], annuities: [], dcPensions: [], contributions: [], giftAid: [] };
+    return { person, ageAtDeath, spa: person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null, incomes: [], statePension: null, dbPensions: [], annuities: [], dcPensions: [], contributions: [], giftAid: [], studentLoans: [] };
   });
 
   const byId = new Map(plans.map((p) => [p.person.id, p]));
@@ -430,6 +435,13 @@ function plan(facts: CaseFacts, warnings: string[]): PersonPlan[] {
     } else {
       owner.contributions.push(c);
     }
+  }
+
+  // student loans (FAT-86): a client's
+  for (const l of facts.studentLoans ?? []) {
+    const owner = byId.get(l.personId);
+    if (!owner || !owner.person.isClient) warnings.push('A student loan belongs to someone who isn’t a client, has died or has been archived, so it isn’t projected.');
+    else owner.studentLoans.push(l);
   }
 
   for (const p of plans.filter((x) => x.person.isClient)) {
@@ -584,7 +596,18 @@ function personYear(
       } : {}),
     };
   }
-  const tax = incomeTaxCharged + giftAidChargeAmount + ni.total;
+  // student loan repayments (FAT-86): through self-assessment when a return is needed, otherwise PAYE job by job
+  const studentLoan = studentLoanRepayments(p.studentLoans, year, {
+    jobs: jobs.map((a, k) => ({ incomeId: a.income.id, label: a.income.description ?? 'a job', pay: employmentForNi[k] })),
+    // employment, pension and trading income is earned (reg 29(5)); net pay contributions come off employment income
+    earned: employment.reduce((t, e) => t + e, 0) - contrib.netPayRelief + pensions.taxable + trading.profit + partnership,
+    unearned: rental.taxable + savings.taxable + dividends + sum(['other_taxable']),
+    reliefAtSourceGross: contrib.reliefAtSourceGross,
+    hasTradingOrPropertyIncome: { trading: trading.profit + partnership > 0, property: rental.taxable > 0 },
+    // a penny or more of higher rate relief (the with-and-without figures can differ by a rounding error)
+    higherRateReliefToClaim: (relief?.reliefAtSource?.higherRate ?? 0) >= 0.01 || (relief?.giftAid?.higherRate ?? 0) >= 0.01, // not-config(not a tax figure): a penny
+  }, studentLoanSettings(cfg));
+  const tax = incomeTaxCharged + giftAidChargeAmount + ni.total + (studentLoan?.total ?? 0);
 
   if (trading.allowanceUsed > 0) {
     lines.push({ id: `${year}:note:${personId}:trading-allowance`, category: 'note', personId, amount: trading.allowanceUsed, label: 'Trading allowance', explanation: `Taken off self-employment receipts marked “no expenses claimed”, leaving taxable profit of ${formatMoney(trading.profit)}.` });
@@ -617,6 +640,9 @@ function personYear(
       explanation: `On profits of ${formatMoney(ni.class4.profits)}${ni.class4.annualMaximumReduction > 0 ? `, reduced by ${formatMoney(ni.class4.annualMaximumReduction)} because Class 1 was paid too (annual maximum)` : ''}.`,
     });
   }
+  if (studentLoan) {
+    lines.push({ id: `${year}:tax:${personId}:student-loan`, category: 'tax', personId, amount: studentLoan.total, label: 'Student loan repayments', explanation: studentLoanText(studentLoan) });
+  }
   if (giftAid.donations.length > 0) {
     lines.push({
       id: `${year}:note:${personId}:gift-aid`, category: 'note', personId, amount: giftAid.gross, label: 'Gift Aid donations',
@@ -644,6 +670,7 @@ function personYear(
         ...(bandExtension.total > 0 ? { bandExtension } : {}),
         ...(giftAid.donations.length > 0 ? { giftAid: { ...giftAid, charge: giftAidChargeAmount } } : {}),
         ...(relief ? { relief } : {}),
+        ...(studentLoan ? { studentLoan } : {}),
       },
     },
     // earnings for State Pension qualifying years: what NI is charged on

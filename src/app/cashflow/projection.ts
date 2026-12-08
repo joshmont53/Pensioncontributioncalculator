@@ -3,7 +3,7 @@
 
 import {
   cashReserveId, deathTaxYear, project, statePensionAge, taxYearLabel, taxYearOf,
-  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type ScenarioEvent, type Contribution,
+  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type ScenarioEvent, type Contribution, type StudentLoan,
 } from '@calc/core/cashflow';
 
 export interface ProjectionInputs {
@@ -20,6 +20,8 @@ export interface ProjectionInputs {
   properties?: Property[];
   /** Pension contributions (FAT-82). */
   contributions?: Contribution[];
+  /** Student loans (FAT-86). */
+  studentLoans?: StudentLoan[];
   /** The case's scenario decisions; the scenario's own are used (never the base's: FAT-159). */
   events?: ScenarioEvent[];
   overrides: AssumptionOverride[];
@@ -28,7 +30,7 @@ export interface ProjectionInputs {
 /** The scenario's projection. */
 export function scenarioProjection(d: ProjectionInputs): Projection {
   return project(
-    { caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions, dbPensions: d.dbPensions, annuities: d.annuities ?? [], dcPensions: d.dcPensions ?? [], cashAccounts: d.cashAccounts ?? [], properties: d.properties ?? [], contributions: d.contributions ?? [] },
+    { caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions, dbPensions: d.dbPensions, annuities: d.annuities ?? [], dcPensions: d.dcPensions ?? [], cashAccounts: d.cashAccounts ?? [], properties: d.properties ?? [], contributions: d.contributions ?? [], studentLoans: d.studentLoans ?? [] },
     { id: d.scenario.id, caseId: d.scenario.caseId, isBase: d.scenario.isBase, events: (d.events ?? []).filter((e) => e.scenarioId === d.scenario.id) },
     { overrides: d.overrides },
   );

@@ -539,7 +539,7 @@ A single table with a few category-specific nullable columns (with check constra
 
 **`liability_ownership`**: same shape as `asset_ownership`.
 
-**`student_loans`** (Phase 3g): `person_id`, `plan` check (plan_1, plan_2, plan_4, plan_5, postgraduate), `balance`, `balance_as_at date`, `first_repayment_tax_year`. Thresholds, rates and write-off terms come from config. This is separate from `liabilities` because the repayment rules are completely different.
+**`student_loans`** (FAT-86, built; migration `20261208150000_student_loans.sql`): `id`, `owner_id`, `case_id`, `client_id`, `person_id`, `plan` check (plan_1, plan_2, plan_4, plan_5, postgraduate), `balance numeric(14,2)` ≥ 0, `balance_as_at date`, `first_repayment_tax_year smallint` (2000–2100), `first_loan_before_cutoff boolean` default false, timestamps. Constraints: `student_loans_one_per_plan` unique (case_id, person_id, plan); `student_loans_first_year` (plan_2 from 2016, postgraduate from 2019, plan_5 from 2026, else 2000); `student_loans_cutoff_plan` (only plan_1 and plan_4 can be before the cut-off: 1 Sep 2006 and 1 Aug 2007, written off at 65). Case facts, copied by `clone_case`. Thresholds, rates and write-off terms come from config. Balance tracking, interest and write-off are FAT-87. This is separate from `liabilities` because the repayment rules are completely different.
 
 #### Protection: **Phase 4** (payouts used in Phase 8)
 
@@ -648,7 +648,7 @@ Phase 7's planned design:
 | 3d | FAT-24 | investment_details |
 | 3e | FAT-25 | asset_types `property`, property_details, save_property(), rental_details (FAT-78, built); rental_details.rent_a_room (FAT-79, built); rental_details.gross_yield (FAT-163, built); property_details.annual_finance_costs (FAT-80, built, interim until FAT-101) and case_person_profiles.section24_finance_costs_bf (FAT-80, built); profile column (Section 24 b/f) |
 | 3f | FAT-26 | contributions |
-| 3g | FAT-27 | student_loans |
+| 3g | FAT-27 | student_loans (FAT-86, built) |
 | 3h | FAT-28 | property_details disposal/PRR columns; profile column (losses b/f) |
 | 3i | FAT-29 | bond_premiums |
 | 3j | FAT-30 | subscription_lots |

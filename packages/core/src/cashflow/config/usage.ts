@@ -27,6 +27,7 @@ export const CONFIG_CONSUMERS = {
   section24: 'The Section 24 tax reduction on residential finance costs, at the basic rate or the property basic rate (FAT-80)',
   pensionContributions: 'Pension contributions: salary sacrifice, net pay and relief at source, and the relief limit (FAT-82)',
   giftAid: 'Gift Aid donations: grossed up at the basic rate, and the charge when too little tax is paid (FAT-83)',
+  studentLoans: 'Student loan repayments: plan thresholds and rates, and the unearned income threshold for self-assessment (FAT-86)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
 
@@ -142,12 +143,12 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'ventureCapital.seisLimit': { usedBy: [], planned: ['Phase 3j: venture capital relief'] },
   'ventureCapital.vctRate': { usedBy: [], planned: ['Phase 3j: venture capital relief'] },
   'ventureCapital.vctLimit': { usedBy: [], planned: ['Phase 3j: venture capital relief'] },
-  'studentLoans.plan1Threshold': { usedBy: [], planned: ['Phase 3g: student loans'] },
-  'studentLoans.plan2Threshold': { usedBy: [], planned: ['Phase 3g: student loans'] },
-  'studentLoans.plan4Threshold': { usedBy: [], planned: ['Phase 3g: student loans'] },
-  'studentLoans.plan5Threshold': { usedBy: [], planned: ['Phase 3g: student loans'] },
-  'studentLoans.postgraduateThreshold': { usedBy: [], planned: ['Phase 3g: student loans'] },
-  'studentLoans.repaymentRate': { usedBy: [], planned: ['Phase 3g: student loans'] },
-  'studentLoans.postgraduateRepaymentRate': { usedBy: [], planned: ['Phase 3g: student loans'] },
-  'studentLoans.unearnedIncomeThreshold': { usedBy: [], planned: ['Phase 3g: student loans'] },
+  'studentLoans.plan1Threshold': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.plan2Threshold': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.plan4Threshold': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.plan5Threshold': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.postgraduateThreshold': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.repaymentRate': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.postgraduateRepaymentRate': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.unearnedIncomeThreshold': { usedBy: ['studentLoans'], planned: [] },
 };

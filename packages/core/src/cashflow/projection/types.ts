@@ -16,6 +16,7 @@ import type { PropertyTaxResult, PropertyTaxSettings } from '../tax/property.js'
 import type { Section24Result } from '../property/section24.js';
 import type { AllowanceSplit } from '../tax/stacked.js';
 import type { GiftAidYear } from '../contributions/giftAid.js';
+import type { StudentLoanYear } from '../studentLoans/repayment.js';
 import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
 
@@ -77,6 +78,8 @@ export interface PersonTaxDetail {
     reliefAtSource?: { paid: number; gross: number; basicRateAdded: number; higherRate: number };
     giftAid?: { paid: number; gross: number; claimedByCharity: number; higherRate: number };
   };
+  /** Student loan repayments (FAT-86): the basis (self-assessment or PAYE) and why, the income repaid on, and each loan's part. In `tax`. */
+  studentLoan?: StudentLoanYear;
 }
 
 /** One asset (cash, ISA, GIA, pension, property, ...) for one year. */

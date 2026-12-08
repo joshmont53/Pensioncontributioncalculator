@@ -65,6 +65,9 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   contributions_needs_employment: 'Choose the employment it’s paid through.',
   contributions_pension_pot: 'Choose the pension it’s paid into (a Gift Aid donation has none).',
   contributions_gift_aid: 'A Gift Aid donation needs the charity and the amount paid, with no employer or employment.',
+  student_loans_one_per_plan: 'They already have a loan on this plan. Edit that one instead.',
+  student_loans_first_year: 'That plan’s repayments can’t have started that early.',
+  student_loans_cutoff_plan: 'Only Plan 1 and Plan 4 loans can be from before the cut-off.',
   // FAT-67 assets (20261207010000_assets.sql)
   dc_pension_details_crystallised: 'The crystallised amount can’t be more than the fund value.',
   asset_ownership_total: 'The owners’ shares must add up to 100%.',

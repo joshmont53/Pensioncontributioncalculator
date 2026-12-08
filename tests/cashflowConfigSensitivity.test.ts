@@ -5,7 +5,7 @@ import {
   incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
   dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
-  propertyGrowthRate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear,
+  propertyGrowthRate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, studentLoanRepayments, studentLoanSettings,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -399,6 +399,17 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
       id: 'g', personId: 'p', assetId: null, employmentIncomeId: null, method: 'gift_aid', employeeBasis: 'amount', employeeValue: 800, employeeAmountIsNet: true,
       employerBasis: null, employerValue: null, frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'none', escalationRate: null,
     }], y.year, y.year, () => 0, settingNumber(y, 'incomeTax.basicRate')).gross),
+  // A loan on every plan, repaid through self-assessment on £150,000 earned and
+  // £2,100 unearned income (just over the unearned income threshold)
+  studentLoans: (overrides) =>
+    resolve(overrides, LAST).years.map((y) => studentLoanRepayments(
+      (['plan_1', 'plan_2', 'plan_4', 'plan_5', 'postgraduate'] as const).map((plan) => ({
+        id: plan, personId: 'p', plan, balance: 50_000, balanceAsAt: '2026-04-06', firstRepaymentTaxYear: 2026, firstLoanBeforeCutoff: false,
+      })),
+      y.year,
+      { jobs: [], earned: 150_000, unearned: 2_100, reliefAtSourceGross: 0, hasTradingOrPropertyIncome: { trading: true, property: false }, higherRateReliefToClaim: false },
+      studentLoanSettings(y),
+    )?.loans.map((l) => l.repayment)),
 };
 
 describe('which calculations use each setting', () => {

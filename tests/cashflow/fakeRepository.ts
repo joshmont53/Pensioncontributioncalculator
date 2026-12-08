@@ -20,6 +20,7 @@ import {
   DbPensionSaveSchema, type DbPension, type DbPensionSave,
   AnnuitySaveSchema, type Annuity, type AnnuitySave,
   ContributionSaveSchema, type Contribution, type ContributionSave,
+  StudentLoanSaveSchema, type StudentLoan, type StudentLoanSave,
   DcPensionSaveSchema, type DcPension, type DcPensionSave,
   CashAccountSaveSchema, type CashAccount, type CashAccountSave,
   PropertySaveSchema, type Property, type PropertySave,
@@ -234,6 +235,7 @@ export interface FakeData {
   dbPensions?: DbPension[];
   annuities?: Annuity[];
   contributions?: Contribution[];
+  studentLoans?: StudentLoan[];
   dcPensions?: DcPension[];
   cashAccounts?: CashAccount[];
   properties?: Property[];
@@ -256,6 +258,14 @@ export function makeContribution(c: { id: string; clientId: string }, over: Part
   };
 }
 
+export function makeStudentLoan(c: { id: string; clientId: string }, over: Partial<StudentLoan> & Pick<StudentLoan, 'personId' | 'plan'>): StudentLoan {
+  const t = new Date().toISOString();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, balance: 30_000, balanceAsAt: '2026-04-05', firstRepaymentTaxYear: 2020,
+    firstLoanBeforeCutoff: false, createdAt: t, updatedAt: t, ...over,
+  };
+}
+
 export function fakeRepository(initial: FakeData = {}) {
   const db = {
     clients: [...(initial.clients ?? [])],
@@ -270,6 +280,7 @@ export function fakeRepository(initial: FakeData = {}) {
     dbPensions: [...(initial.dbPensions ?? [])],
     annuities: [...(initial.annuities ?? [])],
     contributions: [...(initial.contributions ?? [])],
+    studentLoans: [...(initial.studentLoans ?? [])],
     dcPensions: [...(initial.dcPensions ?? [])],
     cashAccounts: [...(initial.cashAccounts ?? [])],
     properties: [...(initial.properties ?? [])],
@@ -626,6 +637,26 @@ export function fakeRepository(initial: FakeData = {}) {
         const i = db.contributions.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.contributions.splice(i, 1);
+      }),
+    },
+    studentLoans: {
+      listAll: vi.fn(async () => db.studentLoans.map((x) => ({ ...x }))),
+      listByCase: vi.fn(async (caseId: string) => db.studentLoans.filter((x) => x.caseId === caseId).map((x) => ({ ...x }))),
+      /** Like the real one: every field is replaced; one loan per plan per person (student_loans_one_per_plan). */
+      save: vi.fn(async (id: string | null, input: StudentLoanSave) => {
+        const v = check(StudentLoanSaveSchema, input);
+        if (db.studentLoans.some((x) => x.id !== id && x.caseId === v.caseId && x.personId === v.personId && x.plan === v.plan)) {
+          throw new RepositoryError('conflict', 'They already have a loan on this plan. Edit that one instead.');
+        }
+        if (id) return patch(db.studentLoans, id, v);
+        const row = makeStudentLoan({ id: v.caseId, clientId: v.clientId }, v);
+        db.studentLoans.push(row);
+        return { ...row };
+      }),
+      delete: vi.fn(async (id: string) => {
+        const i = db.studentLoans.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.studentLoans.splice(i, 1);
       }),
     },
     cashAccounts: {

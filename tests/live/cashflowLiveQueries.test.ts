@@ -111,6 +111,12 @@ const calls = (r: CashFlowRepository): Calls => ({
     save: () => r.contributions.save(null, { caseId: ID, clientId: ID, personId: ID2, assetId: ID, method: 'relief_at_source', employeeBasis: 'amount', employeeValue: 1 }),
     delete: () => r.contributions.delete(ID),
   },
+  studentLoans: {
+    listAll: () => r.studentLoans.listAll(),
+    listByCase: () => r.studentLoans.listByCase(ID),
+    save: () => r.studentLoans.save(null, { caseId: ID, clientId: ID, personId: ID2, plan: 'plan_2', balance: 1, balanceAsAt: '2026-11-01', firstRepaymentTaxYear: 2020 }),
+    delete: () => r.studentLoans.delete(ID),
+  },
   annuities: {
     listAll: () => r.annuities.listAll(),
     listByCase: () => r.annuities.listByCase(ID),

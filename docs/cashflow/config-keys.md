@@ -184,11 +184,11 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `studentLoans.plan1Threshold` | Plan 1 repayment threshold | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
-| `studentLoans.plan2Threshold` | Plan 2 repayment threshold | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
-| `studentLoans.plan4Threshold` | Plan 4 repayment threshold | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
-| `studentLoans.plan5Threshold` | Plan 5 repayment threshold | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
-| `studentLoans.postgraduateThreshold` | Postgraduate loan repayment threshold | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
-| `studentLoans.repaymentRate` | Repayment rate (plans 1, 2, 4, 5) | rate | 0% to 100% |  | Phase 3g: student loans |
-| `studentLoans.postgraduateRepaymentRate` | Postgraduate repayment rate | rate | 0% to 100% |  | Phase 3g: student loans |
-| `studentLoans.unearnedIncomeThreshold` | Unearned income ignored unless over | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
+| `studentLoans.plan1Threshold` | Plan 1 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loan repayments |
+| `studentLoans.plan2Threshold` | Plan 2 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loan repayments |
+| `studentLoans.plan4Threshold` | Plan 4 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loan repayments |
+| `studentLoans.plan5Threshold` | Plan 5 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loan repayments |
+| `studentLoans.postgraduateThreshold` | Postgraduate loan repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loan repayments |
+| `studentLoans.repaymentRate` | Repayment rate (plans 1, 2, 4, 5) | rate | 0% to 100% |  | Student loan repayments |
+| `studentLoans.postgraduateRepaymentRate` | Postgraduate repayment rate | rate | 0% to 100% |  | Student loan repayments |
+| `studentLoans.unearnedIncomeThreshold` | Unearned income ignored unless over | £ a year | £0 to £100,000,000 | yes | Student loan repayments |

@@ -6,7 +6,7 @@ import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvid
 import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { signedIn } from '../../tests/cashflow/renderCashFlow';
 import {
-  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeDcPension, makeCashAccount, makeProperty, makeScenarioEvent, makeContribution, OWNER,
+  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeDcPension, makeCashAccount, makeProperty, makeScenarioEvent, makeContribution, makeStudentLoan, OWNER,
 } from '../../tests/cashflow/fakeRepository';
 import '../../src/styles/index.css';
 import { KitGallery } from './KitGallery';
@@ -106,6 +106,11 @@ const data = {
     makeContribution(model, { personId: ann.id, assetId: id(12), method: 'salary_sacrifice', employmentIncomeId: id(20), employeeBasis: 'percent', employeeValue: 0.05, employerBasis: 'percent', employerValue: 0.03 }),
     makeContribution(model, { personId: bob.id, assetId: id(21), method: 'relief_at_source', employeeBasis: 'amount', employeeValue: 200, employeeAmountIsNet: true, frequency: 'monthly' }),
     makeContribution(model, { personId: ann.id, method: 'gift_aid', charityName: 'Oxfam', employeeBasis: 'amount', employeeValue: 50, employeeAmountIsNet: true, frequency: 'monthly' }),
+  ],
+  // FAT-86: Ann repays a Plan 2 loan through PAYE; Bob (self-employed) a Postgraduate Loan through self-assessment
+  studentLoans: [
+    makeStudentLoan(model, { personId: ann.id, plan: 'plan_2', balance: 38_000, balanceAsAt: '2026-04-05', firstRepaymentTaxYear: 2016 }),
+    makeStudentLoan(model, { personId: bob.id, plan: 'postgraduate', balance: 12_000, balanceAsAt: '2026-04-05', firstRepaymentTaxYear: 2020 }),
   ],
   // a joint easy access account at 4.5%, Ann's cash ISA on the cash interest setting
   cashAccounts: [
