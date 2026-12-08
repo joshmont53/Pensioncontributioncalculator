@@ -42,6 +42,9 @@ const data = {
     makeIncome(model, bob.id, {
       incomeType: 'self_employment', description: 'Consultancy', amount: 20_000, escalationType: 'cpi', endTaxYear: 2042, selfEmployment: {},
     }),
+    // Ravi is an owner-director (FAT-76): salary to the allowance, the rest as dividends
+    makeIncome(patelCase, ravi.id, { description: 'Patel Ltd salary', amount: 12_570, escalationType: 'none', employment: { isDirector: true } }),
+    makeIncome(patelCase, ravi.id, { incomeType: 'company_dividend', description: 'Patel Ltd', amount: 50_000, escalationType: 'none' }),
     // rent needs a property (Phase 3), so the engine leaves it out with a warning: Home's "Needs attention"
     makeIncome(patelCase, null, { incomeType: 'rental', description: 'Flat', amount: 9_000, escalationType: 'cpi' }),
   ],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ANNUAL_BASIS_NOTE, cashReserveId, checkDeterministic, checkInvariants, DIVIDENDS_NOT_TAXED_NOTE, formatViolations, project,
+  ANNUAL_BASIS_NOTE, cashReserveId, checkDeterministic, checkInvariants, formatViolations, project,
   type CaseFacts, type OverrideRow, type ProjectIncome, type ProjectPerson, type Projection,
 } from '@calc/core/cashflow';
 
@@ -196,12 +196,13 @@ describe('types of income', () => {
     expect(d.nationalInsurance.class4.total).toBeCloseTo(17_430 * 0.06, 8);
   });
 
-  it('company dividends: income, not taxed until Phase 3d, with a note', () => {
+  it('company dividends: taxed as dividends (FAT-76; more in cashflowDividendIncome.test.ts)', () => {
     const alex = person();
     const p = run(facts([alex], [income(alex.id, { incomeType: 'company_dividend', amount: 20_000, escalationType: 'none' })], { [alex.id]: 90 }));
     const y = yearOf(p, 2026);
-    expect(y.people[0]).toMatchObject({ grossIncome: 20_000, tax: 0 });
-    expect(y.lines.some((l) => l.explanation === DIVIDENDS_NOT_TAXED_NOTE)).toBe(true);
+    // the allowance covers £12,570, then £500 at 0% and £6,930 at 10.75%
+    expect(y.people[0].grossIncome).toBe(20_000);
+    expect(y.people[0].tax).toBeCloseTo(744.975, 8);
   });
 
   it('left out with a warning: rent, a non-client’s income, an archived or deceased owner’s income', () => {

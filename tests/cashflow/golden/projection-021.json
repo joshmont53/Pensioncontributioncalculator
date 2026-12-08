@@ -1,7 +1,7 @@
 {
   "id": "projection-021",
-  "title": "£30,000 salary and £4,000 dividends, 2026/27: dividends not taxed until Phase 3d",
-  "phase": "2",
+  "title": "£30,000 salary and £4,000 dividends, 2026/27: dividends taxed above the salary",
+  "phase": "3d",
   "calculator": "projection.year",
   "taxYear": 2026,
   "input": {
@@ -28,18 +28,23 @@
     "ann.taxableIncome": 17430,
     "ann.incomeTax": 3486,
     "ann.class1": 1394.4,
-    "ann.totalTax": 4880.4,
-    "ann.netIncome": 29119.6
+    "ann.dividends": 4000,
+    "ann.dividendPersonalAllowance": 0,
+    "ann.dividendAllowanceUsed": 500,
+    "ann.dividendOrdinaryRateTax": 376.25,
+    "ann.dividendUpperRateTax": 0,
+    "ann.dividendTax": 376.25,
+    "ann.totalTax": 5256.65,
+    "ann.netIncome": 28743.35
   },
   "workings": [
     "Gross income includes the dividends: £34,000.",
-    "Income tax on the salary only (dividend tax arrives in Phase 3d): £17,430 × 20% = £3,486.",
-    "Class 1 = £17,430 × 8% = £1,394.40.",
-    "Total tax £4,880.40; net £29,119.60. When 3d lands this fixture’s figures change and need re-signing."
+    "The salary uses the whole personal allowance: £17,430 taxable × 20% = £3,486.",
+    "Class 1 = £17,430 × 8% = £1,394.40. None on dividends.",
+    "Dividends start at £17,430 of taxable income: £500 in the dividend allowance at 0%, then £3,500 × 10.75% = £376.25, all within the basic rate band (to £37,700).",
+    "Total tax £3,486 + £1,394.40 + £376.25 = £5,256.65; net £28,743.35.",
+    "Re-worked for Phase 3d (FAT-76): the Phase 2 version, signed off 2026-12-05, had the dividends untaxed (£4,880.40 total)."
   ],
-  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15).",
-  "signedOff": {
-    "by": "adviser",
-    "date": "2026-12-05"
-  }
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570 (taper £1 per £2 over £100,000, ITA 2007 s35), basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% on taxable income over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Class 4: lower profits limit £12,570, upper £50,270, 6% / 2% (SSCBA 1992 s15). Dividends: dividend allowance £500 (ITA 2007 s13A), ordinary rate 10.75% (ITA 2007 s8).",
+  "signedOff": null
 }

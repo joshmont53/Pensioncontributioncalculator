@@ -3,7 +3,7 @@
 // lines, tax from each person's tax detail. No components here, so Vite can
 // hot-reload the screens.
 
-import { statePensionScheme, type Annuity, type SavingsTaxResult, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear } from '@calc/core/cashflow';
+import { statePensionScheme, type Annuity, type DividendTaxResult, type SavingsTaxResult, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear } from '@calc/core/cashflow';
 import { formatPounds, formatRate } from '../format';
 import { INCOME_TYPE_LABELS, TAX_TREATMENT, type IncomeKind } from './labels';
 
@@ -183,10 +183,13 @@ export function agesText(year: ProjectionYear, people: Pick<Person, 'id' | 'firs
 
 // ------------------------------------------------------------------ tax-band visual (FAT-61)
 
-export type ZoneKind = 'nil' | 'basic' | 'higher' | 'additional' | 'savingsNil' | 'savings' | 'dividends' | 'taxFree';
+export type ZoneKind = 'nil' | 'basic' | 'higher' | 'additional' | 'savingsNil' | 'savings' | 'dividendsNil' | 'dividends' | 'taxFree';
 
 /** The parts of the savings zone (FAT-73): the 0% parts, then the savings rates. */
 export type SavingsPart = 'allowance' | 'starting' | 'psa' | 'basic' | 'higher' | 'additional';
+
+/** The parts of the dividends zone (FAT-76): the 0% parts, then the dividend rates. */
+export type DividendPart = 'allowance' | 'dividendAllowance' | 'ordinary' | 'upper' | 'additional';
 
 export interface BandZone {
   kind: ZoneKind;
@@ -196,28 +199,32 @@ export interface BandZone {
   /** Income tax rate on the zone; null where none is charged yet. */
   rate: number | null;
   name: string;
-  /** Which part of the savings zone this is (savingsNil and savings zones only). */
-  part?: SavingsPart;
+  /** Which part of the savings or dividends zone this is (savingsNil, savings, dividendsNil and dividends zones only). */
+  part?: SavingsPart | DividendPart;
 }
 
 export interface TaxBandPicture {
   gross: number;
   /** Where non-savings income (taxed first through the allowance and bands) ends. */
   nonSavingsTo: number;
-  /** Where taxable income ends: non-savings income, then savings interest. */
+  /** Where savings interest ends and dividends start. */
+  savingsTo: number;
+  /** Where taxable income ends: non-savings income, then savings interest, then dividends. */
   taxedTo: number;
   zones: BandZone[];
   /**
    * Where the allowance taper applies (shown over the bands, not a band of its
    * own). `effective` is its effective rate (1.5 × the higher rate) where only
-   * non-savings income is in it; null where savings interest is too, as the
-   * rate then depends on how the income is split.
+   * non-savings income is in it; null where savings interest or dividends are
+   * too, as the rate then depends on how the income is split.
    */
   taper: { from: number; to: number; effective: number | null } | null;
   /** Ticks under the bar: £0, the allowance, the higher rate threshold, the taper limit, the additional rate threshold. */
   thresholds: number[];
   /** How the savings interest was taxed (FAT-72), if there was any taxable interest. */
   savings: SavingsTaxResult | null;
+  /** How the dividends were taxed (FAT-76), if there were any. */
+  dividends: DividendTaxResult | null;
   /** What makes up the tax-free zone. */
   taxFreeParts: { label: string; amount: number }[];
   /**
@@ -230,14 +237,18 @@ export interface TaxBandPicture {
 
 const BAND_NAMES = { basic: 'Basic rate', higher: 'Higher rate', additional: 'Additional rate' } as const;
 const SAVINGS_BAND_NAMES = { basic: 'Savings basic rate', higher: 'Savings higher rate', additional: 'Savings additional rate' } as const;
+const DIVIDEND_PARTS = { basic: 'ordinary', higher: 'upper', additional: 'additional' } as const;
+const DIVIDEND_BAND_NAMES = { basic: 'Dividend ordinary rate', higher: 'Dividend upper rate', additional: 'Dividend additional rate' } as const;
 
 /**
  * One person's income laid along a bar, from the engine's figures:
  * non-savings income through the allowance and bands, then taxable savings
  * interest (any allowance left, the starting rate for savings, the personal
- * savings allowance, then the savings rates), then dividends (not taxed until
- * Phase 3d), then tax-free income (including any trading allowance and cash
- * ISA interest).
+ * savings allowance, then the savings rates), then dividends (any allowance
+ * set against them, the dividend allowance, then the dividend rates), then
+ * tax-free income (including any trading allowance and cash ISA interest).
+ * Each part of the personal allowance sits at the start of the income it's set
+ * against (ITA 2007 s25 can put some against savings or dividends).
  */
 export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], personId: string): TaxBandPicture | null {
   const p = year.people.find((x) => x.personId === personId);
@@ -246,10 +257,11 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
   const it = d.incomeTax;
   const s = d.incomeTaxSettings;
   const st = d.savingsTax ?? null;
+  const dt = d.dividendTax ?? null;
   const nonSavingsTo = it.personalAllowanceUsed + it.taxableIncome;
-  const taxedTo = nonSavingsTo + (st?.savingsIncome ?? 0);
+  const savingsTo = nonSavingsTo + (st?.savingsIncome ?? 0);
+  const taxedTo = savingsTo + (dt?.dividendIncome ?? 0);
   const mine = rows.filter((r) => r.personId === personId);
-  const dividends = mine.filter((r) => r.incomeType === 'company_dividend').reduce((t, r) => t + r.amount, 0);
   const allowance = year.lines.find((l) => l.personId === personId && l.label === 'Trading allowance')?.amount ?? 0;
 
   const zones: BandZone[] = [];
@@ -260,23 +272,27 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
     zones.push({ kind: b.band, from: at, to: at + b.amount, rate: b.rate, name: BAND_NAMES[b.band] });
     at += b.amount;
   }
+  const add = (kind: ZoneKind, part: SavingsPart | DividendPart, amount: number, rate: number, name: string) => {
+    if (amount <= 0) return;
+    zones.push({ kind, part, from: at, to: at + amount, rate, name });
+    at += amount;
+  };
   if (st) {
     at = nonSavingsTo;
-    const add = (kind: 'savingsNil' | 'savings', part: SavingsPart, amount: number, rate: number, name: string) => {
-      if (amount <= 0) return;
-      zones.push({ kind, part, from: at, to: at + amount, rate, name });
-      at += amount;
-    };
     add('savingsNil', 'allowance', st.personalAllowanceUsed, 0, 'Personal allowance');
     add(st.startingRate.rate === 0 ? 'savingsNil' : 'savings', 'starting', st.startingRate.amount, st.startingRate.rate, 'Starting rate for savings');
     add('savingsNil', 'psa', st.personalSavingsAllowance.amount, 0, 'Personal savings allowance');
     for (const b of st.bands) add('savings', b.band, b.amount, b.rate, SAVINGS_BAND_NAMES[b.band]);
   }
-  if (dividends > 0) zones.push({ kind: 'dividends', from: taxedTo, to: taxedTo + dividends, rate: null, name: 'Dividends' });
-  const taxFreeFrom = taxedTo + dividends;
-  if (p.grossIncome - taxFreeFrom > 0.005) zones.push({ kind: 'taxFree', from: taxFreeFrom, to: p.grossIncome, rate: null, name: 'Tax-free' });
+  if (dt) {
+    at = savingsTo;
+    add('dividendsNil', 'allowance', dt.personalAllowanceUsed, 0, 'Personal allowance');
+    add('dividendsNil', 'dividendAllowance', dt.dividendAllowance.amount, 0, 'Dividend allowance');
+    for (const b of dt.bands) add('dividends', DIVIDEND_PARTS[b.band], b.amount, b.rate, DIVIDEND_BAND_NAMES[b.band]);
+  }
+  if (p.grossIncome - taxedTo > 0.005) zones.push({ kind: 'taxFree', from: taxedTo, to: p.grossIncome, rate: null, name: 'Tax-free' });
 
-  // the taper works on adjusted net income, which counts savings interest: where the bar lies along it
+  // the taper works on adjusted net income, which counts savings interest and dividends: where the bar lies along it
   const limit = s.personalAllowanceIncomeLimit;
   const taperEnd = limit + 2 * s.personalAllowance;
   const taperTo = Math.min(taxedTo, taperEnd);
@@ -284,9 +300,22 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
     ? { from: limit, to: taperTo, effective: taperTo <= nonSavingsTo ? s.higherRate * 1.5 : null }
     : null;
 
-  const higherFrom = it.personalAllowance + s.basicRateLimit;
-  const additionalFrom = it.personalAllowance + Math.max(s.basicRateLimit, s.additionalRateThreshold);
-  const thresholds = [0, it.personalAllowance, ...[higherFrom, taper ? limit : NaN, additionalFrom].filter((v) => v < taxedTo)]
+  // where taxable income reaches a band edge, along the bar: the allowance can be in more than one place (s25)
+  const taxable: [number, number][] = [ // [bar position where a taxed stretch starts, its length]
+    [it.personalAllowanceUsed, it.taxableIncome],
+    ...(st ? [[nonSavingsTo + st.personalAllowanceUsed, st.taxableSavings] as [number, number]] : []),
+    ...(dt ? [[savingsTo + dt.personalAllowanceUsed, dt.taxableDividends] as [number, number]] : []),
+  ];
+  const barAt = (t: number) => {
+    let before = 0;
+    for (const [from, length] of taxable) {
+      if (before + length > t) return from + (t - before);
+      before += length;
+    }
+    return Infinity;
+  };
+  const allowanceAt = taxedTo > it.personalAllowance ? barAt(0) : it.personalAllowance;
+  const thresholds = [0, allowanceAt, ...[barAt(s.basicRateLimit), taper ? limit : NaN, barAt(Math.max(s.basicRateLimit, s.additionalRateThreshold))].filter((v) => v < taxedTo)]
     .filter((v, i, all) => Number.isFinite(v) && all.indexOf(v) === i)
     .sort((a, b) => a - b);
 
@@ -300,5 +329,5 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
     ...(allowance > 0 ? [{ label: 'Trading allowance', amount: allowance }] : []),
   ];
   const end = Math.max(p.grossIncome, ...zones.map((z) => z.to), taper?.to ?? 0);
-  return { gross: p.grossIncome, nonSavingsTo, taxedTo, zones, taper, thresholds, savings: st, taxFreeParts, end };
+  return { gross: p.grossIncome, nonSavingsTo, savingsTo, taxedTo, zones, taper, thresholds, savings: st, dividends: dt, taxFreeParts, end };
 }

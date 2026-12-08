@@ -11,6 +11,7 @@ import type { IncomeTaxResult, IncomeTaxSettings } from '../tax/incomeTax.js';
 import type { NationalInsuranceResult, NationalInsuranceSettings } from '../tax/nationalInsurance.js';
 import type { DcPotParts } from '../dcPension/fund.js';
 import type { SavingsTaxResult, SavingsTaxSettings } from '../tax/savings.js';
+import type { DividendTaxResult, DividendTaxSettings } from '../tax/dividends.js';
 import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 
 export interface PersonYear {
@@ -30,7 +31,7 @@ export interface PersonYear {
 }
 
 export interface PersonTaxDetail {
-  /** Income tax on non-savings income. */
+  /** Income tax on non-savings income (with the part of the allowance set against it). */
   incomeTax: IncomeTaxResult;
   /** The income tax settings used (allowance, taper limit, bands), for the tax-band visual. */
   incomeTaxSettings: IncomeTaxSettings;
@@ -40,6 +41,11 @@ export interface PersonTaxDetail {
   /** Income tax on savings interest (FAT-72), when there is taxable interest; stacked above `incomeTax`. */
   savingsTax?: SavingsTaxResult;
   savingsTaxSettings?: SavingsTaxSettings;
+  /** Income tax on dividends (FAT-76), when there are any; stacked above savings. */
+  dividendTax?: DividendTaxResult;
+  dividendTaxSettings?: DividendTaxSettings;
+  /** How the personal allowance was set against non-savings income, savings and dividends (ITA 2007 s25). */
+  personalAllowanceSplit: { nonSavings: number; savings: number; dividends: number };
 }
 
 /** One asset (cash, ISA, GIA, pension, property, ...) for one year. */

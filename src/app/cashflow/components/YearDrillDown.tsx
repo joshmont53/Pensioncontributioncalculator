@@ -18,7 +18,7 @@ const BAD = color.danger;
 
 /** Client avatar colours, by order (as in the prototype). */
 const AVATARS = ['bg-[#E6F1FB] text-[#0C447C]', 'bg-[#EAF3DE] text-[#3B6D11]'];
-const PILLS = { earned: 'bg-[#E6F1FB] text-[#0C447C]', savings: 'bg-[#FAF0D7] text-[#7A5A12]', dividend: 'bg-[#EAF3DE] text-[#3B6D11]', free: 'bg-[#E1F5EE] text-[#0F6E56]' };
+const PILLS = { earned: 'bg-[#E6F1FB] text-[#0C447C]', savings: 'bg-[#FAF0D7] text-[#7A5A12]', dividend: 'bg-[#EEE8F7] text-[#4E3380]', free: 'bg-[#E1F5EE] text-[#0F6E56]' };
 
 type Tab = 'summary' | 'income' | 'outflow' | 'assets' | 'iht';
 const TABS: { id: Tab; label: string; icon: ReactNode; phase?: string }[] = [
@@ -381,11 +381,15 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
   const d = p.taxDetail!;
   const it = d.incomeTax;
   const st = d.savingsTax;
+  const dt = d.dividendTax;
+  const split = d.personalAllowanceSplit;
+  const elsewhere = [split.savings > 0 ? `${money(split.savings)} against savings` : '', split.dividends > 0 ? `${money(split.dividends)} against dividends` : ''].filter(Boolean).join(', ');
   const psa = st?.personalSavingsAllowance ?? { allowance: 0, amount: 0 };
   const ni = d.nationalInsurance;
   const s = d.nationalInsuranceSettings;
   const nonSavings = nonSavingsText(year, rows, p.personId, k);
   const bandNames = { basic: 'Basic rate', higher: 'Higher rate', additional: 'Additional rate' } as const;
+  const dividendNames = { basic: 'ordinary', higher: 'upper', additional: 'additional' } as const;
   const jobs = ni.class1.jobs.reduce((t, j) => t + j.chargeableEarnings, 0);
   return (
     <div>
@@ -401,11 +405,16 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
           : `${money(it.personalAllowance)} exempt`}
       />
       {nonSavings && <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>{nonSavings}</div>}
+      {nonSavings && elsewhere && it.personalAllowanceUsed < it.personalAllowance - 0.005 && (
+        <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>
+          {money(it.personalAllowanceUsed)} of the allowance used here; {elsewhere}{it.personalAllowanceUsed < Math.min(it.personalAllowance, it.personalAllowanceUsed + it.taxableIncome) - 0.005 ? ', as that gives less tax (ITA 2007 s25)' : ''}
+        </div>
+      )}
       {it.bands.filter((b) => b.amount > 0).map((b) => (
         <Row key={b.band} label={`${bandNames[b.band]} (${formatRate(b.rate)})`} note={`on ${money(b.amount)}`} value={money(b.tax)} />
       ))}
       {it.taxableIncome === 0 && nonSavings && <Row label="All within personal allowance" note="no income tax on non-savings income" dim value="—" />}
-      {st ? <Row label="Tax on non-savings income" kind="total" value={money(it.tax)} /> : <Row label="Total income tax" kind="total" value={money(it.tax)} />}
+      {st || dt ? <Row label="Tax on non-savings income" kind="total" value={money(it.tax)} /> : <Row label="Total income tax" kind="total" value={money(it.tax)} />}
 
       {st && (
         <>
@@ -422,9 +431,22 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
             <Row key={b.band} label={`Savings ${bandNames[b.band].toLowerCase()} (${formatRate(b.rate)})`} note={`on ${money(b.amount)}`} value={money(b.tax)} />
           ))}
           <Row label="Tax on savings" kind="total" value={money(st.tax)} />
-          <Row label="Total income tax" kind="total" value={money(it.tax + st.tax)} />
         </>
       )}
+
+      {dt && (
+        <>
+          <SectionLabel>Dividend income tax</SectionLabel>
+          <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>{money(dt.dividendIncome)} dividends, taxed after all other income</div>
+          {dt.personalAllowanceUsed > 0 && <Row label="Personal allowance (0%)" note={`on ${money(dt.personalAllowanceUsed)}`} dim value="—" />}
+          {dt.dividendAllowance.amount > 0 && <Row label="Dividend allowance (0%)" note={`on ${money(dt.dividendAllowance.amount)} of ${money(dt.dividendAllowance.allowance)}`} dim value="—" />}
+          {dt.bands.filter((b) => b.amount > 0).map((b) => (
+            <Row key={b.band} label={`Dividend ${dividendNames[b.band]} rate (${formatRate(b.rate)})`} note={`on ${money(b.amount)}`} value={money(b.tax)} />
+          ))}
+          <Row label="Tax on dividends" kind="total" value={money(dt.tax)} />
+        </>
+      )}
+      {(st || dt) && <Row label="Total income tax" kind="total" value={money(it.tax + (st?.tax ?? 0) + (dt?.tax ?? 0))} />}
 
       <SectionLabel>National Insurance</SectionLabel>
       {ni.class1.total > 0 && (
@@ -474,7 +496,7 @@ function TaxCards({ year, rows, clients, money, k }: { year: ProjectionYear; row
 
 function NetIncomeSummary({ year, money }: { year: ProjectionYear; money: (v: number) => string }) {
   const gross = yearCash(year).gross;
-  const incomeTax = year.people.reduce((t, p) => t + (p.taxDetail?.incomeTax.tax ?? 0) + (p.taxDetail?.savingsTax?.tax ?? 0), 0);
+  const incomeTax = year.people.reduce((t, p) => t + (p.taxDetail?.incomeTax.tax ?? 0) + (p.taxDetail?.savingsTax?.tax ?? 0) + (p.taxDetail?.dividendTax?.tax ?? 0), 0);
   const ni = year.people.reduce((t, p) => t + (p.taxDetail?.nationalInsurance.total ?? 0), 0);
   const net = gross - year.household.tax;
   const pct = (v: number) => (gross > 0 ? `${((v / gross) * 100).toFixed(1)}% of gross` : '');

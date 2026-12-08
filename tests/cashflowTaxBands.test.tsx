@@ -104,12 +104,14 @@ describe('income outside the bands', () => {
   const dividends = makeIncome(model, ann.id, { incomeType: 'company_dividend', description: 'Smith Ltd', amount: 4_000, escalationType: 'none' });
   const trade = makeIncome(model, bob.id, { incomeType: 'self_employment', description: 'Joinery', amount: 20_000, escalationType: 'earnings', selfEmployment: { usesTradingAllowance: true } });
 
-  it('dividends follow the taxed income, untaxed until Phase 3d', () => {
+  it('dividends follow the other income: the dividend allowance, then the dividend rates (FAT-76)', () => {
     const { y, rows } = firstYear([salary, dividends]);
     const pic = taxBandPicture(y, rows, ann.id)!;
-    expect(zones(pic)).toEqual([['nil', 0, 12_570], ['basic', 12_570, 30_000], ['dividends', 30_000, 34_000]]);
-    expect(pic.zones.at(-1)!.rate).toBeNull();
+    expect(zones(pic)).toEqual([['nil', 0, 12_570], ['basic', 12_570, 30_000], ['dividendsNil', 30_000, 30_500], ['dividends', 30_500, 34_000]]);
+    expect(pic.zones.slice(2).map((z) => [z.part, z.rate])).toEqual([['dividendAllowance', 0], ['ordinary', 0.1075]]);
     expect(pic.gross).toBe(34_000);
+    expect(pic.savingsTo).toBe(30_000);
+    expect(pic.taxedTo).toBe(34_000);
   });
 
   it('the trading allowance is tax-free, after the taxable profit', () => {

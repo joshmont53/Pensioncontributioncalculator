@@ -187,7 +187,7 @@ describe('adding an income', () => {
     set('Type of income', 'partnership');
     expect(screen.queryByLabelText(/No expenses claimed/)).toBeNull();
     set('Type of income', 'company_dividend');
-    expect(screen.getByText(/dividend tax is added in a later phase/)).toBeTruthy();
+    expect(screen.getByText(/Taxed as dividends, after all other income; no National Insurance/)).toBeTruthy();
   });
 
   it('saves self-employment with the trading allowance, and partnership with no details', async () => {
