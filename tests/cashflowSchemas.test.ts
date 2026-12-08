@@ -240,7 +240,7 @@ describe('incomes (FAT-20)', () => {
 
   it('accepts rental income without a person (split by the property’s ownership), with its property (FAT-78)', () => {
     const rent = { ...salary, incomeType: 'rental', personId: null, escalationType: 'rental', frequency: 'monthly', amount: 1_200 } as const;
-    expect(IncomeSaveSchema.parse({ ...rent, rental: { propertyAssetId: D } }).rental).toEqual({ propertyAssetId: D, voidMonths: null, annualExpenses: 0 });
+    expect(IncomeSaveSchema.parse({ ...rent, rental: { propertyAssetId: D } }).rental).toEqual({ propertyAssetId: D, voidMonths: null, annualExpenses: 0, rentARoom: false });
     expect(messages(IncomeSaveSchema.safeParse(rent))).toEqual(['rental.propertyAssetId: Choose the property']);
     expect(messages(IncomeSaveSchema.safeParse({ ...rent, personId: C, rental: { propertyAssetId: D } }))).toEqual(['personId: Rental income goes to the property’s owners, in their shares']);
     expect(messages(IncomeSaveSchema.safeParse({ ...rent, frequency: 'one_off', rental: { propertyAssetId: D } }))).toEqual(['frequency: Rent is received regularly: choose how often']);

@@ -62,7 +62,9 @@ import { FIRST_TAX_YEAR } from '../taxTables/data.js';
 import { incomeTaxSettings, type IncomeTaxResult } from '../tax/incomeTax.js';
 import { savingsTaxSettings, type SavingsTaxResult } from '../tax/savings.js';
 import { dividendTaxSettings, type DividendTaxResult } from '../tax/dividends.js';
-import { stackedIncomeTax } from '../tax/stacked.js';
+import { stackedIncomeTax, type AllowanceSplit } from '../tax/stacked.js';
+import { mainRatesAsPropertyRates, propertyTaxSettings, type PropertyTaxResult } from '../tax/property.js';
+import { propertyReliefs, type PropertyReliefResult } from '../property/reliefs.js';
 import { cashInterest, cashInterestRate, passShare, type CashAccountFacts } from '../cash/accounts.js';
 import { propertyBusinessYear, propertyGrowthRate, rentalInYear, type PropertyFacts } from '../property/rental.js';
 import type { PropertyOwner } from '../schemas/properties.js';
@@ -83,7 +85,7 @@ export type ProjectIncome = Pick<
   employment: Pick<EmploymentDetails, 'bonusAmount'> | null;
   selfEmployment: Pick<SelfEmploymentDetails, 'usesTradingAllowance'> | null;
   /** A rental income's property, void months and expenses (FAT-78). */
-  rental?: Pick<RentalDetails, 'propertyAssetId' | 'voidMonths' | 'annualExpenses'> | null;
+  rental?: (Pick<RentalDetails, 'propertyAssetId' | 'voidMonths' | 'annualExpenses'> & Partial<Pick<RentalDetails, 'rentARoom'>>) | null;
 };
 
 /** The case's facts, as the repository loads them. */
@@ -167,9 +169,46 @@ interface PropertyState {
   rentals: ProjectIncome[];
 }
 
-/** A person's rental profit for a year (FAT-78): what they receive, what's taxed, and its lines. */
-interface RentalIncome { profit: number; taxable: number; lines: AuditLine[] }
-const NO_RENTAL: RentalIncome = { profit: 0, taxable: 0, lines: [] };
+/**
+ * A person's rental profit for a year (FAT-78): what they receive (rent less voids and expenses), what's taxed as property
+ * income, how much less the property allowance or rent-a-room relief made it (FAT-79), the losses set against it, and its lines.
+ */
+interface RentalIncome { profit: number; taxable: number; relief: number; lossUsed: number; lines: AuditLine[] }
+const NO_RENTAL: RentalIncome = { profit: 0, taxable: 0, relief: 0, lossUsed: 0, lines: [] };
+
+const RENT_A_ROOM_WORDS = { full: 'full relief: the rent and its expenses are left out', alternative: 'the alternative method: the rent less the limit, with no expenses' } as const;
+const ALLOWANCE_WORDS = { full: 'full relief: the rent and its expenses are left out', partial: 'partial relief: the rent less the allowance, with no expenses' } as const;
+
+/** Notes saying where the property allowance or rent-a-room relief was used, and why (FAT-79). */
+function reliefLines(year: number, personId: string, r: PropertyReliefResult): AuditLine[] {
+  const lines: AuditLine[] = [];
+  const room = r.rentARoom;
+  if (room && room.method !== 'expenses') {
+    lines.push({
+      id: `${year}:note:${personId}:rent-a-room`, category: 'note', personId, amount: room.receipts - room.expenses - room.profit, label: 'Rent-a-room relief',
+      explanation: `${formatMoney(room.receipts)} of rent from a room in the home, with ${formatMoney(room.expenses)} of expenses. The limit is ${formatMoney(room.limit)}${room.shared ? ' (halved, as another owner has the rent too)' : ''}; ${RENT_A_ROOM_WORDS[room.method]}, as that gives less profit (ITTOIA 2005 ${room.method === 'full' ? 's793' : 's797'}). Taxable: ${formatMoney(room.profit)}.`,
+    });
+  }
+  const pa = r.propertyAllowance;
+  if (pa && pa.method !== 'expenses') {
+    lines.push({
+      id: `${year}:note:${personId}:property-allowance`, category: 'note', personId, amount: pa.receipts - pa.expenses - pa.profit, label: 'Property allowance',
+      explanation: `${formatMoney(pa.receipts)} of rent with ${formatMoney(pa.expenses)} of expenses. The ${formatMoney(pa.allowance)} property allowance gives ${ALLOWANCE_WORDS[pa.method]}, as that's more than the expenses (ITTOIA 2005 ${pa.method === 'full' ? 's783BF' : 's783BH'}). Taxable: ${formatMoney(pa.profit)}.`,
+    });
+  }
+  return lines;
+}
+
+/** How the tax on property income was worked out (FAT-79). */
+function propertyText(pt: PropertyTaxResult, separateRates: boolean): string {
+  const parts: string[] = [];
+  if (pt.personalAllowanceUsed > 0) parts.push(`${formatMoney(pt.personalAllowanceUsed)} covered by the personal allowance`);
+  for (const b of pt.bands) if (b.amount > 0) parts.push(`${formatMoney(b.amount)} at ${percent(b.rate)}`);
+  const rates = separateRates
+    ? 'at the property rates (ITA 2007 s11CA), after other income and before savings and dividends (s16A)'
+    : 'at the main rates, after other income';
+  return `On ${formatMoney(pt.propertyIncome)} of property income, ${rates}: ${parts.join('; ') || 'nothing to tax'}. No National Insurance on property income.`;
+}
 
 /** A cash account as the projection runs: its balance and owners at the end of last year (FAT-73). */
 interface CashState {
@@ -331,21 +370,24 @@ function personYear(
     settingNumber(cfg, 'trading.tradingAllowance'),
   );
   const partnership = sum(['partnership']);
-  // rental profit is non-savings income until the property rates (FAT-79); a loss adds nothing (it's carried forward)
-  const nonSavingsIncome = employment.reduce((t, e) => t + e, 0) + trading.profit + partnership + sum(['other_taxable']) + pensions.taxable + rental.taxable;
+  // rental profit is property income, taxed after other non-savings income (FAT-79); a loss adds nothing (it's carried forward)
+  const nonSavingsIncome = employment.reduce((t, e) => t + e, 0) + trading.profit + partnership + sum(['other_taxable']) + pensions.taxable;
   const grossIncome = amounts.reduce((t, a) => t + a.total, 0) + pensions.taxable + pensions.taxFree + savings.taxable + savings.taxFree + Math.max(0, rental.profit);
 
   const dividends = sum(['company_dividend']);
   const itSettings = incomeTaxSettings(cfg);
   const stSettings = savingsTaxSettings(cfg);
   const dtSettings = dividendTaxSettings(cfg);
-  // all three kinds of income together (FAT-75): savings above non-savings, dividends above savings, the allowance set
-  // against them as the law asks; adjusted net income (for the allowance taper) counts all three
+  // Scottish taxpayers pay the Scottish rates on property income (ITA 2007 s11A); until Scottish tax is calculated (FAT-36), the main rates
+  const ptSettings = p.person.taxResidency === 'scotland' ? mainRatesAsPropertyRates(itSettings) : propertyTaxSettings(cfg);
+  // all four kinds of income together (FAT-75, FAT-79): property above other non-savings income, savings above that,
+  // dividends on top, the allowance set against them as the law asks; adjusted net income (for the taper) counts them all
   const stacked = stackedIncomeTax(
-    { nonSavingsIncome, savingsIncome: savings.taxable, dividendIncome: dividends, taxResidency: p.person.taxResidency },
-    itSettings, stSettings, dtSettings, { allowancesAgainstOtherIncomeFirst: settingFlag(cfg, 'incomeTax.allowancesAgainstOtherIncomeFirst') },
+    { nonSavingsIncome, propertyIncome: rental.taxable, savingsIncome: savings.taxable, dividendIncome: dividends, taxResidency: p.person.taxResidency },
+    itSettings, stSettings, dtSettings, { allowancesAgainstOtherIncomeFirst: settingFlag(cfg, 'incomeTax.allowancesAgainstOtherIncomeFirst') }, ptSettings,
   );
   const it = stacked.incomeTax;
+  const pt = stacked.propertyTax;
   const st = stacked.savingsTax;
   const dt = stacked.dividendTax;
   const niSettings = nationalInsuranceSettings(cfg);
@@ -355,8 +397,12 @@ function personYear(
   if (trading.allowanceUsed > 0) {
     lines.push({ id: `${year}:note:${personId}:trading-allowance`, category: 'note', personId, amount: trading.allowanceUsed, label: 'Trading allowance', explanation: `Taken off self-employment receipts marked “no expenses claimed”, leaving taxable profit of ${formatMoney(trading.profit)}.` });
   }
-  const others = [st ? 'savings interest' : '', dt ? 'dividends' : ''].filter(Boolean).join(' and ');
-  lines.push({ id: `${year}:tax:${personId}:income-tax`, category: 'tax', personId, amount: it.tax, label: 'Income tax', explanation: `On ${formatMoney(nonSavingsIncome)} of taxable income${others ? ` other than ${others}` : ''}. ${bandsText(it)}.${allowanceSplitText(stacked.personalAllowance, nonSavingsIncome, it.personalAllowance)}` });
+  const others = [pt ? 'property income' : '', st ? 'savings interest' : '', dt ? 'dividends' : ''].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
+  lines.push({ id: `${year}:tax:${personId}:income-tax`, category: 'tax', personId, amount: it.tax, label: 'Income tax', explanation: `On ${formatMoney(nonSavingsIncome)} of taxable income${others ? ` other than ${others}` : ''}. ${bandsText(it)}.${allowanceSplitText(stacked.personalAllowance, nonSavingsIncome, rental.taxable, it.personalAllowance)}` });
+  if (pt) {
+    const separate = ptSettings.basicRate !== itSettings.basicRate || ptSettings.higherRate !== itSettings.higherRate || ptSettings.additionalRate !== itSettings.additionalRate;
+    lines.push({ id: `${year}:tax:${personId}:property-tax`, category: 'tax', personId, amount: pt.tax, label: 'Income tax on property income', explanation: propertyText(pt, separate) });
+  }
   if (st) lines.push({ id: `${year}:tax:${personId}:savings-tax`, category: 'tax', personId, amount: st.tax, label: 'Income tax on savings', explanation: savingsText(st) });
   if (dt) lines.push({ id: `${year}:tax:${personId}:dividend-tax`, category: 'tax', personId, amount: dt.tax, label: 'Income tax on dividends', explanation: dividendText(dt) });
   if (ni.class1.total > 0) {
@@ -380,6 +426,7 @@ function personYear(
       personId, age, alive: true, grossIncome, tax, netIncome: grossIncome - tax,
       taxDetail: { incomeTax: it, incomeTaxSettings: itSettings, nationalInsurance: ni, nationalInsuranceSettings: niSettings, ...(st ? { savingsTax: st, savingsTaxSettings: stSettings } : {}),
         ...(dt ? { dividendTax: dt, dividendTaxSettings: dtSettings } : {}),
+        ...(pt ? { propertyTax: pt, propertyTaxSettings: ptSettings } : {}),
         personalAllowanceSplit: stacked.personalAllowance,
       },
     },
@@ -417,14 +464,16 @@ function dividendText(dt: DividendTaxResult): string {
 
 /**
  * Said when the personal allowance isn't simply set against non-savings
- * income first: some goes against savings or dividends because that gives
- * less tax (ITA 2007 s25(2)). Empty in the usual case.
+ * income (other income, then property income) first: some goes against
+ * savings or dividends because that gives less tax (ITA 2007 s25(2)). Empty
+ * in the usual case.
  */
-function allowanceSplitText(split: { nonSavings: number; savings: number; dividends: number }, nonSavingsIncome: number, allowance: number): string {
-  const usual = Math.min(allowance, nonSavingsIncome);
-  if (split.nonSavings >= usual - 0.005) return ''; // not-config: half a penny, a rounding tolerance
+function allowanceSplitText(split: AllowanceSplit, nonSavingsIncome: number, propertyIncome: number, allowance: number): string {
+  const usual = Math.min(allowance, nonSavingsIncome + propertyIncome);
+  if (split.nonSavings + split.property >= usual - 0.005) return ''; // not-config: half a penny, a rounding tolerance
   const against = [split.savings > 0 ? `${formatMoney(split.savings)} against savings interest` : '', split.dividends > 0 ? `${formatMoney(split.dividends)} against dividends` : ''].filter(Boolean).join(' and ');
-  return ` Only ${formatMoney(split.nonSavings)} of the allowance is set against this income, with ${against}, as that gives less tax (ITA 2007 s25).`;
+  const here = propertyIncome > 0 ? `${formatMoney(split.nonSavings)} of the allowance is set against this income and ${formatMoney(split.property)} against property income` : `${formatMoney(split.nonSavings)} of the allowance is set against this income`;
+  return ` Only ${here}, with ${against}, as that gives less tax (ITA 2007 s25).`;
 }
 
 /** Defined benefit pensions paid in a year, and any tax-free cash as one starts. */
@@ -690,6 +739,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const prop = income.rental ? properties.find((x) => x.facts.id === income.rental!.propertyAssetId) : undefined;
     if (prop) prop.rentals.push(income);
     else warnings.push(`A rental income (${what}) has no property in the case, so it isn’t projected.`);
+    if (prop && income.rental?.rentARoom && prop.facts.propertyUse !== 'main_residence') {
+      warnings.push(`A rental income (${what}) is marked as a room in the owners’ home, but ${prop.facts.name} isn’t a main residence, so rent-a-room relief isn’t given.`);
+    }
   }
   /** Each person's rental losses carried forward (ITA 2007 s118). */
   const rentalLosses = new Map<string, number>();
@@ -880,7 +932,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
 
     // properties: growth on the value at 6 April; rent less voids and expenses, split by the owners' shares (FAT-78)
     const propertyYears: AssetYear[] = [];
-    const rentalShares = new Map<string, { profit: number; lines: AuditLine[] }>();
+    /** Each person's share: profit, and receipts (after voids) and expenses for the reliefs, rent-a-room apart (FAT-79). */
+    type Share = { profit: number; lines: AuditLine[]; room: { receipts: number; expenses: number; shared: boolean }; other: { receipts: number; expenses: number } };
+    const rentalShares = new Map<string, Share>();
     for (const prop of properties) {
       const f = prop.facts;
       const rate = propertyGrowthRate(f, year, rates);
@@ -905,6 +959,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         const r = rentalInYear({ ...income, rental: income.rental! }, year, base, rates);
         if (r.rent <= 0) continue;
         const name = income.description ? `${f.name}, ${income.description}` : f.name;
+        // rent-a-room relief: a room in the owners' main residence; the limit is halved when more than one owner has the rent (ITTOIA 2005 ss786, 789)
+        const isRoom = Boolean(income.rental?.rentARoom) && f.propertyUse === 'main_residence';
+        const receivers = prop.owners.filter((o) => o.share > 0 && clientsById.get(o.personId) && isAlive(clientsById.get(o.personId)!, year)).length;
         const steps = [
           `Rent ${incomeText(income, year, base, rates)}: ${formatMoney(r.rent)}`,
           r.voids > 0 ? `less ${formatMoney(r.voids)} for ${r.voidMonths} void month${r.voidMonths === 1 ? '' : 's'} (${r.voidSource === 'own' ? 'the rental’s own figure' : 'the rental void months setting'})` : '',
@@ -914,9 +971,13 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           const owner = clientsById.get(o.personId);
           if (!owner || !isAlive(owner, year)) continue;
           const amount = r.profit * o.share;
-          const share = rentalShares.get(o.personId) ?? { profit: 0, lines: [] };
+          const share = rentalShares.get(o.personId) ?? { profit: 0, lines: [], room: { receipts: 0, expenses: 0, shared: false }, other: { receipts: 0, expenses: 0 } };
           rentalShares.set(o.personId, share);
           share.profit += amount;
+          const part = isRoom ? share.room : share.other;
+          part.receipts += (r.rent - r.voids) * o.share;
+          part.expenses += r.expenses * o.share;
+          if (isRoom && receivers > 1) share.room.shared = true;
           share.lines.push({
             id: `${year}:income:rental:${income.id}:${o.personId}`, category: 'income', personId: o.personId, incomeId: income.id, propertyId: f.id, assetId: prop.assetId,
             amount, label: `Rental profit: ${name}`,
@@ -925,12 +986,16 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         }
       }
     }
-    // each person's rental profits together (one property business), less losses brought forward
+    // each person's rental profits together (one property business), with the property allowance or rent-a-room relief
+    // where either gives less profit (FAT-79), less losses brought forward
+    const reliefSettings = { propertyAllowance: settingNumber(cfg, 'property.propertyAllowance'), rentARoomLimit: settingNumber(cfg, 'property.rentARoomLimit') };
     const rentalIncome = new Map<string, RentalIncome>();
     for (const [personId, share] of rentalShares) {
-      const b = propertyBusinessYear(share.profit, rentalLosses.get(personId) ?? 0);
+      const reliefs = propertyReliefs({ rentARoom: share.room.receipts > 0 || share.room.expenses > 0 ? share.room : null, other: share.other }, reliefSettings);
+      const b = propertyBusinessYear(reliefs.profit, rentalLosses.get(personId) ?? 0);
       rentalLosses.set(personId, b.lossCarriedForward);
-      const out: RentalIncome = { profit: share.profit, taxable: b.taxable, lines: share.lines };
+      const out: RentalIncome = { profit: share.profit, taxable: b.taxable, relief: reliefs.relief, lossUsed: b.lossUsed, lines: share.lines };
+      out.lines.push(...reliefLines(year, personId, reliefs));
       if (b.profit < 0) {
         out.lines.push({
           id: `${year}:note:${personId}:rental-loss`, category: 'note', personId, amount: -b.profit, label: 'Rental loss',
@@ -940,12 +1005,6 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         out.lines.push({
           id: `${year}:note:${personId}:rental-loss-used`, category: 'note', personId, amount: b.lossUsed, label: 'Rental losses brought forward',
           explanation: `Set against this year’s rental profit of ${formatMoney(b.profit)}, leaving ${formatMoney(b.taxable)} taxable${b.lossCarriedForward > 0 ? ` and ${formatMoney(b.lossCarriedForward)} still to carry forward` : ''}.`,
-        });
-      }
-      if (b.taxable > 0) {
-        out.lines.push({
-          id: `${year}:note:${personId}:rental-tax`, category: 'note', personId, amount: b.taxable, label: 'Rental profit taxed',
-          explanation: `${formatMoney(b.taxable)} of rental profit is taxed with other non-savings income, with no National Insurance. The property allowance, rent-a-room relief and the separate property rates from 2027/28 come next (FAT-79), and mortgage interest relief (FAT-80).`,
         });
       }
       rentalIncome.set(personId, out);

@@ -69,10 +69,11 @@ export function incomeRecipients(people: Person[], keepPersonId?: string | null)
 }
 
 /** "From Flat 2 · 1 void month a year · £2,400 expenses a year" (FAT-78). */
-export function rentalText(r: { voidMonths: number | null; annualExpenses: number }, propertyName: string): string {
+export function rentalText(r: { voidMonths: number | null; annualExpenses: number; rentARoom?: boolean }, propertyName: string): string {
   return [
     `From ${propertyName}`,
+    r.rentARoom ? 'a room in the owners’ home (rent-a-room)' : '',
     r.voidMonths == null ? 'void months from the setting' : `${r.voidMonths} void month${r.voidMonths === 1 ? '' : 's'} a year`,
     r.annualExpenses > 0 ? `${formatMoney(r.annualExpenses)} expenses a year` : 'no expenses',
-  ].join(' · ');
+  ].filter(Boolean).join(' · ');
 }

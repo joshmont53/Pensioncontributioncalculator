@@ -40,7 +40,7 @@ describe('settings', () => {
 describe('dividend tax', () => {
   it('covers small dividends with the personal allowance', () => {
     const r = tax(0, 0, 600);
-    expect(r.personalAllowance).toEqual({ nonSavings: 0, savings: 0, dividends: 600 });
+    expect(r.personalAllowance).toEqual({ nonSavings: 0, property: 0, savings: 0, dividends: 600 });
     expect(r.tax).toBe(0);
   });
 
@@ -107,7 +107,7 @@ describe('the order the allowance is set against income (ITA 2007 s25)', () => {
     // Usual order: £5,000 against interest, £7,570 against dividends: £12,430 of dividends, £500 at 0%, £11,930 × 10.75% = £1,282.475.
     // Least tax: all £12,570 against dividends; the interest is then in the 0% starting rate band, and £7,430 of dividends: £500 at 0%, £6,930 × 10.75% = £744.975
     const r = tax(0, 5_000, 20_000);
-    expect(r.personalAllowance).toEqual({ nonSavings: 0, savings: 0, dividends: 12_570 });
+    expect(r.personalAllowance).toEqual({ nonSavings: 0, property: 0, savings: 0, dividends: 12_570 });
     expect(r.savingsTax!.startingRate.amount).toBe(5_000);
     expect(r.tax).toBeCloseTo(744.975, 9);
   });
@@ -127,7 +127,7 @@ describe('the order the allowance is set against income (ITA 2007 s25)', () => {
 
   it('2027/28: against other income first (s25(3A))', () => {
     const r = tax(50_000, 0, 10_000, Y27);
-    expect(r.personalAllowance).toEqual({ nonSavings: 12_570, savings: 0, dividends: 0 });
+    expect(r.personalAllowance).toEqual({ nonSavings: 12_570, property: 0, savings: 0, dividends: 0 });
     expect(r.tax).toBeCloseTo(10_882.25, 9);
   });
 

@@ -30,6 +30,8 @@ type Fields = {
   propertyAssetId: string;
   voidMonths: string;
   annualExpenses: string;
+  /** A room let in the owner's own home (FAT-79). */
+  rentARoom: boolean;
 };
 type ErrorKey = 'personId' | 'incomeType' | 'amount' | 'frequency' | 'startTaxYear' | 'endTaxYear' | 'escalationType' | 'escalationRate' | 'bonusAmount'
   | 'propertyAssetId' | 'voidMonths' | 'annualExpenses';
@@ -57,14 +59,15 @@ function fromIncome(i: IncomeWithDetails | undefined, recipients: Person[], prop
     propertyAssetId: i?.rental?.propertyAssetId ?? (properties.length === 1 ? properties[0].id : ''),
     voidMonths: i?.rental?.voidMonths == null ? '' : String(i.rental.voidMonths),
     annualExpenses: i?.rental && i.rental.annualExpenses > 0 ? String(i.rental.annualExpenses) : '',
+    rentARoom: i?.rental?.rentARoom ?? false,
   };
 }
 
 /** Void months as typed: blank = the setting; otherwise a number (NaN for the schema to refuse). */
 const parseMonths = (s: string): number | null => (s.trim() === '' ? null : Number(s.trim()));
 
-/** Form values → what save_income expects. Details are sent only for their own type. */
-function toSave(f: Fields, caseId: string, clientId: string): IncomeSave {
+/** Form values → what save_income expects. Details are sent only for their own type. Rent-a-room only for a main residence. */
+function toSave(f: Fields, caseId: string, clientId: string, properties: Property[] = []): IncomeSave {
   const oneOff = f.frequency === 'one_off';
   const rental = f.incomeType === 'rental';
   return {
@@ -83,7 +86,10 @@ function toSave(f: Fields, caseId: string, clientId: string): IncomeSave {
     employment: f.incomeType === 'employment' ? { bonusAmount: parseMoney(f.bonusAmount) ?? 0, isDirector: f.isDirector } : null,
     selfEmployment: f.incomeType === 'self_employment' ? { usesTradingAllowance: f.usesTradingAllowance } : null,
     rental: rental && f.propertyAssetId
-      ? { propertyAssetId: f.propertyAssetId, voidMonths: parseMonths(f.voidMonths), annualExpenses: parseMoney(f.annualExpenses) ?? 0 }
+      ? {
+        propertyAssetId: f.propertyAssetId, voidMonths: parseMonths(f.voidMonths), annualExpenses: parseMoney(f.annualExpenses) ?? 0,
+        rentARoom: f.rentARoom && properties.find((p) => p.id === f.propertyAssetId)?.propertyUse === 'main_residence',
+      }
       : null,
   };
 }
@@ -139,7 +145,7 @@ export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, pro
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const values = toSave(fields, caseId, clientId);
+    const values = toSave(fields, caseId, clientId, properties);
     const parsed = IncomeSaveSchema.safeParse(values);
     const errs = parsed.success ? {} : toErrors(parsed.error.issues);
     // the schema's cross-field rules only run once every field is valid; say this one up front too
@@ -255,6 +261,18 @@ export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, pro
           >
             <Input id="income-expenses" inputMode="decimal" value={fields.annualExpenses} onChange={text('annualExpenses')} {...invalid('income-expenses', errors.annualExpenses)} />
           </Field>
+        </div>
+      )}
+
+      {rental && properties.find((p) => p.id === fields.propertyAssetId)?.propertyUse === 'main_residence' && (
+        <div className="flex items-start gap-3 rounded-lg border border-line p-3">
+          <Switch id="income-rent-a-room" checked={fields.rentARoom} onCheckedChange={(v) => set('rentARoom', v)} />
+          <div className="space-y-1">
+            <Label htmlFor="income-rent-a-room">Room in my home (a lodger)</Label>
+            <p className="text-xs text-ink-muted">
+              Furnished rooms let in the owners’ own home: rent-a-room relief makes rent up to the Rent a Room limit tax-free (see Settings), halved for each owner if they share the rent.
+            </p>
+          </div>
         </div>
       )}
 

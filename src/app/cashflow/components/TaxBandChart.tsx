@@ -1,14 +1,16 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Person, ProjectionYear } from '@calc/core/cashflow';
-import { taxBandPicture, type BandZone, type DividendPart, type IncomeSourceRow, type SavingsPart, type TaxBandPicture, type ZoneKind } from '../drilldown';
+import { taxBandPicture, type BandZone, type DividendPart, type IncomeSourceRow, type PropertyPart, type SavingsPart, type TaxBandPicture, type ZoneKind } from '../drilldown';
 import { formatPounds, formatRate } from '../../format';
 import { color } from '../../kit';
 
 // The income-and-tax-bands visual (FAT-61), after the prototype's drill-down
 // canvas: one horizontal bar per person, with the zones, threshold ticks, the
 // total income and taxable income markers, and hover tooltips. Drawn in SVG
-// from the engine's band breakdown. Savings interest (FAT-73) sits after the
-// other income, as it is taxed after it: its 0% parts (any allowance left,
+// from the engine's band breakdown. Property income (FAT-79) sits after the
+// other non-savings income, as it is taxed after it: any allowance set
+// against it, then the property rates (the main rates before 2027/28).
+// Savings interest (FAT-73) comes next, as it is taxed after both: its 0% parts (any allowance left,
 // the starting rate for savings, the personal savings allowance) then the
 // savings rates. Dividends (FAT-76) come after savings in the same way: any
 // allowance set against them and the dividend allowance at 0%, then the
@@ -20,9 +22,13 @@ import { color } from '../../kit';
 // income is in it).
 
 const ZONE_FILL: Record<ZoneKind, string> = {
-  nil: '#e8e7e0', basic: '#b8d4c8', higher: '#6aaa8e', additional: '#c0392b', savingsNil: '#f5edd6', savings: '#e3c77f',
+  nil: '#e8e7e0', basic: '#b8d4c8', higher: '#6aaa8e', additional: '#c0392b', propertyNil: '#f6e4dc', property: '#e4a98f',
+  savingsNil: '#f5edd6', savings: '#e3c77f',
   dividendsNil: '#ece7f4', dividends: '#c4b3e0', taxFree: '#b8d9e3',
 };
+/** The property rates get darker as they rise, like the bands. */
+const PROPERTY_FILL: Partial<Record<PropertyPart, string>> = { basic: '#e4a98f', higher: '#c46a4a', additional: '#8a3a22' };
+const PROPERTY = '#8a3a22';
 /** The savings rates get darker as they rise, like the bands. */
 const SAVINGS_FILL: Partial<Record<SavingsPart, string>> = { basic: '#e3c77f', higher: '#c99a3a', additional: '#9a5a22' };
 const SAVINGS = '#8a6514';
@@ -30,7 +36,8 @@ const SAVINGS = '#8a6514';
 const DIVIDEND_FILL: Partial<Record<DividendPart, string>> = { ordinary: '#c4b3e0', upper: '#9474c4', additional: '#5e3d8f' };
 const DIVIDENDS = '#5e3d8f';
 const zoneFill = (z: BandZone) =>
-  z.kind === 'savings' ? SAVINGS_FILL[z.part as SavingsPart] ?? ZONE_FILL.savings
+  z.kind === 'property' ? PROPERTY_FILL[z.part as PropertyPart] ?? ZONE_FILL.property
+    : z.kind === 'savings' ? SAVINGS_FILL[z.part as SavingsPart] ?? ZONE_FILL.savings
     : z.kind === 'dividends' ? DIVIDEND_FILL[z.part as DividendPart] ?? ZONE_FILL.dividends
       : ZONE_FILL[z.kind];
 const zoneKey = (z: BandZone) => `${z.kind}-${z.part ?? ''}`;
@@ -92,6 +99,8 @@ function zoneTip(z: BandZone, pic: TaxBandPicture, money: (v: number) => string)
       if (z.kind === 'higher' && pic.taper && pic.taper.to > z.from) lines.push(`${money(pic.taper.from)} to ${money(pic.taper.to)}: ${taperRate(pic.taper)}, as the allowance tapers by £1 for every £2`);
       return lines;
     }
+    case 'propertyNil':
+    case 'property': return propertyTip(z, pic, money);
     case 'savingsNil':
     case 'savings': return savingsTip(z, pic, money);
     case 'dividendsNil':
@@ -115,6 +124,15 @@ function savingsTip(z: BandZone, pic: TaxBandPicture, money: (v: number) => stri
   }
 }
 
+function propertyTip(z: BandZone, pic: TaxBandPicture, money: (v: number) => string): string[] {
+  const amount = `${money(z.to - z.from)} of property income`;
+  if (z.part === 'allowance') return ['0% — Personal allowance', amount, 'The allowance left after other income'];
+  return [
+    `${formatRate(z.rate!)} — ${z.name}`, `${amount}, ${money(z.from)} to ${money(z.to)}`, `Tax: ${money((z.to - z.from) * z.rate!)}`,
+    pic.propertyRates ? 'Property rates from 2027/28 (ITA 2007 s11CA)' : 'At the main rates, after other income',
+  ];
+}
+
 function dividendTip(z: BandZone, pic: TaxBandPicture, money: (v: number) => string): string[] {
   const dt = pic.dividends!;
   const amount = `${money(z.to - z.from)} of dividends`;
@@ -127,6 +145,7 @@ function dividendTip(z: BandZone, pic: TaxBandPicture, money: (v: number) => str
 
 /** Short names above the bar. */
 const SAVINGS_SHORT: Record<SavingsPart, string> = { allowance: 'Allowance', starting: 'Starting rate', psa: 'Savings allowance', basic: 'Savings', higher: 'Savings', additional: 'Savings' };
+const PROPERTY_SHORT: Record<PropertyPart, string> = { allowance: 'Allowance', basic: 'Property', higher: 'Property', additional: 'Property' };
 const DIVIDEND_SHORT: Record<DividendPart, string> = { allowance: 'Allowance', dividendAllowance: 'Dividend allowance', ordinary: 'Dividends', upper: 'Dividends', additional: 'Dividends' };
 
 function PersonBar({ pic, money }: { pic: TaxBandPicture; money: (v: number) => string }) {
@@ -155,9 +174,11 @@ function PersonBar({ pic, money }: { pic: TaxBandPicture; money: (v: number) => 
     const w = x2 - x1;
     const mid = (x1 + x2) / 2;
     const dividend = z.kind === 'dividendsNil' || z.kind === 'dividends';
-    const col = z.kind === 'nil' ? HINT : dividend ? DIVIDENDS : z.kind === 'taxFree' ? '#0f6e56' : z.kind === 'savingsNil' || z.kind === 'savings' ? SAVINGS : '#2a2a26';
+    const property = z.kind === 'propertyNil' || z.kind === 'property';
+    const col = z.kind === 'nil' ? HINT : dividend ? DIVIDENDS : property ? PROPERTY : z.kind === 'taxFree' ? '#0f6e56' : z.kind === 'savingsNil' || z.kind === 'savings' ? SAVINGS : '#2a2a26';
     const pct = z.rate == null ? 'Tax-free' : formatRate(z.rate);
-    const name = z.kind === 'taxFree' ? '' : dividend ? DIVIDEND_SHORT[z.part as DividendPart] : z.part ? SAVINGS_SHORT[z.part as SavingsPart] : z.name;
+    const name = z.kind === 'taxFree' ? '' : dividend ? DIVIDEND_SHORT[z.part as DividendPart] : property ? PROPERTY_SHORT[z.part as PropertyPart]
+      : z.part ? SAVINGS_SHORT[z.part as SavingsPart] : z.name;
     return [
       w > 26 ? label('pct', pct, mid, A_PCT, 11, 600, col, 5) : null,
       w > 52 && name ? label('nm', name, mid, A_NM, 9, 400, col) : null,
@@ -228,7 +249,12 @@ function PersonBar({ pic, money }: { pic: TaxBandPicture; money: (v: number) => 
         )}
         {/* where savings interest starts: it is taxed after the other income */}
         {pic.savings && pic.savings.savingsIncome > 0 && (
-          <line data-edge="savings" x1={px(pic.nonSavingsTo)} x2={px(pic.nonSavingsTo)} y1={BAR_TOP - 4} y2={BAR_BOT + 4} stroke={SAVINGS} strokeOpacity={0.6} strokeWidth={1.5} />
+          <line data-edge="savings" x1={px(pic.propertyTo)} x2={px(pic.propertyTo)} y1={BAR_TOP - 4} y2={BAR_BOT + 4} stroke={SAVINGS} strokeOpacity={0.6} strokeWidth={1.5} />
+        )}
+
+        {/* where property income starts: it is taxed after other non-savings income */}
+        {pic.property && pic.property.propertyIncome > 0 && (
+          <line data-edge="property" x1={px(pic.nonSavingsTo)} x2={px(pic.nonSavingsTo)} y1={BAR_TOP - 4} y2={BAR_BOT + 4} stroke={PROPERTY} strokeOpacity={0.6} strokeWidth={1.5} />
         )}
 
         {zoneLabels}
@@ -264,12 +290,15 @@ function PersonBar({ pic, money }: { pic: TaxBandPicture; money: (v: number) => 
   );
 }
 
-function Legend({ taper, taxable, savings, dividends, free }: { taper: number | null | false; taxable: boolean; savings: boolean; dividends: boolean; free: boolean }) {
+function Legend({ taper, taxable, property, savings, dividends, free }: {
+  taper: number | null | false; taxable: boolean; property: boolean; savings: boolean; dividends: boolean; free: boolean;
+}) {
   const hatch = (line: string, fill: string) => ({ background: `repeating-linear-gradient(45deg, ${line} 0, ${line} 1.5px, transparent 0, transparent 4px), ${fill}` });
   return (
     <div className="mb-3.5 flex flex-wrap gap-4 text-[11px] text-ink-2">
       <span className="flex items-center gap-1.5"><span className="h-0.5 w-[18px]" style={{ background: GREEN }} />Total income</span>
       {taxable && <span className="flex items-center gap-1.5"><span className="w-[18px] border-t-2 border-dashed" style={{ borderColor: TAXABLE }} />Taxable income (dashed line)</span>}
+      {property && <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-3.5 rounded-sm" style={{ background: `linear-gradient(90deg, ${ZONE_FILL.propertyNil} 50%, ${ZONE_FILL.property} 50%)` }} />Property income (taxed after other income)</span>}
       {savings && <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-3.5 rounded-sm" style={{ background: `linear-gradient(90deg, ${ZONE_FILL.savingsNil} 50%, ${ZONE_FILL.savings} 50%)` }} />Savings interest (taxed after other income)</span>}
       {dividends && <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-3.5 rounded-sm" style={{ background: `linear-gradient(90deg, ${ZONE_FILL.dividendsNil} 50%, ${ZONE_FILL.dividends} 50%)` }} />Dividends (taxed after all other income)</span>}
       {free && <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-3.5 rounded-sm" style={hatch('#4a90a4', '#b8d9e3')} />Tax-free income</span>}
@@ -295,6 +324,7 @@ export function TaxBandChart({ year, rows, clients, k, avatar }: {
     <div>
       <Legend
         taper={legendTaper(pictures.map((x) => x.pic))}
+        property={pictures.some((x) => x.pic.property != null)}
         savings={pictures.some((x) => x.pic.zones.some((z) => z.kind === 'savingsNil' || z.kind === 'savings'))}
         dividends={pictures.some((x) => x.pic.dividends != null)}
         taxable={pictures.some((x) => x.pic.taxedTo < x.pic.gross - 0.005)}

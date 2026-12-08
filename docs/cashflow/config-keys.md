@@ -69,11 +69,11 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `property.basicRate` | Property basic rate | rate | 0% to 100% |  | Phase 3e: property income |
-| `property.higherRate` | Property higher rate | rate | 0% to 100% |  | Phase 3e: property income |
-| `property.additionalRate` | Property additional rate | rate | 0% to 100% |  | Phase 3e: property income |
-| `property.propertyAllowance` | Property allowance | £ a year | £0 to £100,000,000 | yes | Phase 3e: property income |
-| `property.rentARoomLimit` | Rent a Room limit | £ a year | £0 to £100,000,000 | yes | Phase 3e: property income |
+| `property.basicRate` | Property basic rate | rate | 0% to 100% |  | Income tax on property income |
+| `property.higherRate` | Property higher rate | rate | 0% to 100% |  | Income tax on property income |
+| `property.additionalRate` | Property additional rate | rate | 0% to 100% |  | Income tax on property income |
+| `property.propertyAllowance` | Property allowance | £ a year | £0 to £100,000,000 | yes | Income tax on property income |
+| `property.rentARoomLimit` | Rent a Room limit | £ a year | £0 to £100,000,000 | yes | Income tax on property income |
 
 ### Trading income
 

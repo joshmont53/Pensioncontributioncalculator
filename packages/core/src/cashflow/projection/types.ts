@@ -12,6 +12,8 @@ import type { NationalInsuranceResult, NationalInsuranceSettings } from '../tax/
 import type { DcPotParts } from '../dcPension/fund.js';
 import type { SavingsTaxResult, SavingsTaxSettings } from '../tax/savings.js';
 import type { DividendTaxResult, DividendTaxSettings } from '../tax/dividends.js';
+import type { PropertyTaxResult, PropertyTaxSettings } from '../tax/property.js';
+import type { AllowanceSplit } from '../tax/stacked.js';
 import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
 
@@ -45,8 +47,12 @@ export interface PersonTaxDetail {
   /** Income tax on dividends (FAT-76), when there are any; stacked above savings. */
   dividendTax?: DividendTaxResult;
   dividendTaxSettings?: DividendTaxSettings;
-  /** How the personal allowance was set against non-savings income, savings and dividends (ITA 2007 s25). */
-  personalAllowanceSplit: { nonSavings: number; savings: number; dividends: number };
+  /** Income tax on property income (FAT-79), when there is taxable property income; after other non-savings income, before savings. */
+  propertyTax?: PropertyTaxResult;
+  /** The property rates used: the main rates in 2026/27 and for Scottish taxpayers. */
+  propertyTaxSettings?: PropertyTaxSettings;
+  /** How the personal allowance was set against other non-savings income, property income, savings and dividends (ITA 2007 s25). */
+  personalAllowanceSplit: AllowanceSplit;
 }
 
 /** One asset (cash, ISA, GIA, pension, property, ...) for one year. */

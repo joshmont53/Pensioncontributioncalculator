@@ -157,17 +157,23 @@ begin
   set constraints all deferred;
   select * into rd from public.rental_details where income_id = rent.id;
   if rent.person_id is not null or rent.escalation_type <> 'rental'
-     or row(rd.property_asset_id, rd.void_months, rd.annual_expenses, rd.case_id) is distinct from row(btl.id, 1::numeric(4,2), 2400::numeric(14,2), c.id) then
+     or row(rd.property_asset_id, rd.void_months, rd.annual_expenses, rd.case_id, rd.rent_a_room) is distinct from row(btl.id, 1::numeric(4,2), 2400::numeric(14,2), c.id, false) then
     raise exception 'FAIL: rental income not saved';
   end if;
-  -- replaced: the setting's void months (null), no expenses
+  -- a room let in the home (FAT-79)
+  rent := public.save_income(rent.id, inc, jsonb_build_object('property_asset_id', btl.id, 'rent_a_room', true));
+  set constraints all immediate;
+  set constraints all deferred;
+  if not (select rent_a_room from public.rental_details where income_id = rent.id) then raise exception 'FAIL: rent_a_room not saved'; end if;
+  -- replaced: the setting's void months (null), no expenses, not rent-a-room
   rent := public.save_income(rent.id, inc || jsonb_build_object('amount', 1250), jsonb_build_object('property_asset_id', btl.id));
   set constraints all immediate;
   set constraints all deferred;
-  if (select row(i.amount, r.void_months, r.annual_expenses) from public.incomes i join public.rental_details r on r.income_id = i.id where i.id = rent.id)
-     is distinct from row(1250::numeric(14,2), null::numeric(4,2), 0::numeric(14,2)) then
+  if (select row(i.amount, r.void_months, r.annual_expenses, r.rent_a_room) from public.incomes i join public.rental_details r on r.income_id = i.id where i.id = rent.id)
+     is distinct from row(1250::numeric(14,2), null::numeric(4,2), 0::numeric(14,2), false) then
     raise exception 'FAIL: rental income not replaced';
   end if;
+  update public.rental_details set rent_a_room = true where income_id = rent.id;
 
   begin
     set constraints all deferred;
@@ -228,9 +234,9 @@ begin
      is distinct from row(250000::numeric(14,2), 0.025::numeric(9,6), 'buy_to_let'::text, 180000::numeric(14,2), '2015-03-20'::date, 6500::numeric(14,2), 2::bigint) then
     raise exception 'FAIL: property not copied correctly';
   end if;
-  if (select row(i.amount, i.person_id, a.name, a.case_id)
+  if (select row(i.amount, i.person_id, a.name, a.case_id, r.rent_a_room)
       from public.incomes i join public.rental_details r on r.income_id = i.id join public.assets a on a.id = r.property_asset_id where i.case_id = c2.id)
-     is distinct from row(1250::numeric(14,2), null::uuid, 'Flat 2'::text, c2.id) then
+     is distinct from row(1250::numeric(14,2), null::uuid, 'Flat 2'::text, c2.id, true) then
     raise exception 'FAIL: rent not copied to the copied property';
   end if;
 

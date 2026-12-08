@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { project } from '@calc/core/cashflow';
-import { incomeSourceRows, nonSavingsText } from '../src/app/cashflow/drilldown';
+import { incomeSourceRows, nonSavingsText, taxBandPicture } from '../src/app/cashflow/drilldown';
 import { rentalText } from '../src/app/cashflow/incomes';
 import { propertySummary } from '../src/app/cashflow/properties';
 import { fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeProperty, makeScenario, type FakeData } from './cashflow/fakeRepository';
@@ -208,6 +208,25 @@ describe('rental income', () => {
     expect(fake.db.incomes).toHaveLength(0);
   });
 
+  it('offers rent-a-room only for a main residence (FAT-79)', async () => {
+    const home = makeProperty(model, ann.id, { name: '3 Oak Road', propertyUse: 'main_residence' });
+    const fake = fakeRepository(data({ properties: [joint(), home] }));
+    renderCashFlow(`${at}/income`, fake);
+    fireEvent.click(within(await incomeSection()).getByRole('button', { name: 'Add income' }));
+    set('Type of income', 'rental');
+    set('Property', fake.db.properties[0].id);
+    expect(screen.queryByLabelText('Room in my home (a lodger)')).toBeNull();
+    set('Property', home.id);
+    fireEvent.click(screen.getByLabelText('Room in my home (a lodger)'));
+    set('Description (optional)', 'Lodger');
+    set('Amount (£)', '650');
+    fireEvent.click(within(form()).getByRole('button', { name: 'Add income' }));
+    await waitFor(() => expect(fake.db.incomes).toHaveLength(1));
+    expect(fake.db.incomes[0].rental).toMatchObject({ propertyAssetId: home.id, rentARoom: true });
+    const row = await within(await incomeSection()).findByRole('listitem', { name: /Lodger/ });
+    expect(row.textContent).toContain('a room in the owners’ home (rent-a-room)');
+  });
+
   it('only rent can rise with rental growth', async () => {
     renderCashFlow(`${at}/income`, data({ properties: [joint()] }));
     fireEvent.click(within(await incomeSection()).getByRole('button', { name: 'Add income' }));
@@ -226,13 +245,66 @@ describe('in the year drill-down', () => {
     { id: base.id, caseId: model.id, isBase: true }, { overrides: [] },
   ).years[0];
 
-  it('lists each owner’s share of the rental profit, taxed as non-savings income with no NI', () => {
+  it('lists each owner’s share of the rental profit, taxed as property income with no NI', () => {
     const y = run();
     expect(incomeSourceRows(y, [rent], [ann, bob]).map((r) => [r.personId, r.category, r.description, r.amount, r.treatment.label])).toEqual([
       [ann.id, 'Rental profit', '14 Mill Lane, Mill Lane rent (joint, 70% share)', 6_300, 'Income tax · property, no NI'],
       [bob.id, 'Rental profit', '14 Mill Lane, Mill Lane rent (joint, 30% share)', 2_700, 'Income tax · property, no NI'],
     ]);
-    expect(nonSavingsText(y, incomeSourceRows(y, [rent], [ann, bob]), ann.id)).toContain('Rental profit');
+    // property income is its own part of the bar (FAT-79), not in the non-savings sum: Ann's £6,300 all within her allowance
+    const rows = incomeSourceRows(y, [rent], [ann, bob]);
+    expect(nonSavingsText(y, rows, ann.id)).toBeNull();
+    const pic = taxBandPicture(y, rows, ann.id)!;
+    expect(pic.zones.map((z) => [z.kind, z.part, z.from])).toEqual([['propertyNil', 'allowance', 0]]);
+    expect(pic.zones[0].to).toBeCloseTo(6_300, 9);
+    expect(pic.propertyTo).toBeCloseTo(6_300, 9);
+    expect(pic.propertyRates).toBe(false);
+  });
+
+  it('taxes it after other income, in its own section of the tax card (FAT-79)', async () => {
+    // Ann: £30,000 salary, £17,430 taxable at 20% = £3,486; then her £6,300 of property income at 20% (the main rates in 2026/27) = £1,260
+    const salary = makeIncome(model, ann.id, { amount: 30_000, escalationType: 'none' });
+    renderCashFlow(`${at}/years/2026`, data({ properties: [house], incomes: [salary, rent] }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
+    const card = within(await screen.findByRole('region', { name: 'Total tax liability' }));
+    expect(card.getAllByText('Property income tax')).toHaveLength(2); // Ann and Bob
+    expect(card.getByText('£6,300 property income, taxed after the other income, at the main rates (the property rates start in 2027/28); no National Insurance')).toBeTruthy();
+    expect(card.getByText('Employment £30,000 = £30,000 non-savings income')).toBeTruthy();
+    expect(card.getAllByText('Tax on property income')).toHaveLength(2);
+    expect(card.getAllByText('£1,260')).toHaveLength(2); // the basic rate row and the section total
+    expect(card.getByText('£4,746')).toBeTruthy(); // total income tax for Ann
+
+    const bar = screen.getByRole('group', { name: 'Ann’s income and tax bands' });
+    expect(bar.querySelector('[data-edge="property"]')).toBeTruthy();
+    fireEvent.mouseMove(bar.querySelector('[data-zone="property"][data-part="basic"]')!);
+    expect(screen.getByRole('tooltip').textContent).toContain('£6,300 of property income, £30,000 to £36,300');
+    expect(screen.getByRole('tooltip').textContent).toContain('At the main rates, after other income');
+    expect(screen.getByText('Property income (taxed after other income)')).toBeTruthy();
+  });
+
+  it('from 2027/28, at the property rates', () => {
+    const salary = makeIncome(model, ann.id, { amount: 30_000, escalationType: 'none' });
+    const y = project(
+      { caseRecord: model, people: [ann, bob], profiles, incomes: [salary, rent], properties: [house] },
+      { id: base.id, caseId: model.id, isBase: true }, { overrides: [] },
+    ).years[1];
+    const pic = taxBandPicture(y, incomeSourceRows(y, [salary, rent], [ann, bob]), ann.id)!;
+    expect(pic.propertyRates).toBe(true);
+    expect(pic.zones.filter((z) => z.kind === 'property').map((z) => [z.name, z.rate, z.from])).toEqual([['Property basic rate', 0.24, 30_000]]);
+  });
+
+  it('shows rent covered by the property allowance as tax-free', () => {
+    // £50 a month, no voids or expenses: £600, all covered by Ann's £1,000 property allowance
+    const small = makeProperty(model, ann.id, { name: 'Garage' });
+    const garage = makeIncome(model, null, { incomeType: 'rental', amount: 50, frequency: 'monthly', escalationType: 'none', rental: { propertyAssetId: small.id, voidMonths: 0, annualExpenses: 0 } });
+    const y = project(
+      { caseRecord: model, people: [ann, bob], profiles, incomes: [garage], properties: [small] },
+      { id: base.id, caseId: model.id, isBase: true }, { overrides: [] },
+    ).years[0];
+    const pic = taxBandPicture(y, incomeSourceRows(y, [garage], [ann, bob]), ann.id)!;
+    expect(pic.property).toBeNull();
+    expect(pic.zones.map((z) => [z.kind, z.from, z.to])).toEqual([['taxFree', 0, 600]]);
+    expect(pic.taxFreeParts).toEqual([{ label: 'Property allowance', amount: 600 }]);
   });
 
   it('shows the profit in Income detail and the property on the Assets tab', async () => {

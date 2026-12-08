@@ -5,7 +5,7 @@ import {
   incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
   dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
-  propertyGrowthRate, rentalInYear,
+  propertyGrowthRate, rentalInYear, propertyReliefs, propertyTaxSettings,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -362,6 +362,18 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     };
     return years.map((y) => rentalInYear(r, y.year, 2026, rates));
   },
+  // the reliefs on £5,000 of rent and an £8,000 lodger, no expenses; and property income in each band above a salary, every year
+  propertyTax: (overrides) =>
+    resolve(overrides, LAST).years.map((y) => {
+      const reliefs = propertyReliefs(
+        { rentARoom: { receipts: 8_000, expenses: 0, shared: false }, other: { receipts: 5_000, expenses: 0 } },
+        { propertyAllowance: settingNumber(y, 'property.propertyAllowance'), rentARoomLimit: settingNumber(y, 'property.rentARoomLimit') },
+      ).profit;
+      const rules = { allowancesAgainstOtherIncomeFirst: settingFlag(y, 'incomeTax.allowancesAgainstOtherIncomeFirst') };
+      const taxes = [[20_000, 10_000], [45_000, 20_000], [110_000, 100_000]].map(([n, r]) =>
+        stackedIncomeTax({ nonSavingsIncome: n, propertyIncome: r, savingsIncome: 0, dividendIncome: 0 }, incomeTaxSettings(y), savingsTaxSettings(y), dividendTaxSettings(y), rules, propertyTaxSettings(y)).propertyTax!.tax);
+      return [reliefs, ...taxes];
+    }),
 };
 
 describe('which calculations use each setting', () => {

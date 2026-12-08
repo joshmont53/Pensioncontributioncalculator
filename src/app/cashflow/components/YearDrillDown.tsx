@@ -405,8 +405,11 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
   const it = d.incomeTax;
   const st = d.savingsTax;
   const dt = d.dividendTax;
+  const pt = d.propertyTax;
+  const ps = d.propertyTaxSettings;
+  const ownRates = Boolean(pt && ps && (ps.basicRate !== d.incomeTaxSettings.basicRate || ps.higherRate !== d.incomeTaxSettings.higherRate || ps.additionalRate !== d.incomeTaxSettings.additionalRate));
   const split = d.personalAllowanceSplit;
-  const elsewhere = [split.savings > 0 ? `${money(split.savings)} against savings` : '', split.dividends > 0 ? `${money(split.dividends)} against dividends` : ''].filter(Boolean).join(', ');
+  const elsewhere = [split.property > 0 ? `${money(split.property)} against property income` : '', split.savings > 0 ? `${money(split.savings)} against savings` : '', split.dividends > 0 ? `${money(split.dividends)} against dividends` : ''].filter(Boolean).join(', ');
   const psa = st?.personalSavingsAllowance ?? { allowance: 0, amount: 0 };
   const ni = d.nationalInsurance;
   const s = d.nationalInsuranceSettings;
@@ -437,7 +440,22 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
         <Row key={b.band} label={`${bandNames[b.band]} (${formatRate(b.rate)})`} note={`on ${money(b.amount)}`} value={money(b.tax)} />
       ))}
       {it.taxableIncome === 0 && nonSavings && <Row label="All within personal allowance" note="no income tax on non-savings income" dim value="—" />}
-      {st || dt ? <Row label="Tax on non-savings income" kind="total" value={money(it.tax)} /> : <Row label="Total income tax" kind="total" value={money(it.tax)} />}
+      {pt || st || dt ? <Row label="Tax on non-savings income" kind="total" value={money(it.tax)} /> : <Row label="Total income tax" kind="total" value={money(it.tax)} />}
+
+      {pt && (
+        <>
+          <SectionLabel>Property income tax</SectionLabel>
+          <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>
+            {money(pt.propertyIncome)} property income, taxed after the other income{ownRates ? ', at the property rates (ITA 2007 s11CA)' : ', at the main rates (the property rates start in 2027/28)'}; no National Insurance
+          </div>
+          {pt.personalAllowanceUsed > 0 && <Row label="Personal allowance (0%)" note={`on ${money(pt.personalAllowanceUsed)}`} dim value="—" />}
+          {pt.bands.filter((b) => b.amount > 0).map((b) => (
+            <Row key={b.band} label={`${ownRates ? 'Property ' + bandNames[b.band].toLowerCase() : bandNames[b.band]} (${formatRate(b.rate)})`} note={`on ${money(b.amount)}`} value={money(b.tax)} />
+          ))}
+          {pt.taxableProperty === 0 && <Row label="All within personal allowance" note="no income tax on property income" dim value="—" />}
+          <Row label="Tax on property income" kind="total" value={money(pt.tax)} />
+        </>
+      )}
 
       {st && (
         <>
@@ -469,7 +487,7 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
           <Row label="Tax on dividends" kind="total" value={money(dt.tax)} />
         </>
       )}
-      {(st || dt) && <Row label="Total income tax" kind="total" value={money(it.tax + (st?.tax ?? 0) + (dt?.tax ?? 0))} />}
+      {(pt || st || dt) && <Row label="Total income tax" kind="total" value={money(it.tax + (pt?.tax ?? 0) + (st?.tax ?? 0) + (dt?.tax ?? 0))} />}
 
       <SectionLabel>National Insurance</SectionLabel>
       {ni.class1.total > 0 && (
@@ -519,7 +537,7 @@ function TaxCards({ year, rows, clients, money, k }: { year: ProjectionYear; row
 
 function NetIncomeSummary({ year, money }: { year: ProjectionYear; money: (v: number) => string }) {
   const gross = yearCash(year).gross;
-  const incomeTax = year.people.reduce((t, p) => t + (p.taxDetail?.incomeTax.tax ?? 0) + (p.taxDetail?.savingsTax?.tax ?? 0) + (p.taxDetail?.dividendTax?.tax ?? 0), 0);
+  const incomeTax = year.people.reduce((t, p) => t + (p.taxDetail?.incomeTax.tax ?? 0) + (p.taxDetail?.propertyTax?.tax ?? 0) + (p.taxDetail?.savingsTax?.tax ?? 0) + (p.taxDetail?.dividendTax?.tax ?? 0), 0);
   const ni = year.people.reduce((t, p) => t + (p.taxDetail?.nationalInsurance.total ?? 0), 0);
   const net = gross - year.household.tax;
   const pct = (v: number) => (gross > 0 ? `${((v / gross) * 100).toFixed(1)}% of gross` : '');

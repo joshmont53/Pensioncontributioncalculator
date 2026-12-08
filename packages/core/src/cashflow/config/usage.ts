@@ -23,6 +23,7 @@ export const CONFIG_CONSUMERS = {
   cashAccount: 'Cash accounts: interest at the cash interest setting, for accounts without their own rate (FAT-73)',
   property: 'Property: value growth at the property growth setting, for properties without their own rate (FAT-78)',
   rentalIncome: 'Rental income: rental growth, and void months for rentals without their own figure (FAT-78)',
+  propertyTax: 'Income tax on property income: the property allowance, rent-a-room relief and the property rates (FAT-79)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
 
@@ -68,11 +69,11 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'dividends.ordinaryRate': { usedBy: ['dividendTax'], planned: [] },
   'dividends.upperRate': { usedBy: ['dividendTax'], planned: [] },
   'dividends.additionalRate': { usedBy: ['dividendTax'], planned: [] },
-  'property.basicRate': { usedBy: [], planned: ['Phase 3e: property income'] },
-  'property.higherRate': { usedBy: [], planned: ['Phase 3e: property income'] },
-  'property.additionalRate': { usedBy: [], planned: ['Phase 3e: property income'] },
-  'property.propertyAllowance': { usedBy: [], planned: ['Phase 3e: property income'] },
-  'property.rentARoomLimit': { usedBy: [], planned: ['Phase 3e: property income'] },
+  'property.basicRate': { usedBy: ['propertyTax'], planned: [] },
+  'property.higherRate': { usedBy: ['propertyTax'], planned: [] },
+  'property.additionalRate': { usedBy: ['propertyTax'], planned: [] },
+  'property.propertyAllowance': { usedBy: ['propertyTax'], planned: [] },
+  'property.rentARoomLimit': { usedBy: ['propertyTax'], planned: [] },
   'trading.tradingAllowance': { usedBy: ['tradingProfit'], planned: [] },
   'ni.primaryThreshold': { usedBy: ['nationalInsurance'], planned: [] },
   'ni.upperEarningsLimit': { usedBy: ['nationalInsurance'], planned: [] },

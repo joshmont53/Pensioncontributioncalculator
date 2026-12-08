@@ -1104,6 +1104,7 @@ export type Database = {
           owner_id: string
           property_asset_id: string
           property_category: string
+          rent_a_room: boolean
           updated_at: string
           void_months: number | null
         }
@@ -1117,6 +1118,7 @@ export type Database = {
           owner_id?: string
           property_asset_id: string
           property_category?: string
+          rent_a_room?: boolean
           updated_at?: string
           void_months?: number | null
         }
@@ -1129,6 +1131,7 @@ export type Database = {
           owner_id?: string
           property_asset_id?: string
           property_category?: string
+          rent_a_room?: boolean
           updated_at?: string
           void_months?: number | null
         }

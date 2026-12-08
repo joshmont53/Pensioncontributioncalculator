@@ -115,6 +115,8 @@ export const RentalDetailsSchema = z.object({
   voidMonths: z.number().nullable(),
   /** Allowable expenses a year, in the case's base-year money; they grow with the rent. */
   annualExpenses: z.number(),
+  /** Rooms let in the owner's own home (a lodger): rent-a-room relief (FAT-79). Only counts for a main residence. */
+  rentARoom: z.boolean(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -144,6 +146,7 @@ export const RentalDetailsInputSchema = z.object({
     .nullable()
     .default(null),
   annualExpenses: money('the expenses').default(0),
+  rentARoom: z.boolean().default(false),
 });
 
 /**

@@ -52,11 +52,16 @@ const data = {
       incomeType: 'rental', description: 'Flat 3 rent', amount: 1_100, frequency: 'monthly', escalationType: 'rental',
       rental: { propertyAssetId: id(13), voidMonths: 1, annualExpenses: 2_400 },
     }),
+    // and a lodger in their home (FAT-79): £600 a month, £3,600 each, inside each one's halved rent-a-room limit
+    makeIncome(model, null, {
+      incomeType: 'rental', description: 'Lodger', amount: 600, frequency: 'monthly', escalationType: 'rental',
+      rental: { propertyAssetId: id(14), voidMonths: 0, annualExpenses: 0, rentARoom: true },
+    }),
   ],
   // the home as joint tenants, and the buy-to-let as tenants in common
   properties: [
     makeProperty(model, ann.id, {
-      name: '12 Elm Road', propertyUse: 'main_residence', value: 650_000, purchasePrice: 395_000, purchaseDate: '2012-07-20', purchaseCosts: 18_000,
+      id: id(14), name: '12 Elm Road', propertyUse: 'main_residence', value: 650_000, purchasePrice: 395_000, purchaseDate: '2012-07-20', purchaseCosts: 18_000,
       jointTenancy: true, owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }],
     }),
     makeProperty(model, ann.id, {

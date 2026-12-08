@@ -23,12 +23,12 @@ const salary = (personId: string, amount: number): ProjectIncome => ({
   id: `s${++n}`, personId, incomeType: 'employment', description: null, amount, frequency: 'annual', startTaxYear: null, endTaxYear: null,
   escalationType: 'none', escalationRate: null, employment: { bonusAmount: 0 }, selfEmployment: null,
 });
-const rent = (propertyId: string, amount: number, over: Partial<ProjectIncome> & { voidMonths?: number | null; expenses?: number } = {}): ProjectIncome => {
-  const { voidMonths = null, expenses = 0, ...rest } = over;
+const rent = (propertyId: string, amount: number, over: Partial<ProjectIncome> & { voidMonths?: number | null; expenses?: number; rentARoom?: boolean } = {}): ProjectIncome => {
+  const { voidMonths = null, expenses = 0, rentARoom = false, ...rest } = over;
   return {
     id: `r${++n}`, personId: null, incomeType: 'rental', description: null, amount, frequency: 'monthly', startTaxYear: null, endTaxYear: null,
     escalationType: 'rental', escalationRate: null, employment: null, selfEmployment: null,
-    rental: { propertyAssetId: propertyId, voidMonths, annualExpenses: expenses }, ...rest,
+    rental: { propertyAssetId: propertyId, voidMonths, annualExpenses: expenses, rentARoom }, ...rest,
   };
 };
 const property = (id: string, owners: PropertyFacts['owners'], over: Partial<PropertyFacts> = {}): PropertyFacts => ({
@@ -55,15 +55,17 @@ describe('rent less voids and expenses, taxed with other income (FAT-78)', () =>
     const py = personIn(p, 2026, alex.id);
     const d = py.taxDetail!;
     expect(py.grossIncome).toBeCloseTo(39_000, 8);
-    // (30,000 + 9,000 − 12,570) × 20%
-    expect(d.incomeTax.tax).toBeCloseTo(26_430 * 0.2, 8);
+    // salary (30,000 − 12,570) × 20% = 3,486; the £9,000 profit is property income, at the main rates in 2026/27: £1,800
+    expect(d.incomeTax.tax).toBeCloseTo(17_430 * 0.2, 8);
+    expect(d.propertyTax!.tax).toBeCloseTo(1_800, 8);
     expect(d.nationalInsurance.total).toBeCloseTo(17_430 * 0.08, 8); // the salary only
     expect(py.netIncome).toBeCloseTo(39_000 - 5_286 - 1_394.4, 8);
     const line = year(p, 2026).lines.find((l) => l.id.startsWith('2026:income:rental:'))!;
     expect(line).toMatchObject({ personId: alex.id, propertyId: 'a', assetId: propertyAssetId('a'), label: 'Rental profit: Flat a' });
     expect(line.amount).toBeCloseTo(9_000, 8);
     expect(line.explanation).toContain('less £1,000.00 for 1 void month (the rental’s own figure), less £2,000.00 of expenses: profit £9,000.00');
-    expect(year(p, 2026).lines.find((l) => l.id === `2026:note:${alex.id}:rental-tax`)!.explanation).toContain('no National Insurance');
+    expect(year(p, 2026).lines.find((l) => l.id === `2026:tax:${alex.id}:property-tax`)!.explanation)
+      .toBe('On £9,000.00 of property income, at the main rates, after other income: £9,000.00 at 20%. No National Insurance on property income.');
   });
 
   it('2027/28: rent and expenses both rise 3% with rental growth', () => {
@@ -96,8 +98,9 @@ describe('split by the owners’ shares (FAT-78)', () => {
     const lines = year(p, 2026).lines.filter((l) => l.id.startsWith('2026:income:rental:'));
     expect(lines.map((l) => [l.personId, l.amount])).toEqual([[alex.id, 10_500], [jo.id, 4_500]]);
     expect(lines[0].explanation).toContain('Alex Smith’s 70% share');
-    // Alex: £70,500 − £12,570 = £57,930: £37,700 × 20% + £20,230 × 40%
-    expect(personIn(p, 2026, alex.id).taxDetail!.incomeTax.tax).toBeCloseTo(7_540 + 8_092, 8);
+    // Alex: salary £60,000 − £12,570 = £47,430: £37,700 × 20% + £9,730 × 40% = £11,432; the £10,500 share all at 40% = £4,200
+    expect(personIn(p, 2026, alex.id).taxDetail!.incomeTax.tax).toBeCloseTo(11_432, 8);
+    expect(personIn(p, 2026, alex.id).taxDetail!.propertyTax!.tax).toBeCloseTo(4_200, 8);
     expect(personIn(p, 2026, jo.id).tax).toBe(0);
     expect(personIn(p, 2026, jo.id).grossIncome).toBeCloseTo(4_500, 8);
     expect(year(p, 2026).household.externalIncome).toBeCloseTo(75_000, 8);
@@ -145,9 +148,12 @@ describe('one property business: profits and losses together, losses carried for
     expect(personIn(p, 2026, alex.id).grossIncome).toBeCloseTo(20_000, 8);
     expect(personIn(p, 2026, alex.id).taxDetail!.incomeTax.tax).toBeCloseTo(7_430 * 0.2, 8);
     expect(year(p, 2026).lines.find((l) => l.id === `2026:note:${alex.id}:rental-loss`)!.amount).toBeCloseTo(2_000, 8);
-    // 2027/28: £12,000 profit less the £2,000 loss: £10,000 taxed with the £20,000 salary
+    // 2027/28: £12,000 of rent with no expenses, so the property allowance gives £11,000 (FAT-79); less the £2,000 loss: £9,000
+    // at the 24% property basic rate, after the £20,000 salary (£1,486)
     expect(personIn(p, 2027, alex.id).grossIncome).toBeCloseTo(32_000, 8);
-    expect(personIn(p, 2027, alex.id).taxDetail!.incomeTax.tax).toBeCloseTo((30_000 - 12_570) * 0.2, 8);
+    expect(personIn(p, 2027, alex.id).taxDetail!.incomeTax.tax).toBeCloseTo(1_486, 8);
+    expect(personIn(p, 2027, alex.id).taxDetail!.propertyTax!.tax).toBeCloseTo(9_000 * 0.24, 8);
+    expect(year(p, 2027).lines.find((l) => l.id === `2027:note:${alex.id}:property-allowance`)!.amount).toBeCloseTo(1_000, 8);
     expect(year(p, 2027).lines.find((l) => l.id === `2027:note:${alex.id}:rental-loss-used`)!.amount).toBeCloseTo(2_000, 8);
   });
 
@@ -187,5 +193,71 @@ describe('rentalInYear', () => {
     // 10,800 − 10,800 × 1.5/12 − 1,200
     expect(rentalInYear(r, 2027, 2026, rates)).toMatchObject({ rent: 10_800, voids: 1_350, expenses: 1_200, profit: 8_250, voidSource: 'own' });
     expect(rentalInYear(r, 2028, 2026, rates).rent).toBe(0);
+  });
+});
+
+describe('the property allowance and rent-a-room relief in the projection (FAT-79)', () => {
+  const sole = (use: PropertyFacts['propertyUse'] = 'buy_to_let') => property('a', [{ personId: alex.id, share: 1 }], { propertyUse: use });
+  const tax = (p: Projection, id = alex.id, y = 2026) => personIn(p, y, id).taxDetail!;
+  const note = (p: Projection, what: string, id = alex.id, y = 2026) => year(p, y).lines.find((l) => l.id === `${y}:note:${id}:${what}`);
+
+  it('£1,200 of rent and no expenses: partial relief, £200 taxed at 20%', () => {
+    const p = run(facts([alex], [salary(alex.id, 30_000), rent('a', 100)], [sole()]));
+    expect(tax(p).propertyTax!.propertyIncome).toBeCloseTo(200, 8);
+    expect(tax(p).propertyTax!.tax).toBeCloseTo(40, 8);
+    expect(note(p, 'property-allowance')!.explanation).toBe('£1,200.00 of rent with £0.00 of expenses. The £1,000.00 property allowance gives partial relief: the rent less the allowance, with no expenses, as that\'s more than the expenses (ITTOIA 2005 s783BH). Taxable: £200.00.');
+    // cash received is the rent: gross income counts the whole £1,200
+    expect(personIn(p, 2026, alex.id).grossIncome).toBeCloseTo(31_200, 8);
+  });
+
+  it('£960 of rent: full relief, nothing taxed', () => {
+    const p = run(facts([alex], [salary(alex.id, 30_000), rent('a', 80)], [sole()]));
+    expect(tax(p).propertyTax).toBeUndefined();
+    expect(note(p, 'property-allowance')!.amount).toBeCloseTo(960, 8);
+  });
+
+  it('a lodger in the home: £7,200 with £500 of expenses, full rent-a-room relief', () => {
+    const p = run(facts([alex], [salary(alex.id, 30_000), rent('a', 600, { expenses: 500, rentARoom: true })], [sole('main_residence')]));
+    expect(tax(p).propertyTax).toBeUndefined();
+    expect(note(p, 'rent-a-room')!.amount).toBeCloseTo(6_700, 8);
+    expect(note(p, 'property-allowance')).toBeUndefined();
+  });
+
+  it('joint owners sharing a lodger’s rent: £3,750 each; £8,400 split 50/50 is £4,200 each, £450 taxed by the alternative method', () => {
+    const home = property('a', [{ personId: alex.id, share: 0.5 }, { personId: jo.id, share: 0.5 }], { propertyUse: 'main_residence' });
+    const p = run(facts([alex, jo], [rent('a', 700, { rentARoom: true })], [home]));
+    for (const id of [alex.id, jo.id]) {
+      expect(tax(p, id).propertyTax!.propertyIncome).toBeCloseTo(450, 8);
+      expect(note(p, 'rent-a-room', id)!.explanation).toContain('The limit is £3,750.00 (halved, as another owner has the rent too); the alternative method');
+    }
+  });
+
+  it('a room let in a buy-to-let isn’t rent-a-room: a warning, and the property allowance instead', () => {
+    const p = run(facts([alex], [salary(alex.id, 30_000), rent('a', 600, { description: 'Room', rentARoom: true })], [sole()]));
+    expect(p.warnings).toContain('A rental income (“Room”) is marked as a room in the owners’ home, but Flat a isn’t a main residence, so rent-a-room relief isn’t given.');
+    expect(note(p, 'rent-a-room')).toBeUndefined();
+    expect(tax(p).propertyTax!.propertyIncome).toBeCloseTo(6_200, 8);
+  });
+});
+
+describe('the property rates from 2027/28 (FAT-79)', () => {
+  // £45,000 salary, £20,000 rent with £5,000 of expenses rising 3% a year with the rent: 2027/28 profit £15,450.
+  // Salary: £32,430 taxable at 20%. Property from £32,430: £5,270 at 24% and £10,180 at 44%.
+  const f = (who: ProjectPerson) => facts([who], [salary(who.id, 45_000), rent('a', 20_000, { frequency: 'annual', expenses: 5_000 })], [property('a', [{ personId: who.id, share: 1 }])]);
+
+  it('England, Wales and Northern Ireland: the property rates, after the salary', () => {
+    const p = run(f(alex));
+    const d = personIn(p, 2027, alex.id).taxDetail!;
+    expect(d.incomeTax.tax).toBeCloseTo(6_486, 8);
+    expect(d.propertyTax!.bands.map((b) => [b.amount, b.rate])).toEqual([[5_270, 0.24], [expect.closeTo(10_180, 8), 0.44], [0, 0.49]]);
+    expect(d.propertyTax!.tax).toBeCloseTo(5_270 * 0.24 + 10_180 * 0.44, 8);
+    expect(year(p, 2027).lines.find((l) => l.id === `2027:tax:${alex.id}:property-tax`)!.explanation).toContain('at the property rates (ITA 2007 s11CA), after other income and before savings and dividends (s16A)');
+    expect(year(p, 2027).lines.find((l) => l.id === `2027:tax:${alex.id}:income-tax`)!.explanation).toContain('other than property income.');
+  });
+
+  it('a Scottish taxpayer: the main rates, as for their other income until Scottish tax is calculated', () => {
+    const scot = person('p1', 'Alex', { taxResidency: 'scotland' });
+    const d = personIn(run(f(scot)), 2027, scot.id).taxDetail!;
+    expect(d.propertyTax!.tax).toBeCloseTo(5_270 * 0.2 + 10_180 * 0.4, 8);
   });
 });

@@ -161,7 +161,7 @@ export function makeIncome(
       ? { incomeId: id, ownerId: OWNER, incomeType: 'self_employment', usesTradingAllowance: false, createdAt: t, updatedAt: t, ...selfEmployment }
       : null,
     rental: rental
-      ? { incomeId: id, ownerId: OWNER, caseId: c.id, incomeType: 'rental', propertyCategory: 'property', voidMonths: null, annualExpenses: 0, createdAt: t, updatedAt: t, ...rental }
+      ? { incomeId: id, ownerId: OWNER, caseId: c.id, incomeType: 'rental', propertyCategory: 'property', voidMonths: null, annualExpenses: 0, rentARoom: false, createdAt: t, updatedAt: t, ...rental }
       : null,
   };
 }
