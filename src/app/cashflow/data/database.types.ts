@@ -600,6 +600,122 @@ export type Database = {
         }
         Relationships: []
       }
+      contributions: {
+        Row: {
+          asset_id: string
+          case_id: string
+          client_id: string
+          created_at: string
+          employee_amount_is_net: boolean
+          employee_basis: string | null
+          employee_value: number | null
+          employer_basis: string | null
+          employer_value: number | null
+          employment_income_id: string | null
+          employment_type: string
+          end_tax_year: number | null
+          escalation_rate: number | null
+          escalation_type: string
+          frequency: string
+          id: string
+          method: string
+          owner_id: string
+          person_id: string
+          start_tax_year: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          case_id: string
+          client_id: string
+          created_at?: string
+          employee_amount_is_net?: boolean
+          employee_basis?: string | null
+          employee_value?: number | null
+          employer_basis?: string | null
+          employer_value?: number | null
+          employment_income_id?: string | null
+          employment_type?: string
+          end_tax_year?: number | null
+          escalation_rate?: number | null
+          escalation_type?: string
+          frequency?: string
+          id?: string
+          method: string
+          owner_id?: string
+          person_id: string
+          start_tax_year?: number | null
+          updated_at?: string
+        }
+        Update: {
+          asset_id?: string
+          case_id?: string
+          client_id?: string
+          created_at?: string
+          employee_amount_is_net?: boolean
+          employee_basis?: string | null
+          employee_value?: number | null
+          employer_basis?: string | null
+          employer_value?: number | null
+          employment_income_id?: string | null
+          employment_type?: string
+          end_tax_year?: number | null
+          escalation_rate?: number | null
+          escalation_type?: string
+          frequency?: string
+          id?: string
+          method?: string
+          owner_id?: string
+          person_id?: string
+          start_tax_year?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contributions_asset_id_case_id_fkey"
+            columns: ["asset_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "contributions_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "dc_pension_details"
+            referencedColumns: ["asset_id"]
+          },
+          {
+            foreignKeyName: "contributions_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "contributions_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "contributions_employment_link"
+            columns: ["employment_income_id", "employment_type"]
+            isOneToOne: false
+            referencedRelation: "incomes"
+            referencedColumns: ["id", "income_type"]
+          },
+          {
+            foreignKeyName: "contributions_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
       db_pensions: {
         Row: {
           annual_pension: number

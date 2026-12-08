@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  ASSUMPTION_SCOPES, CASE_STATUSES, CERTAINTIES, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES, IncomeSaveSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema,
+  ASSUMPTION_SCOPES, CASE_STATUSES, CERTAINTIES, CONTRIBUTION_BASES, CONTRIBUTION_ESCALATION_TYPES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES, IncomeSaveSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema,
   PersonCreateSchema, PersonUpdateSchema, RELATIONSHIP_TYPES, RelationshipCreateSchema,
   RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioUpdateSchema, SEXES, TAX_RESIDENCIES,
   taxYearLabel, taxYearOf,
@@ -46,10 +46,13 @@ describe('tax year helpers', () => {
 
 describe('allowed values match the database check constraints', () => {
   const dir = join(__dirname, '..', 'supabase', 'migrations');
-  const sql = readdirSync(dir).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+  // the incomes lists; contributions (FAT-82) has its own lists, checked below
+  const CONTRIBUTIONS = '20261208130000_contributions.sql';
+  const sql = readdirSync(dir).filter((f) => f !== CONTRIBUTIONS).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+  const contributionsSql = readFileSync(join(dir, CONTRIBUTIONS), 'utf8');
   // the latest definition: a later migration can widen a list (e.g. escalation_type, FAT-78)
-  const listFor = (column: string) => {
-    const m = [...sql.matchAll(new RegExp(`check\\s*\\(\\s*${column}\\s+in\\s*\\(([^)]*)\\)`, 'g'))].at(-1);
+  const listFor = (column: string, from = sql) => {
+    const m = [...from.matchAll(new RegExp(`check\\s*\\(\\s*${column}\\s+in\\s*\\(([^)]*)\\)`, 'g'))].at(-1);
     if (!m) throw new Error(`no check constraint found for ${column}`);
     return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
   };
@@ -66,6 +69,15 @@ describe('allowed values match the database check constraints', () => {
     ['certainty', CERTAINTIES],
   ])('%s', (column, values) => {
     expect(listFor(column)).toEqual([...values]);
+  });
+  it.each([
+    ['method', CONTRIBUTION_METHODS],
+    ['employee_basis', CONTRIBUTION_BASES],
+    ['employer_basis', CONTRIBUTION_BASES],
+    ['frequency', CONTRIBUTION_FREQUENCIES],
+    ['escalation_type', CONTRIBUTION_ESCALATION_TYPES],
+  ])('contributions %s', (column, values) => {
+    expect(listFor(column, contributionsSql)).toEqual([...values]);
   });
 });
 

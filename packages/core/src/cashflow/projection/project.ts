@@ -20,11 +20,16 @@
 //                as non-savings income with no NI; tax-free cash isn't taxed
 //   5. tax       income tax on non-savings income (FAT-57) and on savings
 //                interest (FAT-72), and National Insurance (FAT-58), per person
+//                Pension contributions (FAT-82): salary sacrifice lowers pay for
+//                tax and NI, net pay lowers it for income tax
 //   6. surplus   net income less outgoings (none until Phase 4), less interest
-//                left in cash accounts, goes into the
+//                left in cash accounts, less the client's own pension
+//                contributions (net pay, relief at source), goes into the
 //                person's cash reserve; a shortfall comes out of it, and what
 //                it can't cover is shown as unfunded
-//   7. closing   and, in a client's final year, their reserve and DC pensions
+//   7. closing   pension contributions go into the pots at the end of the
+//                year (FAT-82), with the employer's and the provider's top-up;
+//                and, in a client's final year, their reserve and DC pensions
 //                pass to the surviving client, and their share of a cash
 //                account to the other owners or the survivor (estate rules, the tax on
 //                inherited pensions and IHT from Phase 8)
@@ -37,6 +42,7 @@ import { resolveConfig, type OverrideRow } from '../config/resolve.js';
 import { cpiDeflator, escalationFactor, incomeInYear, ratesFromConfig, type RateLookup } from '../escalation.js';
 import { onsAgeAtDeath } from '../lifeExpectancy/index.js';
 import { formatMoney } from '../money.js';
+import { pensionContributionsYear, type ContributionFacts, type ContributionYear, type EmploymentPay, type PensionContributionsYear } from '../contributions/pension.js';
 import type { Case } from '../schemas/cases.js';
 import type { EmploymentDetails, IncomeType, IncomeWithDetails, RentalDetails, SelfEmploymentDetails } from '../schemas/incomes.js';
 import type { Person } from '../schemas/people.js';
@@ -71,7 +77,7 @@ import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
 import { section24Relief, type Section24Result } from '../property/section24.js';
 import type { CashOwner } from '../schemas/cashAccounts.js';
 import { nationalInsurance, nationalInsuranceSettings } from '../tax/nationalInsurance.js';
-import { settingFlag, settingNumber } from '../tax/settings.js';
+import { settingFlag, settingNumber, settingNumberOrNull } from '../tax/settings.js';
 import { tradingProfit } from '../tax/tradingAllowance.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 import { buildTimeline, type Timeline } from '../timeline.js';
@@ -108,6 +114,8 @@ export interface CaseFacts {
   cashAccounts?: readonly CashAccountFacts[];
   /** Properties (FAT-78); none if left out. Their rental incomes are in `incomes`. */
   properties?: readonly PropertyFacts[];
+  /** Pension contributions into DC pensions (FAT-82); none if left out. */
+  contributions?: readonly ContributionFacts[];
 }
 
 /**
@@ -159,6 +167,8 @@ interface PersonPlan {
   dbPensions: DbPensionPlan[];
   annuities: AnnuityFacts[];
   dcPensions: DcPensionFacts[];
+  /** Pension contributions into their own DC pensions (FAT-82). */
+  contributions: ContributionFacts[];
 }
 
 /** A property as the projection runs: its value and owners at the end of last year, and its rental incomes (FAT-78). */
@@ -210,6 +220,51 @@ function reliefLines(year: number, personId: string, r: PropertyReliefResult): A
       explanation: `${formatMoney(pa.receipts)} of rent with ${formatMoney(pa.expenses)} of expenses. The ${formatMoney(pa.allowance)} property allowance gives ${ALLOWANCE_WORDS[pa.method]}, as that's more than the expenses (ITTOIA 2005 ${pa.method === 'full' ? 's783BF' : 's783BH'}). Taxable: ${formatMoney(pa.profit)}.`,
     });
   }
+  return lines;
+}
+
+const CONTRIBUTION_METHOD_WORDS: Record<ContributionYear['method'], string> = {
+  salary_sacrifice: 'salary sacrifice', net_pay: 'net pay', relief_at_source: 'relief at source', employer_only: 'employer only',
+};
+
+/** How a pension contribution was made up (FAT-82). */
+function contributionText(c: ContributionYear): string {
+  const parts: string[] = [];
+  if (c.sacrificed > 0) parts.push(`${formatMoney(c.sacrificed)} of salary given up, paid in by the employer`);
+  if (c.method === 'net_pay' && c.employee > 0) parts.push(`${formatMoney(c.employee)} from pay before income tax`);
+  if (c.method === 'relief_at_source' && c.employee > 0) {
+    parts.push(`${formatMoney(c.clientPays)} paid by the client${c.topUp > 0 ? ` plus ${formatMoney(c.topUp)} of basic rate tax added by the provider` : ''}`);
+  }
+  const employer = c.employer - c.sacrificed;
+  if (employer > 0) parts.push(`${formatMoney(employer)} from the employer`);
+  const unrelieved = c.method !== 'salary_sacrifice' && c.unrelieved > 0 ? ` ${formatMoney(c.unrelieved)} of it is over the tax relief limit, so gets no relief.` : '';
+  return `${CONTRIBUTION_METHOD_WORDS[c.method][0].toUpperCase()}${CONTRIBUTION_METHOD_WORDS[c.method].slice(1)}: ${parts.join('; ')}. Paid in at the end of the year.${unrelieved}`;
+}
+
+/** Notes on a person's pension contributions for the year: net pay relief, NI on salary sacrifice over the cap, and the relief limit (FAT-82). */
+function contributionNotes(year: number, person: ProjectPerson, cy: PensionContributionsYear): AuditLine[] {
+  const personId = person.id;
+  const lines: AuditLine[] = [];
+  if (cy.netPayRelief > 0) {
+    lines.push({
+      id: `${year}:note:${personId}:net-pay`, category: 'note', personId, amount: cy.netPayRelief, label: 'Net pay pension contributions',
+      explanation: `Taken off pay before income tax (FA 2004 s193), so relieved at the highest rate paid. National Insurance is still on the full pay.`,
+    });
+  }
+  const overCap = [...cy.payForNi].reduce((t, [job, ni]) => t + ni - (cy.payForTax.get(job) ?? 0), 0);
+  if (overCap > 0) {
+    lines.push({
+      id: `${year}:note:${personId}:salary-sacrifice-ni`, category: 'note', personId, amount: overCap, label: 'Salary sacrifice over the NI cap',
+      explanation: `From 6 April 2029 only the first part of salary sacrifice each year is free of National Insurance (the cap setting, per job); ${formatMoney(overCap)} is charged NI as pay. Income tax is still on the lower pay.`,
+    });
+  }
+  if (cy.reliefAtSourceGross > 0) {
+    lines.push({
+      id: `${year}:note:${personId}:relief-at-source`, category: 'note', personId, amount: cy.reliefAtSourceGross, label: 'Relief at source pension contributions',
+      explanation: `${formatMoney(cy.reliefAtSourceGross)} gross given basic rate relief by the provider (FA 2004 s192). Higher and additional rate relief, through the tax bands, comes with FAT-83.`,
+    });
+  }
+  cy.warnings.forEach((text, k) => lines.push({ id: `${year}:note:${personId}:contribution-limit:${k}`, category: 'note', personId, amount: 0, label: 'Pension contribution relief limit', explanation: text }));
   return lines;
 }
 
@@ -284,7 +339,7 @@ function plan(facts: CaseFacts, warnings: string[]): PersonPlan[] {
     const override = facts.profiles.find((pr) => pr.personId === person.id)?.ageAtDeath ?? null;
     const ons = person.dateOfBirth && person.sex ? onsAgeAtDeath(person.dateOfBirth, person.sex, c.valuationDate) : null;
     const ageAtDeath = !person.dateOfBirth ? null : override != null ? { age: override, source: 'adviser' as const } : ons ? { age: ons.ageAtDeath, source: 'ons' as const } : null;
-    return { person, ageAtDeath, spa: person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null, incomes: [], statePension: null, dbPensions: [], annuities: [], dcPensions: [] };
+    return { person, ageAtDeath, spa: person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null, incomes: [], statePension: null, dbPensions: [], annuities: [], dcPensions: [], contributions: [] };
   });
 
   const byId = new Map(plans.map((p) => [p.person.id, p]));
@@ -355,6 +410,18 @@ function plan(facts: CaseFacts, warnings: string[]): PersonPlan[] {
     }
   }
 
+  // pension contributions (FAT-82): into a client's own projected pot
+  for (const c of facts.contributions ?? []) {
+    const owner = byId.get(c.personId);
+    if (!owner || !owner.person.isClient) {
+      warnings.push(`A pension contribution belongs to someone who isn’t a client, has died or has been archived, so it isn’t projected.`);
+    } else if (!owner.dcPensions.some((d) => d.id === c.assetId)) {
+      warnings.push(`A pension contribution of ${fullName(owner.person)}’s goes into a pension that isn’t projected, so it’s left out.`);
+    } else {
+      owner.contributions.push(c);
+    }
+  }
+
   for (const p of plans.filter((x) => x.person.isClient)) {
     if (!p.person.dateOfBirth) {
       warnings.push(`${fullName(p.person)} has no date of birth, so their life expectancy and State Pension age aren’t known: they are modelled to the end of the projection and National Insurance is charged every year.`);
@@ -372,35 +439,52 @@ const NO_EARNINGS: Earnings = { employment: 0, selfEmployedProfits: 0 };
 function personYear(
   p: PersonPlan, year: number, age: number | null, base: number, rates: RateLookup, cfg: Parameters<typeof incomeTaxSettings>[0], lines: AuditLine[],
   pensions: PensionIncome, savings: SavingsIncome, rental: RentalIncome = NO_RENTAL, section24Bf = 0,
-): { py: PersonYear; earnings: Earnings; section24CarriedForward: number } {
+): { py: PersonYear; earnings: Earnings; section24CarriedForward: number; contributions: PensionContributionsYear } {
   const personId = p.person.id;
-  const amounts = p.incomes
-    .map((income) => ({ income, total: incomeInYear(income, year, base, rates).total }))
-    .filter((a) => a.total > 0);
-  if (amounts.length === 0 && pensions.taxable <= 0 && pensions.taxFree <= 0 && savings.taxable <= 0 && savings.taxFree <= 0 && rental.profit <= 0) {
+  const inYear = p.incomes.map((income) => ({ income, amount: incomeInYear(income, year, base, rates) }));
+  const amounts = inYear.map(({ income, amount }) => ({ income, total: amount.total })).filter((a) => a.total > 0);
+  // pension contributions (FAT-82), from each employment's pay this year
+  const jobPay = new Map<string, EmploymentPay>(
+    inYear.filter(({ income }) => income.incomeType === 'employment').map(({ income, amount }) => [income.id, { salary: amount.regular, bonus: amount.bonus }]),
+  );
+  const tradingIncomes = amounts.filter((a) => a.income.incomeType === 'self_employment').map((a) => ({ amount: a.total, usesTradingAllowance: a.income.selfEmployment?.usesTradingAllowance ?? false }));
+  const tradingAllowance = settingNumber(cfg, 'trading.tradingAllowance');
+  const contrib = pensionContributionsYear(
+    p.contributions, year, base, rates, jobPay,
+    tradingProfit(tradingIncomes, tradingAllowance).profit + amounts.filter((a) => a.income.incomeType === 'partnership').reduce((t, a) => t + a.total, 0),
+    {
+      basicRate: settingNumber(cfg, 'incomeTax.basicRate'),
+      reliefBasicAmount: settingNumber(cfg, 'pensions.reliefBasicAmount'),
+      salarySacrificeNiCap: settingNumberOrNull(cfg, 'ni.salarySacrificeNicExemptCap'),
+    },
+  );
+  const sacrificed = (incomeId: string) => contrib.contributions.filter((c) => c.employmentIncomeId === incomeId).reduce((t, c) => t + c.sacrificed, 0);
+  if (amounts.length === 0 && contrib.contributions.length === 0 && pensions.taxable <= 0 && pensions.taxFree <= 0 && savings.taxable <= 0 && savings.taxFree <= 0 && rental.profit <= 0) {
     lines.push(...pensions.lines, ...savings.lines, ...rental.lines);
     // no profits or income: any finance costs wait for a later year (FAT-80)
-    return { py: { personId, age, alive: true, grossIncome: 0, tax: 0, netIncome: 0 }, earnings: NO_EARNINGS, section24CarriedForward: section24Bf + rental.financeCosts };
+    return { py: { personId, age, alive: true, grossIncome: 0, tax: 0, netIncome: 0 }, earnings: NO_EARNINGS, section24CarriedForward: section24Bf + rental.financeCosts, contributions: contrib };
   }
 
   for (const { income, total } of amounts) {
+    const given = income.incomeType === 'employment' ? sacrificed(income.id) : 0;
     lines.push({
-      id: `${year}:income:${income.id}`, category: 'income', personId, incomeId: income.id, amount: total,
+      id: `${year}:income:${income.id}`, category: 'income', personId, incomeId: income.id, amount: total - given,
       label: `${INCOME_WORDS[income.incomeType]}${income.description ? `: ${income.description}` : ''}`,
-      explanation: incomeText(income, year, base, rates),
+      explanation: incomeText(income, year, base, rates) + (given > 0 ? `, less ${formatMoney(given)} given up by salary sacrifice for a pension contribution: ${formatMoney(total - given)}` : ''),
     });
   }
   lines.push(...pensions.lines, ...savings.lines, ...rental.lines);
   const sum = (types: readonly IncomeType[]) => amounts.filter((a) => types.includes(a.income.incomeType)).reduce((t, a) => t + a.total, 0);
-  const employment = amounts.filter((a) => a.income.incomeType === 'employment').map((a) => a.total);
-  const trading = tradingProfit(
-    amounts.filter((a) => a.income.incomeType === 'self_employment').map((a) => ({ amount: a.total, usesTradingAllowance: a.income.selfEmployment?.usesTradingAllowance ?? false })),
-    settingNumber(cfg, 'trading.tradingAllowance'),
-  );
+  // employment pay after salary sacrifice (FAT-82); NI is on it plus any sacrifice over the NI cap, job by job
+  const jobs = amounts.filter((a) => a.income.incomeType === 'employment');
+  const employment = jobs.map((a) => contrib.payForTax.get(a.income.id) ?? a.total);
+  const employmentForNi = jobs.map((a) => contrib.payForNi.get(a.income.id) ?? a.total);
+  const trading = tradingProfit(tradingIncomes, tradingAllowance);
   const partnership = sum(['partnership']);
   // rental profit is property income, taxed after other non-savings income (FAT-79); a loss adds nothing (it's carried forward)
-  const nonSavingsIncome = employment.reduce((t, e) => t + e, 0) + trading.profit + partnership + sum(['other_taxable']) + pensions.taxable;
-  const grossIncome = amounts.reduce((t, a) => t + a.total, 0) + pensions.taxable + pensions.taxFree + savings.taxable + savings.taxFree + Math.max(0, rental.profit);
+  // net pay contributions come off employment income before income tax (FA 2004 s193)
+  const nonSavingsIncome = employment.reduce((t, e) => t + e, 0) - contrib.netPayRelief + trading.profit + partnership + sum(['other_taxable']) + pensions.taxable;
+  const grossIncome = amounts.reduce((t, a) => t + a.total, 0) - jobs.reduce((t, a) => t + sacrificed(a.income.id), 0) + pensions.taxable + pensions.taxFree + savings.taxable + savings.taxFree + Math.max(0, rental.profit);
 
   const dividends = sum(['company_dividend']);
   const itSettings = incomeTaxSettings(cfg);
@@ -419,7 +503,7 @@ function personYear(
   const st = stacked.savingsTax;
   const dt = stacked.dividendTax;
   const niSettings = nationalInsuranceSettings(cfg);
-  const ni = nationalInsurance({ taxYear: year, employmentEarnings: employment, class4Profits: trading.profit + partnership, statePensionAge: p.spa }, niSettings);
+  const ni = nationalInsurance({ taxYear: year, employmentEarnings: employmentForNi, class4Profits: trading.profit + partnership, statePensionAge: p.spa }, niSettings);
   // Section 24 (FAT-80): a tax reduction on residential finance costs, at the basic rate (the property basic rate from
   // 2027/28), on the lowest of the costs, the property profits and adjusted total income; never more than the tax due
   let s24: Section24Result | null = null;
@@ -474,8 +558,10 @@ function personYear(
         personalAllowanceSplit: stacked.personalAllowance,
       },
     },
-    earnings: { employment: employment.reduce((t, e) => t + e, 0), selfEmployedProfits: trading.profit + partnership },
+    // earnings for State Pension qualifying years: what NI is charged on
+    earnings: { employment: employmentForNi.reduce((t, e) => t + e, 0), selfEmployedProfits: trading.profit + partnership },
     section24CarriedForward: s24?.carriedForward ?? 0,
+    contributions: contrib,
   };
 }
 
@@ -793,6 +879,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   }
   /** Each person's rental losses carried forward (ITA 2007 s118). */
   const rentalLosses = new Map<string, number>();
+  // people already warned that their pension contributions go over the relief limit (FAT-82)
+  const contributionWarned = new Set<string>();
   /** Each person's finance costs not yet relieved under Section 24 (ITTOIA 2005 s274AA(4)), from their profile at the start (FAT-80). */
   const section24Bf = new Map(plans.map((p) => [p.person.id, choices.facts.profiles.find((x) => x.personId === p.person.id)?.section24FinanceCostsBf ?? 0]));
   const cappedPlans = new Set<string>();
@@ -1108,6 +1196,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     }
 
     // flows and tax
+    // each person's pension contributions this year (FAT-82), for their cash reserve and pots
+    const contributionsByPerson = new Map<string, PensionContributionsYear>();
     const people: PersonYear[] = plans.map((p) => {
       if (!isAlive(p, year)) return { personId: p.person.id, age: null, alive: false, grossIncome: 0, tax: 0, netIncome: 0 };
       const sp = statePensionYear(p, year, settingsFor, rates);
@@ -1134,7 +1224,15 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
       if (options) rentalLosses.set(id, chosen!.r.lossCarriedForward);
       section24Bf.set(id, chosen!.res.section24CarriedForward);
-      const { py, earnings } = chosen!.res;
+      const { py, earnings, contributions: cy } = chosen!.res;
+      if (cy.contributions.length > 0) {
+        contributionsByPerson.set(id, cy);
+        lines.push(...contributionNotes(year, p.person, cy));
+        if (cy.warnings.length > 0 && !contributionWarned.has(id)) {
+          contributionWarned.add(id);
+          warnings.push(`${fullName(p.person)}’s pension contributions are more than the tax relief allows from ${taxYearLabel(year)}: see that year’s notes.`);
+        }
+      }
       accrueStatePension(p, year, earnings, cfg, lines);
       const m = mpaa.get(p.person.id);
       return m && taxYearOf(m.triggeredOn) <= year ? { ...py, mpaa: m } : py;
@@ -1167,12 +1265,14 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       // savings interest is income, but stays in the cash accounts
       const interest = savingsIncome.get(p.person.id);
       const kept = interest ? interest.taxable + interest.taxFree : 0;
-      const net = py.netIncome - kept - outgoings;
+      // the client's own pension contributions (net pay, relief at source net of the top-up) come out of take-home pay (FAT-82)
+      const paid = contributionsByPerson.get(p.person.id)?.clientPays ?? 0;
+      const net = py.netIncome - kept - outgoings - paid;
       const contributions = Math.max(0, net);
       const withdrawals = Math.min(opening, Math.max(0, -net));
       unfundedShortfall += Math.max(0, -net) - withdrawals;
       assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: 0, transfersOut: 0, closing: opening + contributions - withdrawals });
-      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${kept > 0 ? `, other than the ${formatMoney(kept)} of interest left in cash accounts,` : ''} saved in the cash reserve.` });
+      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${kept > 0 ? `, other than the ${formatMoney(kept)} of interest left in cash accounts,` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''} saved in the cash reserve.` });
       if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
     }
 
@@ -1183,6 +1283,11 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const rate = dcGrowthRate(f, year, rates);
       const charge = f.annualCharge ?? 0;
       const parts: DcPotParts = growDcPot({ crystallised: pot.crystallised, uncrystallised: pot.uncrystallised }, rate, charge, draws.get(pot.assetId)?.flows);
+      // contributions go in at the end of the year, uncrystallised (FAT-82); not into an inherited pot
+      const paidIn = pot.inheritedFrom ? [] : (contributionsByPerson.get(pot.holder.person.id)?.contributions ?? []).filter((c) => c.assetId === f.id && c.total > 0);
+      const contributed = paidIn.reduce((t, c) => t + c.total, 0);
+      parts.uncrystallised.contributions += contributed;
+      parts.uncrystallised.closing += contributed;
       const t = dcPotTotals(parts);
       const holder = pot.holder.person;
       const label = pot.inheritedFrom ? `${f.provider} (inherited from ${fullName(pot.inheritedFrom.person)})` : f.provider;
@@ -1208,6 +1313,12 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         label: `Growth: ${label}`,
         explanation: `${percent(rate)} (${source}) on ${formatMoney(invested)}${t.withdrawals > 0 ? `, the fund after ${formatMoney(t.withdrawals)} taken at the start of the year` : ''}.`,
       });
+      for (const c of paidIn) {
+        lines.push({
+          id: `${year}:asset:${pot.assetId}:contribution:${c.contributionId}`, category: 'asset', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: c.total,
+          label: `Pension contribution: ${label}`, explanation: contributionText(c),
+        });
+      }
       if (t.charges > 0) {
         lines.push({
           id: `${year}:asset:${pot.assetId}:charges`, category: 'asset', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: t.charges,
@@ -1333,6 +1444,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         tax: sum(people, (p) => p.tax),
         outgoings: 0,
         assetContributions: sum(assets, (a) => a.contributions),
+        externalContributions: sum([...contributionsByPerson.values()], (c) => c.fromOthers),
         assetWithdrawals: sum(assets, (a) => a.withdrawals),
         newBorrowing: 0,
         unfundedShortfall,

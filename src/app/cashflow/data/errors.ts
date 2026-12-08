@@ -57,6 +57,12 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   // FAT-68 DC withdrawal plans (20261207020000_dc_withdrawal_plans.sql)
   scenario_events_dc_withdrawal: 'A withdrawal plan needs its pension and a start age from 40 to 100.',
   scenario_events_dc_pension_fkey: 'That pension isn’t in this case, or has been deleted.',
+  // FAT-82 pension contributions (20261208130000_contributions.sql)
+  contributions_employment_link:
+    'This employment has pension contributions paid through it. Remove them, or link them to another employment, first.',
+  contributions_pot_owner: 'Contributions go into the contributor’s own pension.',
+  contributions_employment_owner: 'Choose one of the contributor’s own employments.',
+  contributions_needs_employment: 'Choose the employment it’s paid through.',
   // FAT-67 assets (20261207010000_assets.sql)
   dc_pension_details_crystallised: 'The crystallised amount can’t be more than the fund value.',
   asset_ownership_total: 'The owners’ shares must add up to 100%.',

@@ -19,6 +19,7 @@ import {
   StatePensionSaveSchema, type StatePension, type StatePensionSave,
   DbPensionSaveSchema, type DbPension, type DbPensionSave,
   AnnuitySaveSchema, type Annuity, type AnnuitySave,
+  ContributionSaveSchema, type Contribution, type ContributionSave,
   DcPensionSaveSchema, type DcPension, type DcPensionSave,
   CashAccountSaveSchema, type CashAccount, type CashAccountSave,
   PropertySaveSchema, type Property, type PropertySave,
@@ -232,6 +233,7 @@ export interface FakeData {
   statePensions?: StatePension[];
   dbPensions?: DbPension[];
   annuities?: Annuity[];
+  contributions?: Contribution[];
   dcPensions?: DcPension[];
   cashAccounts?: CashAccount[];
   properties?: Property[];
@@ -243,6 +245,15 @@ function check<T>(schema: { safeParse: (v: unknown) => { success: true; data: T 
   const r = schema.safeParse(v);
   if (!r.success) throw toRepositoryError(r.error);
   return r.data;
+}
+
+export function makeContribution(c: { id: string; clientId: string }, over: Partial<Contribution> & Pick<Contribution, 'personId' | 'assetId' | 'method'>): Contribution {
+  const t = new Date().toISOString();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, employmentIncomeId: null, employeeBasis: null, employeeValue: null, employeeAmountIsNet: false,
+    employerBasis: null, employerValue: null, frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'none', escalationRate: null,
+    createdAt: t, updatedAt: t, ...over,
+  };
 }
 
 export function fakeRepository(initial: FakeData = {}) {
@@ -258,6 +269,7 @@ export function fakeRepository(initial: FakeData = {}) {
     statePensions: [...(initial.statePensions ?? [])],
     dbPensions: [...(initial.dbPensions ?? [])],
     annuities: [...(initial.annuities ?? [])],
+    contributions: [...(initial.contributions ?? [])],
     dcPensions: [...(initial.dcPensions ?? [])],
     cashAccounts: [...(initial.cashAccounts ?? [])],
     properties: [...(initial.properties ?? [])],
@@ -536,6 +548,10 @@ export function fakeRepository(initial: FakeData = {}) {
       delete: vi.fn(async (id: string) => {
         const i = db.incomes.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        // like the database's contributions_employment_link
+        if (db.contributions.some((x) => x.employmentIncomeId === id)) {
+          throw new RepositoryError('invalid_reference', 'This employment has pension contributions paid through it. Remove them, or link them to another employment, first.');
+        }
         db.incomes.splice(i, 1);
       }),
     },
@@ -591,6 +607,25 @@ export function fakeRepository(initial: FakeData = {}) {
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.dcPensions.splice(i, 1);
         for (let j = db.scenarioEvents.length - 1; j >= 0; j--) if (db.scenarioEvents[j].dcPensionId === id) db.scenarioEvents.splice(j, 1);
+        // the database cascades to its contributions
+        for (let j = db.contributions.length - 1; j >= 0; j--) if (db.contributions[j].assetId === id) db.contributions.splice(j, 1);
+      }),
+    },
+    contributions: {
+      listAll: vi.fn(async () => db.contributions.map((x) => ({ ...x }))),
+      listByCase: vi.fn(async (caseId: string) => db.contributions.filter((x) => x.caseId === caseId).map((x) => ({ ...x }))),
+      /** Like the real one: every field is replaced. */
+      save: vi.fn(async (id: string | null, input: ContributionSave) => {
+        const v = check(ContributionSaveSchema, input);
+        if (id) return patch(db.contributions, id, v);
+        const row = makeContribution({ id: v.caseId, clientId: v.clientId }, v);
+        db.contributions.push(row);
+        return { ...row };
+      }),
+      delete: vi.fn(async (id: string) => {
+        const i = db.contributions.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.contributions.splice(i, 1);
       }),
     },
     cashAccounts: {

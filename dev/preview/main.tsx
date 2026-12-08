@@ -6,7 +6,7 @@ import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvid
 import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { signedIn } from '../../tests/cashflow/renderCashFlow';
 import {
-  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeDcPension, makeCashAccount, makeProperty, makeScenarioEvent, OWNER,
+  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeDcPension, makeCashAccount, makeProperty, makeScenarioEvent, makeContribution, OWNER,
 } from '../../tests/cashflow/fakeRepository';
 import '../../src/styles/index.css';
 import { KitGallery } from './KitGallery';
@@ -38,7 +38,7 @@ const data = {
   ],
   profiles: [makeProfile(model, ann.id, { ageAtDeath: 95, pensionProtection: 'fp2016', lsaUsed: 25_000, lsdbaUsed: 25_000 }), makeProfile(model, bob.id, { ageAtDeath: 92 })],
   incomes: [
-    makeIncome(model, ann.id, { description: 'Acme Ltd salary', amount: 60_000, endTaxYear: 2045, employment: {} }),
+    makeIncome(model, ann.id, { id: id(20), description: 'Acme Ltd salary', amount: 60_000, endTaxYear: 2045, employment: {} }),
     makeIncome(model, bob.id, {
       incomeType: 'self_employment', description: 'Consultancy', amount: 20_000, escalationType: 'cpi', endTaxYear: 2042, selfEmployment: {},
     }),
@@ -99,7 +99,12 @@ const data = {
   // Ann's SIPP, part crystallised, with its own growth and a charge; Bob's workplace pot on the settings
   dcPensions: [
     makeDcPension(model, ann.id, { id: id(12), provider: 'Acme SIPP', pensionType: 'sipp', fundValue: 250_000, crystallisedValue: 40_000, growthRate: 0.06, annualCharge: 0.0075 }),
-    makeDcPension(model, bob.id, { provider: 'Bright Workplace Pension', pensionType: 'workplace', fundValue: 85_000 }),
+    makeDcPension(model, bob.id, { id: id(21), provider: 'Bright Workplace Pension', pensionType: 'workplace', fundValue: 85_000 }),
+  ],
+  // FAT-82: Ann sacrifices 5% of salary into her SIPP with 3% from Acme; Bob (self-employed) pays £200 a month net
+  contributions: [
+    makeContribution(model, { personId: ann.id, assetId: id(12), method: 'salary_sacrifice', employmentIncomeId: id(20), employeeBasis: 'percent', employeeValue: 0.05, employerBasis: 'percent', employerValue: 0.03 }),
+    makeContribution(model, { personId: bob.id, assetId: id(21), method: 'relief_at_source', employeeBasis: 'amount', employeeValue: 200, employeeAmountIsNet: true, frequency: 'monthly' }),
   ],
   // a joint easy access account at 4.5%, Ann's cash ISA on the cash interest setting
   cashAccounts: [

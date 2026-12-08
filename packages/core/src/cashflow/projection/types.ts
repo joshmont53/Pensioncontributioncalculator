@@ -142,6 +142,8 @@ export interface HouseholdYear {
   outgoings: number;
   /** Σ asset contributions. */
   assetContributions: number;
+  /** Money into assets from outside the household (FAT-82): employer pension contributions (salary sacrifice included) and the provider's relief at source top-up. */
+  externalContributions: number;
   /** Σ asset withdrawals. */
   assetWithdrawals: number;
   /** Σ liability new borrowing. */

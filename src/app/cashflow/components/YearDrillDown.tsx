@@ -152,6 +152,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <div className="h-2" />
               <Row label="Total outflows" note="spending from Phase 4" value={`-${money(h.outgoings)}`} />
               {cash.kept > 0 && <Row label="Interest kept in cash accounts" value={`-${money(cash.kept)}`} />}
+              {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`-${money(cash.paidIn)}`} />}
               {cash.drawn > 0 && <Row label="From cash reserve" labelColor={GOOD} value={`+${money(cash.drawn)}`} valueColor={GOOD} />}
               <Row
                 label={h.unfundedShortfall > 0 ? 'Unfunded shortfall' : surplus > 0 ? 'Surplus' : '✔ Fully funded'} kind="grand"
@@ -164,9 +165,9 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No outflow records for this year. Spending arrives in Phase 4.</p>
             </Card>
             <Card title="Surplus / shortfall">
-              <SurplusBox surplus={net - cash.kept - h.outgoings} kept={cash.kept > 0} money={money} />
+              <SurplusBox surplus={net - cash.kept - cash.paidIn - h.outgoings} kept={cash.kept > 0} paidIn={cash.paidIn > 0} money={money} />
               <div className="mt-3">
-                <Row label="Monthly equivalent" value={`${net - cash.kept - h.outgoings >= 0 ? '+' : '-'}${money(Math.abs(net - cash.kept - h.outgoings) / 12)}`} valueColor={net - cash.kept - h.outgoings >= 0 ? GOOD : BAD} />
+                <Row label="Monthly equivalent" value={`${net - cash.kept - cash.paidIn - h.outgoings >= 0 ? '+' : '-'}${money(Math.abs(net - cash.kept - cash.paidIn - h.outgoings) / 12)}`} valueColor={net - cash.kept - cash.paidIn - h.outgoings >= 0 ? GOOD : BAD} />
                 <div className="h-2" />
                 <Row label={<span className="font-medium">Cash reserves (end of year)</span>} />
                 {reserves.map((a) => {
@@ -210,20 +211,21 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <TaxCards year={year} rows={rows} clients={clients} money={money} k={k} />
             </Card>
             <Card title="Tax relief on contributions">
-              <div className="mb-2.5 text-[11px] font-medium uppercase tracking-[.05em]" style={{ color: TX.hint }}>Pension contribution relief</div>
-              <p className="py-2.5 text-[11.5px]" style={{ color: TX.hint }}>No pension contributions yet. Contributions and their tax relief arrive in Phase 3f.</p>
+              <div className="mb-2.5 text-[11px] font-medium uppercase tracking-[.05em]" style={{ color: TX.hint }}>Pension contributions</div>
+              <PensionContributionRows year={year} name={name} money={money} />
             </Card>
             <Card title="Surplus / shortfall">
               <Row label="Projected gross income" value={money(cash.gross)} />
               <Row label="Total tax & NI" value={`−${money(h.tax)}`} valueColor={BAD} />
               <Row label="Projected net income" kind="total" value={money(net)} valueColor={GOOD} />
               <Row label="Total outflows" note="spending from Phase 4" value={`−${money(h.outgoings)}`} />
-              <Row label={net - h.outgoings >= 0 ? 'Surplus' : 'Shortfall'} kind="grand" value={<span className="text-base">{net - h.outgoings >= 0 ? '+' : '−'}{money(Math.abs(net - h.outgoings))}</span>} valueColor={net - h.outgoings >= 0 ? GOOD : BAD} />
+              {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`−${money(cash.paidIn)}`} />}
+              <Row label={net - h.outgoings - cash.paidIn >= 0 ? 'Surplus' : 'Shortfall'} kind="grand" value={<span className="text-base">{net - h.outgoings - cash.paidIn >= 0 ? '+' : '−'}{money(Math.abs(net - h.outgoings - cash.paidIn))}</span>} valueColor={net - h.outgoings - cash.paidIn >= 0 ? GOOD : BAD} />
               {cash.kept > 0 && <Row label={<span className="text-[11px]">Of which interest kept in cash accounts</span>} value={<span className="text-[11px]">{money(cash.kept)}</span>} dim />}
-              {net - h.outgoings > 0 && (
+              {net - h.outgoings - cash.paidIn > 0 && (
                 <div className="mt-3 rounded-lg border-[0.5px] border-[rgba(99,153,34,.3)] bg-[#EAF3DE] px-4 py-3.5 text-[12.5px] leading-[1.65] text-[#173404]">
-                  <strong className="mb-1 flex items-center gap-1.5 text-[13px]"><CircleCheck className="size-3.5" aria-hidden /> Surplus — {money(net - h.outgoings)}</strong>
-                  Net income is {money(net - h.outgoings)} a year ({money((net - h.outgoings) / 12)} a month) more than outgoings{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in the cash accounts; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
+                  <strong className="mb-1 flex items-center gap-1.5 text-[13px]"><CircleCheck className="size-3.5" aria-hidden /> Surplus — {money(net - h.outgoings - cash.paidIn)}</strong>
+                  Net income is {money(net - h.outgoings - cash.paidIn)} a year ({money((net - h.outgoings - cash.paidIn) / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in the cash accounts; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
                 </div>
               )}
             </Card>
@@ -327,13 +329,25 @@ function DcPotCard({ asset: a, owner, money }: { asset: AssetYear; owner: string
   );
 }
 
-function SurplusBox({ surplus, kept, money }: { surplus: number; kept: boolean; money: (v: number) => string }) {
+/** The year's pension contributions, pot by pot (FAT-82); how the relief shows on the tax card comes with FAT-84. */
+function PensionContributionRows({ year, name, money }: { year: ProjectionYear; name: (id: string) => string; money: (v: number) => string }) {
+  const lines = year.lines.filter((l) => l.category === 'asset' && l.id.includes(':contribution:'));
+  if (lines.length === 0) return <p className="py-2.5 text-[11.5px]" style={{ color: TX.hint }}>No pension contributions this year.</p>;
+  return (
+    <>
+      {lines.map((l) => <Row key={l.id} label={`${name(l.personId!)}: ${l.label.replace('Pension contribution: ', '')}`} value={money(l.amount)} note={l.explanation} />)}
+      <Row label="Total into pensions" kind="total" value={money(lines.reduce((t, l) => t + l.amount, 0))} />
+    </>
+  );
+}
+
+function SurplusBox({ surplus, kept, paidIn = false, money }: { surplus: number; kept: boolean; paidIn?: boolean; money: (v: number) => string }) {
   const ok = surplus >= 0;
   return (
     <div className="rounded-[10px] p-4 text-center" style={{ background: ok ? color.brandSoft : color.dangerSoft, color: ok ? color.brand : color.danger }}>
       <div className="mb-1.5 flex items-center justify-center gap-1 text-[13px] font-medium">{ok ? <><CircleCheck className="size-3.5" aria-hidden /> Surplus</> : <><TriangleAlert className="size-3.5" aria-hidden /> Shortfall</>}</div>
       <div className="text-[28px] font-bold tabular-nums">{ok ? '+' : '-'}{money(Math.abs(surplus))}</div>
-      <div className="mt-1.5 text-[11px] opacity-80">{kept ? 'Net income, less interest kept in cash accounts, vs total outflows' : 'Net income vs total outflows'}</div>
+      <div className="mt-1.5 text-[11px] opacity-80">{`Net income${kept ? ', less interest kept in cash accounts' : ''}${paidIn ? ', less pension contributions paid' : ''}, vs total outflows`}</div>
     </div>
   );
 }

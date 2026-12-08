@@ -61,7 +61,7 @@ income-tax-001: £60,000 employment income, 2026/27, rUK, income tax only
 - **liability-reconciles** and **liability-continuity**: the same rules for loans; closing = opening + interest + new borrowing − repayments.
 - **transfers-balance**: money moved between assets nets to zero.
 - **household-totals**: household tax, contributions, withdrawals and borrowing equal the sum of the items.
-- **cash-conserved**: external income + asset withdrawals + new borrowing + unfunded shortfall = tax + outgoings + asset contributions.
+- **cash-conserved**: external income + money paid in from outside (employer pension contributions and the relief at source top-up, FAT-82) + asset withdrawals + new borrowing + unfunded shortfall = tax + outgoings + asset contributions.
 - **deterministic** (`checkDeterministic(run, input)`): two runs give identical output, and the input is unchanged.
 
 The output contract these rules check is `Projection` in `packages/core/src/cashflow/projection/types.ts`.

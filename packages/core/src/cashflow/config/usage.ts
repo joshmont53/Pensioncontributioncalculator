@@ -25,6 +25,7 @@ export const CONFIG_CONSUMERS = {
   rentalIncome: 'Rental income: rental growth, and void months for rentals without their own figure (FAT-78)',
   propertyTax: 'Income tax on property income: the property allowance, rent-a-room relief and the property rates (FAT-79)',
   section24: 'The Section 24 tax reduction on residential finance costs, at the basic rate or the property basic rate (FAT-80)',
+  pensionContributions: 'Pension contributions: salary sacrifice, net pay and relief at source, and the relief limit (FAT-82)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
 
@@ -52,7 +53,7 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'incomeTax.basicRateLimit': { usedBy: ['incomeTax', 'savingsTax'], planned: [] },
   'incomeTax.additionalRateThreshold': { usedBy: ['incomeTax', 'savingsTax'], planned: [] },
   'incomeTax.personalAllowanceIncomeLimit': { usedBy: ['incomeTax', 'savingsTax'], planned: [] },
-  'incomeTax.basicRate': { usedBy: ['incomeTax'], planned: [] },
+  'incomeTax.basicRate': { usedBy: ['incomeTax', 'pensionContributions'], planned: [] },
   'incomeTax.higherRate': { usedBy: ['incomeTax'], planned: [] },
   'incomeTax.additionalRate': { usedBy: ['incomeTax'], planned: [] },
   'incomeTax.allowancesAgainstOtherIncomeFirst': { usedBy: ['dividendTax'], planned: [] },
@@ -90,7 +91,7 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'ni.class2SmallProfitsThreshold': { usedBy: ['statePension'], planned: [] },
   'ni.class2VoluntaryWeekly': { usedBy: [], planned: ['Phase 4: voluntary NI contributions as an outgoing'] },
   'ni.class3Weekly': { usedBy: [], planned: ['Phase 4: voluntary NI contributions as an outgoing'] },
-  'ni.salarySacrificeNicExemptCap': { usedBy: [], planned: ['Phase 3f: reliefs'] },
+  'ni.salarySacrificeNicExemptCap': { usedBy: ['pensionContributions'], planned: [] },
   'cgt.annualExemptAmount': { usedBy: [], planned: ['Phase 3h: capital gains'] },
   'cgt.basicRate': { usedBy: [], planned: ['Phase 3h: capital gains'] },
   'cgt.higherRate': { usedBy: [], planned: ['Phase 3h: capital gains'] },
@@ -120,7 +121,7 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'pensions.lumpSumAllowance': { usedBy: ['dbPension', 'dcPension'], planned: [] },
   'pensions.smallPotLimit': { usedBy: ['dcPension'], planned: [] },
   'pensions.lumpSumDeathBenefitAllowance': { usedBy: ['dbPension', 'dcPension'], planned: ['Phase 8: lump sum death benefits'] },
-  'pensions.reliefBasicAmount': { usedBy: [], planned: ['Phase 3f: reliefs'] },
+  'pensions.reliefBasicAmount': { usedBy: ['pensionContributions'], planned: [] },
   'pensions.normalMinimumPensionAge': { usedBy: ['dbPension', 'dcPension'], planned: [] },
   'pensions.pensionTaxAllowanceThreshold': { usedBy: [], planned: ['Phase 4: contribution checks'] },
   'pensions.pensionTaxAllowanceTaperEnd': { usedBy: [], planned: ['Phase 4: contribution checks'] },

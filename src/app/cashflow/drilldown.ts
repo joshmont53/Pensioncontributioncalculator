@@ -176,13 +176,16 @@ export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], pe
  * `kept` is the interest that stays in the cash accounts (FAT-73), so isn't
  * cash to spend or save; what was saved or drawn is the cash reserves' only.
  */
-export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; saved: number; drawn: number } {
+export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; paidIn: number; saved: number; drawn: number } {
   const gross = year.people.reduce((t, p) => t + p.grossIncome, 0);
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
   const kept = year.lines.filter((l) => l.category === 'income' && l.cashAccountId).reduce((t, l) => t + l.amount, 0);
+  const saved = reserves.reduce((t, a) => t + a.contributions, 0);
   return {
     gross, tax: year.household.tax, net: gross - year.household.tax, kept,
-    saved: reserves.reduce((t, a) => t + a.contributions, 0),
+    // paid into pensions (and from Phase 4 other savings) from take-home pay: what goes into assets other than the reserves, less what employers and providers add (FAT-82)
+    paidIn: Math.max(0, year.household.assetContributions - saved - year.household.externalContributions),
+    saved,
     drawn: reserves.reduce((t, a) => t + a.withdrawals, 0),
   };
 }

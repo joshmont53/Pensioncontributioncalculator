@@ -36,7 +36,7 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | `incomeTax.basicRateLimit` | Basic rate band (above the personal allowance) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income; Income tax on savings income |
 | `incomeTax.additionalRateThreshold` | Additional rate threshold (taxable income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income; Income tax on savings income |
 | `incomeTax.personalAllowanceIncomeLimit` | Personal allowance taper starts (adjusted net income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income; Income tax on savings income |
-| `incomeTax.basicRate` | Basic rate | rate | 0% to 100% |  | Income tax on non-savings income |
+| `incomeTax.basicRate` | Basic rate | rate | 0% to 100% |  | Income tax on non-savings income; Pension contributions |
 | `incomeTax.higherRate` | Higher rate | rate | 0% to 100% |  | Income tax on non-savings income |
 | `incomeTax.additionalRate` | Additional rate | rate | 0% to 100% |  | Income tax on non-savings income |
 | `incomeTax.allowancesAgainstOtherIncomeFirst` | Allowances set against other income before savings and dividends | yes/no (1/0) | 0 or 1 |  | Income tax on dividends, and the order the personal allowance is set against income (FAT-75) |
@@ -99,7 +99,7 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | `ni.class2SmallProfitsThreshold` | Class 2 small profits threshold | £ a year | £0 to £100,000,000 | yes | State Pension |
 | `ni.class2VoluntaryWeekly` | Class 2 voluntary rate | £ a week | £0 to £100,000 | yes | Phase 4: voluntary NI contributions as an outgoing |
 | `ni.class3Weekly` | Class 3 voluntary rate | £ a week | £0 to £100,000 | yes | Phase 4: voluntary NI contributions as an outgoing |
-| `ni.salarySacrificeNicExemptCap` | Salary sacrifice pension contributions free of NI (cap) | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
+| `ni.salarySacrificeNicExemptCap` | Salary sacrifice pension contributions free of NI (cap) | £ a year | £0 to £100,000,000 | yes | Pension contributions |
 
 ### Capital gains tax
 
@@ -144,7 +144,7 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | `pensions.lumpSumAllowance` | Lump sum allowance (max tax-free cash) | £ a year | £0 to £100,000,000 | yes | Defined benefit pensions; Defined contribution pensions |
 | `pensions.lumpSumDeathBenefitAllowance` | Lump sum and death benefit allowance | £ a year | £0 to £100,000,000 | yes | Defined benefit pensions; Defined contribution pensions; planned: Phase 8: lump sum death benefits |
 | `pensions.smallPotLimit` | Small pot lump sum: most a pot can be | £ a year | £0 to £100,000,000 | yes | Defined contribution pensions |
-| `pensions.reliefBasicAmount` | Gross contributions relievable with no earnings | £ a year | £0 to £100,000,000 | yes | Phase 3f: reliefs |
+| `pensions.reliefBasicAmount` | Gross contributions relievable with no earnings | £ a year | £0 to £100,000,000 | yes | Pension contributions |
 | `pensions.normalMinimumPensionAge` | Normal minimum pension age | age | 16 to 100, whole |  | Defined benefit pensions; Defined contribution pensions |
 | `pensions.pensionTaxAllowanceThreshold` | Pension Tax Allowance: income up to which the full credit applies | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `pensions.pensionTaxAllowanceTaperEnd` | Pension Tax Allowance: income at which the credit is fully withdrawn | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |

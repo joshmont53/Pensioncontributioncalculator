@@ -12,6 +12,14 @@ export function settingNumber(year: Pick<YearConfig, 'year' | 'values'>, key: Co
   return v;
 }
 
+/** A £ figure that may not apply in a year (null, e.g. a cap that starts later). Anything else not a number is an error. */
+export function settingNumberOrNull(year: Pick<YearConfig, 'year' | 'values'>, key: ConfigKey): number | null {
+  const v = year.values[key];
+  if (v === null || v === undefined) return null;
+  if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`Setting ${key} has no figure for ${taxYearLabel(year.year)}`);
+  return v;
+}
+
 /** A yes/no rule from a year's settings (e.g. a change in the law from a tax year). A missing value is an error. */
 export function settingFlag(year: Pick<YearConfig, 'year' | 'values'>, key: ConfigKey): boolean {
   const v = year.values[key];

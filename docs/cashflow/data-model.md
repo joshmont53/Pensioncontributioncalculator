@@ -388,19 +388,21 @@ As built in Phase 3d (FAT-76): company dividends are taxed as dividend income, s
 
 #### Contributions: **Phase 3f** (pension) and **Phase 4** (ISA and others)
 
-**`contributions`**
+**`contributions`** (built in FAT-82, migration `20261208130000_contributions.sql`; pension methods only so far)
 | Column | Type | Notes |
 |---|---|---|
-| case_id | uuid not null | |
-| asset_id | uuid not null | target: a DC pension, ISA, LISA, GIA or cash asset |
-| person_id | uuid not null | contributor |
-| employment_income_id | uuid | for workplace pensions (percent-of-salary basis) |
-| method | text check | salary_sacrifice, net_pay, relief_at_source, personal_no_relief (ISA/GIA/cash), employer_only |
-| employee_basis / employee_value | text check ('percent','amount') / numeric | |
-| employer_basis / employer_value | | pension only |
-| frequency / start_tax_year / end_tax_year / escalation_* | | |
+| case_id / client_id / person_id | uuid not null | the contributor; the pot must be theirs (trigger `contributions_pot_owner`) |
+| asset_id | uuid not null | FK → `dc_pension_details(asset_id)`, cascade: a DC pension only (Phase 4 widens this for ISA, LISA, GIA and cash) |
+| employment_income_id | uuid | the employment it's paid through. With the constant `employment_type = 'employment'`, FK → `incomes(id, income_type)` **on delete restrict**: an employment with contributions can't be deleted until they're removed or relinked. Must be the same person's (trigger `contributions_employment_owner`). A linked contribution runs only in years the employment pays |
+| method | text check | salary_sacrifice, net_pay, relief_at_source, employer_only (Phase 4 adds personal_no_relief) |
+| employee_basis / employee_value | text check ('percent','amount') / numeric(14,4) | a percent is of the employment's basic salary, not the bonus; null for employer_only |
+| employee_amount_is_net | boolean not null default false | relief at source £ amounts only: entered net of basic rate tax |
+| employer_basis / employer_value | text check / numeric(14,4) | both or neither |
+| frequency | text check | monthly, annual, one_off (one_off needs a single start year) |
+| start_tax_year / end_tax_year | int | null = from the case start / no end |
+| escalation_type / escalation_rate | text check / numeric | none, cpi, rpi, earnings, salary, fixed; a rate only for fixed |
 
-Check constraints: pension methods only when the asset is a pension (enforced by trigger); `percent` requires `employment_income_id`.
+Check constraints: workplace methods (salary_sacrifice, net_pay, employer_only) and any percent or employer part need `employment_income_id`; percents at most 100%; years in order. `clone_case` copies contributions, remapping the pot and the employment.
 
 **`pension_input_history`** (Phase 4): `person_id`, `tax_year`, `pension_input_amount`, `was_scheme_member boolean`. These are the three earlier years used for carry-forward.
 

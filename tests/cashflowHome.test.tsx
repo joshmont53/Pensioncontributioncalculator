@@ -36,7 +36,7 @@ const gone = makeClient({ name: 'Gone household', archivedAt: '2026-11-01T00:00:
 
 const homeData = (over: Partial<HomeData> = {}): HomeData => ({
   clients: [smith, patel, okafor], people: [ann, bob, ravi], cases: [model, review], scenarios: [base, patelBase],
-  opens: [], profiles, incomes: [salary, rent], statePensions: [annSp], dbPensions: [], annuities: [], dcPensions: [], cashAccounts: [], properties: [], overrides: [cpi, patelCpi], ...over,
+  opens: [], profiles, incomes: [salary, rent], statePensions: [annSp], dbPensions: [], annuities: [], dcPensions: [], cashAccounts: [], properties: [], contributions: [], overrides: [cpi, patelCpi], ...over,
 });
 const fakeData = (over: Partial<FakeData> = {}): FakeData => ({
   clients: [smith, patel, okafor, gone], people: [ann, bob, ravi], cases: [model, review], scenarios: [base, patelBase],
