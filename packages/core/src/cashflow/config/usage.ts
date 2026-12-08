@@ -27,7 +27,7 @@ export const CONFIG_CONSUMERS = {
   section24: 'The Section 24 tax reduction on residential finance costs, at the basic rate or the property basic rate (FAT-80)',
   pensionContributions: 'Pension contributions: salary sacrifice, net pay and relief at source, and the relief limit (FAT-82)',
   giftAid: 'Gift Aid donations: grossed up at the basic rate, and the charge when too little tax is paid (FAT-83)',
-  studentLoans: 'Student loan repayments: plan thresholds and rates, and the unearned income threshold for self-assessment (FAT-86)',
+  studentLoans: 'Student loans: repayment thresholds and rates, the unearned income threshold for self-assessment (FAT-86), and interest, the balance and write-off (FAT-87)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
 
@@ -151,4 +151,18 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'studentLoans.repaymentRate': { usedBy: ['studentLoans'], planned: [] },
   'studentLoans.postgraduateRepaymentRate': { usedBy: ['studentLoans'], planned: [] },
   'studentLoans.unearnedIncomeThreshold': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.plan1InterestRate': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.plan2InterestRateMin': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.plan2InterestRateMax': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.plan2InterestMargin': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.plan2InterestUpperThreshold': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.plan4InterestRate': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.plan5InterestRate': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.postgraduateInterestRate': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.plan1WriteOffYears': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.plan2WriteOffYears': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.plan4WriteOffYears': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.plan5WriteOffYears': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.postgraduateWriteOffYears': { usedBy: ['studentLoans'], planned: [] },
+  'studentLoans.writeOffAge': { usedBy: ['studentLoans'], planned: [] },
 };

@@ -1,3 +1,4 @@
+import type { StudentLoanBalanceYear } from '../studentLoans/balance.js';
 import type { MpaaStatus } from '../dcPension/mpaa.js';
 // The engine's output contract, version 1 (FAT-43, decision A).
 // `project(caseFacts, scenario, config)` (Phase 2) returns a Projection. The
@@ -34,6 +35,8 @@ export interface PersonYear {
   taxDetail?: PersonTaxDetail;
   /** Set from the tax year the money purchase annual allowance is triggered (FAT-70), for Phase 4's contribution checks. */
   mpaa?: MpaaStatus;
+  /** Each student loan still running at the start of the year: interest, repayment, write-off and balance (FAT-87). */
+  studentLoans?: StudentLoanBalanceYear[];
 }
 
 export interface PersonTaxDetail {

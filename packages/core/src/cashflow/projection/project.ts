@@ -47,7 +47,9 @@ import { cpiDeflator, escalationFactor, incomeInYear, ratesFromConfig, type Rate
 import { onsAgeAtDeath } from '../lifeExpectancy/index.js';
 import { formatMoney } from '../money.js';
 import { giftAidCharge, giftAidYear, type GiftAidFacts, type GiftAidYear } from '../contributions/giftAid.js';
-import { studentLoanRepayments, studentLoanSettings, studentLoanText, type StudentLoanFacts } from '../studentLoans/repayment.js';
+import { studentLoanSettings, studentLoanText, type StudentLoanFacts, type StudentLoanIncome } from '../studentLoans/repayment.js';
+import { STUDENT_LOAN_PLAN_LABELS } from '../schemas/studentLoans.js';
+import { initialStudentLoanStates, studentLoanBalanceSettings, studentLoanBalanceText, studentLoansForYear, type StudentLoanBalanceSettings, type StudentLoanStates, type StudentLoanState } from '../studentLoans/balance.js';
 import { pensionContributionsYear, type ContributionFacts, type ContributionYear, type EmploymentPay, type PensionContributionsYear } from '../contributions/pension.js';
 import type { Case } from '../schemas/cases.js';
 import type { EmploymentDetails, IncomeType, IncomeWithDetails, RentalDetails, SelfEmploymentDetails } from '../schemas/incomes.js';
@@ -460,9 +462,18 @@ const NO_EARNINGS: Earnings = { employment: 0, selfEmployedProfits: 0 };
 /** One person's incomes and tax for a year, and their earnings (for State Pension qualifying years). */
 function personYear(
   p: PersonPlan, year: number, age: number | null, base: number, rates: RateLookup, cfg: Parameters<typeof incomeTaxSettings>[0], lines: AuditLine[],
-  pensions: PensionIncome, savings: SavingsIncome, rental: RentalIncome = NO_RENTAL, section24Bf = 0,
-): { py: PersonYear; earnings: Earnings; section24CarriedForward: number; contributions: PensionContributionsYear; giftAid: GiftAidYear } {
+  pensions: PensionIncome, savings: SavingsIncome, rental: RentalIncome = NO_RENTAL, section24Bf = 0, loans: StudentLoanContext = NO_LOANS,
+): { py: PersonYear; earnings: Earnings; section24CarriedForward: number; contributions: PensionContributionsYear; giftAid: GiftAidYear; studentLoanStates: StudentLoanStates } {
   const personId = p.person.id;
+  // student loans (FAT-86, FAT-87): repayments capped at what's owed, interest, write-off
+  const loansFor = (income: StudentLoanIncome) => loans.balance && p.studentLoans.length > 0
+    ? studentLoansForYear({ loans: p.studentLoans, states: loans.states, year, dateOfBirth: p.person.dateOfBirth ?? null, income, repayment: studentLoanSettings(cfg), balance: loans.balance, finalYear: loans.finalYear })
+    : null;
+  const balanceLines = (sl: ReturnType<typeof loansFor>) => (sl?.balances ?? []).map((b): AuditLine => ({
+    id: `${year}:note:${personId}:student-loan:${b.loanId}`, category: 'note', personId, amount: b.closing,
+    label: `${STUDENT_LOAN_PLAN_LABELS[b.plan]} balance`, explanation: studentLoanBalanceText(b, year),
+  }));
+  const withLoans = (py: PersonYear, sl: ReturnType<typeof loansFor>): PersonYear => (sl && sl.balances.length > 0 ? { ...py, studentLoans: sl.balances } : py);
   const inYear = p.incomes.map((income) => ({ income, amount: incomeInYear(income, year, base, rates) }));
   const amounts = inYear.map(({ income, amount }) => ({ income, total: amount.total })).filter((a) => a.total > 0);
   // pension contributions (FAT-82), from each employment's pay this year
@@ -485,8 +496,14 @@ function personYear(
   const sacrificed = (incomeId: string) => contrib.contributions.filter((c) => c.employmentIncomeId === incomeId).reduce((t, c) => t + c.sacrificed, 0);
   if (amounts.length === 0 && contrib.contributions.length === 0 && pensions.taxable <= 0 && pensions.taxFree <= 0 && savings.taxable <= 0 && savings.taxFree <= 0 && rental.profit <= 0 && giftAid.paid <= 0) {
     lines.push(...pensions.lines, ...savings.lines, ...rental.lines);
+    // no income, so nothing is repaid, but interest is still added
+    const sl = loansFor({ jobs: [], earned: 0, unearned: 0, reliefAtSourceGross: 0, hasTradingOrPropertyIncome: { trading: false, property: false }, higherRateReliefToClaim: false });
+    lines.push(...balanceLines(sl));
     // no profits or income: any finance costs wait for a later year (FAT-80)
-    return { py: { personId, age, alive: true, grossIncome: 0, tax: 0, netIncome: 0 }, earnings: NO_EARNINGS, section24CarriedForward: section24Bf + rental.financeCosts, contributions: contrib, giftAid };
+    return {
+      py: withLoans({ personId, age, alive: true, grossIncome: 0, tax: 0, netIncome: 0 }, sl), earnings: NO_EARNINGS,
+      section24CarriedForward: section24Bf + rental.financeCosts, contributions: contrib, giftAid, studentLoanStates: sl?.states ?? loans.states,
+    };
   }
 
   for (const { income, total } of amounts) {
@@ -597,7 +614,7 @@ function personYear(
     };
   }
   // student loan repayments (FAT-86): through self-assessment when a return is needed, otherwise PAYE job by job
-  const studentLoan = studentLoanRepayments(p.studentLoans, year, {
+  const sl = loansFor({
     jobs: jobs.map((a, k) => ({ incomeId: a.income.id, label: a.income.description ?? 'a job', pay: employmentForNi[k] })),
     // employment, pension and trading income is earned (reg 29(5)); net pay contributions come off employment income
     earned: employment.reduce((t, e) => t + e, 0) - contrib.netPayRelief + pensions.taxable + trading.profit + partnership,
@@ -606,7 +623,8 @@ function personYear(
     hasTradingOrPropertyIncome: { trading: trading.profit + partnership > 0, property: rental.taxable > 0 },
     // a penny or more of higher rate relief (the with-and-without figures can differ by a rounding error)
     higherRateReliefToClaim: (relief?.reliefAtSource?.higherRate ?? 0) >= 0.01 || (relief?.giftAid?.higherRate ?? 0) >= 0.01, // not-config(not a tax figure): a penny
-  }, studentLoanSettings(cfg));
+  });
+  const studentLoan = sl?.repayments ?? null;
   const tax = incomeTaxCharged + giftAidChargeAmount + ni.total + (studentLoan?.total ?? 0);
 
   if (trading.allowanceUsed > 0) {
@@ -643,6 +661,7 @@ function personYear(
   if (studentLoan) {
     lines.push({ id: `${year}:tax:${personId}:student-loan`, category: 'tax', personId, amount: studentLoan.total, label: 'Student loan repayments', explanation: studentLoanText(studentLoan) });
   }
+  lines.push(...balanceLines(sl));
   if (giftAid.donations.length > 0) {
     lines.push({
       id: `${year}:note:${personId}:gift-aid`, category: 'note', personId, amount: giftAid.gross, label: 'Gift Aid donations',
@@ -660,7 +679,7 @@ function personYear(
   notes.forEach((text, k) => lines.push({ id: `${year}:note:${personId}:${k}`, category: 'note', personId, amount: 0, label: 'Note', explanation: text }));
 
   return {
-    py: {
+    py: withLoans({
       personId, age, alive: true, grossIncome, tax, netIncome: grossIncome - tax,
       taxDetail: { incomeTax: it, incomeTaxSettings: itSettings, nationalInsurance: ni, nationalInsuranceSettings: niSettings, ...(st ? { savingsTax: st, savingsTaxSettings: stSettings } : {}),
         ...(dt ? { dividendTax: dt, dividendTaxSettings: dtSettings } : {}),
@@ -672,14 +691,19 @@ function personYear(
         ...(relief ? { relief } : {}),
         ...(studentLoan ? { studentLoan } : {}),
       },
-    },
+    }, sl),
     // earnings for State Pension qualifying years: what NI is charged on
     earnings: { employment: employmentForNi.reduce((t, e) => t + e, 0), selfEmployedProfits: trading.profit + partnership },
     section24CarriedForward: s24?.carriedForward ?? 0,
     contributions: contrib,
     giftAid,
+    studentLoanStates: sl?.states ?? loans.states,
   };
 }
+
+/** A person's student loans going into personYear (FAT-87): each loan's state, the year's balance settings, and whether it's their last year. */
+interface StudentLoanContext { states: StudentLoanStates; balance: StudentLoanBalanceSettings | null; finalYear: boolean }
+const NO_LOANS: StudentLoanContext = { states: new Map<string, StudentLoanState>(), balance: null, finalYear: false };
 
 /** A person's pension income for a year: taxable pensions, tax-free cash, and their lines. */
 interface PensionIncome { taxable: number; taxFree: number; lines: AuditLine[] }
@@ -900,6 +924,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     .flatMap((p) => [p.statePension?.facts.weeklyAsAt, ...p.dbPensions.map((d) => d.facts.pensionAsAt), ...p.annuities.map((a) => a.amountAsAt)])
     .filter((d): d is string => !!d)
     .map((d) => Math.max(FIRST_TAX_YEAR, taxYearOf(d)));
+  // student loan interest in the first year blends with the rates set the September before (FAT-87)
+  if (plans.some((p) => p.studentLoans.length > 0)) refYears.push(Math.max(FIRST_TAX_YEAR, base - 1));
   const earliest = Math.min(base, ...refYears);
   const earlier = earliest < base
     ? resolveConfig({ fromYear: earliest, toYear: base - 1, overrides: settings.overrides, caseId: c.id, scenarioId: scenario.id }).years
@@ -999,6 +1025,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   const contributionWarned = new Set<string>();
   /** Each person's finance costs not yet relieved under Section 24 (ITTOIA 2005 s274AA(4)), from their profile at the start (FAT-80). */
   const section24Bf = new Map(plans.map((p) => [p.person.id, choices.facts.profiles.find((x) => x.personId === p.person.id)?.section24FinanceCostsBf ?? 0]));
+  /** Each person's student loans between years (FAT-87): the balance entered is the balance at the start of the first year. */
+  const studentLoanStates = new Map<string, StudentLoanStates>(plans.map((p) => [p.person.id, initialStudentLoanStates(p.studentLoans)]));
   const cappedPlans = new Set<string>();
   const allowanceWarned = new Set<string>();
   // small pot lump sums (FAT-160): non-occupational ones taken by each person, counting those before the case
@@ -1316,6 +1344,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const contributionsByPerson = new Map<string, PensionContributionsYear>();
     // and their Gift Aid donations (FAT-83), paid from their cash reserve
     const giftAidByPerson = new Map<string, GiftAidYear>();
+    // student loan interest blends this September's rates with last September's (FAT-87)
+    const loanSettings = plans.some((p) => p.studentLoans.length > 0) ? studentLoanBalanceSettings(cfg, year - 1 >= earliest ? settingsFor(year - 1) : null) : null;
     const people: PersonYear[] = plans.map((p) => {
       if (!isAlive(p, year)) return { personId: p.person.id, age: null, alive: false, grossIncome: 0, tax: 0, netIncome: 0 };
       const sp = statePensionYear(p, year, settingsFor, rates);
@@ -1330,7 +1360,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       let chosen: { r: RentalIncome; res: ReturnType<typeof personYear>; out: AuditLine[] } | null = null;
       for (const r of options ?? [NO_RENTAL]) {
         const out: AuditLine[] = [];
-        const res = personYear(p, year, ty.ages[id], base, rates, cfg, out, pensions, savingsIncome.get(id) ?? NO_SAVINGS, r, section24Bf.get(id) ?? 0);
+        const res = personYear(p, year, ty.ages[id], base, rates, cfg, out, pensions, savingsIncome.get(id) ?? NO_SAVINGS, r, section24Bf.get(id) ?? 0, {
+          states: studentLoanStates.get(id)!, balance: loanSettings, finalYear: timeline.finalYear[id] === year,
+        });
         if (!chosen || res.py.tax < chosen.res.py.tax - TAX_EPSILON) chosen = { r, res, out };
       }
       lines.push(...chosen!.out);
@@ -1342,6 +1374,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
       if (options) rentalLosses.set(id, chosen!.r.lossCarriedForward);
       section24Bf.set(id, chosen!.res.section24CarriedForward);
+      studentLoanStates.set(id, chosen!.res.studentLoanStates);
       const { py, earnings, contributions: cy, giftAid: ga } = chosen!.res;
       if (ga.paid > 0) giftAidByPerson.set(id, ga);
       if (cy.contributions.length > 0) {

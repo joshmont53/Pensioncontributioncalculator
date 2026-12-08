@@ -9,7 +9,7 @@ import { id, isoDate, requiredText, timestamp } from './common.js';
 const MAX_MONEY = 999_999_999_999.99; // not-config: numeric(14,2) column
 export const DC_GROWTH_LIMIT = 0.2; // not-config(not a tax figure): input limit (assets check), as for the economic settings
 export const DC_MAX_CHARGE = 0.1; // not-config(not a tax figure): input limit (assets check)
-export const DC_PROTECTED_AGE_MIN = 40; // not-config: input limit (dc_pension_details check)
+export const DC_PROTECTED_AGE_MIN = 40; // not-config(not a tax figure): input limit (dc_pension_details check)
 export const DC_PROTECTED_AGE_MAX = 60; // not-config: input limit (dc_pension_details check)
 
 export const ASSET_CATEGORIES = ['property', 'cash', 'investment', 'pension', 'business', 'tangible', 'other'] as const;

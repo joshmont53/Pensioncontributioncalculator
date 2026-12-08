@@ -17,6 +17,7 @@ export function formatTaxValue(value: TaxValue, unit: TaxUnit | 'months'): strin
     case 'gbpWeekly': return `${gbp(value, true)}/wk`;
     case 'rate': return `${Number((value * 100).toFixed(4))}%`;
     case 'age': return String(value);
+    case 'years': return `${value} ${value === 1 ? 'year' : 'years'}`;
     case 'flag': return value ? 'Yes' : 'No';
     case 'months': return `${value} ${value === 1 ? 'month' : 'months'}`;
   }

@@ -4,7 +4,7 @@
 
 Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
 
-112 settings.
+126 settings.
 
 ## Economic assumptions
 
@@ -184,11 +184,25 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `studentLoans.plan1Threshold` | Plan 1 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loan repayments |
-| `studentLoans.plan2Threshold` | Plan 2 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loan repayments |
-| `studentLoans.plan4Threshold` | Plan 4 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loan repayments |
-| `studentLoans.plan5Threshold` | Plan 5 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loan repayments |
-| `studentLoans.postgraduateThreshold` | Postgraduate loan repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loan repayments |
-| `studentLoans.repaymentRate` | Repayment rate (plans 1, 2, 4, 5) | rate | 0% to 100% |  | Student loan repayments |
-| `studentLoans.postgraduateRepaymentRate` | Postgraduate repayment rate | rate | 0% to 100% |  | Student loan repayments |
-| `studentLoans.unearnedIncomeThreshold` | Unearned income ignored unless over | £ a year | £0 to £100,000,000 | yes | Student loan repayments |
+| `studentLoans.plan1Threshold` | Plan 1 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loans |
+| `studentLoans.plan2Threshold` | Plan 2 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loans |
+| `studentLoans.plan4Threshold` | Plan 4 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loans |
+| `studentLoans.plan5Threshold` | Plan 5 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loans |
+| `studentLoans.postgraduateThreshold` | Postgraduate loan repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loans |
+| `studentLoans.repaymentRate` | Repayment rate (plans 1, 2, 4, 5) | rate | 0% to 100% |  | Student loans |
+| `studentLoans.postgraduateRepaymentRate` | Postgraduate repayment rate | rate | 0% to 100% |  | Student loans |
+| `studentLoans.unearnedIncomeThreshold` | Unearned income ignored unless over | £ a year | £0 to £100,000,000 | yes | Student loans |
+| `studentLoans.plan1InterestRate` | Plan 1 interest rate (set each 1 September) | rate | 0% to 100% |  | Student loans |
+| `studentLoans.plan2InterestRateMin` | Plan 2 interest rate: lowest, on income at or below the threshold (set each 1 September) | rate | 0% to 100% |  | Student loans |
+| `studentLoans.plan2InterestRateMax` | Plan 2 interest rate: highest, while studying and on the highest incomes (set each 1 September) | rate | 0% to 100% |  | Student loans |
+| `studentLoans.plan2InterestMargin` | Plan 2 interest: most added to the lowest rate, on a sliding scale by income | rate | 0% to 100% |  | Student loans |
+| `studentLoans.plan2InterestUpperThreshold` | Plan 2 interest: income from which the most is added | £ a year | £0 to £100,000,000 | yes | Student loans |
+| `studentLoans.plan4InterestRate` | Plan 4 interest rate (set each 1 September) | rate | 0% to 100% |  | Student loans |
+| `studentLoans.plan5InterestRate` | Plan 5 interest rate (set each 1 September) | rate | 0% to 100% |  | Student loans |
+| `studentLoans.postgraduateInterestRate` | Postgraduate Loan interest rate (set each 1 September) | rate | 0% to 100% |  | Student loans |
+| `studentLoans.plan1WriteOffYears` | Plan 1 written off after (first loan on or after 1 September 2006) | years | 1 year to 100 years, whole |  | Student loans |
+| `studentLoans.plan2WriteOffYears` | Plan 2 written off after | years | 1 year to 100 years, whole |  | Student loans |
+| `studentLoans.plan4WriteOffYears` | Plan 4 written off after | years | 1 year to 100 years, whole |  | Student loans |
+| `studentLoans.plan5WriteOffYears` | Plan 5 written off after | years | 1 year to 100 years, whole |  | Student loans |
+| `studentLoans.postgraduateWriteOffYears` | Postgraduate Loan written off after | years | 1 year to 100 years, whole |  | Student loans |
+| `studentLoans.writeOffAge` | Older Plan 1 and Plan 4 loans written off at age | age | 16 to 100, whole |  | Student loans |

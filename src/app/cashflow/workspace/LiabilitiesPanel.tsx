@@ -99,8 +99,9 @@ export function LiabilitiesPanel({ caseId, clientId, caseStartTaxYear, valuation
       <p className="text-ink-muted">
         Repayments are worked out from each year’s income at the plan’s threshold and rate. Through PAYE, each job is looked at on its own; through
         self-assessment (when the client has self-employment, partnership or property income, unearned income over the threshold, or higher rate
-        relief to claim), all earned income counts, and unearned income too if it’s over the threshold. Repayments continue while the balance
-        entered is above nil; interest, paying the loan off and write-off come next.
+        relief to claim), all earned income counts, and unearned income too if it’s over the threshold. The balance entered is taken as the
+        balance at the start of the first year. Interest is added each year at the plan’s rate (Plan 2’s by income), the last repayment is
+        no more than what’s owed, and the loan is written off after the plan’s term (older Plan 1 and Plan 4 loans at 65) or cancelled on death.
       </p>
       {error && <p role="alert" className="text-danger">{error}</p>}
       <ConfirmDialog

@@ -641,7 +641,9 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
         <>
           <SectionLabel>Student loans</SectionLabel>
           {d.studentLoan.loans.map((l) => (
-            <Row key={l.loanId} label={`${STUDENT_LOAN_PLAN_LABELS[l.plan]} (${formatRate(l.rate)})`} note={`over ${money(l.threshold)}`} value={money(l.repayment)} />
+            <Row key={l.loanId} label={`${STUDENT_LOAN_PLAN_LABELS[l.plan]} (${formatRate(l.rate)})`}
+              note={p.studentLoans?.find((b) => b.loanId === l.loanId)?.event === 'repaid' ? `over ${money(l.threshold)}; repaid in full (capped at what was owed)` : `over ${money(l.threshold)}`}
+              value={money(l.repayment)} />
           ))}
           <Row label="Student loan repayments" kind="total" note={d.studentLoan.basis === 'paye' ? 'through PAYE, each job on its own' : 'through self-assessment'} value={money(d.studentLoan.total)} />
         </>

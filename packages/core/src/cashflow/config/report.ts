@@ -5,7 +5,7 @@ import { CONFIG_KEYS, CONFIG_REGISTRY, formatConfigBound, type ConfigKey, type C
 import { canHaveUpratingRule } from './uprating.js';
 import { CONFIG_CONSUMERS, CONFIG_USAGE } from './usage.js';
 
-const UNIT_NAMES = { rate: 'rate', gbp: '£ a year', gbpWeekly: '£ a week', age: 'age', flag: 'yes/no (1/0)', months: 'months a year' } as const;
+const UNIT_NAMES = { rate: 'rate', gbp: '£ a year', gbpWeekly: '£ a week', age: 'age', flag: 'yes/no (1/0)', months: 'months a year', years: 'years' } as const;
 const esc = (s: string) => s.replace(/\|/g, '\\|');
 
 function range(d: ConfigKeyDef) {

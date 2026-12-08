@@ -29,6 +29,7 @@ export const UNIT_RANGES: Record<ConfigUnit, { min: number; max: number; integer
   gbpWeekly: { min: 0, max: 100_000, integer: false }, // not-config(not a tax figure): override range limit
   age: { min: 16, max: 100, integer: true }, // not-config: override range limit
   flag: { min: 0, max: 1, integer: true },
+  years: { min: 1, max: 100, integer: true }, // not-config: override range limit
   months: { min: 0, max: 12, integer: false }, // not-config: months in a year
 };
 
@@ -64,6 +65,7 @@ const money = (n: number) => `£${n.toLocaleString('en-GB')}`;
 /** Display form of a range end, in the key's unit. */
 export function formatConfigBound(unit: ConfigUnit, n: number): string {
   if (unit === 'months') return `${n} ${n === 1 ? 'month' : 'months'}`;
+  if (unit === 'years') return `${n} ${n === 1 ? 'year' : 'years'}`;
   return unit === 'rate' ? pct(n) : unit === 'gbp' || unit === 'gbpWeekly' ? money(n) : String(n);
 }
 

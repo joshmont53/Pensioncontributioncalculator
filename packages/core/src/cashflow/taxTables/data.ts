@@ -10,6 +10,9 @@
 //             - index: uprated by an assumption (CPI, RPI, earnings, triple lock)
 //             - sum:   kept equal to the sum of other keys (e.g. NI UEL = PA + BRL)
 //             - flat:  unchanged (allowances the law does not index)
+//             - rpiPlus: the assumed RPI for the year before, plus a margin
+//               (student loan interest, set each September from the
+//               previous March's RPI; FAT-87). Not built on last year's value.
 //
 // Rates are fractions (0.2 = 20%). Money is £ per year unless the unit says weekly.
 // Adviser overrides (per year) come in Phase 1b and sit on top of this data.
@@ -18,7 +21,7 @@ import type { SourceId } from './sources.js';
 
 export const FIRST_TAX_YEAR = 2026;
 
-export type TaxUnit = 'gbp' | 'gbpWeekly' | 'rate' | 'age' | 'flag';
+export type TaxUnit = 'gbp' | 'gbpWeekly' | 'rate' | 'age' | 'flag' | 'years';
 export type TaxValue = number | boolean | null;
 export type PublishedStatus = 'legislated' | 'announced';
 export type IndexBy = 'cpi' | 'rpi' | 'earnings' | 'tripleLock';
@@ -28,7 +31,8 @@ export type TaxRounding = 'none' | 'up1' | 'up10' | 'up100' | 'up1000' | 'neares
 export type TaxProjection =
   | { kind: 'flat' }
   | { kind: 'index'; by: IndexBy; round: TaxRounding }
-  | { kind: 'sum'; of: readonly string[] };
+  | { kind: 'sum'; of: readonly string[] }
+  | { kind: 'rpiPlus'; plus: number };
 
 export interface TaxSegment {
   from: number;
@@ -50,6 +54,7 @@ export interface TaxKeyDef {
 const flat: TaxProjection = { kind: 'flat' };
 const index = (by: IndexBy, round: TaxRounding): TaxProjection => ({ kind: 'index', by, round });
 const sum = (...of: string[]): TaxProjection => ({ kind: 'sum', of });
+const rpiPlus = (plus: number): TaxProjection => ({ kind: 'rpiPlus', plus });
 
 const L = 'legislated' as const;
 const A = 'announced' as const;
@@ -545,6 +550,81 @@ export const TAX_TABLE = {
   'studentLoans.unearnedIncomeThreshold': {
     group: 'Student loans', label: 'Unearned income ignored unless over', unit: 'gbp', knownTo: 2026, projection: flat,
     segments: [seg(2026, 2000, L, 'studentLoanRepayment', 'If over £2,000, ALL unearned income counts, not just the excess (HMRC CSLM16035)')],
+  },
+
+  // Interest (FAT-87). Each rate is the one set on 1 September in that tax year (2026 = from
+  // 1 September 2026), from the previous March's RPI. A tax year's interest blends the rate set
+  // the September before (5/12) with this one (7/12), so the 2025 rates are here for 2026/27.
+  // After the published years: the assumed RPI for the year before (the March it's set from),
+  // plus any margin. Government caps aren't assumed to continue.
+  'studentLoans.plan1InterestRate': {
+    group: 'Student loans', label: 'Plan 1 interest rate (set each 1 September)', unit: 'rate', knownTo: 2026, projection: rpiPlus(0),
+    segments: [
+      seg(2025, 0.032, A, 'slcInterestPlan1'),
+      seg(2026, 0.041, A, 'studentLoans2027', 'RPI (4.1%), lower than Bank Rate + 1% (4.75%); after 2026/27 Bank Rate isn’t modelled'),
+    ],
+  },
+  'studentLoans.plan2InterestRateMin': {
+    group: 'Student loans', label: 'Plan 2 interest rate: lowest, on income at or below the threshold (set each 1 September)', unit: 'rate', knownTo: 2026, projection: rpiPlus(0),
+    segments: [seg(2025, 0.032, A, 'slcInterestPlan2'), seg(2026, 0.041, A, 'studentLoans2027', 'RPI')],
+  },
+  'studentLoans.plan2InterestRateMax': {
+    group: 'Student loans', label: 'Plan 2 interest rate: highest, while studying and on the highest incomes (set each 1 September)', unit: 'rate', knownTo: 2026, projection: rpiPlus(0.03),
+    segments: [
+      seg(2025, 0.062, A, 'slcInterestPlan2', 'RPI + 3%'),
+      seg(2026, 0.06, A, 'studentLoans2027', 'RPI + 3% (7.1%), capped at 6% from 1 September 2026 to 31 August 2027'),
+    ],
+  },
+  'studentLoans.plan2InterestMargin': {
+    group: 'Student loans', label: 'Plan 2 interest: most added to the lowest rate, on a sliding scale by income', unit: 'rate', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 0.03, A, 'slcInterestPlan2')],
+  },
+  'studentLoans.plan2InterestUpperThreshold': {
+    group: 'Student loans', label: 'Plan 2 interest: income from which the most is added', unit: 'gbp', knownTo: 2026, projection: index('rpi', 'nearest5'),
+    segments: [seg(2026, 52885, A, 'slcInterestPlan2', 'Later years not yet announced; assumed to rise with RPI')],
+  },
+  'studentLoans.plan4InterestRate': {
+    group: 'Student loans', label: 'Plan 4 interest rate (set each 1 September)', unit: 'rate', knownTo: 2026, projection: rpiPlus(0),
+    segments: [
+      seg(2025, 0.032, A, 'slcInterestPlan4'),
+      seg(2026, 0.041, A, 'repayingWhatYouPay', 'Same rule as Plan 1: RPI or Bank Rate + 1%, whichever is lower'),
+    ],
+  },
+  'studentLoans.plan5InterestRate': {
+    group: 'Student loans', label: 'Plan 5 interest rate (set each 1 September)', unit: 'rate', knownTo: 2026, projection: rpiPlus(0),
+    segments: [seg(2025, 0.032, A, 'slcInterestPlan5'), seg(2026, 0.041, A, 'studentLoans2027', 'RPI')],
+  },
+  'studentLoans.postgraduateInterestRate': {
+    group: 'Student loans', label: 'Postgraduate Loan interest rate (set each 1 September)', unit: 'rate', knownTo: 2026, projection: rpiPlus(0.03),
+    segments: [
+      seg(2025, 0.062, A, 'slcInterestPostgraduate', 'RPI + 3%'),
+      seg(2026, 0.06, A, 'studentLoans2027', 'RPI + 3% (7.1%), capped at 6% from 1 September 2026 to 31 August 2027'),
+    ],
+  },
+  // Write-off (FAT-87), counted from the April repayments were first due
+  'studentLoans.plan1WriteOffYears': {
+    group: 'Student loans', label: 'Plan 1 written off after (first loan on or after 1 September 2006)', unit: 'years', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 25, L, 'studentLoanWriteOff')],
+  },
+  'studentLoans.plan2WriteOffYears': {
+    group: 'Student loans', label: 'Plan 2 written off after', unit: 'years', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 30, L, 'studentLoanWriteOff')],
+  },
+  'studentLoans.plan4WriteOffYears': {
+    group: 'Student loans', label: 'Plan 4 written off after', unit: 'years', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 30, L, 'studentLoanWriteOff', 'Also at 65 if the first loan was before 1 August 2007, whichever is sooner')],
+  },
+  'studentLoans.plan5WriteOffYears': {
+    group: 'Student loans', label: 'Plan 5 written off after', unit: 'years', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 40, L, 'studentLoanWriteOff')],
+  },
+  'studentLoans.postgraduateWriteOffYears': {
+    group: 'Student loans', label: 'Postgraduate Loan written off after', unit: 'years', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 30, L, 'studentLoanWriteOff')],
+  },
+  'studentLoans.writeOffAge': {
+    group: 'Student loans', label: 'Older Plan 1 and Plan 4 loans written off at age', unit: 'age', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 65, L, 'studentLoanWriteOff', 'Plan 1 first loan before 1 September 2006; Plan 4 before 1 August 2007')],
   },
 } as const satisfies Record<string, TaxKeyDef>;
 

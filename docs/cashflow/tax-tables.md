@@ -173,6 +173,20 @@ RPI 3% from 2026/27; same as CPI inflation from 2030/31, earnings 3.5%; triple l
 | Repayment rate (plans 1, 2, 4, 5) | **9%** | **9%** | 9% ‡ | 9% ‡ | 9% ‡ | 9% ‡ | [8]; after 2027/28: unchanged |  |
 | Postgraduate repayment rate | **6%** | **6%** | 6% ‡ | 6% ‡ | 6% ‡ | 6% ‡ | [8]; after 2027/28: unchanged |  |
 | Unearned income ignored unless over | **£2,000** | £2,000 ‡ | £2,000 ‡ | £2,000 ‡ | £2,000 ‡ | £2,000 ‡ | [27]; after 2026/27: unchanged | If over £2,000, ALL unearned income counts, not just the excess (HMRC CSLM16035) |
+| Plan 1 interest rate (set each 1 September) | *4.1% †* | 3% ‡ | 3% ‡ | 3% ‡ | 3% ‡ | 2% ‡ | [28] [25]; after 2026/27: RPI (year before) | RPI (4.1%), lower than Bank Rate + 1% (4.75%); after 2026/27 Bank Rate isn’t modelled |
+| Plan 2 interest rate: lowest, on income at or below the threshold (set each 1 September) | *4.1% †* | 3% ‡ | 3% ‡ | 3% ‡ | 3% ‡ | 2% ‡ | [29] [25]; after 2026/27: RPI (year before) | RPI |
+| Plan 2 interest rate: highest, while studying and on the highest incomes (set each 1 September) | *6% †* | 6% ‡ | 6% ‡ | 6% ‡ | 6% ‡ | 5% ‡ | [29] [25]; after 2026/27: RPI (year before) + 3% | RPI + 3%. RPI + 3% (7.1%), capped at 6% from 1 September 2026 to 31 August 2027 |
+| Plan 2 interest: most added to the lowest rate, on a sliding scale by income | *3% †* | 3% ‡ | 3% ‡ | 3% ‡ | 3% ‡ | 3% ‡ | [29]; after 2026/27: unchanged |  |
+| Plan 2 interest: income from which the most is added | *£52,885 †* | £54,470 ‡ | £56,105 ‡ | £57,790 ‡ | £58,945 ‡ | £60,125 ‡ | [29]; after 2026/27: RPI | Later years not yet announced; assumed to rise with RPI |
+| Plan 4 interest rate (set each 1 September) | *4.1% †* | 3% ‡ | 3% ‡ | 3% ‡ | 3% ‡ | 2% ‡ | [30] [31]; after 2026/27: RPI (year before) | Same rule as Plan 1: RPI or Bank Rate + 1%, whichever is lower |
+| Plan 5 interest rate (set each 1 September) | *4.1% †* | 3% ‡ | 3% ‡ | 3% ‡ | 3% ‡ | 2% ‡ | [32] [25]; after 2026/27: RPI (year before) | RPI |
+| Postgraduate Loan interest rate (set each 1 September) | *6% †* | 6% ‡ | 6% ‡ | 6% ‡ | 6% ‡ | 5% ‡ | [33] [25]; after 2026/27: RPI (year before) + 3% | RPI + 3%. RPI + 3% (7.1%), capped at 6% from 1 September 2026 to 31 August 2027 |
+| Plan 1 written off after (first loan on or after 1 September 2006) | **25 years** | 25 years ‡ | 25 years ‡ | 25 years ‡ | 25 years ‡ | 25 years ‡ | [34]; after 2026/27: unchanged |  |
+| Plan 2 written off after | **30 years** | 30 years ‡ | 30 years ‡ | 30 years ‡ | 30 years ‡ | 30 years ‡ | [34]; after 2026/27: unchanged |  |
+| Plan 4 written off after | **30 years** | 30 years ‡ | 30 years ‡ | 30 years ‡ | 30 years ‡ | 30 years ‡ | [34]; after 2026/27: unchanged | Also at 65 if the first loan was before 1 August 2007, whichever is sooner |
+| Plan 5 written off after | **40 years** | 40 years ‡ | 40 years ‡ | 40 years ‡ | 40 years ‡ | 40 years ‡ | [34]; after 2026/27: unchanged |  |
+| Postgraduate Loan written off after | **30 years** | 30 years ‡ | 30 years ‡ | 30 years ‡ | 30 years ‡ | 30 years ‡ | [34]; after 2026/27: unchanged |  |
+| Older Plan 1 and Plan 4 loans written off at age | **65** | 65 ‡ | 65 ‡ | 65 ‡ | 65 ‡ | 65 ‡ | [34]; after 2026/27: unchanged | Plan 1 first loan before 1 September 2006; Plan 4 before 1 August 2007 |
 
 ## Sources
 
@@ -203,3 +217,10 @@ RPI 3% from 2026/27; same as CPI inflation from 2030/31, earnings 3.5%; triple l
 25. [Student loans interest rates and repayment threshold announcement (2027 to 2028)](https://www.gov.uk/government/news/student-loans-interest-rates-and-repayment-threshold-announcement--7): checked 2026-12-04
 26. [Budget 2025 (Plan 2 student loan threshold maintained 2027-28 to 2029-30)](https://www.gov.uk/government/publications/budget-2025-document/budget-2025-html): checked 2026-12-04
 27. [Tell HMRC about a student or postgraduate loan in your tax return (unearned income over £2,000)](https://www.gov.uk/guidance/tell-hmrc-about-a-student-loan-in-your-tax-return): checked 2026-12-04
+28. [SLC: How interest is calculated, Plan 1](https://www.gov.uk/guidance/how-interest-is-calculated-plan-1): checked 2026-12-08
+29. [SLC: How interest is calculated, Plan 2 (sliding scale, thresholds and cap)](https://www.gov.uk/guidance/how-interest-is-calculated-plan-2): checked 2026-12-08
+30. [SLC: How interest is calculated, Plan 4](https://www.gov.uk/guidance/how-interest-is-calculated-plan-4): checked 2026-12-08
+31. [Repaying your student loan: how much you repay (current interest rates)](https://www.gov.uk/repaying-your-student-loan/what-you-pay): checked 2026-12-08
+32. [SLC: How interest is calculated, Plan 5](https://www.gov.uk/guidance/how-interest-is-calculated-plan-5): checked 2026-12-08
+33. [SLC: How interest is calculated, Postgraduate Loan](https://www.gov.uk/guidance/how-interest-is-calculated-postgraduate-loan): checked 2026-12-08
+34. [Repaying your student loan: when your student loan gets written off or cancelled](https://www.gov.uk/repaying-your-student-loan/when-your-student-loan-gets-written-off-or-cancelled): checked 2026-12-08

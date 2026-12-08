@@ -21,7 +21,7 @@ export type ScenarioEventType = (typeof SCENARIO_EVENT_TYPES)[number];
 
 const MONTHS_MAX = 11; // not-config: months in a year less one
 const MAX_MONEY = 999_999_999_999.99; // not-config: numeric(14,2) range
-export const DC_PLAN_AGE_MIN = 40; // not-config: input limit (scenario_events_dc_withdrawal check)
+export const DC_PLAN_AGE_MIN = 40; // not-config(not a tax figure): input limit (scenario_events_dc_withdrawal check)
 export const DC_PLAN_AGE_MAX = 100; // not-config: input limit (scenario_events_dc_withdrawal check)
 export const DC_PLAN_MAX_INCREASE = 0.2; // not-config(not a tax figure): input limit, as for the economic settings
 

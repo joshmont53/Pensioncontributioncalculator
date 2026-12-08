@@ -51,7 +51,7 @@ export function parseInput(def: ConfigKeyDef, text: string): { value: number } |
 /** "Allowed: -20% to 20%". */
 export function allowedText(def: ConfigKeyDef): string {
   if (def.unit === 'flag') return 'Yes or no';
-  const f = (n: number) => (def.unit === 'rate' ? `${Number((n * 100).toFixed(4))}%` : def.unit === 'age' ? String(n) : def.unit === 'months' ? `${n} months` : `£${n.toLocaleString('en-GB')}`);
+  const f = (n: number) => (def.unit === 'rate' ? `${Number((n * 100).toFixed(4))}%` : def.unit === 'age' ? String(n) : def.unit === 'months' ? `${n} months` : def.unit === 'years' ? `${n} years` : `£${n.toLocaleString('en-GB')}`);
   return `Allowed: ${f(def.min)} to ${f(def.max)}${def.integer ? ', whole numbers' : ''}`;
 }
 

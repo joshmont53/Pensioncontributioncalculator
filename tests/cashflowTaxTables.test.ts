@@ -31,7 +31,10 @@ describe('completeness', () => {
 
   it.each(TAX_KEYS)('%s: published segments start in 2026/27, are in order, and are covered by knownTo', (key) => {
     const d = def(key);
-    expect(d.segments[0].from).toBe(FIRST_TAX_YEAR);
+    // student loan interest rates also have the rate set in September 2025, which 2026/27 blends with (FAT-87)
+    if (d.projection.kind === 'rpiPlus') expect(d.segments[0].from).toBe(FIRST_TAX_YEAR - 1);
+    else expect(d.segments[0].from).toBe(FIRST_TAX_YEAR);
+    expect(d.segments.some((s) => s.from === FIRST_TAX_YEAR)).toBe(true);
     d.segments.forEach((s, i) => i > 0 && expect(s.from).toBeGreaterThan(d.segments[i - 1].from));
     expect(d.knownTo).toBeGreaterThanOrEqual(d.segments.at(-1)!.from);
   });
