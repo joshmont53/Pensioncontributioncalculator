@@ -59,5 +59,8 @@
     "Total £4,880.40. Gross £30,700 (salary + the £700 profit before relief), net £25,819.60."
   ],
   "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570, basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Property income is non-savings income with no National Insurance, taxed after other non-savings income (ITA 2007 s16A); at the main rates in 2026/27 and at the property rates from 2027/28: 24% / 44% / 49% (ITA 2007 s11CA, as announced; marked † in the tables). Property allowance £1,000 (ITTOIA 2005 ss783A–783BQ): full relief where receipts are no more than the allowance (s783BF), otherwise partial relief, receipts less the allowance with no expenses (s783BH), where that gives less profit.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-08"
+  }
 }

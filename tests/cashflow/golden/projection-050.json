@@ -68,5 +68,8 @@
     "Total £11,432 + £6,400 − £1,800 + £3,210.60 = £19,242.60; gross £76,000 (salary + rental profit), net £56,757.40."
   ],
   "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570, basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Property income is non-savings income with no National Insurance, taxed after other non-savings income (ITA 2007 s16A); at the main rates in 2026/27 and at the property rates from 2027/28: 24% / 44% / 49% (ITA 2007 s11CA, as announced; marked † in the tables). Section 24: no deduction for finance costs on a dwelling (ITTOIA 2005 s272A); instead a tax reduction at the basic rate (the property basic rate from 2027/28) on the lowest of the finance costs plus any brought forward, the property profits after losses, and adjusted total income (net income less savings and dividends, less allowances); the rest is carried forward (ss274A, 274AA). Method as HMRC's 'Changes to tax relief for residential landlords: how it's worked out, including case studies'.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-08"
+  }
 }

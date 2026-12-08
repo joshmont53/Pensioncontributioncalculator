@@ -62,5 +62,8 @@
     "Total £5,486 + £60 + £2,194.40 = £7,740.40. Gross £46,800, net £39,059.60."
   ],
   "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570, basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% over £125,140. Class 1: primary threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Property income is non-savings income with no National Insurance, taxed after other non-savings income (ITA 2007 s16A); at the main rates in 2026/27 and at the property rates from 2027/28: 24% / 44% / 49% (ITA 2007 s11CA, as announced; marked † in the tables). Rent-a-room: limit £7,500, halved when shared (ITTOIA 2005 ss786, 789); full relief where receipts are within the limit (s793), otherwise the alternative method, receipts less the limit (s797), where that gives less profit.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-08"
+  }
 }
