@@ -398,6 +398,8 @@ function IncomeSources({ rows, basis, firstYear, money, name, avatarIndex }: {
   );
 }
 
+const S24_LIMITS = { costs: 'the finance costs', profits: 'the property profits', income: 'adjusted total income' } as const;
+
 function TaxCard({ p, year, rows, label, index, money, k }: {
   p: PersonYear; year: ProjectionYear; rows: IncomeSourceRow[]; label: string; index: number; money: (v: number) => string; k: number;
 }) {
@@ -407,6 +409,7 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
   const dt = d.dividendTax;
   const pt = d.propertyTax;
   const ps = d.propertyTaxSettings;
+  const s24 = d.section24;
   const ownRates = Boolean(pt && ps && (ps.basicRate !== d.incomeTaxSettings.basicRate || ps.higherRate !== d.incomeTaxSettings.higherRate || ps.additionalRate !== d.incomeTaxSettings.additionalRate));
   const split = d.personalAllowanceSplit;
   const elsewhere = [split.property > 0 ? `${money(split.property)} against property income` : '', split.savings > 0 ? `${money(split.savings)} against savings` : '', split.dividends > 0 ? `${money(split.dividends)} against dividends` : ''].filter(Boolean).join(', ');
@@ -440,7 +443,7 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
         <Row key={b.band} label={`${bandNames[b.band]} (${formatRate(b.rate)})`} note={`on ${money(b.amount)}`} value={money(b.tax)} />
       ))}
       {it.taxableIncome === 0 && nonSavings && <Row label="All within personal allowance" note="no income tax on non-savings income" dim value="—" />}
-      {pt || st || dt ? <Row label="Tax on non-savings income" kind="total" value={money(it.tax)} /> : <Row label="Total income tax" kind="total" value={money(it.tax)} />}
+      {pt || st || dt || s24 ? <Row label="Tax on non-savings income" kind="total" value={money(it.tax)} /> : <Row label="Total income tax" kind="total" value={money(it.tax)} />}
 
       {pt && (
         <>
@@ -454,6 +457,21 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
           ))}
           {pt.taxableProperty === 0 && <Row label="All within personal allowance" note="no income tax on property income" dim value="—" />}
           <Row label="Tax on property income" kind="total" value={money(pt.tax)} />
+        </>
+      )}
+      {s24 && (
+        <>
+          {!pt && <SectionLabel>Property income tax</SectionLabel>}
+          <Row
+            label={`Finance cost relief (Section 24, ${formatRate(s24.rate)})`}
+            note={`on ${money(s24.relieved)}, the lowest of ${S24_LIMITS[s24.limitedBy]}`}
+            value={s24.applied > 0 ? `−${money(s24.applied)}` : '—'} dim={s24.applied === 0}
+          />
+          <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>
+            {money(s24.financeCosts)} of mortgage interest{s24.broughtForward > 0 ? ` and ${money(s24.broughtForward)} brought forward` : ''}: not taken off the rent, a tax reduction instead
+            {s24.applied < s24.reduction - 0.005 ? `; capped at the tax due` : ''}
+            {s24.carriedForward > 0.005 ? `; ${money(s24.carriedForward)} carried forward` : ''}
+          </div>
         </>
       )}
 
@@ -487,7 +505,7 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
           <Row label="Tax on dividends" kind="total" value={money(dt.tax)} />
         </>
       )}
-      {(pt || st || dt) && <Row label="Total income tax" kind="total" value={money(it.tax + (pt?.tax ?? 0) + (st?.tax ?? 0) + (dt?.tax ?? 0))} />}
+      {(pt || st || dt || s24) && <Row label="Total income tax" kind="total" value={money(it.tax + (pt?.tax ?? 0) + (st?.tax ?? 0) + (dt?.tax ?? 0) - (s24?.applied ?? 0))} />}
 
       <SectionLabel>National Insurance</SectionLabel>
       {ni.class1.total > 0 && (
@@ -537,7 +555,7 @@ function TaxCards({ year, rows, clients, money, k }: { year: ProjectionYear; row
 
 function NetIncomeSummary({ year, money }: { year: ProjectionYear; money: (v: number) => string }) {
   const gross = yearCash(year).gross;
-  const incomeTax = year.people.reduce((t, p) => t + (p.taxDetail?.incomeTax.tax ?? 0) + (p.taxDetail?.propertyTax?.tax ?? 0) + (p.taxDetail?.savingsTax?.tax ?? 0) + (p.taxDetail?.dividendTax?.tax ?? 0), 0);
+  const incomeTax = year.people.reduce((t, p) => t + (p.taxDetail?.incomeTax.tax ?? 0) + (p.taxDetail?.propertyTax?.tax ?? 0) + (p.taxDetail?.savingsTax?.tax ?? 0) + (p.taxDetail?.dividendTax?.tax ?? 0) - (p.taxDetail?.section24?.applied ?? 0), 0);
   const ni = year.people.reduce((t, p) => t + (p.taxDetail?.nationalInsurance.total ?? 0), 0);
   const net = gross - year.household.tax;
   const pct = (v: number) => (gross > 0 ? `${((v / gross) * 100).toFixed(1)}% of gross` : '');

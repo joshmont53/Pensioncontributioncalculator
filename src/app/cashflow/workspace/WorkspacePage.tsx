@@ -233,7 +233,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   );
 
   const assetsPanel = c && (
-    <AssetsPanel caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people} cashAccounts={data.cashAccounts} properties={data.properties} incomes={data.incomes} reload={state.reload} />
+    <AssetsPanel caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people} cashAccounts={data.cashAccounts} properties={data.properties} incomes={data.incomes} profiles={data.profiles} reload={state.reload} />
   );
 
   const main = (() => {

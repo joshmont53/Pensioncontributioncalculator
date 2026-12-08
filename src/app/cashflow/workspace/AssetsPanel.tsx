@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import type { CashAccount, CashAccountSave, IncomeWithDetails, Person, Property, PropertySave } from '@calc/core/cashflow';
+import type { CasePersonProfile, CashAccount, CashAccountSave, IncomeWithDetails, Person, Property, PropertySave, Section24BroughtForwardSet } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError } from '../../kit';
 import { cashAccountSummary } from '../cashAccounts';
 import { CashAccountForm } from '../components/CashAccountForm';
 import { PropertyForm } from '../components/PropertyForm';
+import { Section24BroughtForwardForm } from '../components/Section24BroughtForwardForm';
+import { formatMoney } from '../../format';
 import { propertySummary } from '../properties';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
@@ -18,6 +20,8 @@ interface Props {
   /** Properties (FAT-78), and the case's incomes (to show each property's rent). */
   properties?: Property[];
   incomes?: IncomeWithDetails[];
+  /** The case's profiles, for Section 24 finance costs brought forward (FAT-80). */
+  profiles?: CasePersonProfile[];
   reload: () => void;
 }
 
@@ -25,9 +29,9 @@ interface Props {
  * The Assets section: cash accounts (FAT-73) and property (FAT-78), each owned by one client or jointly; pension
  * pots are under Pensions. Investments and other assets arrive in Phase 5.
  */
-export function AssetsPanel({ caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], reload }: Props) {
+export function AssetsPanel({ caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], profiles = [], reload }: Props) {
   const repo = useRepository();
-  const [open, setOpen] = useState<string | 'new-cash' | 'new-property' | null>(null);
+  const [open, setOpen] = useState<string | 'new-cash' | 'new-property' | 's24' | null>(null);
   const [deleting, setDeleting] = useState<CashAccount | null>(null);
   const [deletingProperty, setDeletingProperty] = useState<Property | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -52,6 +56,11 @@ export function AssetsPanel({ caseId, clientId, valuationDate, people, cashAccou
     }
   }
   const rentsOf = (p: Property) => incomes.filter((i) => i.rental?.propertyAssetId === p.id);
+  async function saveBroughtForward(values: Section24BroughtForwardSet) {
+    await repo.profiles.setSection24BroughtForward(values);
+    reload();
+  }
+  const broughtForward = clients.map((c) => ({ c, amount: profiles.find((p) => p.personId === c.id)?.section24FinanceCostsBf ?? 0 }));
 
   async function remove(a: CashAccount) {
     setActionError(null);
@@ -134,6 +143,23 @@ export function AssetsPanel({ caseId, clientId, valuationDate, people, cashAccou
               );
             })}
           </ul>
+          <div className={`mt-2.5 rounded-xl border ${open === 's24' ? 'border-brand' : 'border-line'}`}>
+            <button
+              type="button" aria-expanded={open === 's24'} aria-label={`${open === 's24' ? 'Close' : 'Edit'} finance costs brought forward`}
+              onClick={() => setOpen(open === 's24' ? null : 's24')}
+              className="flex w-full items-start justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm"
+            >
+              <span className="min-w-0">
+                <span className="font-medium text-ink">Finance costs brought forward (Section 24)</span>
+                <span className="mt-0.5 block text-ink-muted">
+                  {broughtForward.map(({ c, amount }) => `${c.firstName} ${amount > 0 ? formatMoney(amount) : 'none'}`).join(' · ')}
+                </span>
+              </span>
+            </button>
+            {open === 's24' && (
+              <Section24BroughtForwardForm caseId={caseId} clientId={clientId} people={clients} profiles={profiles} onSave={saveBroughtForward} onDone={() => setOpen(null)} />
+            )}
+          </div>
         </section>
       )}
 

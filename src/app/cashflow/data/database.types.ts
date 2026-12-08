@@ -352,6 +352,7 @@ export type Database = {
           protected_amount: number | null
           protected_lsa: number | null
           protected_lsdba: number | null
+          section24_finance_costs_bf: number
           small_pots_taken: number
           updated_at: string
         }
@@ -371,6 +372,7 @@ export type Database = {
           protected_amount?: number | null
           protected_lsa?: number | null
           protected_lsdba?: number | null
+          section24_finance_costs_bf?: number
           small_pots_taken?: number
           updated_at?: string
         }
@@ -389,6 +391,7 @@ export type Database = {
           protected_amount?: number | null
           protected_lsa?: number | null
           protected_lsdba?: number | null
+          section24_finance_costs_bf?: number
           small_pots_taken?: number
           updated_at?: string
         }
@@ -966,6 +969,7 @@ export type Database = {
       }
       property_details: {
         Row: {
+          annual_finance_costs: number
           asset_id: string
           case_id: string
           category: string
@@ -980,6 +984,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          annual_finance_costs?: number
           asset_id: string
           case_id: string
           category?: string
@@ -993,6 +998,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          annual_finance_costs?: number
           asset_id?: string
           case_id?: string
           category?: string

@@ -24,6 +24,7 @@ export const CONFIG_CONSUMERS = {
   property: 'Property: value growth at the property growth setting, for properties without their own rate (FAT-78)',
   rentalIncome: 'Rental income: rental growth, and void months for rentals without their own figure (FAT-78)',
   propertyTax: 'Income tax on property income: the property allowance, rent-a-room relief and the property rates (FAT-79)',
+  section24: 'The Section 24 tax reduction on residential finance costs, at the basic rate or the property basic rate (FAT-80)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
 
@@ -69,7 +70,7 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'dividends.ordinaryRate': { usedBy: ['dividendTax'], planned: [] },
   'dividends.upperRate': { usedBy: ['dividendTax'], planned: [] },
   'dividends.additionalRate': { usedBy: ['dividendTax'], planned: [] },
-  'property.basicRate': { usedBy: ['propertyTax'], planned: [] },
+  'property.basicRate': { usedBy: ['propertyTax', 'section24'], planned: [] },
   'property.higherRate': { usedBy: ['propertyTax'], planned: [] },
   'property.additionalRate': { usedBy: ['propertyTax'], planned: [] },
   'property.propertyAllowance': { usedBy: ['propertyTax'], planned: [] },

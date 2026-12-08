@@ -23,6 +23,8 @@ type Fields = {
   purchasePrice: string;
   purchaseDate: string;
   purchaseCosts: string;
+  /** Mortgage interest a year (FAT-80; interim until Phase 4's mortgages). */
+  annualFinanceCosts: string;
 };
 type ErrorKey = keyof PropertySave | 'firstShare';
 type Errors = Partial<Record<ErrorKey, string>>;
@@ -44,6 +46,7 @@ function fromRecord(p: Property | undefined, people: Person[], valuationDate: st
     purchasePrice: moneyText(p?.purchasePrice),
     purchaseDate: p?.purchaseDate ?? '',
     purchaseCosts: moneyText(p?.purchaseCosts),
+    annualFinanceCosts: p && p.annualFinanceCosts > 0 ? String(p.annualFinanceCosts) : '',
   };
 }
 
@@ -67,6 +70,8 @@ function toSave(f: Fields, people: Person[], caseId: string, clientId: string, n
     purchasePrice: parseMoney(f.purchasePrice) ?? null,
     purchaseDate: f.purchaseDate || null,
     purchaseCosts: parseMoney(f.purchaseCosts) ?? null,
+    // not for the home: its interest isn't a cost of letting
+    annualFinanceCosts: f.propertyUse === 'main_residence' ? 0 : (parseMoney(f.annualFinanceCosts) ?? 0),
     notes,
   };
 }
@@ -164,6 +169,17 @@ export function PropertyForm({ caseId, clientId, valuationDate, people, record, 
         {box('property-bought', 'purchaseDate', 'Purchase date (optional)', undefined, 'date')}
         {box('property-costs', 'purchaseCosts', 'Purchase costs (£, optional)', 'Stamp duty, legal and survey fees.')}
       </div>
+
+      {fields.propertyUse !== 'main_residence' && (
+        <div className="grid gap-4 sm:grid-cols-3">
+          {box(
+            'property-interest', 'annualFinanceCosts', 'Mortgage interest a year (£, optional)',
+            fields.propertyUse === 'commercial' || fields.propertyUse === 'land'
+              ? 'Interest only, not repayments. Taken off the rent as an expense. Mortgages themselves come with liabilities (Phase 4).'
+              : 'Interest only, not repayments. On a let home it isn’t taken off the rent: it gives a basic rate tax reduction (Section 24). Mortgages themselves come with liabilities (Phase 4).',
+          )}
+        </div>
+      )}
 
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </InlineForm>

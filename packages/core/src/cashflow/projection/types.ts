@@ -13,6 +13,7 @@ import type { DcPotParts } from '../dcPension/fund.js';
 import type { SavingsTaxResult, SavingsTaxSettings } from '../tax/savings.js';
 import type { DividendTaxResult, DividendTaxSettings } from '../tax/dividends.js';
 import type { PropertyTaxResult, PropertyTaxSettings } from '../tax/property.js';
+import type { Section24Result } from '../property/section24.js';
 import type { AllowanceSplit } from '../tax/stacked.js';
 import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
@@ -51,6 +52,8 @@ export interface PersonTaxDetail {
   propertyTax?: PropertyTaxResult;
   /** The property rates used: the main rates in 2026/27 and for Scottish taxpayers. */
   propertyTaxSettings?: PropertyTaxSettings;
+  /** The Section 24 tax reduction on residential finance costs (FAT-80), with what was given after capping at the tax due. */
+  section24?: Section24Result & { applied: number };
   /** How the personal allowance was set against other non-savings income, property income, savings and dividends (ITA 2007 s25). */
   personalAllowanceSplit: AllowanceSplit;
 }

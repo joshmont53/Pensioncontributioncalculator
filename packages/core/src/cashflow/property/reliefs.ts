@@ -85,6 +85,11 @@ function lowest<M extends string>(receipts: number, expenses: number, limit: num
 export function propertyReliefs(
   input: { rentARoom: (PropertyReceipts & { shared: boolean }) | null; other: PropertyReceipts | null },
   s: PropertyReliefSettings,
+  /**
+   * Receipts less expenses for the other rent, not the property allowance: with Section 24 finance costs (FAT-80)
+   * the allowance's relief rules out the tax reduction, so the caller tries both and keeps the one with less tax.
+   */
+  options: { otherByExpenses?: boolean } = {},
 ): PropertyReliefResult {
   if (input.rentARoom) check('Rent-a-room', input.rentARoom);
   if (input.other) check('Property', input.other);
@@ -97,7 +102,8 @@ export function propertyReliefs(
   let propertyAllowance: PropertyAllowanceResult | null = null;
   if (input.other && (input.other.receipts > 0 || input.other.expenses > 0)) {
     const o = input.other;
-    propertyAllowance = { receipts: o.receipts, expenses: o.expenses, allowance: s.propertyAllowance, ...lowest(o.receipts, o.expenses, s.propertyAllowance, 'full', 'partial') };
+    const best = options.otherByExpenses ? { method: 'expenses' as const, profit: o.receipts - o.expenses } : lowest(o.receipts, o.expenses, s.propertyAllowance, 'full', 'partial');
+    propertyAllowance = { receipts: o.receipts, expenses: o.expenses, allowance: s.propertyAllowance, ...best };
   }
   const profit = (rentARoom?.profit ?? 0) + (propertyAllowance?.profit ?? 0);
   const plain = [rentARoom, propertyAllowance].reduce((t, p) => t + (p ? p.receipts - p.expenses : 0), 0);

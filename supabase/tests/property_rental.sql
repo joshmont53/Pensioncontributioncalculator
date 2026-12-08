@@ -49,7 +49,7 @@ begin
 
   -- save_property writes the asset, its owners and its details: a buy-to-let owned 70/30
   btl := public.save_property(null, asset || jsonb_build_object('name', 'Flat 2', 'current_value', 250000, 'growth_rate', 0.025), both_,
-    jsonb_build_object('property_use', 'buy_to_let', 'purchase_price', 180000, 'purchase_date', '2015-03-20', 'purchase_costs', 6500));
+    jsonb_build_object('property_use', 'buy_to_let', 'purchase_price', 180000, 'purchase_date', '2015-03-20', 'purchase_costs', 6500, 'annual_finance_costs', 6000));
   set constraints all immediate;
   set constraints all deferred;
   if btl.category <> 'property' or btl.asset_type <> 'property' or btl.growth_rate <> 0.025 or btl.annual_charge is not null then
@@ -60,8 +60,8 @@ begin
     raise exception 'FAIL: owners not saved';
   end if;
   select * into det from public.property_details where asset_id = btl.id;
-  if row(det.property_use, det.purchase_price, det.purchase_date, det.purchase_costs, det.joint_tenancy, det.case_id)
-     is distinct from row('buy_to_let'::text, 180000::numeric(14,2), '2015-03-20'::date, 6500::numeric(14,2), false, c.id) then
+  if row(det.property_use, det.purchase_price, det.purchase_date, det.purchase_costs, det.joint_tenancy, det.case_id, det.annual_finance_costs)
+     is distinct from row('buy_to_let'::text, 180000::numeric(14,2), '2015-03-20'::date, 6500::numeric(14,2), false, c.id, 6000::numeric(14,2)) then
     raise exception 'FAIL: details not saved';
   end if;
 
@@ -75,9 +75,9 @@ begin
     jsonb_build_array(jsonb_build_object('person_id', ann, 'share', 1)), jsonb_build_object('property_use', 'main_residence'));
   set constraints all immediate;
   set constraints all deferred;
-  if (select row(a.current_value, a.growth_rate, d.joint_tenancy, (select count(*) from public.asset_ownership where asset_id = a.id))
+  if (select row(a.current_value, a.growth_rate, d.joint_tenancy, (select count(*) from public.asset_ownership where asset_id = a.id), d.annual_finance_costs)
       from public.assets a join public.property_details d on d.asset_id = a.id where a.id = home.id)
-     is distinct from row(610000::numeric(14,2), null::numeric(9,6), false, 1::bigint) then
+     is distinct from row(610000::numeric(14,2), null::numeric(9,6), false, 1::bigint, 0::numeric(14,2)) then
     raise exception 'FAIL: replace wrong';
   end if;
 
@@ -233,15 +233,30 @@ begin
   end;
   set constraints all deferred;
 
+  -- Section 24 (FAT-80): finance costs can't be negative; each person's brought-forward figure defaults to 0
+  begin update public.property_details set annual_finance_costs = -1 where asset_id = btl.id; raise exception 'FAIL: negative finance costs';
+  exception when check_violation then null; end;
+  insert into public.case_person_profiles (case_id, client_id, person_id) values (c.id, c.client_id, ann)
+  on conflict (case_id, person_id) do nothing;
+  if (select section24_finance_costs_bf from public.case_person_profiles where case_id = c.id and person_id = ann) <> 0 then
+    raise exception 'FAIL: section24_finance_costs_bf default';
+  end if;
+  begin update public.case_person_profiles set section24_finance_costs_bf = -1 where case_id = c.id and person_id = ann; raise exception 'FAIL: negative brought forward';
+  exception when check_violation then null; end;
+  update public.case_person_profiles set section24_finance_costs_bf = 1500 where case_id = c.id and person_id = ann;
+
   -- clone_case copies each property with its owners and details, and the rent pointing at the copied property
   c2 := public.clone_case(c.id, 'Model 2027', '2027-11-15', 2027::smallint);
   set constraints all immediate;
   set constraints all deferred;
   if (select count(*) from public.property_details where case_id = c2.id) <> 2 then raise exception 'FAIL: property details not copied'; end if;
-  if (select row(a.current_value, a.growth_rate, d.property_use, d.purchase_price, d.purchase_date, d.purchase_costs, (select count(*) from public.asset_ownership where asset_id = a.id))
+  if (select row(a.current_value, a.growth_rate, d.property_use, d.purchase_price, d.purchase_date, d.purchase_costs, (select count(*) from public.asset_ownership where asset_id = a.id), d.annual_finance_costs)
       from public.assets a join public.property_details d on d.asset_id = a.id where a.case_id = c2.id and a.name = 'Flat 2')
-     is distinct from row(250000::numeric(14,2), 0.025::numeric(9,6), 'buy_to_let'::text, 180000::numeric(14,2), '2015-03-20'::date, 6500::numeric(14,2), 2::bigint) then
+     is distinct from row(250000::numeric(14,2), 0.025::numeric(9,6), 'buy_to_let'::text, 180000::numeric(14,2), '2015-03-20'::date, 6500::numeric(14,2), 2::bigint, 6000::numeric(14,2)) then
     raise exception 'FAIL: property not copied correctly';
+  end if;
+  if (select section24_finance_costs_bf from public.case_person_profiles where case_id = c2.id and person_id = ann) is distinct from 1500::numeric(14,2) then
+    raise exception 'FAIL: section24_finance_costs_bf not copied';
   end if;
   if (select row(i.amount, i.person_id, a.name, a.case_id, r.rent_a_room, r.gross_yield)
       from public.incomes i join public.rental_details r on r.income_id = i.id join public.assets a on a.id = r.property_asset_id where i.case_id = c2.id)

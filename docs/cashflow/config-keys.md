@@ -69,7 +69,7 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `property.basicRate` | Property basic rate | rate | 0% to 100% |  | Income tax on property income |
+| `property.basicRate` | Property basic rate | rate | 0% to 100% |  | Income tax on property income; The Section 24 tax reduction on residential finance costs, at the basic rate or the property basic rate (FAT-80) |
 | `property.higherRate` | Property higher rate | rate | 0% to 100% |  | Income tax on property income |
 | `property.additionalRate` | Property additional rate | rate | 0% to 100% |  | Income tax on property income |
 | `property.propertyAllowance` | Property allowance | £ a year | £0 to £100,000,000 | yes | Income tax on property income |

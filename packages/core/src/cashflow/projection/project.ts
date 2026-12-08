@@ -67,7 +67,8 @@ import { mainRatesAsPropertyRates, propertyTaxSettings, type PropertyTaxResult }
 import { propertyReliefs, type PropertyReliefResult } from '../property/reliefs.js';
 import { cashInterest, cashInterestRate, passShare, type CashAccountFacts } from '../cash/accounts.js';
 import { propertyBusinessYear, propertyGrowthRate, rentalInYear, type PropertyFacts } from '../property/rental.js';
-import type { PropertyOwner } from '../schemas/properties.js';
+import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
+import { section24Relief, type Section24Result } from '../property/section24.js';
 import type { CashOwner } from '../schemas/cashAccounts.js';
 import { nationalInsurance, nationalInsuranceSettings } from '../tax/nationalInsurance.js';
 import { settingFlag, settingNumber } from '../tax/settings.js';
@@ -93,7 +94,7 @@ export interface CaseFacts {
   caseRecord: Pick<Case, 'id' | 'startTaxYear' | 'valuationDate'>;
   people: readonly ProjectPerson[];
   /** Each person's case profile; the lump sum allowance facts (FAT-69) default to none used and no protection. */
-  profiles: readonly (Pick<CasePersonProfile, 'personId' | 'ageAtDeath'> & Partial<AllowanceFacts> & Partial<Pick<CasePersonProfile, 'mpaaTriggeredOn' | 'smallPotsTaken'>>)[];
+  profiles: readonly (Pick<CasePersonProfile, 'personId' | 'ageAtDeath'> & Partial<AllowanceFacts> & Partial<Pick<CasePersonProfile, 'mpaaTriggeredOn' | 'smallPotsTaken' | 'section24FinanceCostsBf'>>)[];
   incomes: readonly ProjectIncome[];
   /** State Pension records (FAT-63); none if left out. */
   statePensions?: readonly StatePensionFacts[];
@@ -173,8 +174,21 @@ interface PropertyState {
  * A person's rental profit for a year (FAT-78): what they receive (rent less voids and expenses), what's taxed as property
  * income, how much less the property allowance or rent-a-room relief made it (FAT-79), the losses set against it, and its lines.
  */
-interface RentalIncome { profit: number; taxable: number; relief: number; lossUsed: number; lines: AuditLine[] }
-const NO_RENTAL: RentalIncome = { profit: 0, taxable: 0, relief: 0, lossUsed: 0, lines: [] };
+interface RentalIncome {
+  profit: number; taxable: number; relief: number; lossUsed: number;
+  /** Losses to carry forward if this way of working out the profit is the one used. */
+  lossCarriedForward: number;
+  /** This year's residential finance costs for Section 24 (FAT-80): nil where the property allowance was used instead of expenses. */
+  financeCosts: number;
+  lines: AuditLine[];
+}
+const NO_RENTAL: RentalIncome = { profit: 0, taxable: 0, relief: 0, lossUsed: 0, lossCarriedForward: 0, financeCosts: 0, lines: [] };
+
+/** Property uses whose finance costs aren't restricted by Section 24 (only dwellings are, ITTOIA 2005 s272A): an ordinary expense. */
+/** Tolerance when comparing two ways of working out a person's tax (£). */
+const TAX_EPSILON = 1e-7; // not-config: floating point tolerance, not a tax figure
+
+const UNRESTRICTED_USES: readonly PropertyUse[] = ['commercial', 'land']; // not-config(not a tax figure): what the law restricts
 
 const RENT_A_ROOM_WORDS = { full: 'full relief: the rent and its expenses are left out', alternative: 'the alternative method: the rent less the limit, with no expenses' } as const;
 const ALLOWANCE_WORDS = { full: 'full relief: the rent and its expenses are left out', partial: 'partial relief: the rent less the allowance, with no expenses' } as const;
@@ -197,6 +211,19 @@ function reliefLines(year: number, personId: string, r: PropertyReliefResult): A
     });
   }
   return lines;
+}
+
+const SECTION24_LIMITS = { costs: 'the finance costs', profits: 'the property profits', income: 'adjusted total income' } as const;
+
+/** How the Section 24 reduction was worked out (FAT-80). */
+function section24Text(r: Section24Result, applied: number): string {
+  const costs = r.broughtForward > 0
+    ? `${formatMoney(r.financeCosts)} of finance costs this year and ${formatMoney(r.broughtForward)} brought forward`
+    : `${formatMoney(r.financeCosts)} of finance costs`;
+  const capped = applied < r.reduction ? ` Only ${formatMoney(applied)} is given, as that is all the income tax due; the rest is lost.` : '';
+  const cf = r.carriedForward > 0 ? ` ${formatMoney(r.carriedForward)} of finance costs is carried forward to next year.` : '';
+  return `${percent(r.rate)} of the lowest of ${costs} (${formatMoney(r.relievable)}), the property profits (${formatMoney(Math.max(0, r.adjustedProfits))}) `
+    + `and adjusted total income (${formatMoney(Math.max(0, r.adjustedTotalIncome))}): ${SECTION24_LIMITS[r.limitedBy]}, so ${formatMoney(r.relieved)} × ${percent(r.rate)} = ${formatMoney(r.reduction)} (ITTOIA 2005 s274AA).${capped}${cf}`;
 }
 
 /** How the tax on property income was worked out (FAT-79). */
@@ -344,15 +371,16 @@ const NO_EARNINGS: Earnings = { employment: 0, selfEmployedProfits: 0 };
 /** One person's incomes and tax for a year, and their earnings (for State Pension qualifying years). */
 function personYear(
   p: PersonPlan, year: number, age: number | null, base: number, rates: RateLookup, cfg: Parameters<typeof incomeTaxSettings>[0], lines: AuditLine[],
-  pensions: PensionIncome, savings: SavingsIncome, rental: RentalIncome = NO_RENTAL,
-): { py: PersonYear; earnings: Earnings } {
+  pensions: PensionIncome, savings: SavingsIncome, rental: RentalIncome = NO_RENTAL, section24Bf = 0,
+): { py: PersonYear; earnings: Earnings; section24CarriedForward: number } {
   const personId = p.person.id;
   const amounts = p.incomes
     .map((income) => ({ income, total: incomeInYear(income, year, base, rates).total }))
     .filter((a) => a.total > 0);
   if (amounts.length === 0 && pensions.taxable <= 0 && pensions.taxFree <= 0 && savings.taxable <= 0 && savings.taxFree <= 0 && rental.profit <= 0) {
     lines.push(...pensions.lines, ...savings.lines, ...rental.lines);
-    return { py: { personId, age, alive: true, grossIncome: 0, tax: 0, netIncome: 0 }, earnings: NO_EARNINGS };
+    // no profits or income: any finance costs wait for a later year (FAT-80)
+    return { py: { personId, age, alive: true, grossIncome: 0, tax: 0, netIncome: 0 }, earnings: NO_EARNINGS, section24CarriedForward: section24Bf + rental.financeCosts };
   }
 
   for (const { income, total } of amounts) {
@@ -392,7 +420,21 @@ function personYear(
   const dt = stacked.dividendTax;
   const niSettings = nationalInsuranceSettings(cfg);
   const ni = nationalInsurance({ taxYear: year, employmentEarnings: employment, class4Profits: trading.profit + partnership, statePensionAge: p.spa }, niSettings);
-  const tax = stacked.tax + ni.total;
+  // Section 24 (FAT-80): a tax reduction on residential finance costs, at the basic rate (the property basic rate from
+  // 2027/28), on the lowest of the costs, the property profits and adjusted total income; never more than the tax due
+  let s24: Section24Result | null = null;
+  let s24Applied = 0;
+  if (rental.financeCosts > 0 || section24Bf > 0) {
+    const a = stacked.personalAllowance;
+    s24 = section24Relief({
+      financeCosts: rental.financeCosts, broughtForward: section24Bf, adjustedProfits: rental.taxable,
+      // net income less savings and dividends, less the allowances deducted (ITTOIA 2005 s274AA(6))
+      adjustedTotalIncome: nonSavingsIncome + rental.taxable - (a.nonSavings + a.property + a.savings + a.dividends),
+      rate: ptSettings.basicRate,
+    });
+    s24Applied = Math.min(s24.reduction, stacked.tax);
+  }
+  const tax = stacked.tax - s24Applied + ni.total;
 
   if (trading.allowanceUsed > 0) {
     lines.push({ id: `${year}:note:${personId}:trading-allowance`, category: 'note', personId, amount: trading.allowanceUsed, label: 'Trading allowance', explanation: `Taken off self-employment receipts marked “no expenses claimed”, leaving taxable profit of ${formatMoney(trading.profit)}.` });
@@ -405,6 +447,7 @@ function personYear(
   }
   if (st) lines.push({ id: `${year}:tax:${personId}:savings-tax`, category: 'tax', personId, amount: st.tax, label: 'Income tax on savings', explanation: savingsText(st) });
   if (dt) lines.push({ id: `${year}:tax:${personId}:dividend-tax`, category: 'tax', personId, amount: dt.tax, label: 'Income tax on dividends', explanation: dividendText(dt) });
+  if (s24) lines.push({ id: `${year}:tax:${personId}:finance-cost-relief`, category: 'tax', personId, amount: -s24Applied, label: 'Finance cost relief (Section 24)', explanation: section24Text(s24, s24Applied) });
   if (ni.class1.total > 0) {
     const jobs = ni.class1.jobs.length;
     lines.push({
@@ -427,10 +470,12 @@ function personYear(
       taxDetail: { incomeTax: it, incomeTaxSettings: itSettings, nationalInsurance: ni, nationalInsuranceSettings: niSettings, ...(st ? { savingsTax: st, savingsTaxSettings: stSettings } : {}),
         ...(dt ? { dividendTax: dt, dividendTaxSettings: dtSettings } : {}),
         ...(pt ? { propertyTax: pt, propertyTaxSettings: ptSettings } : {}),
+        ...(s24 ? { section24: { ...s24, applied: s24Applied } } : {}),
         personalAllowanceSplit: stacked.personalAllowance,
       },
     },
     earnings: { employment: employment.reduce((t, e) => t + e, 0), selfEmployedProfits: trading.profit + partnership },
+    section24CarriedForward: s24?.carriedForward ?? 0,
   };
 }
 
@@ -731,6 +776,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     if (taxYearOf(f.valueAsAt) !== base) {
       warnings.push(`The value of ${f.name} is at ${longDate(f.valueAsAt)}, outside ${taxYearLabel(base)}; it’s used as the value on 6 April ${base}, so update it if it has changed.`);
     }
+    if (f.propertyUse === 'main_residence' && (f.annualFinanceCosts ?? 0) > 0) {
+      warnings.push(`${f.name} is a main residence, so its mortgage interest isn’t a cost of letting and isn’t counted (FAT-80).`);
+    }
     return { facts: f, assetId: propertyAssetId(f.id), value: f.value, owners: f.owners.map((o) => ({ ...o })), rentals: [] };
   });
   for (const income of choices.facts.incomes) {
@@ -745,6 +793,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   }
   /** Each person's rental losses carried forward (ITA 2007 s118). */
   const rentalLosses = new Map<string, number>();
+  /** Each person's finance costs not yet relieved under Section 24 (ITTOIA 2005 s274AA(4)), from their profile at the start (FAT-80). */
+  const section24Bf = new Map(plans.map((p) => [p.person.id, choices.facts.profiles.find((x) => x.personId === p.person.id)?.section24FinanceCostsBf ?? 0]));
   const cappedPlans = new Set<string>();
   const allowanceWarned = new Set<string>();
   // small pot lump sums (FAT-160): non-occupational ones taken by each person, counting those before the case
@@ -933,7 +983,11 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     // properties: growth on the value at 6 April; rent less voids and expenses, split by the owners' shares (FAT-78)
     const propertyYears: AssetYear[] = [];
     /** Each person's share: profit, and receipts (after voids) and expenses for the reliefs, rent-a-room apart (FAT-79). */
-    type Share = { profit: number; lines: AuditLine[]; room: { receipts: number; expenses: number; shared: boolean }; other: { receipts: number; expenses: number } };
+    type Share = {
+      profit: number; lines: AuditLine[]; room: { receipts: number; expenses: number; shared: boolean }; other: { receipts: number; expenses: number };
+      /** Residential finance costs, for Section 24 (FAT-80). */
+      financeCosts: number;
+    };
     const rentalShares = new Map<string, Share>();
     for (const prop of properties) {
       const f = prop.facts;
@@ -955,9 +1009,11 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         id: `${year}:asset:${prop.assetId}:growth`, category: 'asset', propertyId: f.id, assetId: prop.assetId, amount: growth, label: `Growth: ${f.name}`,
         explanation: `${percent(rate)} (${f.growthRate == null ? 'the property growth setting' : 'the property’s own rate'}) on ${formatMoney(prop.value)}, the value on 6 April.`,
       });
+      let let_ = false;
       for (const income of prop.rentals) {
         const r = rentalInYear({ ...income, rental: income.rental! }, year, base, rates, prop.value);
         if (r.rent <= 0) continue;
+        let_ = true;
         const name = income.description ? `${f.name}, ${income.description}` : f.name;
         // rent-a-room relief: a room in the owners' main residence; the limit is halved when more than one owner has the rent (ITTOIA 2005 ss786, 789)
         const isRoom = Boolean(income.rental?.rentARoom) && f.propertyUse === 'main_residence';
@@ -973,7 +1029,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           const owner = clientsById.get(o.personId);
           if (!owner || !isAlive(owner, year)) continue;
           const amount = r.profit * o.share;
-          const share = rentalShares.get(o.personId) ?? { profit: 0, lines: [], room: { receipts: 0, expenses: 0, shared: false }, other: { receipts: 0, expenses: 0 } };
+          const share = rentalShares.get(o.personId) ?? { profit: 0, lines: [], room: { receipts: 0, expenses: 0, shared: false }, other: { receipts: 0, expenses: 0 }, financeCosts: 0 };
           rentalShares.set(o.personId, share);
           share.profit += amount;
           const part = isRoom ? share.room : share.other;
@@ -987,29 +1043,68 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           });
         }
       }
+      // finance costs (FAT-80), in years it's let: on a dwelling, Section 24 relief instead of a deduction; otherwise an expense.
+      // Not on a main residence (a lodger's room is rent-a-room). Level each year, split by the owners' shares.
+      const financeCosts = f.annualFinanceCosts ?? 0;
+      if (let_ && financeCosts > 0 && f.propertyUse !== 'main_residence') {
+        const restricted = !UNRESTRICTED_USES.includes(f.propertyUse);
+        for (const o of prop.owners) {
+          const share = rentalShares.get(o.personId);
+          if (!share || o.share <= 0) continue;
+          const amount = financeCosts * o.share;
+          if (restricted) share.financeCosts += amount;
+          else share.other.expenses += amount;
+          share.lines.push({
+            id: `${year}:note:${o.personId}:finance-costs:${f.id}`, category: 'note', personId: o.personId, propertyId: f.id, assetId: prop.assetId, amount,
+            label: `Finance costs: ${f.name}`,
+            explanation: `${formatMoney(financeCosts)} of mortgage interest a year${joint ? `; ${percent(o.share)} share` : ''}. `
+              + (restricted
+                ? 'Not taken off the rent, as the property is a dwelling (ITTOIA 2005 s272A): it gives a basic rate tax reduction instead (Section 24).'
+                : 'Taken off the rent as an expense: Section 24 only restricts finance costs on dwellings.'),
+          });
+        }
+      }
     }
     // each person's rental profits together (one property business), with the property allowance or rent-a-room relief
     // where either gives less profit (FAT-79), less losses brought forward
     const reliefSettings = { propertyAllowance: settingNumber(cfg, 'property.propertyAllowance'), rentARoomLimit: settingNumber(cfg, 'property.rentARoomLimit') };
-    const rentalIncome = new Map<string, RentalIncome>();
+    // With Section 24 finance costs (FAT-80), the property allowance's relief brings in no expenses, finance costs included
+    // (ITTOIA 2005 s783BH(3)), so there's no tax reduction on them: each person's tax is worked out both ways, and the less kept.
+    const rentalOptions = new Map<string, RentalIncome[]>();
     for (const [personId, share] of rentalShares) {
-      const reliefs = propertyReliefs({ rentARoom: share.room.receipts > 0 || share.room.expenses > 0 ? share.room : null, other: share.other }, reliefSettings);
-      const b = propertyBusinessYear(reliefs.profit, rentalLosses.get(personId) ?? 0);
-      rentalLosses.set(personId, b.lossCarriedForward);
-      const out: RentalIncome = { profit: share.profit, taxable: b.taxable, relief: reliefs.relief, lossUsed: b.lossUsed, lines: share.lines };
-      out.lines.push(...reliefLines(year, personId, reliefs));
-      if (b.profit < 0) {
-        out.lines.push({
-          id: `${year}:note:${personId}:rental-loss`, category: 'note', personId, amount: -b.profit, label: 'Rental loss',
-          explanation: `Expenses were more than the rent: a loss of ${formatMoney(-b.profit)}, carried forward against later rental profits (ITA 2007 s118). ${formatMoney(b.lossCarriedForward)} carried forward in all. Paying for it from the cash reserve comes with spending, in Phase 4.`,
-        });
-      } else if (b.lossUsed > 0) {
-        out.lines.push({
-          id: `${year}:note:${personId}:rental-loss-used`, category: 'note', personId, amount: b.lossUsed, label: 'Rental losses brought forward',
-          explanation: `Set against this year’s rental profit of ${formatMoney(b.profit)}, leaving ${formatMoney(b.taxable)} taxable${b.lossCarriedForward > 0 ? ` and ${formatMoney(b.lossCarriedForward)} still to carry forward` : ''}.`,
-        });
-      }
-      rentalIncome.set(personId, out);
+      const build = (otherByExpenses: boolean): RentalIncome => {
+        const reliefs = propertyReliefs(
+          { rentARoom: share.room.receipts > 0 || share.room.expenses > 0 ? share.room : null, other: share.other }, reliefSettings, { otherByExpenses },
+        );
+        const b = propertyBusinessYear(reliefs.profit, rentalLosses.get(personId) ?? 0);
+        const allowanceUsed = reliefs.propertyAllowance != null && reliefs.propertyAllowance.method !== 'expenses';
+        const out: RentalIncome = {
+          profit: share.profit, taxable: b.taxable, relief: reliefs.relief, lossUsed: b.lossUsed, lossCarriedForward: b.lossCarriedForward,
+          financeCosts: allowanceUsed ? 0 : share.financeCosts, lines: [...share.lines],
+        };
+        out.lines.push(...reliefLines(year, personId, reliefs));
+        if (allowanceUsed && share.financeCosts > 0) {
+          out.lines.push({
+            id: `${year}:note:${personId}:finance-costs-lost`, category: 'note', personId, amount: share.financeCosts, label: 'Finance costs not relieved',
+            explanation: `The property allowance was used instead of expenses, so this year’s ${formatMoney(share.financeCosts)} of finance costs gives no Section 24 reduction and isn’t carried forward (ITTOIA 2005 s783BH): that still gives less tax.`,
+          });
+        }
+        if (b.profit < 0) {
+          out.lines.push({
+            id: `${year}:note:${personId}:rental-loss`, category: 'note', personId, amount: -b.profit, label: 'Rental loss',
+            explanation: `Expenses were more than the rent: a loss of ${formatMoney(-b.profit)}, carried forward against later rental profits (ITA 2007 s118). ${formatMoney(b.lossCarriedForward)} carried forward in all. Paying for it from the cash reserve comes with spending, in Phase 4.`,
+          });
+        } else if (b.lossUsed > 0) {
+          out.lines.push({
+            id: `${year}:note:${personId}:rental-loss-used`, category: 'note', personId, amount: b.lossUsed, label: 'Rental losses brought forward',
+            explanation: `Set against this year’s rental profit of ${formatMoney(b.profit)}, leaving ${formatMoney(b.taxable)} taxable${b.lossCarriedForward > 0 ? ` and ${formatMoney(b.lossCarriedForward)} still to carry forward` : ''}.`,
+          });
+        }
+        return out;
+      };
+      const usual = build(false);
+      // receipts less expenses first, so a tie keeps the finance costs (relieved, or carried forward)
+      rentalOptions.set(personId, usual.financeCosts < share.financeCosts ? [build(true), usual] : [usual]);
     }
 
     // flows and tax
@@ -1022,7 +1117,24 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const pensions: PensionIncome = {
         taxable: sp.amount + db.taxable + an.taxable + dc.taxable, taxFree: db.taxFree + dc.taxFree, lines: [...sp.lines, ...db.lines, ...an.lines, ...dc.lines],
       };
-      const { py, earnings } = personYear(p, year, ty.ages[p.person.id], base, rates, cfg, lines, pensions, savingsIncome.get(p.person.id) ?? NO_SAVINGS, rentalIncome.get(p.person.id) ?? NO_RENTAL);
+      const id = p.person.id;
+      const options = rentalOptions.get(id);
+      let chosen: { r: RentalIncome; res: ReturnType<typeof personYear>; out: AuditLine[] } | null = null;
+      for (const r of options ?? [NO_RENTAL]) {
+        const out: AuditLine[] = [];
+        const res = personYear(p, year, ty.ages[id], base, rates, cfg, out, pensions, savingsIncome.get(id) ?? NO_SAVINGS, r, section24Bf.get(id) ?? 0);
+        if (!chosen || res.py.tax < chosen.res.py.tax - TAX_EPSILON) chosen = { r, res, out };
+      }
+      lines.push(...chosen!.out);
+      if (options && options.length > 1 && chosen!.r === options[0]) {
+        lines.push({
+          id: `${year}:note:${id}:property-allowance-not-used`, category: 'note', personId: id, amount: 0, label: 'Property allowance not used',
+          explanation: 'The property allowance would give less profit, but no Section 24 reduction on the finance costs (ITTOIA 2005 s783BH): receipts less expenses gives less tax, so it’s used instead.',
+        });
+      }
+      if (options) rentalLosses.set(id, chosen!.r.lossCarriedForward);
+      section24Bf.set(id, chosen!.res.section24CarriedForward);
+      const { py, earnings } = chosen!.res;
       accrueStatePension(p, year, earnings, cfg, lines);
       const m = mpaa.get(p.person.id);
       return m && taxYearOf(m.triggeredOn) <= year ? { ...py, mpaa: m } : py;

@@ -5,7 +5,7 @@ import {
   incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
   dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
-  propertyGrowthRate, rentalInYear, propertyReliefs, propertyTaxSettings,
+  propertyGrowthRate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -374,6 +374,10 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
         stackedIncomeTax({ nonSavingsIncome: n, propertyIncome: r, savingsIncome: 0, dividendIncome: 0 }, incomeTaxSettings(y), savingsTaxSettings(y), dividendTaxSettings(y), rules, propertyTaxSettings(y)).propertyTax!.tax);
       return [reliefs, ...taxes];
     }),
+  // £8,000 of finance costs against £16,000 of profits, every year
+  section24: (overrides) =>
+    resolve(overrides, LAST).years.map((y) =>
+      section24Relief({ financeCosts: 8_000, broughtForward: 0, adjustedProfits: 16_000, adjustedTotalIncome: 33_430, rate: propertyTaxSettings(y).basicRate }).reduction),
 };
 
 describe('which calculations use each setting', () => {

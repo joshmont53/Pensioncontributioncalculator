@@ -41,6 +41,7 @@ export * from './dcPension/mpaa.js';
 export * from './cash/accounts.js';
 export * from './property/rental.js';
 export * from './property/reliefs.js';
+export * from './property/section24.js';
 export * from './projection/choices.js';
 export * from './dbPension/rules.js';
 export * from './timeline.js';

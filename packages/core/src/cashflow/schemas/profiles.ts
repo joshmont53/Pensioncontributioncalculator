@@ -36,6 +36,8 @@ export const CasePersonProfileSchema = z.object({
   protectedLsdba: z.number().nullable(),
   mpaaTriggeredOn: z.string().nullable(),
   smallPotsTaken: z.number().int(),
+  /** Residential finance costs not yet given Section 24 relief before the case, carried forward (FAT-80). */
+  section24FinanceCostsBf: z.number(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -95,3 +97,15 @@ export const PensionAllowancesSetSchema = z
     }
   });
 export type PensionAllowancesSet = z.input<typeof PensionAllowancesSetSchema>;
+
+/** Sets a person's Section 24 finance costs brought forward from before the case (FAT-80). Only this column is written. */
+export const Section24BroughtForwardSetSchema = z.object({
+  caseId: id,
+  clientId: id,
+  personId: id,
+  section24FinanceCostsBf: z
+    .number({ error: 'Enter the finance costs brought forward, or 0' })
+    .min(0, 'The finance costs brought forward can’t be negative')
+    .max(MAX_MONEY, 'The finance costs brought forward are too large'),
+});
+export type Section24BroughtForwardSet = z.input<typeof Section24BroughtForwardSetSchema>;

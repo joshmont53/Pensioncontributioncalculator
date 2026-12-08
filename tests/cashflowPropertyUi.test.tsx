@@ -30,7 +30,7 @@ const base = makeScenario(model.id);
 const profiles = [makeProfile(model, ann.id, { ageAtDeath: 90 }), makeProfile(model, bob.id, { ageAtDeath: 90 })];
 
 const data = (over: Partial<FakeData> = {}): FakeData => ({
-  clients: [{ ...household }], people: [{ ...ann }, { ...bob }], cases: [{ ...model }], scenarios: [{ ...base }], profiles, ...over,
+  clients: [{ ...household }], people: [{ ...ann }, { ...bob }], cases: [{ ...model }], scenarios: [{ ...base }], profiles: profiles.map((p) => ({ ...p })), ...over,
 });
 const at = `/cash-flow/cases/${model.id}/scenarios/${base.id}`;
 const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -84,6 +84,41 @@ describe('property in the Assets section', () => {
     const row = await screen.findByRole('listitem', { name: '14 Mill Lane property' });
     expect(row.textContent).toContain('Joint');
     expect(row.textContent).toContain('bought for £210,000 (1 April 2016)');
+  });
+
+  it('takes mortgage interest for Section 24, but not for the home (FAT-80)', async () => {
+    const fake = fakeRepository(data());
+    renderCashFlow(`${at}/assets`, fake);
+    await addProperty();
+    set('Name or address', 'Flat 9');
+    set('Value (£)', '200000');
+    set('Owner', ann.id);
+    expect(screen.getByText(/On a let home it isn’t taken off the rent: it gives a basic rate tax reduction \(Section 24\)/)).toBeTruthy();
+    set('Mortgage interest a year (£, optional)', '6,000');
+    set('Use', 'main_residence');
+    expect(screen.queryByLabelText('Mortgage interest a year (£, optional)')).toBeNull();
+    set('Use', 'buy_to_let');
+    fireEvent.click(within(form()).getByRole('button', { name: 'Add property' }));
+    await waitFor(() => expect(fake.db.properties).toHaveLength(1));
+    expect(fake.db.properties[0].annualFinanceCosts).toBe(6_000);
+    const row = await screen.findByRole('listitem', { name: 'Flat 9 property' });
+    expect(row.textContent).toContain('£6,000 mortgage interest a year');
+  });
+
+  it('records each client’s finance costs brought forward (FAT-80)', async () => {
+    const fake = fakeRepository(data({ properties: [joint()] }));
+    renderCashFlow(`${at}/assets`, fake);
+    const edit = await screen.findByRole('button', { name: 'Edit finance costs brought forward' });
+    expect(edit.textContent).toContain('Ann none · Bob none');
+    fireEvent.click(edit);
+    set('Ann Smith (£)', '-5');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('The finance costs brought forward can’t be negative')).toBeTruthy();
+    set('Ann Smith (£)', '2,500');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(fake.db.profiles.find((p) => p.personId === ann.id)?.section24FinanceCostsBf).toBe(2_500));
+    expect(fake.db.profiles.find((p) => p.personId === bob.id)?.section24FinanceCostsBf).toBe(0);
+    expect((await screen.findByRole('button', { name: 'Edit finance costs brought forward' })).textContent).toContain('Ann £2,500 · Bob none');
   });
 
   it('joint tenants own equal shares: no share to enter', async () => {
@@ -314,6 +349,17 @@ describe('in the year drill-down', () => {
     expect(screen.getByRole('tooltip').textContent).toContain('£6,300 of property income, £30,000 to £36,300');
     expect(screen.getByRole('tooltip').textContent).toContain('At the main rates, after other income');
     expect(screen.getByText('Property income (taxed after other income)')).toBeTruthy();
+  });
+
+  it('shows the Section 24 reduction on the tax card (FAT-80)', async () => {
+    // Ann: £30,000 salary, £6,300 of property income; 70% of £5,000 interest = £3,500 × 20% = £700 off
+    const salary = makeIncome(model, ann.id, { amount: 30_000, escalationType: 'none' });
+    renderCashFlow(`${at}/years/2026`, data({ properties: [{ ...house, annualFinanceCosts: 5_000 }], incomes: [salary, rent] }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
+    const card = within(await screen.findByRole('region', { name: 'Total tax liability' }));
+    expect(card.getAllByText('Finance cost relief (Section 24, 20%)')).toHaveLength(2);
+    expect(card.getByText('−£700')).toBeTruthy();
+    expect(card.getByText('£4,046')).toBeTruthy(); // Ann's total income tax: £3,486 + £1,260 − £700
   });
 
   it('from 2027/28, at the property rates', () => {

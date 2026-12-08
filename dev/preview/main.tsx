@@ -65,7 +65,7 @@ const data = {
       jointTenancy: true, owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }],
     }),
     makeProperty(model, ann.id, {
-      id: id(13), name: 'Flat 3, Quay Street', value: 240_000, growthRate: 0.025, purchasePrice: 165_000, purchaseDate: '2017-03-01',
+      id: id(13), name: 'Flat 3, Quay Street', value: 240_000, growthRate: 0.025, purchasePrice: 165_000, purchaseDate: '2017-03-01', annualFinanceCosts: 4_800,
       owners: [{ personId: ann.id, share: 0.7 }, { personId: bob.id, share: 0.3 }],
     }),
   ],

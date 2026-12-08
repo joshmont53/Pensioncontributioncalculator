@@ -9,7 +9,7 @@ import { vi } from 'vitest';
 import {
   AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideUpdateSchema, checkOverrideValue,
   type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
-  AgeAtDeathSetSchema, PensionAllowancesSetSchema, type AgeAtDeathSet, type CasePersonProfile, type PensionAllowancesSet,
+  AgeAtDeathSetSchema, PensionAllowancesSetSchema, Section24BroughtForwardSetSchema, type AgeAtDeathSet, type Section24BroughtForwardSet, type CasePersonProfile, type PensionAllowancesSet,
   CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioUpdateSchema,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientOpen, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
@@ -73,7 +73,7 @@ export function makeScenario(caseId: string, over: Partial<Scenario> = {}): Scen
 export function makeProfile(c: Pick<Case, 'id' | 'clientId'>, personId: string, over: Partial<CasePersonProfile> = {}): CasePersonProfile {
   const t = tick();
   return { id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, ageAtDeath: null,
-    lsaUsed: 0, lsdbaUsed: 0, pensionProtection: 'none', protectedAmount: null, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: null, smallPotsTaken: 0,
+    lsaUsed: 0, lsdbaUsed: 0, pensionProtection: 'none', protectedAmount: null, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: null, smallPotsTaken: 0, section24FinanceCostsBf: 0,
     createdAt: t, updatedAt: t, ...over };
 }
 
@@ -170,7 +170,7 @@ export function makeProperty(c: Pick<Case, 'id' | 'clientId'>, personId: string,
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, name: 'Flat 2', propertyUse: 'buy_to_let', value: 250_000, valueAsAt: '2026-06-01',
-    growthRate: null, purchasePrice: null, purchaseDate: null, purchaseCosts: null, jointTenancy: false, owners: [{ personId, share: 1 }], notes: null,
+    growthRate: null, purchasePrice: null, purchaseDate: null, purchaseCosts: null, jointTenancy: false, annualFinanceCosts: 0, owners: [{ personId, share: 1 }], notes: null,
     createdAt: t, updatedAt: t, ...over,
   };
 }
@@ -502,6 +502,15 @@ export function fakeRepository(initial: FakeData = {}) {
         const existing = db.profiles.find((p) => p.caseId === caseId && p.personId === personId);
         if (existing) return patch(db.profiles, existing.id, allowances);
         const p = makeProfile({ id: caseId, clientId }, personId, allowances);
+        db.profiles.push(p);
+        return { ...p };
+      }),
+      /** Upsert of the Section 24 brought-forward column only (FAT-80). */
+      setSection24BroughtForward: vi.fn(async (input: Section24BroughtForwardSet) => {
+        const { caseId, clientId, personId, ...v } = check(Section24BroughtForwardSetSchema, input);
+        const existing = db.profiles.find((p) => p.caseId === caseId && p.personId === personId);
+        if (existing) return patch(db.profiles, existing.id, v);
+        const p = makeProfile({ id: caseId, clientId }, personId, v);
         db.profiles.push(p);
         return { ...p };
       }),
