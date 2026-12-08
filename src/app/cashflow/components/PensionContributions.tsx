@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import {
-  CONTRIBUTION_ESCALATION_TYPES, CONTRIBUTION_METHODS, CONTRIBUTION_METHOD_LABELS, ContributionSaveSchema, WORKPLACE_METHODS, taxYearLabel,
+  CONTRIBUTION_ESCALATION_TYPES, CONTRIBUTION_METHOD_LABELS, PENSION_METHODS, ContributionSaveSchema, WORKPLACE_METHODS, taxYearLabel,
   type Contribution, type ContributionBasis, type ContributionEscalationType, type ContributionFrequency, type ContributionMethod, type ContributionSave,
   type DcPension, type IncomeWithDetails,
 } from '@calc/core/cashflow';
@@ -173,7 +173,7 @@ function ContributionForm({ caseId, clientId, caseStartTaxYear, pot, contributio
   return (
     <InlineForm label={`Contribution into ${pot.provider}`} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={c ? 'Save contribution' : 'Add contribution'}>
       <div className="grid gap-4 sm:grid-cols-2">
-        {select('contribution-method', 'method', 'How it’s paid', method, setMethod, CONTRIBUTION_METHODS.map((m) => [m, CONTRIBUTION_METHOD_LABELS[m]]), CONTRIBUTION_METHOD_NOTES[method])}
+        {select('contribution-method', 'method', 'How it’s paid', method, setMethod, PENSION_METHODS.map((m) => [m, CONTRIBUTION_METHOD_LABELS[m]]), CONTRIBUTION_METHOD_NOTES[method])}
         {select('contribution-job', 'employmentIncomeId', 'Through the employment', jobId, setJobId,
           [...(workplace ? [] : [['', 'None: a personal pension'] as [string, string]]), ...employments.map((i) => [i.id, employmentLabel(i)] as [string, string])],
           employments.length === 0 ? 'Add the employment in Income first.' : 'It stops when the employment stops.')}

@@ -24,6 +24,7 @@ import { scenarioPath, sectionPath, yearPath } from '../scenarios';
 import { assumptionsPath, firstSettingsYear } from '../settings';
 import { IncomePanel } from './IncomePanel';
 import { PensionsPanel } from './PensionsPanel';
+import { ContributionsPanel } from './ContributionsPanel';
 import { AssetsPanel } from './AssetsPanel';
 import { NewTabIcon } from './icons';
 import { PeoplePanel } from './PeoplePanel';
@@ -31,7 +32,7 @@ import { KeyFigures, WarningsTray, YearPanel } from './ScenarioOverview';
 import { FACT_SECTIONS, isFactSection, openingScenario, type FactSection, type PageSection } from './sections';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 
-export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'assets';
+export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets';
 
 interface WorkspaceData {
   /** The address the data was loaded for (see `loadKey`). */
@@ -194,6 +195,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       incomeCount={data.incomes.length}
       pensionCount={data.statePensions.length + data.dbPensions.length + data.annuities.length + data.dcPensions.length}
       assetCount={data.cashAccounts.length + data.properties.length}
+      contributionCount={data.contributions.length}
       panel={panel}
       onOpenSection={openSection}
       sectionHref={sectionHref}
@@ -218,7 +220,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     <PeoplePanel clientId={client.id} people={data.people} relationships={data.relationships} caseRecord={c} profiles={data.profiles} reload={state.reload} />
   );
   const openPension = (id: string) => {
-    if (view === 'income' && c && scenario) navigate(`${sectionPath(c.id, scenario.id, 'pensions')}?pension=${id}`);
+    if ((view === 'income' || view === 'contributions') && c && scenario) navigate(`${sectionPath(c.id, scenario.id, 'pensions')}?pension=${id}`);
     else update((s) => { s.set('panel', 'pensions'); s.set('pension', id); });
   };
   const incomePanel = c && (
@@ -234,6 +236,13 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     />
   );
 
+  const contributionsPanel = c && (
+    <ContributionsPanel
+      caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} people={data.people} contributions={data.contributions} dcPensions={data.dcPensions} incomes={data.incomes}
+      onOpenPension={openPension} reload={state.reload}
+    />
+  );
+
   const assetsPanel = c && (
     <AssetsPanel caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people} cashAccounts={data.cashAccounts} properties={data.properties} incomes={data.incomes} profiles={data.profiles} reload={state.reload} />
   );
@@ -245,6 +254,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     if (view === 'income') return <SectionPage title="Income" description={`${c.name}: earnings and other income. The chart updates when you save.`}>{incomePanel}</SectionPage>;
     if (view === 'assets') return <SectionPage title="Assets" description={`${c.name}: property and cash accounts; pension pots are under Pensions. The chart updates when you save.`}>{assetsPanel}</SectionPage>;
     if (view === 'pensions') return <SectionPage title="Pensions" description={`${c.name}: State Pension, other guaranteed pension income and pension pots. The chart updates when you save.`}>{pensionsPanel}</SectionPage>;
+    if (view === 'contributions') return <SectionPage title="Contributions" description={`${c.name}: pension contributions and Gift Aid donations. The chart updates when you save.`}>{contributionsPanel}</SectionPage>;
 
     const living = livingPeople(active);
     const expectancies = lifeExpectancies(living, data.profiles, c);
@@ -359,7 +369,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   })();
 
   const section = FACT_SECTIONS.find((s) => s.key === panel);
-  const panelHref = panel === 'people' || panel === 'income' || panel === 'pensions' || panel === 'assets' ? sectionHref(panel) : null;
+  const panelHref = panel === 'people' || panel === 'income' || panel === 'pensions' || panel === 'contributions' || panel === 'assets' ? sectionHref(panel) : null;
 
   return (
     <div className="flex min-h-full flex-col bg-surface font-app text-ink lg:flex-row">
@@ -392,6 +402,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
         {panel === 'people' && peoplePanel}
         {panel === 'income' && (incomePanel || <p className="text-sm text-ink-muted">Add a case first: income belongs to a case.</p>)}
         {panel === 'pensions' && (pensionsPanel || <p className="text-sm text-ink-muted">Add a case first: pensions belong to a case.</p>)}
+        {panel === 'contributions' && (contributionsPanel || <p className="text-sm text-ink-muted">Add a case first: contributions belong to a case.</p>)}
         {panel === 'assets' && (assetsPanel || <p className="text-sm text-ink-muted">Add a case first: assets belong to a case.</p>)}
         {section?.later && (
           <div className="space-y-2 text-sm">
@@ -408,6 +419,7 @@ function panelDescription(panel: FactSection | null, household: string): string 
   if (panel === 'people') return `Everyone in the ${household}. Clients are modelled in the cash flow.`;
   if (panel === 'income') return 'The chart updates when you save.';
   if (panel === 'pensions') return 'State Pension, other guaranteed pension income and pension pots. The chart updates when you save.';
+  if (panel === 'contributions') return 'Pension contributions and Gift Aid donations. The chart updates when you save.';
   if (panel === 'assets') return 'Cash accounts so far; pension pots are under Pensions. The chart updates when you save.';
   return undefined;
 }

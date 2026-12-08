@@ -15,6 +15,7 @@ import type { DividendTaxResult, DividendTaxSettings } from '../tax/dividends.js
 import type { PropertyTaxResult, PropertyTaxSettings } from '../tax/property.js';
 import type { Section24Result } from '../property/section24.js';
 import type { AllowanceSplit } from '../tax/stacked.js';
+import type { GiftAidYear } from '../contributions/giftAid.js';
 import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
 
@@ -56,6 +57,14 @@ export interface PersonTaxDetail {
   section24?: Section24Result & { applied: number };
   /** How the personal allowance was set against other non-savings income, property income, savings and dividends (ITA 2007 s25). */
   personalAllowanceSplit: AllowanceSplit;
+  /**
+   * How far the basic and higher rate limits were extended (FAT-83): by gross relief at source pension
+   * contributions (FA 2004 s192(4)) and grossed up Gift Aid (ITA 2007 s414(2)(b)). `incomeTaxSettings`
+   * already has the extended limits; this says by how much and why. Both also come off adjusted net income (s58).
+   */
+  bandExtension?: { reliefAtSource: number; giftAid: number; total: number };
+  /** Gift Aid donations (FAT-83), with any charge where the tax paid is less than the tax the charities claim (ITA 2007 ss423, 424). */
+  giftAid?: GiftAidYear & { charge: number };
 }
 
 /** One asset (cash, ISA, GIA, pension, property, ...) for one year. */

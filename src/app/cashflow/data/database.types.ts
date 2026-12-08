@@ -602,8 +602,9 @@ export type Database = {
       }
       contributions: {
         Row: {
-          asset_id: string
+          asset_id: string | null
           case_id: string
+          charity_name: string | null
           client_id: string
           created_at: string
           employee_amount_is_net: boolean
@@ -626,8 +627,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          asset_id: string
+          asset_id?: string | null
           case_id: string
+          charity_name?: string | null
           client_id: string
           created_at?: string
           employee_amount_is_net?: boolean
@@ -649,8 +651,9 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          asset_id?: string
+          asset_id?: string | null
           case_id?: string
+          charity_name?: string | null
           client_id?: string
           created_at?: string
           employee_amount_is_net?: boolean

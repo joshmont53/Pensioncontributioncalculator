@@ -221,11 +221,12 @@ describe('in the projection', () => {
     expect(reserve.contributions).toBeCloseTo(60_000 - 10_232 - 3_210.6 - 3_000, 8);
   });
 
-  it('relief at source: £400 a month net: £4,800 paid, £6,000 in; tax and NI unchanged (higher rate relief is FAT-83)', () => {
+  it('relief at source: £400 a month net: £4,800 paid, £6,000 in; NI unchanged, the basic rate band £6,000 wider (FAT-83)', () => {
     const { py, pot: a, reserve, yr } = at(run(facts([job(60_000)], [contribution({ method: 'relief_at_source', employmentIncomeId: null, employeeBasis: 'amount', employeeValue: 400, frequency: 'monthly', employeeAmountIsNet: true })])), 2026);
-    expect(py.tax).toBeCloseTo(11_432 + 3_210.6, 8);
+    // 47,430 taxable, band 43,700: 8,740 + 3,730 × 40% = 10,232 (11,432 without: £1,200 of higher rate relief)
+    expect(py.tax).toBeCloseTo(10_232 + 3_210.6, 8);
     expect(a.contributions).toBeCloseTo(6_000, 8);
-    expect(reserve.contributions).toBeCloseTo(60_000 - 14_642.6 - 4_800, 8);
+    expect(reserve.contributions).toBeCloseTo(60_000 - 13_442.6 - 4_800, 8);
     expect(yr.household.externalContributions).toBeCloseTo(1_200, 8);
     expect(yr.lines.find((l) => l.id === '2026:note:ann:relief-at-source')!.amount).toBeCloseTo(6_000, 8);
   });

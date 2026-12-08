@@ -388,21 +388,22 @@ As built in Phase 3d (FAT-76): company dividends are taxed as dividend income, s
 
 #### Contributions: **Phase 3f** (pension) and **Phase 4** (ISA and others)
 
-**`contributions`** (built in FAT-82, migration `20261208130000_contributions.sql`; pension methods only so far)
+**`contributions`** (built in FAT-82, migration `20261208130000_contributions.sql`; Gift Aid added in FAT-83, `20261208140000_gift_aid.sql`)
 | Column | Type | Notes |
 |---|---|---|
 | case_id / client_id / person_id | uuid not null | the contributor; the pot must be theirs (trigger `contributions_pot_owner`) |
-| asset_id | uuid not null | FK → `dc_pension_details(asset_id)`, cascade: a DC pension only (Phase 4 widens this for ISA, LISA, GIA and cash) |
+| asset_id | uuid | FK → `dc_pension_details(asset_id)`, cascade: a DC pension only (Phase 4 widens this for ISA, LISA, GIA and cash). Null for Gift Aid, required otherwise (`contributions_pension_pot`) |
+| charity_name | text | Gift Aid only, required there (`contributions_gift_aid`) |
 | employment_income_id | uuid | the employment it's paid through. With the constant `employment_type = 'employment'`, FK → `incomes(id, income_type)` **on delete restrict**: an employment with contributions can't be deleted until they're removed or relinked. Must be the same person's (trigger `contributions_employment_owner`). A linked contribution runs only in years the employment pays |
-| method | text check | salary_sacrifice, net_pay, relief_at_source, employer_only (Phase 4 adds personal_no_relief) |
+| method | text check | salary_sacrifice, net_pay, relief_at_source, employer_only, gift_aid (Phase 4 adds personal_no_relief) |
 | employee_basis / employee_value | text check ('percent','amount') / numeric(14,4) | a percent is of the employment's basic salary, not the bonus; null for employer_only |
-| employee_amount_is_net | boolean not null default false | relief at source £ amounts only: entered net of basic rate tax |
+| employee_amount_is_net | boolean not null default false | relief at source £ amounts: entered net of basic rate tax; Gift Aid: always true (the amount paid) |
 | employer_basis / employer_value | text check / numeric(14,4) | both or neither |
 | frequency | text check | monthly, annual, one_off (one_off needs a single start year) |
 | start_tax_year / end_tax_year | int | null = from the case start / no end |
 | escalation_type / escalation_rate | text check / numeric | none, cpi, rpi, earnings, salary, fixed; a rate only for fixed |
 
-Check constraints: workplace methods (salary_sacrifice, net_pay, employer_only) and any percent or employer part need `employment_income_id`; percents at most 100%; years in order. `clone_case` copies contributions, remapping the pot and the employment.
+Check constraints: workplace methods (salary_sacrifice, net_pay, employer_only) and any percent or employer part need `employment_income_id`; percents at most 100%; years in order. A Gift Aid donation is an amount paid (net), with a charity and no pot, employer part or employment. `clone_case` copies contributions, remapping the pot and the employment.
 
 **`pension_input_history`** (Phase 4): `person_id`, `tax_year`, `pension_input_amount`, `was_scheme_member boolean`. These are the three earlier years used for carry-forward.
 

@@ -37,6 +37,7 @@ export * from './dbPension/income.js';
 export * from './annuity/income.js';
 export * from './dcPension/fund.js';
 export * from './contributions/pension.js';
+export * from './contributions/giftAid.js';
 export * from './dcPension/rules.js';
 export * from './dcPension/withdrawals.js';
 export * from './dcPension/mpaa.js';

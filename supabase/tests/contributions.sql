@@ -1,4 +1,4 @@
--- FAT-82: pension contributions. Run against DEV only: pnpm db:test
+-- FAT-82: pension contributions; FAT-83: Gift Aid donations. Run against DEV only: pnpm db:test
 -- One transaction, rolled back at the end. Failed assertions raise and abort.
 
 begin;
@@ -27,6 +27,7 @@ declare
   bobjob public.incomes;
   ss     public.contributions;
   ras    public.contributions;
+  ga     public.contributions;
   n      int;
 begin
   c := public.create_case('96000000-0000-4000-a000-000000000001', 'Model 2026', '2026-12-01', 2026::smallint);
@@ -96,6 +97,31 @@ begin
   begin update public.incomes set income_type = 'other_taxable' where id = job.id; raise exception 'FAIL: changed the type of an employment with contributions';
   exception when check_violation or foreign_key_violation then null; end;
 
+  -- Gift Aid (FAT-83): no pot, a charity, an amount paid net, no employer or employment
+  insert into public.contributions (case_id, client_id, person_id, method, charity_name, employee_basis, employee_value, employee_amount_is_net, frequency)
+  values (c.id, c.client_id, ann, 'gift_aid', 'Oxfam', 'amount', 20, true, 'monthly') returning * into ga;
+  begin insert into public.contributions (case_id, client_id, person_id, asset_id, method, charity_name, employee_basis, employee_value, employee_amount_is_net)
+    values (c.id, c.client_id, ann, pot.id, 'gift_aid', 'Oxfam', 'amount', 20, true); raise exception 'FAIL: Gift Aid into a pot';
+  exception when check_violation then null; end;
+  begin insert into public.contributions (case_id, client_id, person_id, method, employee_basis, employee_value, employee_amount_is_net)
+    values (c.id, c.client_id, ann, 'gift_aid', 'amount', 20, true); raise exception 'FAIL: Gift Aid with no charity';
+  exception when check_violation then null; end;
+  begin insert into public.contributions (case_id, client_id, person_id, method, charity_name, employee_basis, employee_value, employee_amount_is_net)
+    values (c.id, c.client_id, ann, 'gift_aid', 'Oxfam', 'amount', 20, false); raise exception 'FAIL: Gift Aid entered gross';
+  exception when check_violation then null; end;
+  begin insert into public.contributions (case_id, client_id, person_id, employment_income_id, method, charity_name, employee_basis, employee_value, employee_amount_is_net)
+    values (c.id, c.client_id, ann, job.id, 'gift_aid', 'Oxfam', 'percent', 0.01, true); raise exception 'FAIL: Gift Aid as a percent of salary';
+  exception when check_violation then null; end;
+  begin insert into public.contributions (case_id, client_id, person_id, method, charity_name, employee_basis, employee_value, employee_amount_is_net, employer_basis, employer_value)
+    values (c.id, c.client_id, ann, 'gift_aid', 'Oxfam', 'amount', 20, true, 'amount', 10); raise exception 'FAIL: Gift Aid with an employer part';
+  exception when check_violation then null; end;
+  begin insert into public.contributions (case_id, client_id, person_id, method, employee_basis, employee_value, employee_amount_is_net)
+    values (c.id, c.client_id, bob, 'relief_at_source', 'amount', 100, true); raise exception 'FAIL: a pension contribution with no pot';
+  exception when check_violation then null; end;
+  begin insert into public.contributions (case_id, client_id, person_id, asset_id, method, charity_name, employee_basis, employee_value)
+    values (c.id, c.client_id, bob, bobpot.id, 'relief_at_source', 'Oxfam', 'amount', 100); raise exception 'FAIL: a charity on a pension contribution';
+  exception when check_violation then null; end;
+
   -- clone_case copies them onto the copied pot and the copied employment
   c2 := public.clone_case(c.id, 'Model 2027', '2027-12-01', 2027::smallint);
   set constraints all immediate;
@@ -108,6 +134,9 @@ begin
   select count(*) into n from public.contributions x join public.assets a on a.id = x.asset_id and a.case_id = c2.id
     where x.case_id = c2.id and x.method = 'relief_at_source' and x.employee_amount_is_net and x.frequency = 'monthly' and x.escalation_rate = 0.02 and x.employment_income_id is null;
   if n <> 1 then raise exception 'FAIL: relief at source not cloned'; end if;
+  select count(*) into n from public.contributions x
+    where x.case_id = c2.id and x.method = 'gift_aid' and x.charity_name = 'Oxfam' and x.asset_id is null and x.employee_value = 20 and x.frequency = 'monthly';
+  if n <> 1 then raise exception 'FAIL: Gift Aid not cloned'; end if;
 
   -- deleting the pot deletes its contributions; then the employment can go
   delete from public.assets where id = pot.id;
@@ -143,7 +172,7 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-0000000000f1","role":"authenticated"}', true);
 do $$
 begin
-  if (select count(*) from public.contributions where employee_value = 1) <> 0 or (select count(*) from public.contributions) <> 3 then
+  if (select count(*) from public.contributions where employee_value = 1) <> 0 or (select count(*) from public.contributions) <> 5 then
     raise exception 'FAIL: B changed or deleted A''s contributions';
   end if;
 end;

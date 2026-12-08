@@ -26,6 +26,7 @@ export const CONFIG_CONSUMERS = {
   propertyTax: 'Income tax on property income: the property allowance, rent-a-room relief and the property rates (FAT-79)',
   section24: 'The Section 24 tax reduction on residential finance costs, at the basic rate or the property basic rate (FAT-80)',
   pensionContributions: 'Pension contributions: salary sacrifice, net pay and relief at source, and the relief limit (FAT-82)',
+  giftAid: 'Gift Aid donations: grossed up at the basic rate, and the charge when too little tax is paid (FAT-83)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
 
@@ -53,7 +54,7 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'incomeTax.basicRateLimit': { usedBy: ['incomeTax', 'savingsTax'], planned: [] },
   'incomeTax.additionalRateThreshold': { usedBy: ['incomeTax', 'savingsTax'], planned: [] },
   'incomeTax.personalAllowanceIncomeLimit': { usedBy: ['incomeTax', 'savingsTax'], planned: [] },
-  'incomeTax.basicRate': { usedBy: ['incomeTax', 'pensionContributions'], planned: [] },
+  'incomeTax.basicRate': { usedBy: ['incomeTax', 'pensionContributions', 'giftAid'], planned: [] },
   'incomeTax.higherRate': { usedBy: ['incomeTax'], planned: [] },
   'incomeTax.additionalRate': { usedBy: ['incomeTax'], planned: [] },
   'incomeTax.allowancesAgainstOtherIncomeFirst': { usedBy: ['dividendTax'], planned: [] },

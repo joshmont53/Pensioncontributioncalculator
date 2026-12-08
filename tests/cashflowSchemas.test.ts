@@ -47,9 +47,9 @@ describe('tax year helpers', () => {
 describe('allowed values match the database check constraints', () => {
   const dir = join(__dirname, '..', 'supabase', 'migrations');
   // the incomes lists; contributions (FAT-82) has its own lists, checked below
-  const CONTRIBUTIONS = '20261208130000_contributions.sql';
-  const sql = readdirSync(dir).filter((f) => f !== CONTRIBUTIONS).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
-  const contributionsSql = readFileSync(join(dir, CONTRIBUTIONS), 'utf8');
+  const CONTRIBUTIONS = ['20261208130000_contributions.sql', '20261208140000_gift_aid.sql'];
+  const sql = readdirSync(dir).filter((f) => !CONTRIBUTIONS.includes(f)).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+  const contributionsSql = CONTRIBUTIONS.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
   // the latest definition: a later migration can widen a list (e.g. escalation_type, FAT-78)
   const listFor = (column: string, from = sql) => {
     const m = [...from.matchAll(new RegExp(`check\\s*\\(\\s*${column}\\s+in\\s*\\(([^)]*)\\)`, 'g'))].at(-1);

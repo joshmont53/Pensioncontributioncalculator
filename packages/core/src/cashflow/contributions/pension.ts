@@ -132,6 +132,7 @@ export function pensionContributionsYear(
   const payForTax = new Map<string, number>();
   for (const [id, p] of pay) payForTax.set(id, p.salary + p.bonus);
   const active = contributions
+    .filter((c) => c.method !== 'gift_aid') // Gift Aid donations: giftAid.ts
     .map((c) => ({ c, a: contributionAmounts(c, year, base, rates, c.employmentIncomeId ? pay.get(c.employmentIncomeId) ?? null : null) }))
     .filter((x): x is { c: ContributionFacts; a: { employee: number; employer: number } } => x.a != null && x.a.employee + x.a.employer > 0);
 
@@ -177,7 +178,8 @@ export function pensionContributionsYear(
 
   // 3. each contribution
   const years: ContributionYear[] = active.map(({ c, a }) => {
-    const base = { contributionId: c.id, assetId: c.assetId, method: c.method, employmentIncomeId: c.employmentIncomeId };
+    // a pension contribution always has its pot (contributions_pension_pot)
+    const base = { contributionId: c.id, assetId: c.assetId as string, method: c.method, employmentIncomeId: c.employmentIncomeId };
     switch (c.method) {
       case 'salary_sacrifice': {
         const given = sacrificed.get(c.id) ?? 0;
@@ -197,6 +199,7 @@ export function pensionContributionsYear(
         return { ...base, employee, employer: a.employer, sacrificed: 0, topUp, clientPays, relieved, unrelieved: employee - relieved, total: employee + a.employer };
       }
       case 'employer_only':
+      case 'gift_aid': // filtered out above
         return { ...base, employee: 0, employer: a.employer, sacrificed: 0, topUp: 0, clientPays: 0, relieved: 0, unrelieved: 0, total: a.employer };
     }
   });

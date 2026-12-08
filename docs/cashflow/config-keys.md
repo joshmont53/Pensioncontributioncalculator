@@ -36,7 +36,7 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | `incomeTax.basicRateLimit` | Basic rate band (above the personal allowance) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income; Income tax on savings income |
 | `incomeTax.additionalRateThreshold` | Additional rate threshold (taxable income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income; Income tax on savings income |
 | `incomeTax.personalAllowanceIncomeLimit` | Personal allowance taper starts (adjusted net income) | £ a year | £0 to £100,000,000 | yes | Income tax on non-savings income; Income tax on savings income |
-| `incomeTax.basicRate` | Basic rate | rate | 0% to 100% |  | Income tax on non-savings income; Pension contributions |
+| `incomeTax.basicRate` | Basic rate | rate | 0% to 100% |  | Income tax on non-savings income; Pension contributions; Gift Aid donations |
 | `incomeTax.higherRate` | Higher rate | rate | 0% to 100% |  | Income tax on non-savings income |
 | `incomeTax.additionalRate` | Additional rate | rate | 0% to 100% |  | Income tax on non-savings income |
 | `incomeTax.allowancesAgainstOtherIncomeFirst` | Allowances set against other income before savings and dividends | yes/no (1/0) | 0 or 1 |  | Income tax on dividends, and the order the personal allowance is set against income (FAT-75) |

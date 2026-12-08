@@ -512,7 +512,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
         }),
     },
 
-    /** Pension contributions into DC pensions (FAT-82): several per pot. The engine works out the tax relief and the pot. */
+    /** Pension contributions into DC pensions (FAT-82), several per pot, and Gift Aid donations (FAT-83). The engine works out the tax relief and the pot. */
     contributions: {
       /** Every case's contributions, for Home's projections; read-only, ordered as listByCase. */
       listAll: (): Promise<Contribution[]> =>

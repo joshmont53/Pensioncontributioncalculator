@@ -101,10 +101,11 @@ const data = {
     makeDcPension(model, ann.id, { id: id(12), provider: 'Acme SIPP', pensionType: 'sipp', fundValue: 250_000, crystallisedValue: 40_000, growthRate: 0.06, annualCharge: 0.0075 }),
     makeDcPension(model, bob.id, { id: id(21), provider: 'Bright Workplace Pension', pensionType: 'workplace', fundValue: 85_000 }),
   ],
-  // FAT-82: Ann sacrifices 5% of salary into her SIPP with 3% from Acme; Bob (self-employed) pays £200 a month net
+  // FAT-82: Ann sacrifices 5% of salary into her SIPP with 3% from Acme; Bob (self-employed) pays £200 a month net. FAT-83: Ann gives £50 a month to Oxfam with Gift Aid
   contributions: [
     makeContribution(model, { personId: ann.id, assetId: id(12), method: 'salary_sacrifice', employmentIncomeId: id(20), employeeBasis: 'percent', employeeValue: 0.05, employerBasis: 'percent', employerValue: 0.03 }),
     makeContribution(model, { personId: bob.id, assetId: id(21), method: 'relief_at_source', employeeBasis: 'amount', employeeValue: 200, employeeAmountIsNet: true, frequency: 'monthly' }),
+    makeContribution(model, { personId: ann.id, method: 'gift_aid', charityName: 'Oxfam', employeeBasis: 'amount', employeeValue: 50, employeeAmountIsNet: true, frequency: 'monthly' }),
   ],
   // a joint easy access account at 4.5%, Ann's cash ISA on the cash interest setting
   cashAccounts: [

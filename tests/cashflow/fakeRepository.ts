@@ -247,10 +247,10 @@ function check<T>(schema: { safeParse: (v: unknown) => { success: true; data: T 
   return r.data;
 }
 
-export function makeContribution(c: { id: string; clientId: string }, over: Partial<Contribution> & Pick<Contribution, 'personId' | 'assetId' | 'method'>): Contribution {
+export function makeContribution(c: { id: string; clientId: string }, over: Partial<Contribution> & Pick<Contribution, 'personId' | 'method'>): Contribution {
   const t = new Date().toISOString();
   return {
-    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, employmentIncomeId: null, employeeBasis: null, employeeValue: null, employeeAmountIsNet: false,
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, assetId: null, charityName: null, employmentIncomeId: null, employeeBasis: null, employeeValue: null, employeeAmountIsNet: false,
     employerBasis: null, employerValue: null, frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'none', escalationRate: null,
     createdAt: t, updatedAt: t, ...over,
   };

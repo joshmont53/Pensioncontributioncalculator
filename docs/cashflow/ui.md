@@ -198,6 +198,16 @@ A fact section of its own (`?panel=pensions`, or `…/scenarios/:id/pensions` as
 
 How the engine works it out is in `packages/core/src/cashflow/statePension/income.ts`; the statutory rules (35 years for the full rate, 10 minimum, 52 weeks, deferral steps of 9 weeks, who gets the new State Pension) are data in `statePension/rules.ts`. DB pensions: `dbPension/income.ts`, with the HMRC figures (25%, 20 × pension) in `dbPension/rules.ts`. Annuities: `annuity/income.ts`, using the same increase rules. DC pots: `dcPension/fund.ts` (growth, charges, the minimum pension age) and `dcPension/withdrawals.ts` (crystallisation, UFPLS and drawdown), with the statutory quarters in `dcPension/rules.ts`. Lump sum allowances: `lumpSumAllowance/index.ts`, with the protections' figures in `lumpSumAllowance/rules.ts`.
 
+## Contributions (FAT-83)
+
+A fact section after Pensions (`?panel=contributions`, or `…/scenarios/:id/contributions` as a page), counted in the sidebar. Grouped by client:
+- **Pension contributions**: read-only rows marked *From Pensions* ("Into Acme SIPP" and the contribution's summary). Clicking one opens its pot in Pensions, where they're edited (FAT-82).
+- **Gift Aid donations**: each a line such as "Gift Aid £20 a month to Oxfam · every year · no increase", with Edit and Delete, and *Add Gift Aid donation*. The form (`GiftAidForm`) has *Charity*, *Amount paid (£)* (what the client gives), *Paid* (a month, a year, one-off), first and last year (or *Paid in* for a one-off), and *How the amount increases*. Stored in `contributions` with method `gift_aid`.
+
+A note says how Gift Aid is treated: paid from the cash reserve; the charity claims basic rate tax; the bands are extended and adjusted net income reduced by the grossed up amount; a charge if too little tax is paid (ITA 2007 ss423, 424). ISA and other contributions join in Phase 4.
+
+**In the year drill-down** (FAT-83; the full relief display is FAT-84): *Total outflows* includes Gift Aid donations ("Gift Aid donations; spending from Phase 4"), also listed under *Outflows by category*. The tax card notes the extended basic rate band, why, and adjusted net income, and shows any *Gift Aid tax charge* in *Total income tax*. The *Tax relief on contributions* card lists each donation, grossed up. The band chart's edges are at the extended limits. Audit notes: *Gift Aid donations*, *Tax bands extended*, and the *Gift Aid tax charge* line.
+
 ## Assets: cash accounts (FAT-73)
 
 - **The Assets section** (`workspace/AssetsPanel.tsx`) lists the case's cash accounts under *Cash*, with *Cash ISA* and *Joint* badges and a one-line summary (type, balance and date, rate or "the cash interest setting", how the interest is taxed, the owners). *Add cash account* and each row open `CashAccountForm` in place: provider or account name, account type, *Interest* (Taxable or Cash ISA (tax-free)), balance, as at (the case's valuation date by default), interest (% a year, optional: blank uses the cash interest setting), and the owner: one client, or *Joint* between the first two clients with the first client's share (50% by default). A cash ISA has one owner. The sidebar counts the accounts. Pension pots stay under Pensions; property is below (FAT-78); investments and other assets come in Phase 5.

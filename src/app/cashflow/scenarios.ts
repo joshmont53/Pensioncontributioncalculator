@@ -30,4 +30,4 @@ export const scenarioPath = (caseId: string, scenarioId: string) => `/cash-flow/
 /** A tax year's drill-down in a scenario (FAT-60). */
 export const yearPath = (caseId: string, scenarioId: string, year: number) => `${scenarioPath(caseId, scenarioId)}/years/${year}`;
 /** A fact section of the workspace on a page of its own (FAT-153), e.g. …/people. */
-export const sectionPath = (caseId: string, scenarioId: string, section: 'people' | 'income' | 'pensions' | 'assets') => `${scenarioPath(caseId, scenarioId)}/${section}`;
+export const sectionPath = (caseId: string, scenarioId: string, section: 'people' | 'income' | 'pensions' | 'contributions' | 'assets') => `${scenarioPath(caseId, scenarioId)}/${section}`;
