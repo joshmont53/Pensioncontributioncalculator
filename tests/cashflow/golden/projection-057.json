@@ -64,5 +64,8 @@
     "Cross-check, the existing Pension Contribution Calculator (salary sacrifice £5,500): income tax £7,386, Class 1 £2,954.40, take-home £39,159.60 — the same."
   ],
   "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570, tapered by £1 for every £2 of adjusted net income over £100,000 (ITA 2007 ss35, 58); basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% over £125,140. Class 1 primary: threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Salary sacrifice: the employee gives up pay for an employer pension contribution, so the pay given up is neither taxable earnings (ITEPA 2003 s62) nor earnings for Class 1 (SSCBA 1992 s3); employer contributions to a registered scheme aren't a taxable benefit (ITEPA 2003 s308). HMRC's 'Salary sacrifice and the effects on tax and National Insurance contributions'. The £2,000 NI cap on salary sacrifice starts on 6 April 2029, so it doesn't apply.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-08"
+  }
 }
