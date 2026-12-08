@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { computeTax, DEFAULT_CONFIG } from '@calc/core';
 import {
-  CASH_ACCOUNT_TYPES, cashAccountAssetId, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES,
+  CASH_ACCOUNT_TYPES, cashAccountAssetId, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES,
   TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, type ScenarioChoice,
 } from '@calc/core/cashflow';
 import type { GoldenCalculator } from './harness';
@@ -47,6 +47,8 @@ const ProjectionYearInput = z.object({
     lsdbaUsed: z.number().min(0).default(0),
     mpaaTriggeredOn: z.iso.date().nullable().default(null),
     smallPotsTaken: z.number().int().min(0).default(0),
+    /** Section 24 finance costs brought forward from before the projection (FAT-80). */
+    section24FinanceCostsBf: z.number().min(0).default(0),
   })).min(1),
   incomes: z.array(z.object({
     person: z.string(),
@@ -58,7 +60,26 @@ const ProjectionYearInput = z.object({
     usesTradingAllowance: z.boolean().default(false),
     escalation: z.enum(ESCALATION_TYPES).default('none'),
     escalationRate: z.number().nullable().default(null),
+    /** Rental income (FAT-78): the property it comes from (by `id`), its void months, expenses (£ a year) and whether it's rent-a-room. */
+    property: z.string().nullable().default(null),
+    voidMonths: z.number().min(0).default(0),
+    expenses: z.number().min(0).default(0),
+    rentARoom: z.boolean().default(false),
   })),
+  /** Properties (FAT-78); `id` names the property for rental incomes. Owners' shares total 1. */
+  properties: z.array(z.object({
+    id: z.string().regex(/^[a-z]+$/),
+    use: z.enum(PROPERTY_USES),
+    value: z.number().min(0),
+    /** Defaults to the case's valuation date (1 June of the first year). */
+    valueAsAt: z.iso.date().nullable().default(null),
+    /** Null: the property growth setting. */
+    growthRate: z.number().nullable().default(null),
+    jointTenancy: z.boolean().default(false),
+    owners: z.array(z.object({ person: z.string(), share: z.number().gt(0).max(1) })).min(1),
+    /** Mortgage interest a year, £ (FAT-80). */
+    annualFinanceCosts: z.number().min(0).default(0),
+  })).default([]),
   /** State Pension records (FAT-63), at most one a person. */
   statePensions: z.array(z.object({
     person: z.string(),
@@ -156,7 +177,22 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       id: p.key, firstName: p.key, lastName: 'Golden', dateOfBirth: p.dateOfBirth, sex: p.sex, taxResidency: 'ruk' as const,
       isClient: true, dateOfDeath: null, archivedAt: null,
     }));
+    const properties = v.properties.map(({ owners, use, ...pr }) => ({
+      ...pr, name: pr.id, propertyUse: use, valueAsAt: pr.valueAsAt ?? `${start}-06-01`,
+      owners: owners.map((o) => {
+        if (!people.some((p) => p.id === o.person)) throw new Error(`Property ${pr.id} belongs to unknown person "${o.person}"`);
+        return { personId: o.person, share: o.share };
+      }),
+    }));
     const incomes = v.incomes.map((i, n) => {
+      if (i.type === 'rental') {
+        if (!properties.some((pr) => pr.id === i.property)) throw new Error(`Rental income ${n + 1}: no property "${i.property}"`);
+        return {
+          id: `income-${n + 1}`, personId: null, incomeType: i.type, description: null, amount: i.amount, frequency: i.frequency,
+          startTaxYear: null, endTaxYear: null, escalationType: i.escalation, escalationRate: i.escalationRate, employment: null, selfEmployment: null,
+          rental: { propertyAssetId: i.property!, voidMonths: i.voidMonths, annualExpenses: i.expenses, rentARoom: i.rentARoom },
+        };
+      }
       if (!people.some((p) => p.id === i.person)) throw new Error(`Income ${n + 1} belongs to unknown person "${i.person}"`);
       return {
         id: `income-${n + 1}`, personId: i.person, incomeType: i.type, description: null, amount: i.amount, frequency: i.frequency,
@@ -196,8 +232,9 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       {
         caseRecord: { id: 'case', startTaxYear: start, valuationDate: `${start}-06-01` }, people, profiles: v.people.map((p) => ({
           personId: p.key, ageAtDeath: p.ageAtDeath, lsaUsed: p.lsaUsed, lsdbaUsed: p.lsdbaUsed, mpaaTriggeredOn: p.mpaaTriggeredOn, smallPotsTaken: p.smallPotsTaken,
+          section24FinanceCostsBf: p.section24FinanceCostsBf,
         })), incomes,
-        statePensions, dbPensions, annuities, dcPensions, cashAccounts,
+        statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties,
       },
       { id: 'scenario', caseId: 'case', isBase: events.length === 0, events },
       { overrides: [] },
@@ -220,6 +257,10 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       const savingsBand = (name: string) => st?.bands.find((b) => b.band === name)?.tax ?? 0;
       const dt = p.taxDetail?.dividendTax;
       const dividendBand = (name: string) => dt?.bands.find((b) => b.band === name)?.tax ?? 0;
+      const pt = p.taxDetail?.propertyTax;
+      const propertyBand = (name: string) => pt?.bands.find((b) => b.band === name)?.tax ?? 0;
+      const s24 = p.taxDetail?.section24;
+      const note = (name: string) => y.lines.find((l) => l.id === `${taxYear}:note:${k}:${name}`)?.amount ?? 0;
       Object.assign(out, {
         [`${k}.grossIncome`]: p.grossIncome,
         [`${k}.tradingAllowance`]: y.lines.find((l) => l.personId === k && l.label === 'Trading allowance')?.amount ?? 0,
@@ -251,6 +292,25 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         [`${k}.dividendUpperRateTax`]: dividendBand('higher'),
         [`${k}.dividendAdditionalRateTax`]: dividendBand('additional'),
         [`${k}.dividendTax`]: dt?.tax ?? 0,
+        // property (FAT-78, FAT-79, FAT-80): profit is rent less voids and expenses (not finance costs on a dwelling), the owner's share
+        [`${k}.rentalProfit`]: income(k, 'rental'),
+        /** Profit the property allowance or rent-a-room relief took away. */
+        [`${k}.propertyAllowance`]: note('property-allowance'),
+        [`${k}.rentARoomRelief`]: note('rent-a-room'),
+        /** Taxable property income, after the reliefs and losses. */
+        [`${k}.propertyIncome`]: pt?.propertyIncome ?? 0,
+        [`${k}.propertyPersonalAllowance`]: pt?.personalAllowanceUsed ?? 0,
+        [`${k}.propertyBasicRateTax`]: propertyBand('basic'),
+        [`${k}.propertyHigherRateTax`]: propertyBand('higher'),
+        [`${k}.propertyAdditionalRateTax`]: propertyBand('additional'),
+        /** Before the Section 24 reduction. */
+        [`${k}.propertyTax`]: pt?.tax ?? 0,
+        [`${k}.financeCosts`]: s24?.financeCosts ?? 0,
+        [`${k}.section24BroughtForward`]: s24?.broughtForward ?? 0,
+        [`${k}.section24Relieved`]: s24?.relieved ?? 0,
+        /** The reduction given, after capping at the tax due. */
+        [`${k}.section24Reduction`]: s24?.applied ?? 0,
+        [`${k}.section24CarriedForward`]: s24?.carriedForward ?? 0,
         [`${k}.class1`]: ni?.class1.total ?? 0,
         [`${k}.class1AnnualMaximumReduction`]: ni?.class1.annualMaximumReduction ?? 0,
         [`${k}.class4`]: ni?.class4.total ?? 0,

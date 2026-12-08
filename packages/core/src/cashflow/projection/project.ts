@@ -184,10 +184,10 @@ interface RentalIncome {
 }
 const NO_RENTAL: RentalIncome = { profit: 0, taxable: 0, relief: 0, lossUsed: 0, lossCarriedForward: 0, financeCosts: 0, lines: [] };
 
-/** Property uses whose finance costs aren't restricted by Section 24 (only dwellings are, ITTOIA 2005 s272A): an ordinary expense. */
 /** Tolerance when comparing two ways of working out a person's tax (£). */
 const TAX_EPSILON = 1e-7; // not-config: floating point tolerance, not a tax figure
 
+/** Property uses whose finance costs aren't restricted by Section 24 (only dwellings are, ITTOIA 2005 s272A): an ordinary expense. */
 const UNRESTRICTED_USES: readonly PropertyUse[] = ['commercial', 'land']; // not-config(not a tax figure): what the law restricts
 
 const RENT_A_ROOM_WORDS = { full: 'full relief: the rent and its expenses are left out', alternative: 'the alternative method: the rent less the limit, with no expenses' } as const;
