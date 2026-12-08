@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { computeTax, DEFAULT_CONFIG } from '@calc/core';
 import {
-  CASH_ACCOUNT_TYPES, cashAccountAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES,
+  CASH_ACCOUNT_TYPES, cashAccountAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES, STUDENT_LOAN_PLANS,
   TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, type ScenarioChoice,
 } from '@calc/core/cashflow';
 import type { GoldenCalculator } from './harness';
@@ -172,6 +172,15 @@ const ProjectionYearInput = z.object({
     employerValue: z.number().min(0).nullable().default(null),
     frequency: z.enum(CONTRIBUTION_FREQUENCIES).default('annual'),
   })).default([]),
+  /** Student loans (FAT-86 to FAT-88): the balance is the balance at the start of the first year. */
+  studentLoans: z.array(z.object({
+    id: z.string(),
+    person: z.string(),
+    plan: z.enum(STUDENT_LOAN_PLANS),
+    balance: z.number().min(0),
+    firstRepaymentTaxYear: z.number().int(),
+    firstLoanBeforeCutoff: z.boolean().default(false),
+  })).default([]),
   /** The scenario's pension choices (FAT-159, FAT-68, FAT-160); with any, the scenario isn't the base. */
   scenarioChoices: z.array(z.discriminatedUnion('type', [
     z.object({ type: z.literal('defer_state_pension'), person: z.string(), deferralYears: z.number().int() }),
@@ -241,6 +250,7 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         employerValue: c.employerValue, frequency: c.frequency, startTaxYear: null, endTaxYear: null, escalationType: 'none' as const, escalationRate: null,
       };
     });
+    const studentLoans = v.studentLoans.map(({ person, ...l }) => ({ ...l, personId: known(`Student loan ${l.id}`, person), balanceAsAt: `${start}-04-05` }));
     const events: ScenarioChoice[] = v.scenarioChoices.map((c, n) => {
       if ('dcPension' in c) {
         if (!dcPensions.some((d) => d.id === c.dcPension)) throw new Error(`Choice ${n + 1}: no pot "${c.dcPension}"`);
@@ -263,7 +273,7 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
           personId: p.key, ageAtDeath: p.ageAtDeath, lsaUsed: p.lsaUsed, lsdbaUsed: p.lsdbaUsed, mpaaTriggeredOn: p.mpaaTriggeredOn, smallPotsTaken: p.smallPotsTaken,
           section24FinanceCostsBf: p.section24FinanceCostsBf,
         })), incomes,
-        statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, contributions,
+        statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, contributions, studentLoans,
       },
       { id: 'scenario', caseId: 'case', isBase: events.length === 0, events },
       { overrides: [] },
@@ -359,6 +369,11 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         [`${k}.giftAidClaimedByCharity`]: relief?.giftAid?.claimedByCharity ?? 0,
         [`${k}.giftAidHigherRateRelief`]: relief?.giftAid?.higherRate ?? 0,
         [`${k}.giftAidCharge`]: p.taxDetail?.giftAid?.charge ?? 0,
+        // student loans (FAT-86 to FAT-88): the year's repayments (capped), the income repaid on and the basis
+        [`${k}.studentLoanRepayments`]: p.taxDetail?.studentLoan?.total ?? 0,
+        [`${k}.studentLoanIncome`]: p.taxDetail?.studentLoan?.income ?? 0,
+        /** 1 if repaid through self-assessment, 0 through PAYE (or no loan). */
+        [`${k}.studentLoanSelfAssessment`]: p.taxDetail?.studentLoan?.basis === 'self_assessment' ? 1 : 0,
         [`${k}.class1`]: ni?.class1.total ?? 0,
         [`${k}.class1AnnualMaximumReduction`]: ni?.class1.annualMaximumReduction ?? 0,
         [`${k}.class4`]: ni?.class4.total ?? 0,
@@ -377,6 +392,23 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         /** 1 from the tax year the MPAA is triggered (FAT-70). */
         [`${k}.mpaaTriggered`]: p.mpaa ? 1 : 0,
         [`${k}.cashReserve`]: y.assets.find((a) => a.assetId === cashReserveId(k))?.closing ?? 0,
+      });
+    }
+    for (const l of studentLoans) {
+      const b = y.people.find((p) => p.personId === l.personId)?.studentLoans?.find((x) => x.loanId === l.id);
+      Object.assign(out, {
+        [`${l.id}.opening`]: b?.opening ?? 0,
+        /** The year's rate, as a percentage (5/12 of the rate set the September before, 7/12 of this September's). */
+        [`${l.id}.interestRatePercent`]: (b?.interestRate.rate ?? 0) * 100,
+        [`${l.id}.interest`]: b?.interest ?? 0,
+        /** What the income would repay before the cap. */
+        [`${l.id}.repaymentBeforeCap`]: b?.beforeCap ?? 0,
+        [`${l.id}.repayment`]: b?.repayment ?? 0,
+        [`${l.id}.writtenOff`]: b?.writtenOff ?? 0,
+        [`${l.id}.closing`]: b?.closing ?? 0,
+        /** 1 if repaid in full this year, written off, or cancelled on death. */
+        [`${l.id}.repaidInFull`]: b?.event === 'repaid' ? 1 : 0,
+        [`${l.id}.writtenOffThisYear`]: b?.event === 'written_off' ? 1 : 0,
       });
     }
     for (const d of dcPensions) {

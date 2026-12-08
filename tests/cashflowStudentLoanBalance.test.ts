@@ -20,6 +20,7 @@ const B: StudentLoanBalanceSettings = {
   previous: { plan_1: 0.032, plan_4: 0.032, plan_5: 0.032, postgraduate: 0.062, plan2Min: 0.032, plan2Max: 0.062 },
   current: { plan_1: 0.041, plan_4: 0.041, plan_5: 0.041, postgraduate: 0.06, plan2Min: 0.041, plan2Max: 0.06 },
   previousPublished: true, plan2Margin: 0.03, plan2Lower: 29_385, plan2Upper: 52_885,
+  sources: { previous: { plan_1: 'published', plan_4: 'published', plan_5: 'published', postgraduate: 'published', plan2Min: 'published', plan2Max: 'published' }, current: { plan_1: 'published', plan_4: 'published', plan_5: 'published', postgraduate: 'published', plan2Min: 'published', plan2Max: 'published' } },
   writeOffYears: { plan_1: 25, plan_2: 30, plan_4: 30, plan_5: 40, postgraduate: 30 }, writeOffAge: 65,
 };
 let n = 0;

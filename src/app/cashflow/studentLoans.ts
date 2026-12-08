@@ -1,6 +1,6 @@
 // Student loans on the Liabilities section (FAT-86). No components here, so Vite can hot-reload.
 
-import { longDate, STUDENT_LOAN_CUTOFF, STUDENT_LOAN_FIRST_REPAYMENT_YEAR, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, type StudentLoan, type StudentLoanPlan } from '@calc/core/cashflow';
+import { longDate, STUDENT_LOAN_CUTOFF, STUDENT_LOAN_FIRST_REPAYMENT_YEAR, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, type StudentLoan, type StudentLoanPlan, type StudentLoanRate, type StudentLoanRateSource } from '@calc/core/cashflow';
 import { formatMoney } from '../format';
 import { incomeYearChoices } from './incomes';
 
@@ -24,4 +24,26 @@ export function firstRepaymentYearChoices(plan: StudentLoanPlan, caseStartTaxYea
   for (let y = STUDENT_LOAN_FIRST_REPAYMENT_YEAR[plan]; y <= offered[offered.length - 1]; y++) years.push(y);
   if (keep != null && !years.includes(keep)) years.unshift(keep);
   return years;
+}
+
+const pct3 = (r: number) => `${Number((r * 100).toFixed(3))}%`;
+const SOURCE_WORDS: Record<StudentLoanRateSource, string> = { published: 'published', projected: 'projected from the RPI assumption', adviser: 'from your settings' };
+
+/**
+ * How a year's student loan interest rate is worked out, for the rate's tooltip (FAT-88): rates change on
+ * 1 September but the projection runs in tax years, so the year's rate is 5/12 of the rate set the September
+ * before and 7/12 of this September's (decided with the adviser, FAT-87).
+ */
+export function studentLoanRateExplanation(r: StudentLoanRate, year: number): string[] {
+  const lines = [
+    `Rates change on 1 September, but the projection runs in tax years, so ${taxYearLabel(year)}’s rate is a blend:`,
+    `April to August (5/12): ${pct3(r.previous)}, set September ${year - 1} (${SOURCE_WORDS[r.sources.previous]})`,
+    `September to March (7/12): ${pct3(r.current)}, set September ${year} (${SOURCE_WORDS[r.sources.current]})`,
+    `= ${pct3(r.rate)} for the year, charged on the balance at the start of the year.`,
+  ];
+  if (r.plan2 === 'studying') lines.push('Plan 2 charges its highest rate until repayments are due.');
+  else if (r.plan2) {
+    lines.push(`Plan 2’s rate depends on income: the lowest rate at ${formatMoney(r.plan2.lower)} or less, rising to ${pct3(r.plan2.margin)} more at ${formatMoney(r.plan2.upper)}, never above the highest rate. This year’s income: ${formatMoney(r.plan2.income)}.`);
+  }
+  return lines;
 }

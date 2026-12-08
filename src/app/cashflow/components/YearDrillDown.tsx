@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, type Annuity, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
+import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
 import { agesText, incomeSourceRows, nonSavingsText, yearCash, type IncomeSourceRow } from '../drilldown';
 import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
 import type { Basis } from '../projection';
 import { Button, color, SegmentedControl, TabList } from '../../kit';
 import { TaxBandChart } from './TaxBandChart';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip';
+import { studentLoanRateExplanation } from '../studentLoans';
 
 // The year drill-down (FAT-60), laid out as in the prototype: Summary and
 // Income detail tabs, with the later tabs as placeholders until their phases.
@@ -113,7 +115,9 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
   const pots = year.assets.filter((a) => a.dcPension);
   const cashAccounts = year.assets.filter((a) => a.cashAccount);
   const properties = year.assets.filter((a) => a.property);
-  const hasAssets = pots.length > 0 || cashAccounts.length > 0 || properties.length > 0;
+  // student loans (FAT-88): each client's loans still running at the start of the year
+  const studentLoans = year.people.flatMap((p) => (p.studentLoans ?? []).map((b) => ({ personId: p.personId, b })));
+  const hasAssets = pots.length > 0 || cashAccounts.length > 0 || properties.length > 0 || studentLoans.length > 0;
   const placeholder = tab === 'assets' && hasAssets ? undefined : TABS.find((t) => t.id === tab)?.phase;
 
   return (
@@ -257,7 +261,13 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               {properties.map((a) => <PropertyCard key={a.assetId} asset={a} name={name} money={money} />)}
             </div>
           )}
+          {studentLoans.length > 0 && (
+            <div className="grid gap-3 md:grid-cols-2">
+              {studentLoans.map(({ personId, b }) => <StudentLoanCard key={b.loanId} loan={b} owner={name(personId)} year={year.year} money={money} />)}
+            </div>
+          )}
           <p className="text-[12px]" style={{ color: TX.hint }}>
+            {studentLoans.length > 0 && 'Student loans add interest on the balance at the start of the year; repayments come from income (see the tax card), the last one no more than what’s owed. '}
             {properties.length > 0 && 'Property grows at its rate; rent from it is under Income detail. Selling, mortgages and capital gains tax come later. '}
             {cashAccounts.length > 0 && 'Cash accounts earn interest on the balance at the start of the year, which stays in the account; paying in and taking out arrive in Phase 5. '}
             {pots.length > 0 && 'Pension withdrawals come off at the start of the year; then each pot grows at its rate, less charges. Contributions arrive in Phase 3f. '}
@@ -276,6 +286,49 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
 }
 
 // ------------------------------------------------------------------ cards
+
+/** A student loan for the year (FAT-88): interest, repayment, what's left and when it's written off. */
+function StudentLoanCard({ loan: b, owner, year, money }: { loan: StudentLoanBalanceYear; owner: string; year: number; money: (v: number) => string }) {
+  const plan = STUDENT_LOAN_PLAN_LABELS[b.plan];
+  const capital = b.repayment - b.interest;
+  const pct = (r: number) => `${Number((r * 100).toFixed(3))}%`;
+  const ending = b.event === 'repaid' ? 'Repaid in full this year'
+    : b.event === 'written_off' ? `Written off this year, ${b.writeOffReason}`
+      : b.event === 'cancelled_on_death' ? 'Cancelled on death this year'
+        : b.writeOffOn ? `Written off in ${taxYearLabel(taxYearOf(b.writeOffOn.date))}, ${b.writeOffOn.reason}` : 'Not written off (no date of birth for the age-65 rule)';
+  return (
+    <Card title={`${owner}’s ${plan}`}>
+      <Row label="Start of year" value={money(b.opening)} />
+      <Row
+        label={(
+          <span className="inline-flex items-center gap-1">
+            Interest
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button type="button" aria-label={`How ${owner}’s ${plan} interest rate is worked out`} className="inline-flex" style={{ color: TX.hint }}>
+                  <Info className="size-3" aria-hidden />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-[300px] space-y-1 text-[11px] leading-[1.5]">
+                {studentLoanRateExplanation(b.interestRate, year).map((l) => <p key={l}>{l}</p>)}
+              </TooltipContent>
+            </Tooltip>
+          </span>
+        )}
+        note={`${pct(b.interestRate.rate)}${b.share > 0 && b.share < 1 ? ', to the write-off' : ''}`}
+        value={`+${money(b.interest)}`} valueColor={BAD}
+      />
+      {b.repaying
+        ? <Row label="Repaid from income" note={b.event === 'repaid' ? `capped at what was owed; ${money(b.beforeCap - b.repayment)} refunded` : 'on the tax card'} value={`-${money(b.repayment)}`} valueColor={GOOD} />
+        : <Row label="Repaid from income" note={`repayments start in ${taxYearLabel(year + 1)} or later`} value="—" dim />}
+      {b.writtenOff > 0 && <Row label={b.event === 'cancelled_on_death' ? 'Cancelled on death' : 'Written off'} value={`-${money(b.writtenOff)}`} valueColor={GOOD} />}
+      <Row label="End of year" kind="total" value={money(b.closing)} />
+      <Row label={capital >= 0 ? 'Capital repaid' : 'Balance grew by'} note={capital >= 0 ? 'repaid less interest' : 'interest more than repaid'} value={money(Math.abs(capital))} dim />
+      <Row label="Left" note={`of the ${money(b.entered)} entered`} value={b.entered > 0 ? `${Number(((b.closing / b.entered) * 100).toFixed(1))}%` : '—'} dim />
+      <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>{ending}.</p>
+    </Card>
+  );
+}
 
 /** A cash account for the year (FAT-73): the interest, who owns it and how the interest is taxed. */
 function CashAccountCard({ asset: a, name, money }: { asset: AssetYear; name: (id: string) => string; money: (v: number) => string }) {
@@ -640,6 +693,13 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
       {d.studentLoan && (
         <>
           <SectionLabel>Student loans</SectionLabel>
+          <Row
+            label="Income repaid on"
+            note={d.studentLoan.basis === 'paye'
+              ? 'pay from each job, on its own'
+              : `total income${d.studentLoan.unearnedIncome > 0 ? (d.studentLoan.unearnedCounted ? ', all unearned income included (over the threshold)' : ', unearned income left out (not over the threshold)') : ''}${d.studentLoan.reliefAtSourceDeducted > 0 ? `, less ${money(d.studentLoan.reliefAtSourceDeducted)} gross pension contributions` : ''}`}
+            value={money(d.studentLoan.income)} dim
+          />
           {d.studentLoan.loans.map((l) => (
             <Row key={l.loanId} label={`${STUDENT_LOAN_PLAN_LABELS[l.plan]} (${formatRate(l.rate)})`}
               note={p.studentLoans?.find((b) => b.loanId === l.loanId)?.event === 'repaid' ? `over ${money(l.threshold)}; repaid in full (capped at what was owed)` : `over ${money(l.threshold)}`}

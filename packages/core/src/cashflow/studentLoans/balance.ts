@@ -48,6 +48,9 @@ export interface SeptemberRates {
   plan2Max: number;
 }
 
+/** Where a rate came from: the published figure, projected from the RPI assumption, or the adviser's setting. */
+export type StudentLoanRateSource = 'published' | 'projected' | 'adviser';
+
 export interface StudentLoanBalanceSettings {
   /** Rates set the September before the tax year began (April to August). */
   previous: SeptemberRates;
@@ -55,6 +58,8 @@ export interface StudentLoanBalanceSettings {
   current: SeptemberRates;
   /** True if the previous rates are the published ones (before the settings start), so overrides don't reach them. */
   previousPublished: boolean;
+  /** Where each rate came from (FAT-88). */
+  sources: { previous: Record<keyof SeptemberRates, StudentLoanRateSource>; current: Record<keyof SeptemberRates, StudentLoanRateSource> };
   plan2Margin: number;
   /** The Plan 2 repayment threshold: the lowest rate applies at or below it. */
   plan2Lower: number;
@@ -76,11 +81,20 @@ function septemberRates(read: (key: TaxKey & ConfigKey) => number): SeptemberRat
   return Object.fromEntries(Object.entries(RATE_KEYS).map(([k, key]) => [k, read(key)])) as unknown as SeptemberRates;
 }
 
+type WithSources = Pick<YearConfig, 'year' | 'values'> & Partial<Pick<YearConfig, 'sources'>>;
+function rateSources(cfg: WithSources | null): Record<keyof SeptemberRates, StudentLoanRateSource> {
+  return Object.fromEntries(Object.entries(RATE_KEYS).map(([k, key]) => {
+    const src = cfg?.sources?.[key];
+    const s: StudentLoanRateSource = !cfg || !src ? 'published' : src.kind === 'tax' ? (src.provenance.status === 'projected' ? 'projected' : 'published') : 'adviser';
+    return [k, s];
+  })) as Record<keyof SeptemberRates, StudentLoanRateSource>;
+}
+
 /**
  * A year's settings. `prev` is the year before's; null if it's before the settings start
  * (2026/27 blends with the rates published for September 2025).
  */
-export function studentLoanBalanceSettings(cfg: Pick<YearConfig, 'year' | 'values'>, prev: Pick<YearConfig, 'year' | 'values'> | null): StudentLoanBalanceSettings {
+export function studentLoanBalanceSettings(cfg: WithSources, prev: WithSources | null): StudentLoanBalanceSettings {
   const published = (key: TaxKey) => {
     const v = publishedTaxValue(key, cfg.year - 1);
     if (typeof v !== 'number') throw new Error(`No published ${key} for ${taxYearLabel(cfg.year - 1)}`);
@@ -90,6 +104,7 @@ export function studentLoanBalanceSettings(cfg: Pick<YearConfig, 'year' | 'value
     previous: septemberRates((key) => (prev ? settingNumber(prev, key) : published(key))),
     current: septemberRates((key) => settingNumber(cfg, key)),
     previousPublished: prev === null,
+    sources: { previous: rateSources(prev), current: rateSources(cfg) },
     plan2Margin: settingNumber(cfg, 'studentLoans.plan2InterestMargin'),
     plan2Lower: settingNumber(cfg, 'studentLoans.plan2Threshold'),
     plan2Upper: settingNumber(cfg, 'studentLoans.plan2InterestUpperThreshold'),
@@ -125,6 +140,8 @@ export interface StudentLoanRate {
   current: number;
   /** Plan 2: the income the sliding scale used, or 'studying' (the highest rate). */
   plan2?: { income: number; lower: number; upper: number; margin: number } | 'studying';
+  /** Where the two September rates came from. */
+  sources: { previous: StudentLoanRateSource; current: StudentLoanRateSource };
 }
 
 export interface StudentLoanBalanceYear {
@@ -149,6 +166,10 @@ export interface StudentLoanBalanceYear {
   share: number;
   /** Repayments are due this year (else it's before the first repayment year: studying). */
   repaying: boolean;
+  /** The balance entered (at the start of the projection), for how much is left (FAT-88). */
+  entered: number;
+  /** When it's written off and why, this year or later; null if never (an older loan with no date of birth). */
+  writeOffOn: { date: string; reason: string } | null;
 }
 
 export interface StudentLoansForYear {
@@ -192,7 +213,10 @@ function interestRate(plan: StudentLoanPlan, s: StudentLoanBalanceSettings, plan
   const previous = septemberRate(plan, s.previous, plan2, s.plan2Margin);
   const current = septemberRate(plan, s.current, plan2, s.plan2Margin);
   const rate = (MONTHS_BEFORE_SEPTEMBER * previous + (MONTHS - MONTHS_BEFORE_SEPTEMBER) * current) / MONTHS;
-  return plan === 'plan_2' ? { rate, previous, current, plan2 } : { rate, previous, current };
+  // Plan 2's rate comes from its lowest rate and its highest; say where the lowest came from (they're set together)
+  const k: keyof SeptemberRates = plan === 'plan_2' ? (plan2 === 'studying' ? 'plan2Max' : 'plan2Min') : plan;
+  const sources = { previous: s.sources.previous[k], current: s.sources.current[k] };
+  return plan === 'plan_2' ? { rate, previous, current, plan2, sources } : { rate, previous, current, sources };
 }
 
 /**
@@ -222,7 +246,7 @@ export function studentLoansForYear(a: {
     const w = writeOff(loan, a.dateOfBirth, s);
     const at = w ? day(w.date) : Infinity;
     const share = at <= start ? 0 : at < start + length ? Math.round((at - start) / MS_PER_DAY) / Math.round(length / MS_PER_DAY) : 1;
-    return { loan, opening: state.balance, share, writeOff: share < 1 ? w : null };
+    return { loan, opening: state.balance, share, writeOff: share < 1 ? w : null, writeOffOn: w };
   });
 
   // repayments on the year's income, from loans due and not written off at the start of the year
@@ -230,7 +254,7 @@ export function studentLoansForYear(a: {
   const uncapped = studentLoanRepayments(due.map((l) => ({ ...l.loan, balance: l.opening })), year, a.income, a.repayment);
   const before = new Map(uncapped?.loans.map((r) => [r.loanId, r.repayment]) ?? []);
 
-  const balances: StudentLoanBalanceYear[] = live.map(({ loan, opening, share, writeOff: w }) => {
+  const balances: StudentLoanBalanceYear[] = live.map(({ loan, opening, share, writeOff: w, writeOffOn }) => {
     const repaying = loan.firstRepaymentTaxYear <= year;
     const plan2 = loan.plan !== 'plan_2' ? undefined
       : !repaying ? 'studying' as const
@@ -255,7 +279,7 @@ export function studentLoansForYear(a: {
     states.set(loan.id, { balance: closing, ended: event });
     return {
       loanId: loan.id, plan: loan.plan, opening, interestRate: interestRate_, interest, beforeCap, repayment, writtenOff, closing, event,
-      ...(event === 'written_off' && w ? { writeOffReason: w.reason } : {}), share, repaying,
+      ...(event === 'written_off' && w ? { writeOffReason: w.reason } : {}), share, repaying, entered: loan.balance, writeOffOn,
     };
   });
 

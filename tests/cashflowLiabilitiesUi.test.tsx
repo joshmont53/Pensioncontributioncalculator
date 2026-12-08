@@ -142,3 +142,40 @@ describe('the Liabilities section', () => {
     expect(within(facts).getByRole('button', { name: /Liabilities\s*1/ })).toBeTruthy();
   });
 });
+
+// FAT-88: the student loan card in the year view. Ann's £60,000 is over Plan 2's upper interest threshold, so the rate is
+// the highest: 6.2% set September 2025 and 6% (capped) set September 2026, (5 × 6.2% + 7 × 6%) / 12 = 6.083%.
+// £30,000 × 6.0833…% = £1,825 interest; 9% × (£60,000 − £29,385) = £2,755.35 repaid; £29,069.65 at the end.
+describe('the year view', () => {
+  const p2 = () => loan({ balance: 30_000, firstRepaymentTaxYear: 2019 });
+  const openAssets = async () => {
+    renderCashFlow(`${at}/years/2026`, fakeRepository(data({ studentLoans: [p2()] })));
+    fireEvent.click(await screen.findByRole('tab', { name: /Assets & liabilities/ }));
+    return within(await screen.findByRole('region', { name: 'Ann’s Plan 2' }));
+  };
+
+  it('a card per loan: interest, repaid, end of year, capital repaid, what’s left and the write-off year', async () => {
+    const c = await openAssets();
+    // whole pounds, as the year view shows by default
+    for (const t of ['£30,000', '6.083%', '+£1,825', '-£2,755', '£29,070', '£930', '96.9%']) expect(c.getByText(t)).toBeTruthy();
+    expect(c.getByText('Written off in 2049/50, 30 years after repayments were first due in April 2019.')).toBeTruthy();
+  });
+
+  it('the rate’s tooltip explains the blend and where each rate came from', async () => {
+    const c = await openAssets();
+    fireEvent.focus(c.getByRole('button', { name: 'How Ann’s Plan 2 interest rate is worked out' }));
+    const tip = await screen.findByRole('tooltip');
+    expect(tip.textContent).toContain('April to August (5/12): 6.2%, set September 2025 (published)');
+    expect(tip.textContent).toContain('September to March (7/12): 6%, set September 2026 (published)');
+    expect(tip.textContent).toContain('= 6.083% for the year');
+    expect(tip.textContent).toContain('This year’s income: £60,000.');
+  });
+
+  it('the tax card shows the income repaid on', async () => {
+    renderCashFlow(`${at}/years/2026`, fakeRepository(data({ studentLoans: [p2()] })));
+    fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
+    const tax = within(await screen.findByRole('region', { name: 'Total tax liability' }));
+    expect(tax.getByText('Income repaid on')).toBeTruthy();
+    expect(tax.getByText('Student loan repayments')).toBeTruthy();
+  });
+});
