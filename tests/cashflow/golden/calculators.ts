@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { computeTax, DEFAULT_CONFIG } from '@calc/core';
 import {
-  CASH_ACCOUNT_TYPES, cashAccountAssetId, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES,
+  CASH_ACCOUNT_TYPES, cashAccountAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES,
   TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, type ScenarioChoice,
 } from '@calc/core/cashflow';
 import type { GoldenCalculator } from './harness';
@@ -51,6 +51,8 @@ const ProjectionYearInput = z.object({
     section24FinanceCostsBf: z.number().min(0).default(0),
   })).min(1),
   incomes: z.array(z.object({
+    /** Names an employment for workplace pension contributions (FAT-82). */
+    id: z.string().regex(/^[a-z]+$/).nullable().default(null),
     person: z.string(),
     type: z.enum(INCOME_TYPES),
     /** £ per `frequency`, in the first projected year's money. */
@@ -152,6 +154,24 @@ const ProjectionYearInput = z.object({
     interestRate: z.number().nullable().default(null),
     isCashIsa: z.boolean().default(false),
   })).default([]),
+  /**
+   * Pension contributions (FAT-82) and Gift Aid donations (FAT-83). `pot` names a DC pension (none for Gift Aid);
+   * `employment` names the income a workplace contribution (salary sacrifice, net pay) is paid through. `value` is £ per
+   * `frequency`, or a fraction of salary with `basis: "percent"`; a relief at source or Gift Aid amount is what the client pays (`net`).
+   */
+  contributions: z.array(z.object({
+    person: z.string(),
+    method: z.enum(CONTRIBUTION_METHODS),
+    pot: z.string().nullable().default(null),
+    employment: z.string().nullable().default(null),
+    charity: z.string().nullable().default(null),
+    basis: z.enum(CONTRIBUTION_BASES).nullable().default(null),
+    value: z.number().min(0).nullable().default(null),
+    net: z.boolean().default(false),
+    employerBasis: z.enum(CONTRIBUTION_BASES).nullable().default(null),
+    employerValue: z.number().min(0).nullable().default(null),
+    frequency: z.enum(CONTRIBUTION_FREQUENCIES).default('annual'),
+  })).default([]),
   /** The scenario's pension choices (FAT-159, FAT-68, FAT-160); with any, the scenario isn't the base. */
   scenarioChoices: z.array(z.discriminatedUnion('type', [
     z.object({ type: z.literal('defer_state_pension'), person: z.string(), deferralYears: z.number().int() }),
@@ -195,7 +215,7 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       }
       if (!people.some((p) => p.id === i.person)) throw new Error(`Income ${n + 1} belongs to unknown person "${i.person}"`);
       return {
-        id: `income-${n + 1}`, personId: i.person, incomeType: i.type, description: null, amount: i.amount, frequency: i.frequency,
+        id: i.id ?? `income-${n + 1}`, personId: i.person, incomeType: i.type, description: null, amount: i.amount, frequency: i.frequency,
         startTaxYear: null, endTaxYear: null, escalationType: i.escalation, escalationRate: i.escalationRate,
         employment: i.type === 'employment' ? { bonusAmount: i.bonus } : null,
         selfEmployment: i.type === 'self_employment' ? { usesTradingAllowance: i.usesTradingAllowance } : null,
@@ -212,6 +232,15 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
     const cashAccounts = v.cashAccounts.map(({ owners, ...c }) => ({
       ...c, name: c.id, valueAsAt: c.valueAsAt ?? `${start}-06-01`, owners: owners.map((o) => ({ personId: known(`Account ${c.id}`, o.person), share: o.share })),
     }));
+    const contributions = v.contributions.map((c, n) => {
+      if (c.pot !== null && !dcPensions.some((d) => d.id === c.pot)) throw new Error(`Contribution ${n + 1}: no pot "${c.pot}"`);
+      if (c.employment !== null && !incomes.some((i) => i.id === c.employment)) throw new Error(`Contribution ${n + 1}: no income "${c.employment}"`);
+      return {
+        id: `contribution-${n + 1}`, personId: known(`Contribution ${n + 1}`, c.person), assetId: c.pot, employmentIncomeId: c.employment, method: c.method,
+        charityName: c.charity, employeeBasis: c.basis, employeeValue: c.value, employeeAmountIsNet: c.net, employerBasis: c.employerBasis,
+        employerValue: c.employerValue, frequency: c.frequency, startTaxYear: null, endTaxYear: null, escalationType: 'none' as const, escalationRate: null,
+      };
+    });
     const events: ScenarioChoice[] = v.scenarioChoices.map((c, n) => {
       if ('dcPension' in c) {
         if (!dcPensions.some((d) => d.id === c.dcPension)) throw new Error(`Choice ${n + 1}: no pot "${c.dcPension}"`);
@@ -234,7 +263,7 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
           personId: p.key, ageAtDeath: p.ageAtDeath, lsaUsed: p.lsaUsed, lsdbaUsed: p.lsdbaUsed, mpaaTriggeredOn: p.mpaaTriggeredOn, smallPotsTaken: p.smallPotsTaken,
           section24FinanceCostsBf: p.section24FinanceCostsBf,
         })), incomes,
-        statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties,
+        statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, contributions,
       },
       { id: 'scenario', caseId: 'case', isBase: events.length === 0, events },
       { overrides: [] },
@@ -260,6 +289,7 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       const pt = p.taxDetail?.propertyTax;
       const propertyBand = (name: string) => pt?.bands.find((b) => b.band === name)?.tax ?? 0;
       const s24 = p.taxDetail?.section24;
+      const relief = p.taxDetail?.relief;
       const note = (name: string) => y.lines.find((l) => l.id === `${taxYear}:note:${k}:${name}`)?.amount ?? 0;
       Object.assign(out, {
         [`${k}.grossIncome`]: p.grossIncome,
@@ -311,6 +341,24 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         /** The reduction given, after capping at the tax due. */
         [`${k}.section24Reduction`]: s24?.applied ?? 0,
         [`${k}.section24CarriedForward`]: s24?.carriedForward ?? 0,
+        // contributions (FAT-82 to FAT-84): the relief each gives, already in the tax above
+        [`${k}.adjustedNetIncome`]: it?.adjustedNetIncome ?? 0,
+        [`${k}.basicRateBandExtension`]: p.taxDetail?.bandExtension?.total ?? 0,
+        [`${k}.salarySacrificed`]: relief?.salarySacrifice?.amount ?? 0,
+        [`${k}.salarySacrificeIncomeTaxSaved`]: relief?.salarySacrifice?.incomeTax ?? 0,
+        [`${k}.salarySacrificeNiSaved`]: relief?.salarySacrifice?.ni ?? 0,
+        [`${k}.netPayContributions`]: relief?.netPay?.amount ?? 0,
+        [`${k}.netPayIncomeTaxSaved`]: relief?.netPay?.incomeTax ?? 0,
+        [`${k}.reliefAtSourcePaid`]: relief?.reliefAtSource?.paid ?? 0,
+        [`${k}.reliefAtSourceTopUp`]: relief?.reliefAtSource?.basicRateAdded ?? 0,
+        [`${k}.reliefAtSourceGross`]: relief?.reliefAtSource?.gross ?? 0,
+        /** Relief beyond the basic rate, claimed through self-assessment (any personal allowance restored included). */
+        [`${k}.reliefAtSourceHigherRateRelief`]: relief?.reliefAtSource?.higherRate ?? 0,
+        [`${k}.giftAidPaid`]: relief?.giftAid?.paid ?? 0,
+        [`${k}.giftAidGross`]: relief?.giftAid?.gross ?? 0,
+        [`${k}.giftAidClaimedByCharity`]: relief?.giftAid?.claimedByCharity ?? 0,
+        [`${k}.giftAidHigherRateRelief`]: relief?.giftAid?.higherRate ?? 0,
+        [`${k}.giftAidCharge`]: p.taxDetail?.giftAid?.charge ?? 0,
         [`${k}.class1`]: ni?.class1.total ?? 0,
         [`${k}.class1AnnualMaximumReduction`]: ni?.class1.annualMaximumReduction ?? 0,
         [`${k}.class4`]: ni?.class4.total ?? 0,
@@ -336,6 +384,8 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       const line = (kind: string) => y.lines.find((l) => l.id === `${taxYear}:income:${kind}:${d.id}`)?.amount ?? 0;
       Object.assign(out, {
         [`${d.id}.opening`]: a?.opening ?? 0,
+        /** Paid in this year (FAT-82): by the client, the employer (salary sacrifice included) and the provider's top-up. */
+        [`${d.id}.contributions`]: a?.contributions ?? 0,
         [`${d.id}.withdrawals`]: a?.withdrawals ?? 0,
         [`${d.id}.taxFreeCash`]: line('dc-tax-free-cash'),
         [`${d.id}.taxable`]: line('dc-pension'),
@@ -353,6 +403,8 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
     }
     out['household.externalIncome'] = y.household.externalIncome;
     out['household.tax'] = y.household.tax;
+    /** Spending from household cash; Gift Aid donations are part of it (FAT-83). */
+    out['household.outgoings'] = y.household.outgoings;
     out['household.netIncome'] = y.people.reduce((t, p) => t + p.netIncome, 0);
     out['household.cashReserves'] = y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.closing, 0);
     return out;

@@ -119,8 +119,7 @@ export interface CaseFacts {
   cashAccounts?: readonly CashAccountFacts[];
   /** Properties (FAT-78); none if left out. Their rental incomes are in `incomes`. */
   properties?: readonly PropertyFacts[];
-  /** Pension contributions into DC pensions (FAT-82); none if left out. */
-  /** Pension contributions (FAT-82) and Gift Aid donations (FAT-83). */
+  /** Pension contributions into DC pensions (FAT-82) and Gift Aid donations (FAT-83); none if left out. */
   contributions?: readonly GiftAidFacts[];
 }
 

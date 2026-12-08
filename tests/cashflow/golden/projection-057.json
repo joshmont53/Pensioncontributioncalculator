@@ -1,0 +1,68 @@
+{
+  "id": "projection-057",
+  "title": "Salary sacrifice across the NI upper earnings limit, 2026/27: £55,000 salary, 10% (£5,500) sacrificed into a workplace pension",
+  "phase": "3f",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1980-06-15"
+      }
+    ],
+    "incomes": [
+      {
+        "id": "job",
+        "person": "ann",
+        "type": "employment",
+        "amount": 55000
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "work",
+        "person": "ann",
+        "fundValue": 0,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "contributions": [
+      {
+        "person": "ann",
+        "method": "salary_sacrifice",
+        "pot": "work",
+        "employment": "job",
+        "basis": "percent",
+        "value": 0.1
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 49500,
+    "ann.adjustedNetIncome": 49500,
+    "ann.taxableIncome": 36930,
+    "ann.basicRateTax": 7386,
+    "ann.higherRateTax": 0,
+    "ann.incomeTax": 7386,
+    "ann.salarySacrificed": 5500,
+    "ann.salarySacrificeIncomeTaxSaved": 2046,
+    "ann.salarySacrificeNiSaved": 156.2,
+    "ann.class1": 2954.4,
+    "ann.totalTax": 10340.4,
+    "ann.netIncome": 39159.6,
+    "ann.cashReserve": 39159.6,
+    "work.contributions": 5500,
+    "work.closing": 5500
+  },
+  "workings": [
+    "10% of £55,000 = £5,500 given up; the employer pays it into the pension. Pay £49,500, under the £50,270 upper earnings limit.",
+    "Income tax: £49,500 − £12,570 = £36,930 × 20% = £7,386. On £55,000 it would be £37,700 × 20% = £7,540 + £4,730 × 40% = £1,892 = £9,432; saved £2,046 (£4,730 at 40% + £770 at 20%).",
+    "Class 1: (£49,500 − £12,570) × 8% = £2,954.40. On £55,000: £37,700 × 8% = £3,016 + £4,730 × 2% = £94.60 = £3,110.60; saved £156.20 (£770 at 8% = £61.60 + £4,730 at 2% = £94.60).",
+    "Total tax £7,386 + £2,954.40 = £10,340.40; net income £49,500 − £10,340.40 = £39,159.60, all to the cash reserve. Pot: £5,500 in.",
+    "Cross-check, the existing Pension Contribution Calculator (salary sacrifice £5,500): income tax £7,386, Class 1 £2,954.40, take-home £39,159.60 — the same."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md: personal allowance £12,570, tapered by £1 for every £2 of adjusted net income over £100,000 (ITA 2007 ss35, 58); basic rate band £37,700 at 20%, higher rate 40%, additional rate 45% over £125,140. Class 1 primary: threshold £12,570, upper earnings limit £50,270, 8% / 2% (SSCBA 1992 s8). Salary sacrifice: the employee gives up pay for an employer pension contribution, so the pay given up is neither taxable earnings (ITEPA 2003 s62) nor earnings for Class 1 (SSCBA 1992 s3); employer contributions to a registered scheme aren't a taxable benefit (ITEPA 2003 s308). HMRC's 'Salary sacrifice and the effects on tax and National Insurance contributions'. The £2,000 NI cap on salary sacrifice starts on 6 April 2029, so it doesn't apply.",
+  "signedOff": null
+}
