@@ -168,7 +168,8 @@ describe('the year view', () => {
     expect(tip.textContent).toContain('April to August (5/12): 6.2%, set September 2025 (published)');
     expect(tip.textContent).toContain('September to March (7/12): 6%, set September 2026 (published)');
     expect(tip.textContent).toContain('= 6.083% for the year');
-    expect(tip.textContent).toContain('This year’s income: £60,000.');
+    expect(tip.textContent).toContain('This year’s income: £60,000. (In 2026/27 money, not adjusted for inflation.)');
+    expect(tip.textContent).toContain('lowest rate at £29,385 or less, rising to 3% more at £52,885');
   });
 
   it('the tax card shows the income repaid on', async () => {

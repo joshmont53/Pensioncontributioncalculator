@@ -1,7 +1,7 @@
 // Student loans on the Liabilities section (FAT-86). No components here, so Vite can hot-reload.
 
 import { longDate, STUDENT_LOAN_CUTOFF, STUDENT_LOAN_FIRST_REPAYMENT_YEAR, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, type StudentLoan, type StudentLoanPlan, type StudentLoanRate, type StudentLoanRateSource } from '@calc/core/cashflow';
-import { formatMoney } from '../format';
+import { formatMoney, formatPounds } from '../format';
 import { incomeYearChoices } from './incomes';
 
 /** "Plan 2: £42,000.00 (5 April 2026), repaying from 2019/20" */
@@ -43,7 +43,9 @@ export function studentLoanRateExplanation(r: StudentLoanRate, year: number): st
   ];
   if (r.plan2 === 'studying') lines.push('Plan 2 charges its highest rate until repayments are due.');
   else if (r.plan2) {
-    lines.push(`Plan 2’s rate depends on income: the lowest rate at ${formatMoney(r.plan2.lower)} or less, rising to ${pct3(r.plan2.margin)} more at ${formatMoney(r.plan2.upper)}, never above the highest rate. This year’s income: ${formatMoney(r.plan2.income)}.`);
+    // in that year's money, whatever the view: the scale is set in it (FAT-88)
+    const pounds = formatPounds;
+    lines.push(`Plan 2’s rate depends on income: the lowest rate at ${pounds(r.plan2.lower)} or less, rising to ${pct3(r.plan2.margin)} more at ${pounds(r.plan2.upper)}, never above the highest rate. This year’s income: ${pounds(r.plan2.income)}. (In ${taxYearLabel(year)} money, not adjusted for inflation.)`);
   }
   return lines;
 }
