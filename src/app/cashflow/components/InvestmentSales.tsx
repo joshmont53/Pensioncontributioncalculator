@@ -1,0 +1,171 @@
+import { useState, type FormEvent } from 'react';
+import {
+  PLAN_INCREASE_TYPES, ScenarioEventSaveSchema, eventParams, taxYearLabel,
+  type Investment, type PlanIncreaseType, type SaleChoice, type ScenarioEvent, type ScenarioEventSave,
+} from '@calc/core/cashflow';
+import { Button, ConfirmDialog, Field, InlineForm, Input, NativeSelect } from '../../kit';
+import { toRepositoryError } from '../data/errors';
+import { invalid } from '../formHelpers';
+import { parseMoney, parsePercent, percentInput } from '../incomes';
+import { PLAN_INCREASE_LABELS, saleSummary } from '../investments';
+
+interface Props {
+  scenario: { id: string; name: string; caseId: string };
+  investment: Investment;
+  /** The case's first tax year, the default first year of a sale. */
+  caseStartTaxYear: number;
+  /** This scenario's sales from the investment. */
+  sales: ScenarioEvent[];
+  onSave: (id: string | null, values: ScenarioEventSave) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+}
+
+/**
+ * An investment's sales in the open scenario (FAT-89), under its row in the Assets section. The base scenario has
+ * them too: an investment has no default sale.
+ */
+export function InvestmentSales({ scenario, investment, caseStartTaxYear, sales, onSave, onDelete }: Props) {
+  const [editing, setEditing] = useState<string | 'new' | null>(null);
+  const [deleting, setDeleting] = useState<ScenarioEvent | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove(e: ScenarioEvent) {
+    setError(null);
+    try {
+      await onDelete(e.id);
+    } catch (err) {
+      setError(toRepositoryError(err).message);
+    }
+  }
+
+  return (
+    <div className="border-t border-line px-4 py-3 text-sm" role="group" aria-label={`Sales from ${investment.name} in ${scenario.name}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium text-ink">Sales in {scenario.name}</span>
+        {editing !== 'new' && <Button type="button" size="sm" variant="secondary" onClick={() => setEditing('new')}>Add sale</Button>}
+      </div>
+      {sales.length === 0 && editing !== 'new' && <p className="mt-1 text-ink-muted">None: the investment just grows.</p>}
+      <ul className="mt-1 space-y-1">
+        {sales.map((e) => (
+          <li key={e.id} aria-label={saleSummary(e)}>
+            {editing === e.id ? (
+              <SaleForm scenario={scenario} investment={investment} caseStartTaxYear={caseStartTaxYear} event={e} onSave={onSave} onDone={() => setEditing(null)} />
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 py-1">
+                <span className="text-ink">{saleSummary(e)}</span>
+                <span className="flex gap-2">
+                  <Button type="button" size="sm" variant="secondary" onClick={() => setEditing(e.id)} aria-label={`Edit ${saleSummary(e)}`}>Edit</Button>
+                  <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeleting(e)} aria-label={`Delete ${saleSummary(e)}`}>Delete</Button>
+                </span>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {editing === 'new' && <SaleForm scenario={scenario} investment={investment} caseStartTaxYear={caseStartTaxYear} event={null} onSave={onSave} onDone={() => setEditing(null)} />}
+      {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title="Delete this sale?"
+        description={deleting ? `${saleSummary(deleting)}. It’s removed from ${scenario.name} only.` : ''}
+        confirmLabel="Delete sale"
+        onConfirm={() => deleting && remove(deleting)}
+      />
+    </div>
+  );
+}
+
+type Key = 'triggerValue' | 'sell' | 'amount' | 'endTaxYear' | 'increase' | 'increaseRate';
+
+/** A tax year typed as its first year (2027) or as a label (2027/28). */
+const yearOf = (t: string) => {
+  const m = /^(\d{4})(\/\d{2})?$/.exec(t.trim());
+  return t.trim() === '' ? null : m ? Number(m[1]) : Number.NaN;
+};
+const yearText = (y: number | null | undefined) => (y == null ? '' : taxYearLabel(y));
+
+function SaleForm({ scenario, investment, caseStartTaxYear, event, onSave, onDone }: {
+  scenario: Props['scenario']; investment: Investment; caseStartTaxYear: number; event: ScenarioEvent | null; onSave: Props['onSave']; onDone: () => void;
+}) {
+  const current = event ? eventParams(event) : null;
+  const p = (current?.ok && current.eventType === 'investment_sale' ? current.params : {}) as Record<string, unknown>;
+  const [sell, setSell] = useState<SaleChoice>((p.sell as SaleChoice) ?? 'amount');
+  const [firstYear, setFirstYear] = useState(yearText(event?.triggerValue ?? caseStartTaxYear));
+  const [amount, setAmount] = useState(p.amount == null ? '' : String(p.amount));
+  const [endYear, setEndYear] = useState(yearText(p.endTaxYear as number | null));
+  const [increase, setIncrease] = useState<PlanIncreaseType>((p.increase as PlanIncreaseType) ?? 'none');
+  const [increaseRate, setIncreaseRate] = useState(percentInput((p.increaseRate as number | null) ?? null));
+  const [errors, setErrors] = useState<Partial<Record<Key, string>>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const all = sell === 'all';
+  const values = {
+    caseId: scenario.caseId, scenarioId: scenario.id, personId: null, eventType: 'investment_sale', investmentId: investment.id,
+    triggerKind: 'tax_year', triggerValue: yearOf(firstYear) as number,
+    params: all
+      ? { sell, amount: null, endTaxYear: null, increase: 'none', increaseRate: null }
+      : { sell, amount: parseMoney(amount) ?? null, endTaxYear: yearOf(endYear), increase, increaseRate: increase === 'fixed' ? parsePercent(increaseRate) ?? null : null },
+  } as ScenarioEventSave;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const r = ScenarioEventSaveSchema.safeParse(values);
+    const errs: Partial<Record<Key, string>> = {};
+    if (!r.success) {
+      for (const i of r.error.issues) {
+        const k = String(i.path[0] === 'params' ? i.path[1] : i.path[0]) as Key;
+        errs[k] ??= i.message;
+      }
+    }
+    setErrors(errs);
+    if (!r.success) return;
+    setError(null);
+    setSaving(true);
+    try {
+      await onSave(event?.id ?? null, values);
+      onDone();
+    } catch (err) {
+      setError(toRepositoryError(err).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const box = (id: string, k: Key, label: string, value: string, set: (v: string) => void, hint?: string) => (
+    <Field id={id} label={label} error={errors[k]} hint={hint}>
+      <Input id={id} inputMode="decimal" value={value} onChange={(e) => set(e.target.value)} {...invalid(id, errors[k])} />
+    </Field>
+  );
+
+  return (
+    <InlineForm label={`${scenario.name}: sale from ${investment.name}`} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={event ? 'Save sale' : 'Add sale'}>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field id="sale-sell" label="Sell" error={errors.sell}>
+          <NativeSelect id="sale-sell" value={sell} onChange={(e) => setSell(e.target.value as SaleChoice)}>
+            <option value="amount">An amount</option>
+            <option value="all">Everything</option>
+          </NativeSelect>
+        </Field>
+        {box('sale-first', 'triggerValue', all ? 'Tax year' : 'First tax year', firstYear, setFirstYear, 'Sold at the start of the tax year, e.g. 2027/28.')}
+        {!all && box('sale-last', 'endTaxYear', 'Last tax year (optional)', endYear, setEndYear, 'Sold each year to this one. Blank: once.')}
+      </div>
+      {!all && (
+        <div className="grid gap-4 sm:grid-cols-3">
+          {box('sale-amount', 'amount', 'Amount (£)', amount, setAmount, 'The first year’s amount. If there’s less left, what’s left is sold.')}
+          <Field id="sale-increase" label="Increases" error={errors.increase}>
+            <NativeSelect id="sale-increase" value={increase} onChange={(e) => setIncrease(e.target.value as PlanIncreaseType)}>
+              {PLAN_INCREASE_TYPES.map((t) => <option key={t} value={t}>{PLAN_INCREASE_LABELS[t]}</option>)}
+            </NativeSelect>
+          </Field>
+          {increase === 'fixed' && box('sale-increase-rate', 'increaseRate', 'Increase (% a year)', increaseRate, setIncreaseRate)}
+        </div>
+      )}
+      <p className="text-sm text-ink-muted">
+        The proceeds go to the owners’ cash reserves by their shares. Each sale takes its share of the base cost (the cost × the amount sold ÷ the value then), and the rest is a gain or a loss for capital gains tax.
+      </p>
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+    </InlineForm>
+  );
+}

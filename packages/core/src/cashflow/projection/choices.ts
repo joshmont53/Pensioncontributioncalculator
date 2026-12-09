@@ -10,7 +10,7 @@ import { eventParams, isPensionChoice, type ScenarioEvent } from '../schemas/sce
 import type { StatePensionFacts } from '../statePension/income.js';
 
 export type ScenarioChoice = Pick<ScenarioEvent, 'id' | 'eventType' | 'statePensionId' | 'dbPensionId' | 'params'>
-  & Partial<Pick<ScenarioEvent, 'dcPensionId' | 'triggerKind' | 'triggerValue' | 'sortOrder' | 'personId'>>;
+  & Partial<Pick<ScenarioEvent, 'dcPensionId' | 'investmentId' | 'triggerKind' | 'triggerValue' | 'sortOrder' | 'personId'>>;
 
 /** A choice used, and what it changed, for the year's notes. */
 export interface ScenarioChoiceUsed { id: string; personId: string; text: string }

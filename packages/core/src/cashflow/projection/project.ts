@@ -9,10 +9,15 @@
 //   1. opening   each client's cash reserve opens at last year's closing
 //   2. withdrawals  the scenario's DC pension withdrawal plans (FAT-68) take
 //                crystallisations, UFPLS and drawdown income from each pot at
-//                the start of the year
+//                the start of the year; the scenario's investment sales
+//                (FAT-89) come out of general investment accounts, taking
+//                their share of the base cost, and the proceeds go to the
+//                owners' cash reserves
 //   3. growth    defined contribution pensions grow at their rate on what's
 //                left, less charges (FAT-67); cash accounts earn interest on
 //                their opening balance, which stays in the account (FAT-73);
+//                investments grow at a total return on what's left, their
+//                yield taxed as dividends and reinvested or paid out (FAT-89);
 //                other assets from Phase 5
 //   4. flows     incomes, annualised and escalated (FAT-55), State Pension
 //                (FAT-63), defined benefit pensions (FAT-64), annuities
@@ -70,7 +75,7 @@ import { dcStepsForYear, isOccupationalPot, scheduleDcPlan, smallPotBlock, withd
 import {
   DC_PCLS_FRACTION, NON_OCCUPATIONAL_SMALL_POTS, SMALL_POT_TAX_FREE_FRACTION, UFPLS_TAX_FREE_FRACTION,
 } from '../dcPension/rules.js';
-import { eventParams, isDcWithdrawal } from '../schemas/scenarioEvents.js';
+import { eventParams, isDcWithdrawal, isInvestmentSale, type InvestmentSaleParams } from '../schemas/scenarioEvents.js';
 import { applyScenarioChoices, type ScenarioChoice } from './choices.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
 import { incomeTaxSettings, type IncomeTaxResult } from '../tax/incomeTax.js';
@@ -84,12 +89,14 @@ import { propertyBusinessYear, propertyGrowthRate, rentalInYear, type PropertyFa
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
 import { section24Relief, type Section24Result } from '../property/section24.js';
 import type { CashOwner } from '../schemas/cashAccounts.js';
+import { investmentGrowthRate, investmentYear, rebaseOnDeath, salesDue, type InvestmentFacts, type InvestmentSaleFacts } from '../investments/gia.js';
+import type { InvestmentOwner } from '../schemas/investments.js';
 import { nationalInsurance, nationalInsuranceSettings } from '../tax/nationalInsurance.js';
 import { settingFlag, settingNumber, settingNumberOrNull } from '../tax/settings.js';
 import { tradingProfit } from '../tax/tradingAllowance.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 import { buildTimeline, type Timeline } from '../timeline.js';
-import type { AssetYear, AuditLine, PersonTaxDetail, PersonYear, Projection, ProjectionYear } from './types.js';
+import type { AssetYear, AuditLine, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear } from './types.js';
 
 export type ProjectPerson = Pick<Person, 'id' | 'firstName' | 'lastName' | 'dateOfBirth' | 'sex' | 'taxResidency' | 'isClient' | 'dateOfDeath' | 'archivedAt'>;
 
@@ -122,6 +129,8 @@ export interface CaseFacts {
   cashAccounts?: readonly CashAccountFacts[];
   /** Properties (FAT-78); none if left out. Their rental incomes are in `incomes`. */
   properties?: readonly PropertyFacts[];
+  /** Investments (FAT-89: general investment accounts); none if left out. Their sales are scenario events. */
+  investments?: readonly InvestmentFacts[];
   /** Pension contributions into DC pensions (FAT-82) and Gift Aid donations (FAT-83); none if left out. */
   contributions?: readonly GiftAidFacts[];
   /** Student loans (FAT-86); none if left out. */
@@ -146,6 +155,8 @@ export const cashReserveId = (personId: string) => `cash-reserve:${personId}`;
 export const cashAccountAssetId = (cashAccountId: string) => `cash-account:${cashAccountId}`;
 /** The id of a property in the projection's assets (FAT-78). */
 export const propertyAssetId = (propertyId: string) => `property:${propertyId}`;
+/** The id of an investment in the projection's assets (FAT-89). */
+export const investmentAssetId = (investmentId: string) => `investment:${investmentId}`;
 /** The id of a DC pension in the projection's assets; an inherited one adds who inherited it. */
 export const dcPensionAssetId = (dcPensionId: string, inheritedBy?: string) => `dc-pension:${dcPensionId}${inheritedBy ? `:inherited-by:${inheritedBy}` : ''}`;
 
@@ -192,6 +203,16 @@ interface PropertyState {
   value: number;
   owners: PropertyOwner[];
   rentals: ProjectIncome[];
+}
+
+/** An investment as the projection runs: its value, base cost and owners at the end of last year, and its sales (FAT-89). */
+interface InvestmentState {
+  facts: InvestmentFacts;
+  assetId: string;
+  value: number;
+  cost: number;
+  owners: InvestmentOwner[];
+  sales: InvestmentSaleFacts[];
 }
 
 /**
@@ -494,7 +515,7 @@ function personYear(
   // Gift Aid donations (FAT-83)
   const giftAid = giftAidYear(p.giftAid, year, base, rates, settingNumber(cfg, 'incomeTax.basicRate'));
   const sacrificed = (incomeId: string) => contrib.contributions.filter((c) => c.employmentIncomeId === incomeId).reduce((t, c) => t + c.sacrificed, 0);
-  if (amounts.length === 0 && contrib.contributions.length === 0 && pensions.taxable <= 0 && pensions.taxFree <= 0 && savings.taxable <= 0 && savings.taxFree <= 0 && rental.profit <= 0 && giftAid.paid <= 0) {
+  if (amounts.length === 0 && contrib.contributions.length === 0 && pensions.taxable <= 0 && pensions.taxFree <= 0 && savings.taxable <= 0 && savings.taxFree <= 0 && (savings.dividends ?? 0) <= 0 && rental.profit <= 0 && giftAid.paid <= 0) {
     lines.push(...pensions.lines, ...savings.lines, ...rental.lines);
     // no income, so nothing is repaid, but interest is still added
     const sl = loansFor({ jobs: [], earned: 0, unearned: 0, reliefAtSourceGross: 0, hasTradingOrPropertyIncome: { trading: false, property: false }, higherRateReliefToClaim: false });
@@ -525,9 +546,10 @@ function personYear(
   // rental profit is property income, taxed after other non-savings income (FAT-79); a loss adds nothing (it's carried forward)
   // net pay contributions come off employment income before income tax (FA 2004 s193)
   const nonSavingsIncome = employment.reduce((t, e) => t + e, 0) - contrib.netPayRelief + trading.profit + partnership + sum(['other_taxable']) + pensions.taxable;
-  const grossIncome = amounts.reduce((t, a) => t + a.total, 0) - jobs.reduce((t, a) => t + sacrificed(a.income.id), 0) + pensions.taxable + pensions.taxFree + savings.taxable + savings.taxFree + Math.max(0, rental.profit);
+  const grossIncome = amounts.reduce((t, a) => t + a.total, 0) - jobs.reduce((t, a) => t + sacrificed(a.income.id), 0) + pensions.taxable + pensions.taxFree + savings.taxable + savings.taxFree + (savings.dividends ?? 0) + Math.max(0, rental.profit);
 
-  const dividends = sum(['company_dividend']);
+  // company dividends (FAT-76) and investment income (FAT-89)
+  const dividends = sum(['company_dividend']) + (savings.dividends ?? 0);
   // relief at source pension contributions (gross, within the relief limit) and grossed up Gift Aid extend the basic and
   // higher rate limits (FA 2004 s192(4), ITA 2007 s414(2)(b)), for property, savings and dividends too, and come off
   // adjusted net income for the allowance taper (ITA 2007 s58 steps 2 and 3) (FAT-83)
@@ -708,8 +730,11 @@ const NO_LOANS: StudentLoanContext = { states: new Map<string, StudentLoanState>
 /** A person's pension income for a year: taxable pensions, tax-free cash, and their lines. */
 interface PensionIncome { taxable: number; taxFree: number; lines: AuditLine[] }
 
-/** A person's savings interest for a year (FAT-73): taxable, tax-free (cash ISAs), and its lines. All of it stays in the accounts. */
-interface SavingsIncome { taxable: number; taxFree: number; lines: AuditLine[] }
+/**
+ * A person's income from the household's own savings and investments for a year: savings interest (FAT-73), taxable
+ * or tax-free (cash ISAs), and dividends from investments (FAT-89), with their lines.
+ */
+interface SavingsIncome { taxable: number; taxFree: number; dividends?: number; lines: AuditLine[] }
 const NO_SAVINGS: SavingsIncome = { taxable: 0, taxFree: 0, lines: [] };
 
 /** How the tax on savings interest was worked out (FAT-72). */
@@ -1019,6 +1044,50 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       warnings.push(`A rental income (${what}) is marked as a room in the owners’ home, but ${prop.facts.name} isn’t a main residence, so rent-a-room relief isn’t given.`);
     }
   }
+  // investments and their sales (FAT-89): value, base cost and owners at the end of last year
+  const saleFacts: InvestmentSaleFacts[] = [];
+  for (const e of scenario.events ?? []) {
+    if (!isInvestmentSale(e.eventType)) continue;
+    const r = eventParams(e);
+    if (!r.ok || !e.investmentId || e.triggerValue == null) {
+      warnings.push(`An investment sale couldn’t be read (${r.ok ? 'it has no investment or first year' : r.reason}), so it isn’t used.`);
+      continue;
+    }
+    saleFacts.push({ id: e.id, investmentId: e.investmentId, firstYear: e.triggerValue, sortOrder: e.sortOrder ?? 0, params: r.params as InvestmentSaleParams });
+  }
+  const investments: InvestmentState[] = (choices.facts.investments ?? []).map((f) => {
+    let nonClient = false;
+    for (const o of f.owners) {
+      const owner = plans.find((p) => p.person.id === o.personId);
+      if (!owner || !owner.person.isClient) {
+        nonClient = true;
+        warnings.push(`${owner ? `${fullName(owner.person)}, who isn’t a client,` : 'Someone who has died or been archived'} owns ${percent(o.share)} of ${f.name}: the income on that share stays in the account and isn’t taxed in the projection.`);
+      }
+    }
+    if (taxYearOf(f.valueAsAt) !== base) {
+      warnings.push(`The value of ${f.name} is at ${longDate(f.valueAsAt)}, outside ${taxYearLabel(base)}; it’s used as the value on 6 April ${base}, so update it (and its base cost) if it has changed.`);
+    }
+    const sales: InvestmentSaleFacts[] = [];
+    for (const sale of saleFacts.filter((x) => x.investmentId === f.id)) {
+      const last = sale.params.endTaxYear ?? sale.firstYear;
+      if (nonClient) {
+        warnings.push(`A sale from ${f.name} isn’t used: someone who isn’t a client owns part of it, and the projection only pays proceeds to clients.`);
+      } else if (last < base) {
+        warnings.push(`A sale from ${f.name} in ${taxYearLabel(last)} is before ${taxYearLabel(base)}, the case’s first year, so it isn’t used.`);
+      } else if (sale.firstYear < base) {
+        warnings.push(`A sale from ${f.name} starts in ${taxYearLabel(sale.firstYear)}, before the case’s first year: it’s used from ${taxYearLabel(base)}, at the amount entered.`);
+        sales.push({ ...sale, firstYear: base });
+      } else {
+        sales.push(sale);
+      }
+    }
+    return { facts: f, assetId: investmentAssetId(f.id), value: f.value, cost: f.baseCost, owners: f.owners.map((o) => ({ ...o })), sales };
+  });
+  for (const sale of saleFacts) {
+    if (!investments.some((x) => x.facts.id === sale.investmentId)) warnings.push('An investment sale names an investment that isn’t in the case, so it isn’t used.');
+  }
+  /** Sales already warned about as running out (once each). */
+  const saleCapWarned = new Set<string>();
   /** Each person's rental losses carried forward (ITA 2007 s118). */
   const rentalLosses = new Map<string, number>();
   // people already warned that their pension contributions go over the relief limit (FAT-82)
@@ -1212,6 +1281,111 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       });
     }
 
+    // investments (FAT-89): sales at the start of the year, then income and growth on what's left
+    const investmentYears: AssetYear[] = [];
+    /** Each owner's sale proceeds this year, into their cash reserve. */
+    const saleProceeds = new Map<string, number>();
+    /** Each owner's investment income that stays in the accounts (reinvested). */
+    const reinvestedIncome = new Map<string, number>();
+    /** Each owner's share of this year's sales, with the gains (taxed from FAT-91). */
+    const capitalGains = new Map<string, CapitalGainYear[]>();
+    for (const inv of investments) {
+      const f = inv.facts;
+      const living = (personId: string) => { const q = clientsById.get(personId); return !!q && isAlive(q, year); };
+      const rate = investmentGrowthRate(f, year, rates);
+      const charge = f.annualCharge ?? 0;
+      let due = inv.sales.length > 0 ? salesDue(inv.sales, year, rates) : [];
+      if (due.length > 0 && !inv.owners.every((o) => living(o.personId))) {
+        warnings.push(`The sales from ${f.name} in ${taxYearLabel(year)} aren’t used: not every owner is a living client that year.`);
+        due = [];
+      }
+      const livingShare = inv.owners.filter((o) => living(o.personId)).reduce((t, o) => t + o.share, 0);
+      const reinvest = f.incomeTreatment === 'reinvest';
+      const r = investmentYear({ value: inv.value, cost: inv.cost }, due, { growth: rate, charge, yield: f.yieldRate }, reinvest ? 0 : livingShare);
+      const sold = r.sales.reduce((t, x) => t + x.sold, 0);
+      const joint = inv.owners.length > 1;
+      const ownerNames = inv.owners.map((o) => fullName(clientsById.get(o.personId)?.person ?? { firstName: 'Someone', lastName: null } as ProjectPerson));
+      if (year === base) {
+        lines.push({
+          id: `${year}:note:investment-value:${f.id}`, category: 'note', investmentId: f.id, assetId: inv.assetId, amount: 0, label: `Investment: ${f.name}`,
+          explanation: `The value of ${formatMoney(f.value)} (${longDate(f.valueAsAt)}) is taken as the value on 6 April ${base}, with a base cost of ${formatMoney(f.baseCost)}.`,
+        });
+      }
+      // sales, each taking its share of the pool's cost
+      let costBefore = r.openingCost;
+      let valueBefore = r.opening;
+      for (const x of r.sales) {
+        if (x.capped && !saleCapWarned.has(x.saleId)) {
+          saleCapWarned.add(x.saleId);
+          warnings.push(`A sale from ${f.name} asks for ${formatMoney(x.requested)} in ${taxYearLabel(year)}, but only ${formatMoney(x.sold)} is left${x.sold > 0 ? ', so that’s sold' : ''}.`);
+        }
+        if (x.sold > 0) {
+          lines.push({
+            id: `${year}:asset:${inv.assetId}:sale:${x.saleId}`, category: 'asset', investmentId: f.id, assetId: inv.assetId, amount: x.sold, label: `Sale: ${f.name}`,
+            explanation: `${formatMoney(x.sold)} sold at the start of the year${x.capped ? ` (${formatMoney(x.requested)} was asked for, but that’s all there was)` : ''}, out of ${formatMoney(valueBefore)}. `
+              + `Its cost is ${formatMoney(x.cost)}: the ${formatMoney(costBefore)} base cost × ${formatMoney(x.sold)} ÷ ${formatMoney(valueBefore)} (TCGA 1992 s42), a ${x.gain >= 0 ? 'gain' : 'loss'} of ${formatMoney(Math.abs(x.gain))}. `
+              + `The proceeds go to ${joint ? `the owners’ cash reserves by their shares (${inv.owners.map((o, k) => `${ownerNames[k]} ${percent(o.share)}`).join(', ')})` : `${ownerNames[0]}’s cash reserve`}.`,
+          });
+        }
+        costBefore -= x.cost;
+        valueBefore -= x.sold;
+        if (x.sold <= 0) continue;
+        for (const [k, o] of inv.owners.entries()) {
+          saleProceeds.set(o.personId, (saleProceeds.get(o.personId) ?? 0) + x.sold * o.share);
+          const g: CapitalGainYear = { investmentId: f.id, assetId: inv.assetId, saleId: x.saleId, proceeds: x.sold * o.share, cost: x.cost * o.share, gain: x.gain * o.share };
+          capitalGains.set(o.personId, [...(capitalGains.get(o.personId) ?? []), g]);
+          lines.push({
+            id: `${year}:note:${o.personId}:capital-gain:${x.saleId}`, category: 'note', personId: o.personId, investmentId: f.id, assetId: inv.assetId, amount: g.gain,
+            label: `Capital ${g.gain >= 0 ? 'gain' : 'loss'}: ${f.name}`,
+            explanation: `${joint ? `${ownerNames[k]}’s ${percent(o.share)} share: ` : ''}proceeds of ${formatMoney(g.proceeds)} less ${formatMoney(g.cost)} of base cost. Capital gains tax on it is worked out from FAT-91.`,
+          });
+        }
+      }
+      // income: each living owner's share is their dividend income
+      if (r.income > 0) {
+        for (const [k, o] of inv.owners.entries()) {
+          if (!living(o.personId)) continue;
+          const amount = r.income * o.share;
+          const inc = savingsIncome.get(o.personId) ?? { taxable: 0, taxFree: 0, lines: [] };
+          savingsIncome.set(o.personId, inc);
+          inc.dividends = (inc.dividends ?? 0) + amount;
+          if (reinvest) reinvestedIncome.set(o.personId, (reinvestedIncome.get(o.personId) ?? 0) + amount);
+          inc.lines.push({
+            id: `${year}:income:investment-income:${f.id}:${o.personId}`, category: 'income', personId: o.personId, investmentId: f.id, assetId: inv.assetId,
+            amount, label: `Dividends: ${f.name}`,
+            explanation: `${percent(f.yieldRate)} yield on ${formatMoney(r.invested)}, the value on 6 April${sold > 0 ? ' after the sales' : ''}${joint ? `: ${ownerNames[k]}’s ${percent(o.share)} share of ${formatMoney(r.income)}` : ''}. `
+              + `${reinvest ? 'Reinvested: it stays in the account and adds to the base cost (HMRC CG57707).' : 'Paid out of the account.'} Taxed as dividends.`,
+          });
+        }
+      }
+      const source = f.growthRate == null ? 'the investment return setting' : 'the investment’s own rate';
+      lines.push({
+        id: `${year}:asset:${inv.assetId}:growth`, category: 'asset', investmentId: f.id, assetId: inv.assetId, amount: r.growth, label: `Growth: ${f.name}`,
+        explanation: `${percent(rate)} (${source}) on ${formatMoney(r.invested)}, ${sold > 0 ? `the value after ${formatMoney(sold)} sold at the start of the year` : 'the value on 6 April'}. A total return: the ${percent(f.yieldRate)} yield is part of it.`,
+      });
+      if (r.charges > 0) {
+        lines.push({
+          id: `${year}:asset:${inv.assetId}:charges`, category: 'asset', investmentId: f.id, assetId: inv.assetId, amount: r.charges, label: `Charges: ${f.name}`,
+          explanation: `${percent(charge)} a year on the value after growth, ${formatMoney(r.invested + r.growth)}.`,
+        });
+      }
+      if (r.paidOut > 0) {
+        lines.push({
+          id: `${year}:asset:${inv.assetId}:income-paid-out`, category: 'asset', investmentId: f.id, assetId: inv.assetId, amount: r.paidOut, label: `Income paid out: ${f.name}`,
+          explanation: 'The yield, paid out to the owners as dividends.',
+        });
+      }
+      investmentYears.push({
+        assetId: inv.assetId, liquid: true, opening: r.opening, growth: r.growth, charges: r.charges, contributions: 0, withdrawals: r.paidOut, transfersIn: 0, transfersOut: sold,
+        closing: r.closing, personId: joint ? undefined : inv.owners[0]?.personId, label: f.name,
+        investment: {
+          investmentId: f.id, wrapper: f.wrapper, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', chargeRate: charge, yieldRate: f.yieldRate,
+          incomeTreatment: f.incomeTreatment, openingCost: r.openingCost, closingCost: r.closingCost, sales: r.sales, income: r.income, paidOut: r.paidOut,
+          reinvested: r.reinvested, owners: inv.owners.map((o) => ({ ...o })),
+        },
+      });
+    }
+
     // properties: growth on the value at 6 April; rent less voids and expenses, split by the owners' shares (FAT-78)
     const propertyYears: AssetYear[] = [];
     /** Each person's share: profit, and receipts (after voids) and expenses for the reliefs, rent-a-room apart (FAT-79). */
@@ -1387,7 +1561,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
       accrueStatePension(p, year, earnings, cfg, lines);
       const m = mpaa.get(p.person.id);
-      return m && taxYearOf(m.triggeredOn) <= year ? { ...py, mpaa: m } : py;
+      const gains = capitalGains.get(id);
+      const withGains = gains ? { ...py, capitalGains: gains } : py;
+      return m && taxYearOf(m.triggeredOn) <= year ? { ...withGains, mpaa: m } : withGains;
     });
 
     // what each person's tax-free cash used of their Lump Sum Allowance this year (FAT-69)
@@ -1415,17 +1591,23 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const opening = reserves.get(assetId) ?? 0;
       // Gift Aid donations (FAT-83); other spending arrives in Phase 4
       const outgoings = giftAidByPerson.get(p.person.id)?.paid ?? 0;
-      // savings interest is income, but stays in the cash accounts
+      // savings interest is income, but stays in the cash accounts; so does reinvested investment income (FAT-89)
       const interest = savingsIncome.get(p.person.id);
-      const kept = interest ? interest.taxable + interest.taxFree : 0;
+      const interestKept = interest ? interest.taxable + interest.taxFree : 0;
+      const incomeKept = reinvestedIncome.get(p.person.id) ?? 0;
+      const kept = interestKept + incomeKept;
+      // investment sale proceeds come in at the start of the year (FAT-89)
+      const proceeds = saleProceeds.get(p.person.id) ?? 0;
       // the client's own pension contributions (net pay, relief at source net of the top-up) come out of take-home pay (FAT-82)
       const paid = contributionsByPerson.get(p.person.id)?.clientPays ?? 0;
       const net = py.netIncome - kept - outgoings - paid;
       const contributions = Math.max(0, net);
-      const withdrawals = Math.min(opening, Math.max(0, -net));
+      const withdrawals = Math.min(opening + proceeds, Math.max(0, -net));
       unfundedShortfall += Math.max(0, -net) - withdrawals;
-      assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: 0, transfersOut: 0, closing: opening + contributions - withdrawals });
-      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${kept > 0 ? `, other than the ${formatMoney(kept)} of interest left in cash accounts,` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${outgoings > 0 ? ` and after ${formatMoney(outgoings)} of Gift Aid donations,` : ''} saved in the cash reserve.` });
+      assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: proceeds, transfersOut: 0, closing: opening + proceeds + contributions - withdrawals });
+      if (proceeds > 0) lines.push({ id: `${year}:asset:${assetId}:sale-proceeds`, category: 'asset', personId: p.person.id, assetId, amount: proceeds, label: 'Investment sale proceeds', explanation: 'From the investment sales at the start of the year (see each sale).' });
+      const keptText = [interestKept > 0 ? `${formatMoney(interestKept)} of interest left in cash accounts` : '', incomeKept > 0 ? `${formatMoney(incomeKept)} of investment income reinvested` : ''].filter(Boolean).join(' and ');
+      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${outgoings > 0 ? ` and after ${formatMoney(outgoings)} of Gift Aid donations,` : ''} saved in the cash reserve.` });
       if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
     }
 
@@ -1480,7 +1662,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
     }
 
-    assets.push(...cashYears, ...propertyYears);
+    assets.push(...cashYears, ...investmentYears, ...propertyYears);
 
     // a client's final year: their DC pensions pass to the surviving client as inherited pots
     const passed: PotState[] = [];
@@ -1555,6 +1737,31 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
     }
     for (const acct of cash) acct.balance = cashYears.find((a) => a.assetId === acct.assetId)!.closing;
+    // investments: next year's value and base cost; on a client's death their share passes as for cash accounts, rebased
+    // to its value then (TCGA 1992 s62)
+    for (const inv of investments) {
+      const y = investmentYears.find((a) => a.assetId === inv.assetId)!;
+      inv.value = y.closing;
+      inv.cost = y.investment!.closingCost;
+      for (const o of [...inv.owners]) {
+        const p = clientsById.get(o.personId);
+        if (!p || timeline.finalYear[p.person.id] !== year || year === end) continue;
+        const survivor = clients.find((x) => x !== p && isAlive(x, year + 1)) ?? null;
+        const next = passShare(inv.owners, p.person.id, (id) => { const q = clientsById.get(id); return !!q && isAlive(q, year + 1); }, survivor?.person.id ?? null);
+        if (!next) continue;
+        const to = next.filter((x) => (inv.owners.find((z) => z.personId === x.personId)?.share ?? 0) < x.share).map((x) => fullName(clientsById.get(x.personId)!.person));
+        const costBefore = inv.cost;
+        inv.cost = rebaseOnDeath(inv.cost, inv.value, o.share);
+        inv.owners = next;
+        lines.push({
+          id: `${year}:asset:${inv.assetId}:share-passes:${p.person.id}`, category: 'asset', personId: p.person.id, investmentId: inv.facts.id, assetId: inv.assetId,
+          amount: inv.value * o.share,
+          label: `${fullName(p.person)}’s share of ${inv.facts.name} passes to ${to.join(' and ')}`,
+          explanation: `On death their ${percent(o.share)} share passes to ${to.join(' and ')}. There’s no capital gains tax on death, and the share is taken on at its value then, ${formatMoney(inv.value * o.share)} (TCGA 1992 s62): `
+            + `the base cost goes from ${formatMoney(costBefore)} to ${formatMoney(inv.cost)}. Estate rules and inheritance tax come in Phase 8.`,
+        });
+      }
+    }
     // a client's final year: their share of each property passes to the other owners still living, or else the surviving client
     // (joint tenancy and wills come in Phase 8)
     for (const prop of properties) {
@@ -1592,8 +1799,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       economic: { cpi: rates('economic.cpi', year), rpi: rates('economic.rpi', year), earnings: rates('economic.earnings', year), salaryGrowth: rates('economic.salaryGrowth', year), rentalGrowth: rates('economic.rentalGrowth', year) },
       people, assets, liabilities: [], lines,
       household: {
-        // DC withdrawals are part of people's income, but come from an asset; so is savings interest, which stays in its account
-        externalIncome: sum(people, (p) => p.grossIncome) - sum([...draws.values()], (w) => w.taxFree + w.taxable) - sum([...savingsIncome.values()], (i) => i.taxable + i.taxFree),
+        // DC withdrawals are part of people's income, but come from an asset; so are savings interest, which stays in its
+        // account, and investment income, reinvested or paid out of the account (FAT-89)
+        externalIncome: sum(people, (p) => p.grossIncome) - sum([...draws.values()], (w) => w.taxFree + w.taxable) - sum([...savingsIncome.values()], (i) => i.taxable + i.taxFree + (i.dividends ?? 0)),
         tax: sum(people, (p) => p.tax),
         outgoings: sum([...giftAidByPerson.values()], (g) => g.paid),
         assetContributions: sum(assets, (a) => a.contributions),

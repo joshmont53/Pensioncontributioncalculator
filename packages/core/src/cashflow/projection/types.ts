@@ -20,6 +20,8 @@ import type { GiftAidYear } from '../contributions/giftAid.js';
 import type { StudentLoanYear } from '../studentLoans/repayment.js';
 import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
+import type { IncomeTreatment, InvestmentOwner, InvestmentWrapper } from '../schemas/investments.js';
+import type { SaleResult } from '../investments/gia.js';
 
 export interface PersonYear {
   personId: string;
@@ -37,6 +39,19 @@ export interface PersonYear {
   mpaa?: MpaaStatus;
   /** Each student loan still running at the start of the year: interest, repayment, write-off and balance (FAT-87). */
   studentLoans?: StudentLoanBalanceYear[];
+  /** Their share of each sale from an investment this year, with its gain or loss (FAT-89); taxed from FAT-91. */
+  capitalGains?: CapitalGainYear[];
+}
+
+/** A person's share of one sale (FAT-89). */
+export interface CapitalGainYear {
+  investmentId: string;
+  assetId: string;
+  saleId: string;
+  /** Their share of what was sold, of the pool's cost it took, and of the gain (negative: a loss). */
+  proceeds: number;
+  cost: number;
+  gain: number;
 }
 
 export interface PersonTaxDetail {
@@ -112,6 +127,30 @@ export interface AssetYear {
   cashAccount?: CashAccountAssetDetail;
   /** A property (FAT-78): its growth is the revaluation above. Not liquid. */
   property?: PropertyAssetDetail;
+  /** An investment (FAT-89): its income, sales and the pool's cost. Sales are the transfers out (to the owners' cash reserves). */
+  investment?: InvestmentAssetDetail;
+}
+
+export interface InvestmentAssetDetail {
+  investmentId: string;
+  wrapper: InvestmentWrapper;
+  /** The growth rate (a total return) used this year, and where it came from; the charge and yield. */
+  growthRate: number;
+  rateSource: 'setting' | 'own';
+  chargeRate: number;
+  yieldRate: number;
+  incomeTreatment: IncomeTreatment;
+  /** The section 104 pool's cost at the start and end of the year. */
+  openingCost: number;
+  closingCost: number;
+  /** This year's sales, in order, each with the cost it took and its gain. */
+  sales: SaleResult[];
+  /** The year's income, how much was paid out (the withdrawals above) and how much stayed in (and added to the cost). */
+  income: number;
+  paidOut: number;
+  reinvested: number;
+  /** Who owns it this year, and their shares (income, sales and gains are split the same way). */
+  owners: InvestmentOwner[];
 }
 
 export interface PropertyAssetDetail {
@@ -196,6 +235,8 @@ export interface AuditLine {
   cashAccountId?: string;
   /** The property a line comes from (FAT-78). */
   propertyId?: string;
+  /** The investment a line comes from (FAT-89). */
+  investmentId?: string;
   /** The annuity a line comes from (FAT-65). */
   annuityId?: string;
   /** The defined contribution pension a line comes from (FAT-67). */

@@ -18,6 +18,7 @@ import {
   AssetOwnershipSchema, AssetSchema, DcPensionDetailsSchema, DcPensionSaveSchema, dcPensionFromRows, type DcPension, type DcPensionSave,
   CashAccountSaveSchema, CashDetailsSchema, cashAccountFromRows, type CashAccount, type CashAccountSave,
   PropertyDetailsSchema, PropertySaveSchema, propertyFromRows, type Property, type PropertySave,
+  InvestmentDetailsSchema, InvestmentSaveSchema, investmentFromRows, type Investment, type InvestmentSave,
   ScenarioEventSaveSchema, ScenarioEventSchema, type ScenarioEvent, type ScenarioEventSave,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate,
   type Client, type ClientCreate, type ClientOpen, type ClientUpdate,
@@ -158,6 +159,19 @@ function toProperty(row: Record<string, unknown>): Property {
   const ownerRows = list(owners);
   if (!d || ownerRows.length === 0) throw new RepositoryError('validation', 'A property record is incomplete.');
   return propertyFromRows(AssetSchema.parse(camelize(asset)), ownerRows.map((o) => AssetOwnershipSchema.parse(camelize(o))), PropertyDetailsSchema.parse(camelize(d)));
+}
+
+const INVESTMENT_SELECT =
+  '*, asset_ownership!asset_ownership_asset_id_owner_id_fkey(*), investment_details!investment_details_asset_id_owner_id_fkey(*)';
+
+/** An investment asset row with its embedded owners and details, as the combined record (FAT-89). */
+function toInvestment(row: Record<string, unknown>): Investment {
+  const { asset_ownership: owners, investment_details: details, ...asset } = row;
+  const list = (v: unknown) => (Array.isArray(v) ? v : v ? [v] : []) as object[];
+  const [d] = list(details);
+  const ownerRows = list(owners);
+  if (!d || ownerRows.length === 0) throw new RepositoryError('validation', 'An investment record is incomplete.');
+  return investmentFromRows(AssetSchema.parse(camelize(asset)), ownerRows.map((o) => AssetOwnershipSchema.parse(camelize(o))), InvestmentDetailsSchema.parse(camelize(d)));
 }
 
 export function createCashFlowRepository(db: Db = getSupabase()) {
@@ -681,6 +695,47 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
         run(async () => {
           const { data, error } = await db.from('assets').delete().eq('id', id).eq('category', 'property').select('id');
           if (error?.code === '23503') throw new RepositoryError('invalid_reference', 'This property has rental income. Delete the rent (under Income) first.', [], error);
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /**
+     * Investments (FAT-89: general investment accounts): several per case, owned by one person or jointly. Each is an
+     * asset (category investment) with its owners and details, read and written together. Sales are scenario events.
+     */
+    investments: {
+      /** Every case's investments, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<Investment[]> =>
+        run(async () => {
+          const { data, error } = await db.from('assets').select(INVESTMENT_SELECT).eq('category', 'investment').order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toInvestment(r as Record<string, unknown>));
+        }),
+      listByCase: (caseId: string): Promise<Investment[]> =>
+        run(async () => {
+          const { data, error } = await db.from('assets').select(INVESTMENT_SELECT).eq('case_id', caseId).eq('category', 'investment').order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toInvestment(r as Record<string, unknown>));
+        }),
+      /** Creates (id null) or replaces an investment, its owners and its details (every field is saved), in one transaction. */
+      save: (id: string | null, input: InvestmentSave): Promise<Investment> =>
+        run(async () => {
+          const v = validate(InvestmentSaveSchema, input);
+          const saved = one(AssetSchema, await db.rpc('save_investment', {
+            p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
+            p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.value, valueAsAt: v.valueAsAt, growthRate: v.growthRate, annualCharge: v.annualCharge, notes: v.notes }) as never,
+            p_owners: v.owners.map((o) => snakeize(o)) as never,
+            p_details: snakeize({ wrapper: v.wrapper, baseCost: v.baseCost, yieldRate: v.yieldRate, incomeTreatment: v.incomeTreatment }) as never,
+          }));
+          const { data, error } = await db.from('assets').select(INVESTMENT_SELECT).eq('id', saved.id).single();
+          if (error) throw fromDatabaseError(error);
+          return toInvestment(data as Record<string, unknown>);
+        }),
+      /** Deletes the investment; its owners, details and sales go with it. */
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('assets').delete().eq('id', id).eq('category', 'investment').select('id');
           if (error) throw fromDatabaseError(error);
           if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
         }),

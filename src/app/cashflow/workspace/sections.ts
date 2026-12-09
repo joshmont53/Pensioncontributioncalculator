@@ -5,7 +5,7 @@ import type { Scenario } from '@calc/core/cashflow';
 
 export type FactSection = 'people' | 'income' | 'pensions' | 'contributions' | 'expenditure' | 'assets' | 'liabilities' | 'protection' | 'goals';
 
-/** Sections that exist now open an editor (Assets: cash accounts from FAT-73, property from FAT-78; investments and other assets in Phase 5. Liabilities: student loans from FAT-86; mortgages and other loans in Phase 4); the rest are placeholders naming when they arrive (see the plan in data-model.md §6). */
+/** Sections that exist now open an editor (Assets: cash accounts from FAT-73, property from FAT-78, general investment accounts from FAT-89; ISAs and other assets in Phase 5. Liabilities: student loans from FAT-86; mortgages and other loans in Phase 4); the rest are placeholders naming when they arrive (see the plan in data-model.md §6). */
 export const FACT_SECTIONS: { key: FactSection; label: string; later?: { when: string; what: string } }[] = [
   { key: 'people', label: 'People' },
   { key: 'income', label: 'Income' },

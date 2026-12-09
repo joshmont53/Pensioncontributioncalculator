@@ -458,6 +458,14 @@ One-to-one detail tables (PK = FK = `asset_id`, plus `owner_id`):
 - `save_property(p_id, p_asset, p_owners, p_details)` saves the asset, its owners and its details in one transaction. `clone_case` copies `property_details`.
 - The engine: the value on 6 April of the first tax year is the entered value (a warning if the valuation date is outside that year); it grows each year at its rate. Property isn't liquid: it can't fund a shortfall. On death a share passes like a cash account's, to the other living owners, else the surviving client; tenants in common passing under a will comes with Phase 8.
 
+**As built (FAT-89,** migration `20261209000000_gia.sql`, tests `supabase/tests/gia.sql`**):** general investment accounts (GIAs) and their sales, so capital gains can be worked out (Phase 3h).
+- `asset_types` gains `gia` (category investment, growth from `economic.investmentReturn`).
+- `investment_details`: `wrapper` check (only `gia` for now; ISAs, bonds and the rest come in Phase 5), `base_cost numeric(14,2)` ≥ 0 (the section 104 pool's cost on the valuation date), `yield_rate numeric(9,6)` 0 to 20% (part of the growth, a total return), `income_treatment` check (reinvest, distribute; default reinvest). Growth uses `assets.growth_rate` (−20% to 20%, null = the setting) and `assets.annual_charge` (0 to 10%, null = none). Owners as for cash accounts (one, or joint shares totalling 1).
+- `check_asset_rules()` gains an investment branch: the details row is required.
+- `save_investment(p_id, p_asset, p_owners, p_details)` saves the asset, its owners and its details in one transaction; the details are updated in place, so saving doesn't delete the sales. `clone_case` copies `investment_details` and remaps the sales.
+- `scenario_events` gains `investment_id` (→ `investment_details`, on delete cascade) and the type `investment_sale`: `trigger_kind` `tax_year`, `trigger_value` the first tax year (2000 to 2100), params `{ sell: amount | all, amount, endTaxYear, increase: none | cpi | fixed, increaseRate }`. An amount with no last year is sold once; selling everything is once, with no increase.
+- The engine (`investments/gia.ts`, `projection/project.ts`): sales come off at the start of the year in order, each capped at what's left and taking cost × sold ÷ value before it (TCGA 1992 s42); the proceeds go to the owners' cash reserves by share; each owner's share of the gain is on `PersonYear.capitalGains` (taxed from FAT-91). Then the yield on what's left is each owner's dividend income; reinvested, it stays in and adds to the pool (HMRC CG57707). Growth is on what's left, then charges on the value after growth. On death a share passes like a cash account's and is rebased to its value then (s62).
+
 **`bond_premiums`** (Phase 3i): `asset_id`, `premium_date`, `amount`, `segments smallint`, `withdrawals_to_date numeric`, `previous_gains numeric`. There is one row per premium (top-up), because the 5% allowance and the years for top-slicing run per premium.
 
 **`subscription_lots`** (Phase 3j): `asset_id`, `lot_type` check (vct, eis, seis), `subscription_date`, `amount`, `relief_rate`, `claim_tax_year`, `carry_back boolean`.
@@ -645,7 +653,7 @@ Phase 7's planned design:
 | 3a | FAT-21 | state_pensions (FAT-63, built), db_pensions (FAT-64, built), annuities (FAT-65, built) |
 | 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details, save_dc_pension() (FAT-67, built); profile columns (LSA, protection: FAT-69, built; MPAA trigger: FAT-70, built) |
 | 3c | FAT-23 | asset_types `cash_account`, cash_details, save_cash_account() (FAT-73, built) |
-| 3d | FAT-24 | investment_details |
+| 3d | FAT-24 | investment_details (built early for GIAs by FAT-89; the other wrappers in Phase 5) |
 | 3e | FAT-25 | asset_types `property`, property_details, save_property(), rental_details (FAT-78, built); rental_details.rent_a_room (FAT-79, built); rental_details.gross_yield (FAT-163, built); property_details.annual_finance_costs (FAT-80, built, interim until FAT-101) and case_person_profiles.section24_finance_costs_bf (FAT-80, built); profile column (Section 24 b/f) |
 | 3f | FAT-26 | contributions |
 | 3g | FAT-27 | student_loans (FAT-86, built) |

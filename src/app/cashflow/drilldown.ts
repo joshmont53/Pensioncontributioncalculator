@@ -29,6 +29,8 @@ export interface IncomeSourceRow {
   cashAccountId?: string;
   /** The property a rental row comes from (FAT-78). */
   propertyId?: string;
+  /** The investment a dividend row comes from (FAT-89). */
+  investmentId?: string;
 }
 
 /** How an income rose this year, e.g. "Salary growth 3.5%". */
@@ -65,7 +67,7 @@ export function incomeSourceRows(
 ): IncomeSourceRow[] {
   const order = new Map(year.people.map((p, i) => [p.personId, i]));
   return year.lines
-    .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId || l.dcPensionId || l.cashAccountId) && l.personId)
+    .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId || l.dcPensionId || l.cashAccountId || l.investmentId) && l.personId)
     .map((l): IncomeSourceRow => {
       if (l.cashAccountId) {
         // the engine names the account in the line: "Savings interest: Nationwide", "Cash ISA interest: Marcus"
@@ -77,6 +79,17 @@ export function incomeSourceRows(
           lineId: l.id, personId: l.personId!, incomeType: kind, category: isa ? 'Cash ISA interest' : 'Savings interest',
           description: `${l.label.replace(/^[^:]*: /, '')}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`, amount: l.amount,
           treatment: TAX_TREATMENT[kind], escalation: acct ? `Interest ${formatRate(acct.interestRate)}, stays in the account` : 'Stays in the account', cashAccountId: l.cashAccountId,
+        };
+      }
+      if (l.investmentId) {
+        // the engine names the account in the line: "Dividends: Share portfolio"
+        const inv = year.assets.find((a) => a.investment?.investmentId === l.investmentId)?.investment;
+        const share = inv && inv.owners.length > 1 ? inv.owners.find((o) => o.personId === l.personId)?.share : undefined;
+        return {
+          lineId: l.id, personId: l.personId!, incomeType: 'investment_dividends', category: 'Dividends (investments)',
+          description: `${l.label.replace(/^[^:]*: /, '')}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`, amount: l.amount,
+          treatment: TAX_TREATMENT.investment_dividends,
+          escalation: inv ? `Yield ${formatRate(inv.yieldRate)}, ${inv.incomeTreatment === 'reinvest' ? 'reinvested' : 'paid out'}` : '—', investmentId: l.investmentId,
         };
       }
       if (l.dcPensionId) {

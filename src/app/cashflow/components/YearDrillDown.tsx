@@ -115,9 +115,10 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
   const pots = year.assets.filter((a) => a.dcPension);
   const cashAccounts = year.assets.filter((a) => a.cashAccount);
   const properties = year.assets.filter((a) => a.property);
+  const investments = year.assets.filter((a) => a.investment);
   // student loans (FAT-88): each client's loans still running at the start of the year
   const studentLoans = year.people.flatMap((p) => (p.studentLoans ?? []).map((b) => ({ personId: p.personId, b })));
-  const hasAssets = pots.length > 0 || cashAccounts.length > 0 || properties.length > 0 || studentLoans.length > 0;
+  const hasAssets = pots.length > 0 || cashAccounts.length > 0 || properties.length > 0 || investments.length > 0 || studentLoans.length > 0;
   const placeholder = tab === 'assets' && hasAssets ? undefined : TABS.find((t) => t.id === tab)?.phase;
 
   return (
@@ -188,6 +189,13 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
                     {cashAccounts.map((a) => <Row key={a.assetId} label={a.label} value={money(a.closing)} />)}
                   </>
                 )}
+                {investments.length > 0 && (
+                  <>
+                    <div className="h-2" />
+                    <Row label={<span className="font-medium">Investments (end of year)</span>} />
+                    {investments.map((a) => <Row key={a.assetId} label={a.label} value={money(a.closing)} />)}
+                  </>
+                )}
                 {pots.length > 0 && (
                   <>
                     <div className="h-2" />
@@ -256,6 +264,11 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               {pots.map((a) => <DcPotCard key={a.assetId} asset={a} owner={name(a.personId!)} money={money} />)}
             </div>
           )}
+          {investments.length > 0 && (
+            <div className="grid gap-3 md:grid-cols-2">
+              {investments.map((a) => <InvestmentCard key={a.assetId} asset={a} name={name} money={money} />)}
+            </div>
+          )}
           {properties.length > 0 && (
             <div className="grid gap-3 md:grid-cols-2">
               {properties.map((a) => <PropertyCard key={a.assetId} asset={a} name={name} money={money} />)}
@@ -269,6 +282,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
           <p className="text-[12px]" style={{ color: TX.hint }}>
             {studentLoans.length > 0 && 'Student loans add interest on the balance at the start of the year; repayments come from income (see the tax card), the last one no more than what’s owed. '}
             {properties.length > 0 && 'Property grows at its rate; rent from it is under Income detail. Selling, mortgages and capital gains tax come later. '}
+            {investments.length > 0 && 'Investment sales come off at the start of the year, each taking its share of the base cost; then the rest grows at its total return, less charges. The yield is dividend income; reinvested, it adds to the base cost. Capital gains tax on the gains comes next (FAT-91). '}
             {cashAccounts.length > 0 && 'Cash accounts earn interest on the balance at the start of the year, which stays in the account; paying in and taking out arrive in Phase 5. '}
             {pots.length > 0 && 'Pension withdrawals come off at the start of the year; then each pot grows at its rate, less charges. Contributions arrive in Phase 3f. '}
             The balance sheet, other assets and the full pension picture arrive in Phase 5.
@@ -343,6 +357,32 @@ function CashAccountCard({ asset: a, name, money }: { asset: AssetYear; name: (i
       <Row label="Owner" value={owners} dim />
       <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
         {c.isCashIsa ? 'The interest is tax-free.' : 'Each owner’s share of the interest is their savings income, taxed after their other income.'}
+      </p>
+    </Card>
+  );
+}
+
+/** A general investment account for the year (FAT-89): sales and their gains, income, growth and the base cost. */
+function InvestmentCard({ asset: a, name, money }: { asset: AssetYear; name: (id: string) => string; money: (v: number) => string }) {
+  const v = a.investment!;
+  const owners = v.owners.length === 1 ? name(v.owners[0].personId) : `Joint: ${v.owners.map((o) => `${name(o.personId)} ${formatRate(Number(o.share.toFixed(6)))}`).join(', ')}`;
+  const sold = v.sales.filter((x) => x.sold > 0);
+  const deathOut = a.transfersOut - sold.reduce((t, x) => t + x.sold, 0);
+  return (
+    <Card title={`${a.label} (general investment account)`}>
+      <Row label="Start of year" value={money(a.opening)} />
+      {sold.map((x, k) => (
+        <Row key={x.saleId} label={sold.length > 1 ? `Sold (${k + 1})` : 'Sold'} note={`start of year; cost ${money(x.cost)}, ${x.gain < 0 ? 'loss' : 'gain'} ${money(Math.abs(x.gain))}`} value={`-${money(x.sold)}`} valueColor={BAD} />
+      ))}
+      <Row label="Growth" note={`${formatRate(v.growthRate)}${v.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}, the ${formatRate(v.yieldRate)} yield included`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
+      {a.charges > 0 && <Row label="Charges" note={`${formatRate(v.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
+      {v.paidOut > 0 && <Row label="Income paid out" note="dividends" value={`-${money(v.paidOut)}`} valueColor={BAD} />}
+      {deathOut > 0.005 && <Row label="Passes on at death" value={`-${money(deathOut)}`} valueColor={BAD} />}
+      <Row label="End of year" kind="total" value={money(a.closing)} />
+      <Row label="Base cost" note={`start ${money(v.openingCost)}${v.reinvested > 0 ? `, + ${money(v.reinvested)} reinvested` : ''}`} value={money(v.closingCost)} dim />
+      <Row label="Owner" value={owners} dim />
+      <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
+        {v.income > 0 ? `The ${money(v.income)} yield is each owner’s dividend income${v.incomeTreatment === 'reinvest' ? ', reinvested' : ''}. ` : ''}Sale proceeds go to the owners’ cash reserves.
       </p>
     </Card>
   );

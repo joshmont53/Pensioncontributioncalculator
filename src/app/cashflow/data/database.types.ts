@@ -1026,6 +1026,68 @@ export type Database = {
           },
         ]
       }
+      investment_details: {
+        Row: {
+          asset_id: string
+          base_cost: number
+          case_id: string
+          category: string
+          created_at: string
+          income_treatment: string
+          owner_id: string
+          updated_at: string
+          wrapper: string
+          yield_rate: number
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          base_cost: number
+          case_id: string
+          category?: string
+          created_at?: string
+          income_treatment?: string
+          owner_id?: string
+          updated_at?: string
+          wrapper?: string
+          yield_rate?: number
+        }
+        Update: {
+          asset_id?: string
+          base_cost?: number
+          case_id?: string
+          category?: string
+          created_at?: string
+          income_treatment?: string
+          owner_id?: string
+          updated_at?: string
+          wrapper?: string
+          yield_rate?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "investment_details_asset_id_case_id_fkey"
+            columns: ["asset_id", "case_id"]
+            isOneToOne: true
+            referencedRelation: "assets"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "investment_details_asset_id_category_fkey"
+            columns: ["asset_id", "category"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "category"]
+          },
+          {
+            foreignKeyName: "investment_details_asset_id_owner_id_fkey"
+            columns: ["asset_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
       people: {
         Row: {
           archived_at: string | null
@@ -1309,6 +1371,7 @@ export type Database = {
           dc_pension_id: string | null
           event_type: string
           id: string
+          investment_id: string | null
           owner_id: string
           params: NonNullable<Json>
           person_id: string | null
@@ -1327,6 +1390,7 @@ export type Database = {
           dc_pension_id?: string | null
           event_type: string
           id?: string
+          investment_id?: string | null
           owner_id?: string
           params?: NonNullable<Json>
           person_id?: string | null
@@ -1344,6 +1408,7 @@ export type Database = {
           dc_pension_id?: string | null
           event_type?: string
           id?: string
+          investment_id?: string | null
           owner_id?: string
           params?: NonNullable<Json>
           person_id?: string | null
@@ -1374,6 +1439,13 @@ export type Database = {
             columns: ["dc_pension_id", "case_id"]
             isOneToOne: false
             referencedRelation: "dc_pension_details"
+            referencedColumns: ["asset_id", "case_id"]
+          },
+          {
+            foreignKeyName: "scenario_events_investment_fkey"
+            columns: ["investment_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "investment_details"
             referencedColumns: ["asset_id", "case_id"]
           },
           {
@@ -1850,6 +1922,31 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "incomes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_investment: {
+        Args: { p_asset: Json; p_details: Json; p_id: string; p_owners: Json }
+        Returns: {
+          annual_charge: number | null
+          asset_type: string
+          case_id: string
+          category: string
+          client_id: string
+          created_at: string
+          current_value: number
+          growth_rate: number | null
+          id: string
+          name: string
+          notes: string | null
+          owner_id: string
+          updated_at: string
+          value_as_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "assets"
           isOneToOne: true
           isSetofReturn: false
         }
