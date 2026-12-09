@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult } from '@calc/core/cashflow';
-import { agesText, capitalSourceNote, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
+import { agesText, assetActiveInYear, capitalSourceNote, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
 import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
 import type { Basis } from '../projection';
@@ -121,13 +121,17 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
   const leftWithKept = net - h.outgoings - cash.paidIn - cgtPaid;
   const ages = agesText(year, people);
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
-  const pots = year.assets.filter((a) => a.dcPension);
-  const cashAccounts = year.assets.filter((a) => a.cashAccount);
-  const properties = year.assets.filter((a) => a.property);
-  const investments = year.assets.filter((a) => a.investment);
+  // assets already at nil from an earlier year (sold, drawn down) get no card; one that reaches nil this year does
+  const listed = year.assets.filter((a) => a.dcPension || a.cashAccount || a.property || a.investment);
+  const hiddenAssets = listed.filter((a) => !assetActiveInYear(a));
+  const shown = listed.filter((a) => assetActiveInYear(a));
+  const pots = shown.filter((a) => a.dcPension);
+  const cashAccounts = shown.filter((a) => a.cashAccount);
+  const properties = shown.filter((a) => a.property);
+  const investments = shown.filter((a) => a.investment);
   // student loans (FAT-88): each client's loans still running at the start of the year
   const studentLoans = year.people.flatMap((p) => (p.studentLoans ?? []).map((b) => ({ personId: p.personId, b })));
-  const hasAssets = pots.length > 0 || cashAccounts.length > 0 || properties.length > 0 || investments.length > 0 || studentLoans.length > 0;
+  const hasAssets = listed.length > 0 || studentLoans.length > 0;
   const placeholder = tab === 'assets' && hasAssets ? undefined : TABS.find((t) => t.id === tab)?.phase;
 
   return (
@@ -265,6 +269,11 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
 
       {tab === 'assets' && hasAssets && (
         <div role="tabpanel" aria-label="Assets & liabilities" className="space-y-3">
+          {hiddenAssets.length > 0 && (
+            <p className="text-[11.5px]" style={{ color: TX.hint }}>
+              Not shown, as they were nil all year (sold or used up in an earlier year): {hiddenAssets.map((a) => a.label).join(', ')}.
+            </p>
+          )}
           {cashAccounts.length > 0 && (
             <div className="grid gap-3 md:grid-cols-2">
               {cashAccounts.map((a) => <CashAccountCard key={a.assetId} asset={a} name={name} money={money} />)}

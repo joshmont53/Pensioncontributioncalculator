@@ -221,4 +221,17 @@ describe('the year drill-down', () => {
     renderCashFlow(at, data({ investments: [inv] }));
     expect(within(await screen.findByRole('list', { name: 'Key' })).queryByText('Asset sales (capital)')).toBeNull();
   });
+
+  it('shows an account in the year it’s sold in full, then not once it’s nil', async () => {
+    const inv = makeInvestment(model, ann.id);
+    const events = [sale({ sell: 'all' }, 2027, inv.id)];
+    renderCashFlow(`${at}/years/2027`, data({ investments: [inv], scenarioEvents: events }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Assets & liabilities/ }));
+    expect(await screen.findByRole('region', { name: 'Share portfolio (general investment account)' })).toBeTruthy();
+    cleanup();
+    renderCashFlow(`${at}/years/2028`, data({ investments: [inv], scenarioEvents: events }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Assets & liabilities/ }));
+    expect(await screen.findByText('Not shown, as they were nil all year (sold or used up in an earlier year): Share portfolio.')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Share portfolio (general investment account)' })).toBeNull();
+  });
 });

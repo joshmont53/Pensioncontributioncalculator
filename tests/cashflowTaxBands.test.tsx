@@ -157,7 +157,7 @@ describe('the bar', () => {
   it('marks taxable income where tax-free income follows', () => {
     draw([makeIncome(model, bob.id, { incomeType: 'self_employment', description: 'Joinery', amount: 20_000, escalationType: 'none', selfEmployment: { usesTradingAllowance: true } })]);
     const bar = within(screen.getByRole('group', { name: 'Bob’s income and tax bands' }));
-    expect(bar.getByText('Taxable income')).toBeTruthy();
+    expect(bar.getByText('Income liable to tax')).toBeTruthy();
     expect(bar.getByText('£19,000')).toBeTruthy();
     fireEvent.mouseMove(document.querySelector('[data-zone="taxFree"]')!);
     expect(screen.getByRole('tooltip').textContent).toContain('Trading allowance: £1,000');

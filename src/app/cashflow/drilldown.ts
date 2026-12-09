@@ -3,7 +3,7 @@
 // lines, tax from each person's tax detail. No components here, so Vite can
 // hot-reload the screens.
 
-import { statePensionScheme, type Annuity, type DividendTaxResult, type PropertyTaxResult, type SavingsTaxResult, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear } from '@calc/core/cashflow';
+import { statePensionScheme, type Annuity, type DividendTaxResult, type PropertyTaxResult, type SavingsTaxResult, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear, type AssetYear } from '@calc/core/cashflow';
 import { formatPounds, formatRate } from '../format';
 import { INCOME_TYPE_LABELS, TAX_TREATMENT, type IncomeKind } from './labels';
 
@@ -502,4 +502,13 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
     gross: p.grossIncome, nonSavingsTo, propertyTo, savingsTo, taxedTo, zones, taper, thresholds, property: pt, propertyRates, savings: st, dividends: dt, taxFreeParts,
     extensions, adjustedNetIncome, rates: { basic: s.basicRate, higher: s.higherRate, additional: s.additionalRate }, end,
   };
+}
+
+/**
+ * Whether an asset is worth a card in a year's Assets & liabilities tab: it had a value at some point in the year or
+ * something moved through it. One that reached nil in an earlier year (sold, drawn down) isn't.
+ */
+export function assetActiveInYear(a: Pick<AssetYear, 'opening' | 'closing' | 'growth' | 'charges' | 'contributions' | 'withdrawals' | 'transfersIn' | 'transfersOut'>): boolean {
+  const PENNY = 0.005; // not-config: display rounding, not a figure
+  return [a.opening, a.closing, a.growth, a.charges, a.contributions, a.withdrawals, a.transfersIn, a.transfersOut].some((v) => Math.abs(v) >= PENNY);
 }
