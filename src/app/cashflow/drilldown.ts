@@ -182,6 +182,37 @@ export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], pe
   return `${used.map(([label, v]) => `${label} ${formatPounds(v / k)}`).join(' + ')} = ${formatPounds(total / k)} non-savings income`;
 }
 
+/** One owner's share of one investment sale (FAT-89), for the "Investment sales" rows under the income sources. */
+export interface CapitalSourceRow {
+  id: string;
+  personId: string;
+  investmentId: string;
+  /** "Share portfolio (joint, 50% share)" */
+  description: string;
+  proceeds: number;
+  /** The share of the pool's cost the sale took. */
+  cost: number;
+  /** Proceeds less cost; negative is a loss. */
+  gain: number;
+}
+
+/**
+ * Investment sales this year, one row per owner per sale, in the people's order. Capital, not income: they're
+ * shown apart from the income rows and never counted in gross income. Capital gains tax on the gains comes with FAT-91.
+ */
+export function capitalSourceRows(year: ProjectionYear): CapitalSourceRow[] {
+  return year.people.flatMap((py) => (py.capitalGains ?? []).map((g): CapitalSourceRow => {
+    const asset = year.assets.find((a) => a.assetId === g.assetId);
+    const owners = asset?.investment?.owners ?? [];
+    const share = owners.length > 1 ? owners.find((o) => o.personId === py.personId)?.share : undefined;
+    return {
+      id: `${g.saleId}:${py.personId}`, personId: py.personId, investmentId: g.investmentId,
+      description: `${asset?.label ?? 'Investment'}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`,
+      proceeds: g.proceeds, cost: g.cost, gain: g.gain,
+    };
+  }));
+}
+
 /**
  * The year's money as the drill-down shows it. Gross income is everyone's,
  * DC pension withdrawals and savings interest included (the engine's

@@ -82,7 +82,7 @@ export function YearPanel({ year: y, hasPrevious, hasNext, onStep, onOpen }: Yea
         </div>
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Figure label="Money in" value={formatPounds(y.gross)} detail="Gross income" />
+        <Figure label="Money in" value={formatPounds(y.gross)} detail={y.sales > 0 ? `Gross income, plus ${formatPounds(y.sales)} from investment sales` : 'Gross income'} />
         <Figure label="Tax and NI" value={formatPounds(y.tax)} detail={y.taxRate != null ? `${percent(y.taxRate)} of income` : 'No income'} />
         <Figure label="Money out" value={<span className="text-ink-muted">Not yet</span>} detail="Spending from Phase 4" />
         <Figure label="Cash reserves at year end" value={formatPounds(y.reserves)} detail={y.saved > 0 ? `${formatPounds(y.saved)} saved this year` : y.drawn > 0 ? `${formatPounds(y.drawn)} drawn this year` : undefined} />

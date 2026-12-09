@@ -97,9 +97,13 @@ or timeline table under it.
 - **Warnings**: what the engine left out or assumed, folded under a count.
 - **Chart**: each client's age under every bar (a row per client, thinned on
   narrow screens), a line per client with their age at death and final year,
-  and State Pension ages and final years marked along the bottom.
+  and State Pension ages and final years marked along the bottom. Each bar is
+  net income, then investment sales (aqua, FAT-89: capital, so outside gross
+  and net income), then tax and NI. The sales are in the key, the tooltip and
+  a table column only when the scenario has some.
 - **Selected year**: clicking a bar (or a year in the figures table) selects it
-  (`?year=2030`) and shows its money in, tax and NI, and cash reserves at the
+  (`?year=2030`) and shows its money in (with "plus £X from investment sales"
+  under it in a sale year), tax and NI, and cash reserves at the
   year end, with previous and next. *Full drill-down* opens `/years/:year`;
   the drill-down has previous and next beside its title, and *Back* returns
   with the year still selected.
@@ -241,6 +245,7 @@ A fact section after Assets (`?panel=liabilities`, or `…/scenarios/:id/liabili
 - **The Assets section** lists the case's GIAs under *Investments*, with *GIA* and *Joint* badges and a one-line summary (value and date, base cost, its growth rate or "the investment return setting", the yield and whether it's reinvested or paid out, charges, the owners). *Add investment account* and each row open `InvestmentForm` in place: provider or account name, the owner (one client, or *Joint* with the first client's share), value, as at (the valuation date by default), base cost, growth (% a year, optional: a total return), charges (optional), yield (optional) and *Income* (Reinvested or Paid out). Deleting one deletes its sales in every scenario (the confirmation says so). The sidebar count includes investments.
 - **Sales** belong to the open scenario, as DC withdrawals do: under each investment, *Sales in {scenario}* lists them ("Sell £12,000 a year, 2027/28 to 2030/31, rising with CPI", "Sell everything in 2030/31") with *Add sale*, *Edit* and *Delete*. The sale form has *Sell* (An amount or Everything), the first tax year, and for an amount the last tax year (*Once only* by default), both dropdowns of the case's tax years labelled with each owner's age on 6 April ("2030/31 · Ann 60, Bob 62"; owners without a date of birth are left out), the amount and *Increases* (None, CPI or a fixed rate).
 - **In the year drill-down**, each owner's share of the yield is an income row, "Dividends (investments)", "Income tax · dividends, no NI", saying a joint owner's share, the yield and whether it's reinvested; it is taxed with other dividends. The *Assets & liabilities* tab has a card per investment: start of year, each sale with the cost it took and its gain or loss, growth (the rate and where it came from, the yield included), charges, income paid out, end of year, the base cost (start, plus reinvested income) and the owners. Sale proceeds show as transfers into the cash reserves. Capital gains tax on the gains comes with FAT-91.
+- **Investment sales in the income sources** (`capitalSourceRows`): under *Total gross income*, a section *Investment sales · capital, not income* has a row per owner per sale ("Investment sale", the account with a joint owner's share, the proceeds, a *Capital gains tax* pill in the prototype's amber, and "Gain £2,000 (cost £8,000)" or "Loss …"), then *Total from investment sales* and a note that proceeds aren't income. They're never part of gross income, the tax cards or the band bar. FAT-91 adds the CGT itself and the annual exempt amount used.
 
 ## Dividends in the year drill-down (FAT-76)
 

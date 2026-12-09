@@ -4,7 +4,8 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { project } from '@calc/core/cashflow';
 import { investmentSummary, saleSummary } from '../src/app/cashflow/investments';
 import { saleYearLabel } from '../src/app/cashflow/components/InvestmentSales';
-import { incomeSourceRows } from '../src/app/cashflow/drilldown';
+import { capitalSourceRows, incomeSourceRows } from '../src/app/cashflow/drilldown';
+import { chartRows, yearSummary } from '../src/app/cashflow/projection';
 import { fakeRepository, makeCase, makeClient, makeInvestment, makePerson, makeProfile, makeScenario, makeScenarioEvent, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
 
@@ -169,5 +170,52 @@ describe('the year drill-down', () => {
       [bob.id, 'Dividends (investments)', 'Share portfolio (joint, 50% share)', 1_000, 'Yield 2%, reinvested'],
     ]);
     expect(rows[0].treatment.tone).toBe('dividend');
+  });
+
+  // a joint £100,000 portfolio costing £80,000, £20,000 sold at the start of 2026/27: £16,000 of cost, a £4,000 gain
+  const jointSale = () => {
+    const inv = makeInvestment(model, ann.id, { growthRate: 0.05, owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }] });
+    return { inv, events: [sale({ amount: 20_000 }, 2026, inv.id)] };
+  };
+
+  it('shows each owner’s share of a sale apart from income, and the chart stacks it outside gross and net', () => {
+    const { inv, events } = jointSale();
+    const p = project({ caseRecord: model, people: [ann, bob], profiles, incomes: [], investments: [inv] }, { id: base.id, caseId: model.id, isBase: true, events }, { overrides: [] });
+    const y = p.years[0];
+    expect(capitalSourceRows(y).map((r) => [r.personId, r.description, r.proceeds, r.cost, r.gain])).toEqual([
+      [ann.id, 'Share portfolio (joint, 50% share)', 10_000, 8_000, 2_000],
+      [bob.id, 'Share portfolio (joint, 50% share)', 10_000, 8_000, 2_000],
+    ]);
+    expect(incomeSourceRows(y, [])).toEqual([]); // no yield: nothing counted as income
+    const [row] = chartRows(p, [ann, bob], 'nominal');
+    expect(row).toMatchObject({ gross: 0, tax: 0, net: 0, sales: 20_000 });
+    expect(yearSummary(y, [ann, bob], 'nominal')).toMatchObject({ gross: 0, sales: 20_000, saved: 0 });
+    expect(chartRows(p, [ann, bob], 'nominal')[1].sales).toBe(0);
+  });
+
+  it('lists the sales under the income sources, with the gain and a capital gains tax pill', async () => {
+    const { inv, events } = jointSale();
+    renderCashFlow(`${at}/years/2026`, data({ investments: [inv], scenarioEvents: events }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
+    const table = within(await screen.findByRole('table', { name: 'Income sources' }));
+    expect(table.getByText('Investment sales · capital, not income')).toBeTruthy();
+    expect(table.getAllByText('Investment sale')).toHaveLength(2);
+    expect(table.getAllByText('Capital gains tax')).toHaveLength(2);
+    expect(table.getAllByText('Gain £2,000 (cost £8,000)')).toHaveLength(2);
+    expect(table.getByText('Total from investment sales')).toBeTruthy();
+    expect(table.getByText('£20,000')).toBeTruthy();
+  });
+
+  it('adds investment sales to the chart’s key and table only when there are some', async () => {
+    const { inv, events } = jointSale();
+    renderCashFlow(at, data({ investments: [inv], scenarioEvents: events }));
+    const key = await screen.findByRole('list', { name: 'Key' });
+    expect(within(key).getByText('Investment sales (capital)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show figures as a table' }));
+    const table = within(screen.getByRole('table', { name: 'Cash flow figures' }));
+    expect(table.getByRole('columnheader', { name: 'Investment sales' })).toBeTruthy();
+    cleanup();
+    renderCashFlow(at, data({ investments: [inv] }));
+    expect(within(await screen.findByRole('list', { name: 'Key' })).queryByText('Investment sales (capital)')).toBeNull();
   });
 });

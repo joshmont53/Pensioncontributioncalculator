@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
-import { agesText, incomeSourceRows, nonSavingsText, yearCash, type IncomeSourceRow } from '../drilldown';
+import { agesText, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
 import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
 import type { Basis } from '../projection';
@@ -22,6 +22,8 @@ const BAD = color.danger;
 /** Client avatar colours, by order (as in the prototype). */
 const AVATARS = ['bg-[#E6F1FB] text-[#0C447C]', 'bg-[#EAF3DE] text-[#3B6D11]'];
 const PILLS = { earned: 'bg-[#E6F1FB] text-[#0C447C]', savings: 'bg-[#FAF0D7] text-[#7A5A12]', dividend: 'bg-[#EEE8F7] text-[#4E3380]', free: 'bg-[#E1F5EE] text-[#0F6E56]' };
+/** The capital gains tax pill (investment sales), as in the prototype. */
+const CAPITAL_PILL = 'bg-[#FEF3E2] text-[#B45309]';
 
 type Tab = 'summary' | 'income' | 'outflow' | 'assets' | 'iht';
 const TABS: { id: Tab; label: string; icon: ReactNode; phase?: string }[] = [
@@ -106,6 +108,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
   const name = (id: string) => people.find((p) => p.id === id)?.firstName ?? 'Unknown';
   const avatarIndex = (id: string) => Math.max(0, clients.findIndex((c) => c.id === id));
   const rows = incomeSourceRows(year, incomes, people, dbPensions, annuities);
+  const sales = capitalSourceRows(year);
   const h = year.household;
   const cash = yearCash(year);
   const net = cash.net;
@@ -215,7 +218,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
       {tab === 'income' && (
         <div role="tabpanel" aria-label="Income detail" className="space-y-3.5">
           <Card title="Income sources this tax year">
-            <IncomeSources rows={rows} basis={basis} firstYear={firstYear} money={money} name={name} avatarIndex={avatarIndex} />
+            <IncomeSources rows={rows} sales={sales} basis={basis} firstYear={firstYear} money={money} name={name} avatarIndex={avatarIndex} />
           </Card>
           <Card title="Income and tax bands">
             <TaxBandChart year={year} rows={rows} clients={clients} k={k} avatar={(id) => <Avatar name={name(id)} index={avatarIndex(id)} />} />
@@ -552,10 +555,10 @@ function AtAGlance({ year, name, money }: { year: ProjectionYear; name: (id: str
   );
 }
 
-function IncomeSources({ rows, basis, firstYear, money, name, avatarIndex }: {
-  rows: IncomeSourceRow[]; basis: Basis; firstYear: number; money: (v: number) => string; name: (id: string) => string; avatarIndex: (id: string) => number;
+function IncomeSources({ rows, sales, basis, firstYear, money, name, avatarIndex }: {
+  rows: IncomeSourceRow[]; sales: CapitalSourceRow[]; basis: Basis; firstYear: number; money: (v: number) => string; name: (id: string) => string; avatarIndex: (id: string) => number;
 }) {
-  if (rows.length === 0) return <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No active income records for this tax year.</p>;
+  if (rows.length === 0 && sales.length === 0) return <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No active income records for this tax year.</p>;
   const th = 'px-2 py-1.5 text-left text-[11px] font-medium';
   const td = 'px-2 py-[7px] border-b-[0.5px] border-black/6';
   return (
@@ -584,8 +587,37 @@ function IncomeSources({ rows, basis, firstYear, money, name, avatarIndex }: {
             <td className="px-2 pt-2 text-right tabular-nums">{money(rows.reduce((t, r) => t + r.amount, 0))}</td>
             <td /><td />
           </tr>
+          {sales.length > 0 && (
+            <>
+              <tr>
+                <td className="px-2 pt-4 pb-1 text-[11px] font-medium uppercase tracking-[.05em]" style={{ color: TX.hint }} colSpan={6}>
+                  Investment sales · capital, not income
+                </td>
+              </tr>
+              {sales.map((r) => (
+                <tr key={r.id}>
+                  <td className={td}><span className="inline-flex items-center gap-1.5"><Avatar name={name(r.personId)} index={avatarIndex(r.personId)} />{name(r.personId)}</span></td>
+                  <td className={td}>Investment sale</td>
+                  <td className={td}>{r.description}</td>
+                  <td className={`${td} text-right tabular-nums`}>{money(r.proceeds)}</td>
+                  <td className={td}><span className={`inline-block whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[10px] ${CAPITAL_PILL}`}>Capital gains tax</span></td>
+                  <td className={`${td} text-[11px]`} style={{ color: TX.hint }}>{r.gain >= 0 ? `Gain ${money(r.gain)}` : `Loss ${money(-r.gain)}`} (cost {money(r.cost)})</td>
+                </tr>
+              ))}
+              <tr className="font-semibold">
+                <td className="px-2 pt-2" colSpan={3}>Total from investment sales</td>
+                <td className="px-2 pt-2 text-right tabular-nums">{money(sales.reduce((t, r) => t + r.proceeds, 0))}</td>
+                <td /><td />
+              </tr>
+            </>
+          )}
         </tbody>
       </table>
+      {sales.length > 0 && (
+        <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
+          Sale proceeds go to the owners’ cash reserves. They aren’t income, so they’re not in gross income or the income tax figures. Capital gains tax on the gains, and the annual exempt amount used, come with the CGT module later in Phase 3h.
+        </p>
+      )}
       {basis === 'real' && (
         <div className="mt-2 rounded-md bg-brand-soft px-3 py-[7px] text-[11px] text-brand">Today’s money: amounts divided by CPI inflation since {taxYearLabel(firstYear)}, year by year from the settings.</div>
       )}

@@ -51,6 +51,8 @@ export interface ChartRow {
   gross: number;
   tax: number;
   net: number;
+  /** Proceeds of investment sales (FAT-89): capital, not income, so outside gross and net. */
+  sales: number;
 }
 
 /** One row per projected year, straight from the engine (divided by the year's CPI index for today's money). */
@@ -70,6 +72,7 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
       gross: sum((py) => py.grossIncome),
       tax: sum((py) => py.tax),
       net: sum((py) => py.netIncome),
+      sales: sum((py) => (py.capitalGains ?? []).reduce((t, g) => t + g.proceeds, 0)),
     };
   });
 }
@@ -83,6 +86,8 @@ export interface YearSummary {
   gross: number;
   tax: number;
   net: number;
+  /** Proceeds of investment sales (capital, not income). */
+  sales: number;
   /** Tax and NI as a share of gross income; null with no income. */
   taxRate: number | null;
   /** Saved to the cash reserves this year (Σ contributions). */
@@ -108,6 +113,7 @@ export function yearSummary(y: ProjectionYear, people: Pick<Person, 'id' | 'firs
     gross: row.gross,
     tax: row.tax,
     net: row.net,
+    sales: row.sales,
     taxRate: row.gross > 0 ? row.tax / row.gross : null,
     saved: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.contributions, 0) / k,
     drawn: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.withdrawals, 0) / k,
