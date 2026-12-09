@@ -181,7 +181,7 @@ export function AssetsPanel({
                       )}
                     />
                   )}
-                  {scenario && <InvestmentSales scenario={scenario} investment={i} caseStartTaxYear={caseStartTaxYear} sales={sales} onSave={saveSale} onDelete={deleteSale} />}
+                  {scenario && <InvestmentSales scenario={scenario} investment={i} caseStartTaxYear={caseStartTaxYear} people={people} sales={sales} onSave={saveSale} onDelete={deleteSale} />}
                 </li>
               );
             })}

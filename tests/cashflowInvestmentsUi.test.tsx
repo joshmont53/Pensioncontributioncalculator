@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { project } from '@calc/core/cashflow';
 import { investmentSummary, saleSummary } from '../src/app/cashflow/investments';
+import { saleYearLabel } from '../src/app/cashflow/components/InvestmentSales';
 import { incomeSourceRows } from '../src/app/cashflow/drilldown';
 import { fakeRepository, makeCase, makeClient, makeInvestment, makePerson, makeProfile, makeScenario, makeScenarioEvent, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
@@ -91,8 +92,8 @@ describe('the Assets section', () => {
     const sales = await screen.findByRole('group', { name: `Sales from Share portfolio in ${base.name}` });
     expect(sales.textContent).toContain('None: the investment just grows.');
     fireEvent.click(within(sales).getByRole('button', { name: 'Add sale' }));
-    set('First tax year', '2027/28');
-    set('Last tax year (optional)', '2030');
+    set('First tax year', '2027');
+    set('Last tax year', '2030');
     set('Amount (£)', '12,000');
     set('Increases', 'cpi');
     fireEvent.click(within(sales).getByRole('button', { name: 'Add sale' }));
@@ -107,13 +108,36 @@ describe('the Assets section', () => {
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(0));
   });
 
+  it('picks the years from dropdowns showing the owners’ ages on 6 April', async () => {
+    const fake = fakeRepository(data({ investments: [makeInvestment(model, ann.id)] }));
+    renderCashFlow(`${at}/assets`, fake);
+    const sales = await screen.findByRole('group', { name: /^Sales from Share portfolio/ });
+    fireEvent.click(within(sales).getByRole('button', { name: 'Add sale' }));
+    const first = screen.getByLabelText('First tax year') as HTMLSelectElement;
+    const last = screen.getByLabelText('Last tax year') as HTMLSelectElement;
+    expect(first.tagName).toBe('SELECT');
+    // Ann (born 15 June 1975) is 51 on 6 April 2027; Bob isn't an owner, so his age isn't shown
+    expect([...first.options].map((o) => o.text)).toContain('2027/28 · Ann 51');
+    expect(last.value).toBe('');
+    expect(last.options[0].text).toBe('Once only');
+    set('Amount (£)', '5000');
+    fireEvent.click(within(sales).getByRole('button', { name: 'Add sale' }));
+    await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(1));
+    expect(fake.db.scenarioEvents[0]).toMatchObject({ triggerValue: Number(first.options[0].value), params: { endTaxYear: null } });
+  });
+
+  it('a year label leaves out owners without a date of birth', () => {
+    expect(saleYearLabel(2030, [{ firstName: 'Ann', dateOfBirth: '1975-06-15' }, { firstName: 'Bob', dateOfBirth: '1973-02-01' }])).toBe('2030/31 · Ann 54, Bob 57');
+    expect(saleYearLabel(2030, [{ firstName: 'Cat', dateOfBirth: null }])).toBe('2030/31');
+  });
+
   it('the last year can’t be before the first', async () => {
     const fake = fakeRepository(data({ investments: [makeInvestment(model, ann.id)] }));
     renderCashFlow(`${at}/assets`, fake);
     const sales = await screen.findByRole('group', { name: /^Sales from Share portfolio/ });
     fireEvent.click(within(sales).getByRole('button', { name: 'Add sale' }));
     set('First tax year', '2030');
-    set('Last tax year (optional)', '2028');
+    set('Last tax year', '2028');
     set('Amount (£)', '1000');
     fireEvent.click(within(sales).getByRole('button', { name: 'Add sale' }));
     expect(await screen.findByText('The last year can’t be before the first')).toBeTruthy();

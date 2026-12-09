@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import {
-  PLAN_INCREASE_TYPES, ScenarioEventSaveSchema, eventParams, taxYearLabel,
-  type Investment, type PlanIncreaseType, type SaleChoice, type ScenarioEvent, type ScenarioEventSave,
+  PLAN_INCREASE_TYPES, ScenarioEventSaveSchema, ageOn6April, eventParams, taxYearLabel,
+  type Investment, type Person, type PlanIncreaseType, type SaleChoice, type ScenarioEvent, type ScenarioEventSave,
 } from '@calc/core/cashflow';
 import { Button, ConfirmDialog, Field, InlineForm, Input, NativeSelect } from '../../kit';
 import { toRepositoryError } from '../data/errors';
 import { invalid } from '../formHelpers';
-import { parseMoney, parsePercent, percentInput } from '../incomes';
+import { incomeYearChoices, parseMoney, parsePercent, percentInput } from '../incomes';
 import { PLAN_INCREASE_LABELS, saleSummary } from '../investments';
 
 interface Props {
@@ -14,6 +14,8 @@ interface Props {
   investment: Investment;
   /** The case's first tax year, the default first year of a sale. */
   caseStartTaxYear: number;
+  /** The household, for the owners' ages beside each tax year. */
+  people: Pick<Person, 'id' | 'firstName' | 'dateOfBirth'>[];
   /** This scenario's sales from the investment. */
   sales: ScenarioEvent[];
   onSave: (id: string | null, values: ScenarioEventSave) => Promise<void>;
@@ -24,7 +26,7 @@ interface Props {
  * An investment's sales in the open scenario (FAT-89), under its row in the Assets section. The base scenario has
  * them too: an investment has no default sale.
  */
-export function InvestmentSales({ scenario, investment, caseStartTaxYear, sales, onSave, onDelete }: Props) {
+export function InvestmentSales({ scenario, investment, caseStartTaxYear, people, sales, onSave, onDelete }: Props) {
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ScenarioEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +51,7 @@ export function InvestmentSales({ scenario, investment, caseStartTaxYear, sales,
         {sales.map((e) => (
           <li key={e.id} aria-label={saleSummary(e)}>
             {editing === e.id ? (
-              <SaleForm scenario={scenario} investment={investment} caseStartTaxYear={caseStartTaxYear} event={e} onSave={onSave} onDone={() => setEditing(null)} />
+              <SaleForm scenario={scenario} investment={investment} caseStartTaxYear={caseStartTaxYear} people={people} event={e} onSave={onSave} onDone={() => setEditing(null)} />
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2 py-1">
                 <span className="text-ink">{saleSummary(e)}</span>
@@ -62,7 +64,7 @@ export function InvestmentSales({ scenario, investment, caseStartTaxYear, sales,
           </li>
         ))}
       </ul>
-      {editing === 'new' && <SaleForm scenario={scenario} investment={investment} caseStartTaxYear={caseStartTaxYear} event={null} onSave={onSave} onDone={() => setEditing(null)} />}
+      {editing === 'new' && <SaleForm scenario={scenario} investment={investment} caseStartTaxYear={caseStartTaxYear} people={people} event={null} onSave={onSave} onDone={() => setEditing(null)} />}
       {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
       <ConfirmDialog
         open={deleting !== null}
@@ -78,22 +80,24 @@ export function InvestmentSales({ scenario, investment, caseStartTaxYear, sales,
 
 type Key = 'triggerValue' | 'sell' | 'amount' | 'endTaxYear' | 'increase' | 'increaseRate';
 
-/** A tax year typed as its first year (2027) or as a label (2027/28). */
-const yearOf = (t: string) => {
-  const m = /^(\d{4})(\/\d{2})?$/.exec(t.trim());
-  return t.trim() === '' ? null : m ? Number(m[1]) : Number.NaN;
-};
-const yearText = (y: number | null | undefined) => (y == null ? '' : taxYearLabel(y));
+const yearOf = (v: string) => (v === '' ? null : Number(v));
+const yearValue = (y: number | null | undefined) => (y == null ? '' : String(y));
 
-function SaleForm({ scenario, investment, caseStartTaxYear, event, onSave, onDone }: {
-  scenario: Props['scenario']; investment: Investment; caseStartTaxYear: number; event: ScenarioEvent | null; onSave: Props['onSave']; onDone: () => void;
+/** "2030/31 · Ann 60, Bob 62": the tax year with each owner's age on 6 April (owners without a date of birth left out). */
+export function saleYearLabel(year: number, owners: Pick<Person, 'firstName' | 'dateOfBirth'>[]): string {
+  const ages = owners.filter((o) => o.dateOfBirth).map((o) => `${o.firstName} ${ageOn6April(o.dateOfBirth as string, year)}`);
+  return ages.length ? `${taxYearLabel(year)} · ${ages.join(', ')}` : taxYearLabel(year);
+}
+
+function SaleForm({ scenario, investment, caseStartTaxYear, people, event, onSave, onDone }: {
+  scenario: Props['scenario']; investment: Investment; caseStartTaxYear: number; people: Props['people']; event: ScenarioEvent | null; onSave: Props['onSave']; onDone: () => void;
 }) {
   const current = event ? eventParams(event) : null;
   const p = (current?.ok && current.eventType === 'investment_sale' ? current.params : {}) as Record<string, unknown>;
   const [sell, setSell] = useState<SaleChoice>((p.sell as SaleChoice) ?? 'amount');
-  const [firstYear, setFirstYear] = useState(yearText(event?.triggerValue ?? caseStartTaxYear));
+  const [firstYear, setFirstYear] = useState(yearValue(event?.triggerValue ?? caseStartTaxYear));
   const [amount, setAmount] = useState(p.amount == null ? '' : String(p.amount));
-  const [endYear, setEndYear] = useState(yearText(p.endTaxYear as number | null));
+  const [endYear, setEndYear] = useState(yearValue(p.endTaxYear as number | null));
   const [increase, setIncrease] = useState<PlanIncreaseType>((p.increase as PlanIncreaseType) ?? 'none');
   const [increaseRate, setIncreaseRate] = useState(percentInput((p.increaseRate as number | null) ?? null));
   const [errors, setErrors] = useState<Partial<Record<Key, string>>>({});
@@ -133,6 +137,18 @@ function SaleForm({ scenario, investment, caseStartTaxYear, event, onSave, onDon
     }
   }
 
+  const owners = investment.owners.map((o) => people.find((x) => x.id === o.personId)).filter((x) => x != null);
+  // the case's years (and any saved year outside them, so editing never loses it)
+  const years = incomeYearChoices(caseStartTaxYear, [event?.triggerValue ?? null, (p.endTaxYear as number | null) ?? null]);
+  const yearSelect = (id: string, k: Key, label: string, value: string, set: (v: string) => void, blank: string | null, hint: string) => (
+    <Field id={id} label={label} error={errors[k]} hint={hint}>
+      <NativeSelect id={id} value={value} onChange={(e) => set(e.target.value)} {...invalid(id, errors[k])}>
+        {blank != null && <option value="">{blank}</option>}
+        {years.map((y) => <option key={y} value={String(y)}>{saleYearLabel(y, owners)}</option>)}
+      </NativeSelect>
+    </Field>
+  );
+
   const box = (id: string, k: Key, label: string, value: string, set: (v: string) => void, hint?: string) => (
     <Field id={id} label={label} error={errors[k]} hint={hint}>
       <Input id={id} inputMode="decimal" value={value} onChange={(e) => set(e.target.value)} {...invalid(id, errors[k])} />
@@ -148,8 +164,8 @@ function SaleForm({ scenario, investment, caseStartTaxYear, event, onSave, onDon
             <option value="all">Everything</option>
           </NativeSelect>
         </Field>
-        {box('sale-first', 'triggerValue', all ? 'Tax year' : 'First tax year', firstYear, setFirstYear, 'Sold at the start of the tax year, e.g. 2027/28.')}
-        {!all && box('sale-last', 'endTaxYear', 'Last tax year (optional)', endYear, setEndYear, 'Sold each year to this one. Blank: once.')}
+        {yearSelect('sale-first', 'triggerValue', all ? 'Tax year' : 'First tax year', firstYear, setFirstYear, null, 'Sold at the start of the tax year. Ages are on 6 April.')}
+        {!all && yearSelect('sale-last', 'endTaxYear', 'Last tax year', endYear, setEndYear, 'Once only', 'Sold each year up to and including this one.')}
       </div>
       {!all && (
         <div className="grid gap-4 sm:grid-cols-3">

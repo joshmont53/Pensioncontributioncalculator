@@ -6,7 +6,7 @@ import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvid
 import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { signedIn } from '../../tests/cashflow/renderCashFlow';
 import {
-  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeDcPension, makeCashAccount, makeProperty, makeScenarioEvent, makeContribution, makeStudentLoan, OWNER,
+  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeDcPension, makeCashAccount, makeProperty, makeInvestment, makeScenarioEvent, makeContribution, makeStudentLoan, OWNER,
 } from '../../tests/cashflow/fakeRepository';
 import '../../src/styles/index.css';
 import { KitGallery } from './KitGallery';
@@ -95,6 +95,16 @@ const data = {
       eventType: 'dc_ufpls', personId: ann.id, dcPensionId: id(12), triggerKind: 'age', triggerValue: 57,
       params: { annualAmount: 20_000, endAge: null, increase: 'none', increaseRate: null },
     }),
+    // the joint share portfolio: £15,000 a year 2030/31 to 2033/34 rising with CPI in the base scenario;
+    // retiring at 60, everything sold in 2030/31
+    makeScenarioEvent(base, {
+      eventType: 'investment_sale', investmentId: id(22), triggerKind: 'tax_year', triggerValue: 2030,
+      params: { sell: 'amount', amount: 15_000, endTaxYear: 2033, increase: 'cpi', increaseRate: null },
+    }),
+    makeScenarioEvent(retireEarly, {
+      eventType: 'investment_sale', investmentId: id(22), triggerKind: 'tax_year', triggerValue: 2030,
+      params: { sell: 'all', amount: null, endTaxYear: null, increase: 'none', increaseRate: null },
+    }),
   ],
   // Ann's SIPP, part crystallised, with its own growth and a charge; Bob's workplace pot on the settings
   dcPensions: [
@@ -116,6 +126,15 @@ const data = {
   cashAccounts: [
     makeCashAccount(model, ann.id, { name: 'Nationwide Easy Saver', balance: 60_000, interestRate: 0.045, owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }] }),
     makeCashAccount(model, ann.id, { name: 'Marcus Cash ISA', balance: 20_000, isCashIsa: true }),
+  ],
+  // general investment accounts (FAT-89): a joint portfolio with a 2% yield reinvested and 0.45% charges; Bob's
+  // income fund paying out 4%, at its own 5.5%
+  investments: [
+    makeInvestment(model, ann.id, {
+      id: id(22), name: 'Hargreaves Lansdown share portfolio', value: 180_000, baseCost: 110_000, yieldRate: 0.02, annualCharge: 0.0045,
+      owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }],
+    }),
+    makeInvestment(model, bob.id, { id: id(23), name: 'Vanguard income fund', value: 40_000, baseCost: 36_000, growthRate: 0.055, yieldRate: 0.04, incomeTreatment: 'distribute' }),
   ],
   // Ravi (born 1963) already has an RPI annuity capped at 5%
   annuities: [
