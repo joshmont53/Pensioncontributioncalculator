@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
+import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult } from '@calc/core/cashflow';
 import { agesText, capitalSourceNote, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
 import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
@@ -109,10 +109,16 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
   const avatarIndex = (id: string) => Math.max(0, clients.findIndex((c) => c.id === id));
   const rows = incomeSourceRows(year, incomes, people, dbPensions, annuities);
   const sales = capitalSourceRows(year);
+  // each person's capital gains tax for the year (FAT-91)
+  const cgtByPerson = year.people.flatMap((p) => (p.taxDetail?.capitalGainsTax ? [{ personId: p.personId, c: p.taxDetail.capitalGainsTax }] : []));
   const h = year.household;
   const cash = yearCash(year);
   const net = cash.net;
   const surplus = cash.saved - cash.drawn;
+  // capital gains tax (FAT-91) is paid from the cash reserves, so it's an outflow here though it isn't in net income
+  const cgtPaid = h.capitalGainsTax;
+  const left = net - cash.kept - cash.paidIn - h.outgoings - cgtPaid;
+  const leftWithKept = net - h.outgoings - cash.paidIn - cgtPaid;
   const ages = agesText(year, people);
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
   const pots = year.assets.filter((a) => a.dcPension);
@@ -161,6 +167,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <Row label="Total outflows" note={h.outgoings > 0 ? 'Gift Aid donations; spending from Phase 4' : 'spending from Phase 4'} value={`-${money(h.outgoings)}`} />
               {cash.kept > 0 && <Row label="Interest kept in cash accounts" value={`-${money(cash.kept)}`} />}
               {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`-${money(cash.paidIn)}`} />}
+              {cgtPaid > 0 && <Row label="Capital gains tax" note="on asset sales" value={`-${money(cgtPaid)}`} />}
               {cash.drawn > 0 && <Row label="From cash reserve" labelColor={GOOD} value={`+${money(cash.drawn)}`} valueColor={GOOD} />}
               <Row
                 label={h.unfundedShortfall > 0 ? 'Unfunded shortfall' : surplus > 0 ? 'Surplus' : '✔ Fully funded'} kind="grand"
@@ -175,9 +182,9 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
                 : <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No outflow records for this year. Spending arrives in Phase 4.</p>}
             </Card>
             <Card title="Surplus / shortfall">
-              <SurplusBox surplus={net - cash.kept - cash.paidIn - h.outgoings} kept={cash.kept > 0} paidIn={cash.paidIn > 0} money={money} />
+              <SurplusBox surplus={left} kept={cash.kept > 0} paidIn={cash.paidIn > 0} cgt={cgtPaid > 0} money={money} />
               <div className="mt-3">
-                <Row label="Monthly equivalent" value={`${net - cash.kept - cash.paidIn - h.outgoings >= 0 ? '+' : '-'}${money(Math.abs(net - cash.kept - cash.paidIn - h.outgoings) / 12)}`} valueColor={net - cash.kept - cash.paidIn - h.outgoings >= 0 ? GOOD : BAD} />
+                <Row label="Monthly equivalent" value={`${left >= 0 ? '+' : '-'}${money(Math.abs(left) / 12)}`} valueColor={left >= 0 ? GOOD : BAD} />
                 <div className="h-2" />
                 <Row label={<span className="font-medium">Cash reserves (end of year)</span>} />
                 {reserves.map((a) => {
@@ -218,7 +225,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
       {tab === 'income' && (
         <div role="tabpanel" aria-label="Income detail" className="space-y-3.5">
           <Card title="Income sources this tax year">
-            <IncomeSources rows={rows} sales={sales} basis={basis} firstYear={firstYear} money={money} name={name} avatarIndex={avatarIndex} />
+            <IncomeSources rows={rows} sales={sales} cgtByPerson={cgtByPerson} basis={basis} firstYear={firstYear} money={money} name={name} avatarIndex={avatarIndex} />
           </Card>
           <Card title="Income and tax bands">
             <TaxBandChart year={year} rows={rows} clients={clients} k={k} avatar={(id) => <Avatar name={name(id)} index={avatarIndex(id)} />} />
@@ -239,12 +246,13 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <Row label="Projected net income" kind="total" value={money(net)} valueColor={GOOD} />
               <Row label="Total outflows" note={h.outgoings > 0 ? 'Gift Aid donations; spending from Phase 4' : 'spending from Phase 4'} value={`−${money(h.outgoings)}`} />
               {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`−${money(cash.paidIn)}`} />}
-              <Row label={net - h.outgoings - cash.paidIn >= 0 ? 'Surplus' : 'Shortfall'} kind="grand" value={<span className="text-base">{net - h.outgoings - cash.paidIn >= 0 ? '+' : '−'}{money(Math.abs(net - h.outgoings - cash.paidIn))}</span>} valueColor={net - h.outgoings - cash.paidIn >= 0 ? GOOD : BAD} />
+              {cgtPaid > 0 && <Row label="Capital gains tax" note="on asset sales" value={`−${money(cgtPaid)}`} />}
+              <Row label={leftWithKept >= 0 ? 'Surplus' : 'Shortfall'} kind="grand" value={<span className="text-base">{leftWithKept >= 0 ? '+' : '−'}{money(Math.abs(leftWithKept))}</span>} valueColor={leftWithKept >= 0 ? GOOD : BAD} />
               {cash.kept > 0 && <Row label={<span className="text-[11px]">Of which interest kept in cash accounts</span>} value={<span className="text-[11px]">{money(cash.kept)}</span>} dim />}
-              {net - h.outgoings - cash.paidIn > 0 && (
+              {leftWithKept > 0 && (
                 <div className="mt-3 rounded-lg border-[0.5px] border-[rgba(99,153,34,.3)] bg-[#EAF3DE] px-4 py-3.5 text-[12.5px] leading-[1.65] text-[#173404]">
-                  <strong className="mb-1 flex items-center gap-1.5 text-[13px]"><CircleCheck className="size-3.5" aria-hidden /> Surplus — {money(net - h.outgoings - cash.paidIn)}</strong>
-                  Net income is {money(net - h.outgoings - cash.paidIn)} a year ({money((net - h.outgoings - cash.paidIn) / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in the cash accounts; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
+                  <strong className="mb-1 flex items-center gap-1.5 text-[13px]"><CircleCheck className="size-3.5" aria-hidden /> Surplus — {money(leftWithKept)}</strong>
+                  Net income is {money(leftWithKept)} a year ({money(leftWithKept / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cgtPaid > 0 ? ' and capital gains tax' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in the cash accounts; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
                 </div>
               )}
             </Card>
@@ -549,13 +557,13 @@ function GiftAidRows({ year, name, money }: { year: ProjectionYear; name: (id: s
   );
 }
 
-function SurplusBox({ surplus, kept, paidIn = false, money }: { surplus: number; kept: boolean; paidIn?: boolean; money: (v: number) => string }) {
+function SurplusBox({ surplus, kept, paidIn = false, cgt = false, money }: { surplus: number; kept: boolean; paidIn?: boolean; cgt?: boolean; money: (v: number) => string }) {
   const ok = surplus >= 0;
   return (
     <div className="rounded-[10px] p-4 text-center" style={{ background: ok ? color.brandSoft : color.dangerSoft, color: ok ? color.brand : color.danger }}>
       <div className="mb-1.5 flex items-center justify-center gap-1 text-[13px] font-medium">{ok ? <><CircleCheck className="size-3.5" aria-hidden /> Surplus</> : <><TriangleAlert className="size-3.5" aria-hidden /> Shortfall</>}</div>
       <div className="text-[28px] font-bold tabular-nums">{ok ? '+' : '-'}{money(Math.abs(surplus))}</div>
-      <div className="mt-1.5 text-[11px] opacity-80">{`Net income${kept ? ', less interest kept in cash accounts' : ''}${paidIn ? ', less pension contributions paid' : ''}, vs total outflows`}</div>
+      <div className="mt-1.5 text-[11px] opacity-80">{`Net income${kept ? ', less interest kept in cash accounts' : ''}${paidIn ? ', less pension contributions paid' : ''}${cgt ? ', less capital gains tax' : ''}, vs total outflows`}</div>
     </div>
   );
 }
@@ -579,8 +587,8 @@ function AtAGlance({ year, name, money }: { year: ProjectionYear; name: (id: str
   );
 }
 
-function IncomeSources({ rows, sales, basis, firstYear, money, name, avatarIndex }: {
-  rows: IncomeSourceRow[]; sales: CapitalSourceRow[]; basis: Basis; firstYear: number; money: (v: number) => string; name: (id: string) => string; avatarIndex: (id: string) => number;
+function IncomeSources({ rows, sales, cgtByPerson, basis, firstYear, money, name, avatarIndex }: {
+  rows: IncomeSourceRow[]; sales: CapitalSourceRow[]; cgtByPerson: { personId: string; c: CgtResult }[]; basis: Basis; firstYear: number; money: (v: number) => string; name: (id: string) => string; avatarIndex: (id: string) => number;
 }) {
   if (rows.length === 0 && sales.length === 0) return <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No active income records for this tax year.</p>;
   const th = 'px-2 py-1.5 text-left text-[11px] font-medium';
@@ -633,13 +641,23 @@ function IncomeSources({ rows, sales, basis, firstYear, money, name, avatarIndex
                 <td className="px-2 pt-2 text-right tabular-nums">{money(sales.reduce((t, r) => t + r.proceeds, 0))}</td>
                 <td /><td />
               </tr>
+              {cgtByPerson.map(({ personId, c }) => (
+                <tr key={`cgt-${personId}`}>
+                  <td className="px-2 pt-1" colSpan={3}>{name(personId)}’s capital gains tax</td>
+                  <td className="px-2 pt-1 text-right tabular-nums">{money(c.tax)}</td>
+                  <td />
+                  <td className="px-2 pt-1 text-[11px]" style={{ color: TX.hint }}>
+                    {money(c.exemptUsed)} of the {money(c.annualExemptAmount)} annual exempt amount used, {money(c.exemptLeft)} left{c.lossesCarriedForward > 0 ? `; ${money(c.lossesCarriedForward)} of losses carried forward` : ''}
+                  </td>
+                </tr>
+              ))}
             </>
           )}
         </tbody>
       </table>
       {sales.length > 0 && (
         <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
-          Sale proceeds go to the owners’ cash reserves. They aren’t income, so they’re not in gross income or the income tax figures. Capital gains tax on the gains, and the annual exempt amount used, come with the CGT module later in Phase 3h.
+          Sale proceeds go to the owners’ cash reserves. They aren’t income, so they’re not in gross income or the income tax figures. Capital gains tax is worked out on each person’s gains for the year together (see the tax card) and paid from their cash reserve; each sale’s share is shown beside it.
         </p>
       )}
       {basis === 'real' && (
@@ -811,7 +829,30 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
           {formatRate(Number((p.tax / p.grossIncome).toFixed(3)))} effective rate on gross income ({formatRate(Number((ni.total / p.grossIncome).toFixed(3)))} is NI)
         </div>
       )}
+      {d.capitalGainsTax && <CgtSection c={d.capitalGainsTax} money={money} />}
     </div>
+  );
+}
+
+/** Capital gains tax (FAT-91): gains, losses, the annual exempt amount and the rates; on gains, so apart from the tax on income. */
+function CgtSection({ c, money }: { c: CgtResult; money: (v: number) => string }) {
+  const lossesUsed = Math.min(c.losses, c.gains);
+  return (
+    <>
+      <SectionLabel>Capital gains tax</SectionLabel>
+      <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>On this year’s gains, apart from the tax on income: paid from the cash reserve, not counted in net income</div>
+      <Row label="Gains" value={money(c.gains)} />
+      {lossesUsed > 0 && <Row label="Losses this year" note={c.losses > c.gains ? `${money(c.losses)}; the rest is carried forward` : undefined} value={`-${money(lossesUsed)}`} />}
+      {c.lossesBroughtForward > 0 && (
+        <Row label="Losses brought forward" note={`${money(c.broughtForwardUsed)} of ${money(c.lossesBroughtForward)} used, down to the annual exempt amount`} value={c.broughtForwardUsed > 0 ? `-${money(c.broughtForwardUsed)}` : '—'} dim={c.broughtForwardUsed === 0} />
+      )}
+      <Row label="Annual exempt amount" note={`${money(c.exemptUsed)} of ${money(c.annualExemptAmount)} used`} value={c.exemptUsed > 0 ? `-${money(c.exemptUsed)}` : '—'} dim={c.exemptUsed === 0} />
+      <Row label="Taxable gains" value={money(c.taxableGains)} />
+      {c.basic.amount > 0 && <Row label={`Basic rate (${formatRate(c.basic.rate)})`} note={`on ${money(c.basic.amount)}, the basic rate band left after income`} value={money(c.basic.tax)} />}
+      {c.higher.amount > 0 && <Row label={`Higher rate (${formatRate(c.higher.rate)})`} note={`on ${money(c.higher.amount)}`} value={money(c.higher.tax)} />}
+      <Row label="Capital gains tax" kind="total" value={money(c.tax)} />
+      {c.lossesCarriedForward > 0 && <Row label="Losses carried forward" value={money(c.lossesCarriedForward)} dim />}
+    </>
   );
 }
 
@@ -834,6 +875,7 @@ function TaxCards({ year, rows, clients, money, k }: { year: ProjectionYear; row
         <div className="mt-0.5 text-right text-[10.5px]" style={{ color: TX.hint }}>
           {gross > 0 ? formatRate(Number((year.household.tax / gross).toFixed(3))) : '0%'} effective rate on total gross income
         </div>
+        {year.household.capitalGainsTax > 0 && <Row label="Combined capital gains tax" note="on gains, paid from the cash reserves" kind="total" value={money(year.household.capitalGainsTax)} />}
       </div>
     </div>
   );

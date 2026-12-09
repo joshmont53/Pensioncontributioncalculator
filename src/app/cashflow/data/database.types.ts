@@ -339,6 +339,7 @@ export type Database = {
       case_person_profiles: {
         Row: {
           age_at_death: number | null
+          capital_losses_bf: number
           case_id: string
           client_id: string
           created_at: string
@@ -359,6 +360,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           age_at_death?: number | null
+          capital_losses_bf?: number
           case_id: string
           client_id: string
           created_at?: string
@@ -378,6 +380,7 @@ export type Database = {
         }
         Update: {
           age_at_death?: number | null
+          capital_losses_bf?: number
           case_id?: string
           client_id?: string
           created_at?: string

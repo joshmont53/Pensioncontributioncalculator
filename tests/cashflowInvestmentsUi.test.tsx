@@ -201,7 +201,10 @@ describe('the year drill-down', () => {
     expect(table.getByText('Asset sales · capital, not income')).toBeTruthy();
     expect(table.getAllByText('Investment sale')).toHaveLength(2);
     expect(table.getAllByText('Capital gains tax')).toHaveLength(2);
-    expect(table.getAllByText('Gain £2,000 (cost £8,000)')).toHaveLength(2);
+    // each £2,000 gain is inside the £3,000 annual exempt amount: no CGT (FAT-91)
+    expect(table.getAllByText('Gain £2,000 (cost £8,000); £2,000 of the annual exempt amount; CGT £0')).toHaveLength(2);
+    expect(table.getByText('Ann’s capital gains tax')).toBeTruthy();
+    expect(table.getAllByText('£2,000 of the £3,000 annual exempt amount used, £1,000 left')).toHaveLength(2);
     expect(table.getByText('Total from asset sales')).toBeTruthy();
     expect(table.getByText('£20,000')).toBeTruthy();
   });

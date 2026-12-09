@@ -88,6 +88,7 @@ const calls = (r: CashFlowRepository): Calls => ({
       caseId: ID, clientId: ID, personId: ID2, lsaUsed: 1, lsdbaUsed: 1, pensionProtection: 'ip2014', protectedAmount: 1_400_000, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: '2022-05-01', smallPotsTaken: 1,
     }),
     setSection24BroughtForward: () => r.profiles.setSection24BroughtForward({ caseId: ID, clientId: ID, personId: ID2, section24FinanceCostsBf: 1 }),
+    setCapitalLossesBroughtForward: () => r.profiles.setCapitalLossesBroughtForward({ caseId: ID, clientId: ID, personId: ID2, capitalLossesBf: 1 }),
   },
   incomes: {
     listAll: () => r.incomes.listAll(),

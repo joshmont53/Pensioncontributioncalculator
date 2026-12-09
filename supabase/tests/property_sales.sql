@@ -1,4 +1,4 @@
--- FAT-90: property purchase details for CGT (capital_improvements), the periods lived in (property_residence_periods)
+-- FAT-90 (and FAT-91's capital losses brought forward): property purchase details for CGT (capital_improvements), the periods lived in (property_residence_periods)
 -- and property sales (scenario_events property_sale). Run against DEV only: pnpm db:test
 -- One transaction, rolled back at the end. Failed assertions raise and abort.
 -- The cross-table rules are deferred to commit, so each check runs `set constraints all immediate`
@@ -119,8 +119,21 @@ begin
     raise exception 'FAIL: duplicate_scenario didn''t copy the sale';
   end if;
 
-  -- clone_case copies the improvements, periods and sales, pointing at the copied property
+  -- capital losses brought forward (FAT-91): none by default, never negative
+  insert into public.case_person_profiles (case_id, client_id, person_id) values (c.id, c.client_id, ann)
+  on conflict (case_id, person_id) do nothing;
+  if (select capital_losses_bf from public.case_person_profiles where case_id = c.id and person_id = ann) <> 0 then
+    raise exception 'FAIL: capital_losses_bf default';
+  end if;
+  begin update public.case_person_profiles set capital_losses_bf = -1 where case_id = c.id and person_id = ann; raise exception 'FAIL: negative capital losses';
+  exception when check_violation then null; end;
+  update public.case_person_profiles set capital_losses_bf = 12000 where case_id = c.id and person_id = ann;
+
+  -- clone_case copies the improvements, periods and sales, pointing at the copied property, and the capital losses
   c2 := public.clone_case(c.id, 'Model 2027', '2027-11-15', 2027::smallint);
+  if (select capital_losses_bf from public.case_person_profiles where case_id = c2.id and person_id = ann) is distinct from 12000::numeric(14,2) then
+    raise exception 'FAIL: capital_losses_bf not copied';
+  end if;
   set constraints all immediate;
   set constraints all deferred;
   if (select row(d.capital_improvements, (select count(*) from public.property_residence_periods r where r.asset_id = d.asset_id and r.case_id = c2.id))

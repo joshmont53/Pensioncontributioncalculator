@@ -146,7 +146,7 @@ describe('the year drill-down', () => {
     expect(r.relief).toBeGreaterThan(0);
     expect(r.gain).toBeCloseTo(r.gainBeforeRelief! - r.relief!, 6);
     const money = (v: number) => `£${Math.round(v)}`;
-    expect(capitalSourceNote(r, money)).toMatch(/^Gain £\d+ less private residence relief £\d+ \(\d+(\.\d+)?%\) = £\d+ \(cost £85000\)$/);
+    expect(capitalSourceNote(r, money)).toMatch(/^Gain £\d+ less private residence relief £\d+ \(\d+(\.\d+)?%\) = £\d+ \(cost £85000\); £3000 of the annual exempt amount; CGT £\d+$/);
     expect(capitalSourceNote({ ...r, cost: null }, money)).toBe('No purchase price, so the gain isn’t known');
   });
 

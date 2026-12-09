@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import {
   AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideSchema, AssumptionOverrideUpdateSchema, checkOverrideValue,
   type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
-  AgeAtDeathSetSchema, CasePersonProfileSchema, PensionAllowancesSetSchema, Section24BroughtForwardSetSchema, type AgeAtDeathSet, type Section24BroughtForwardSet, type CasePersonProfile, type PensionAllowancesSet,
+  AgeAtDeathSetSchema, CasePersonProfileSchema, PensionAllowancesSetSchema, Section24BroughtForwardSetSchema, CapitalLossesBroughtForwardSetSchema, type AgeAtDeathSet, type Section24BroughtForwardSet, type CapitalLossesBroughtForwardSet, type CasePersonProfile, type PensionAllowancesSet,
   EmploymentDetailsSchema, IncomeSaveSchema, IncomeSchema, RentalDetailsSchema, SelfEmploymentDetailsSchema, type IncomeSave, type IncomeWithDetails,
   CaseCloneSchema, CaseCreateSchema, CaseSchema, CaseUpdateSchema,
   ClientCreateSchema, ClientOpenSchema, ClientSchema, ClientUpdateSchema,
@@ -397,6 +397,19 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       setSection24BroughtForward: (input: Section24BroughtForwardSet): Promise<CasePersonProfile> =>
         run(async () => {
           const v = validate(Section24BroughtForwardSetSchema, input);
+          return one(
+            CasePersonProfileSchema,
+            await db
+              .from('case_person_profiles')
+              .upsert(snakeize(v) as never, { onConflict: 'case_id,person_id' })
+              .select()
+              .single(),
+          );
+        }),
+      /** Sets the capital losses brought forward from before the case (FAT-91); only that column is written. */
+      setCapitalLossesBroughtForward: (input: CapitalLossesBroughtForwardSet): Promise<CasePersonProfile> =>
+        run(async () => {
+          const v = validate(CapitalLossesBroughtForwardSetSchema, input);
           return one(
             CasePersonProfileSchema,
             await db

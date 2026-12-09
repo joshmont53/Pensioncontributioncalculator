@@ -16,6 +16,7 @@ import type { DividendTaxResult, DividendTaxSettings } from '../tax/dividends.js
 import type { PropertyTaxResult, PropertyTaxSettings } from '../tax/property.js';
 import type { Section24Result } from '../property/section24.js';
 import type { AllowanceSplit } from '../tax/stacked.js';
+import type { CgtResult, CgtSettings } from '../tax/cgt.js';
 import type { GiftAidYear } from '../contributions/giftAid.js';
 import type { StudentLoanYear } from '../studentLoans/repayment.js';
 import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
@@ -40,8 +41,13 @@ export interface PersonYear {
   mpaa?: MpaaStatus;
   /** Each student loan still running at the start of the year: interest, repayment, write-off and balance (FAT-87). */
   studentLoans?: StudentLoanBalanceYear[];
-  /** Their share of each sale this year, from an investment (FAT-89) or of a property (FAT-90), with its gain or loss; taxed from FAT-91. */
+  /** Their share of each sale this year, from an investment (FAT-89) or of a property (FAT-90), with its gain or loss. */
   capitalGains?: CapitalGainYear[];
+  /**
+   * Capital gains tax this year (FAT-91), when they made a gain or loss or had losses brought forward; the working is in
+   * `taxDetail.capitalGainsTax`. Kept apart from `tax`, so it isn't in net income: it's paid from their cash reserve.
+   */
+  capitalGainsTax?: number;
 }
 
 /** A person's share of one sale: from an investment (FAT-89) or of a property (FAT-90). */
@@ -65,6 +71,12 @@ export interface CapitalGainYear {
 }
 
 export interface PersonTaxDetail {
+  /**
+   * Capital gains tax (FAT-91): gains, losses, the annual exempt amount, the rates and the losses carried forward, with
+   * each disposal in the order of `PersonYear.capitalGains`.
+   */
+  capitalGainsTax?: CgtResult;
+  capitalGainsTaxSettings?: CgtSettings;
   /** Income tax on non-savings income (with the part of the allowance set against it). */
   incomeTax: IncomeTaxResult;
   /** The income tax settings used (allowance, taper limit, bands), for the tax-band visual. */
@@ -214,8 +226,10 @@ export interface LiabilityYear {
 export interface HouseholdYear {
   /** Income not drawn from a modelled asset: earnings, State/DB pensions, annuities, rent, gifts received. */
   externalIncome: number;
-  /** Σ person tax. */
+  /** Σ person tax (income tax, NI and student loan repayments). */
   tax: number;
+  /** Σ person capital gains tax (FAT-91), paid from the cash reserves. */
+  capitalGainsTax: number;
   /** Spending incl. loan repayments and premiums (not contributions to assets). */
   outgoings: number;
   /** Σ asset contributions. */

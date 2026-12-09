@@ -9,7 +9,7 @@ import { vi } from 'vitest';
 import {
   AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideUpdateSchema, checkOverrideValue,
   type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
-  AgeAtDeathSetSchema, PensionAllowancesSetSchema, Section24BroughtForwardSetSchema, type AgeAtDeathSet, type Section24BroughtForwardSet, type CasePersonProfile, type PensionAllowancesSet,
+  AgeAtDeathSetSchema, PensionAllowancesSetSchema, Section24BroughtForwardSetSchema, CapitalLossesBroughtForwardSetSchema, type AgeAtDeathSet, type Section24BroughtForwardSet, type CapitalLossesBroughtForwardSet, type CasePersonProfile, type PensionAllowancesSet,
   CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioUpdateSchema,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientOpen, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
@@ -76,7 +76,7 @@ export function makeScenario(caseId: string, over: Partial<Scenario> = {}): Scen
 export function makeProfile(c: Pick<Case, 'id' | 'clientId'>, personId: string, over: Partial<CasePersonProfile> = {}): CasePersonProfile {
   const t = tick();
   return { id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, ageAtDeath: null,
-    lsaUsed: 0, lsdbaUsed: 0, pensionProtection: 'none', protectedAmount: null, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: null, smallPotsTaken: 0, section24FinanceCostsBf: 0,
+    lsaUsed: 0, lsdbaUsed: 0, pensionProtection: 'none', protectedAmount: null, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: null, smallPotsTaken: 0, section24FinanceCostsBf: 0, capitalLossesBf: 0,
     createdAt: t, updatedAt: t, ...over };
 }
 
@@ -554,6 +554,15 @@ export function fakeRepository(initial: FakeData = {}) {
       /** Upsert of the Section 24 brought-forward column only (FAT-80). */
       setSection24BroughtForward: vi.fn(async (input: Section24BroughtForwardSet) => {
         const { caseId, clientId, personId, ...v } = check(Section24BroughtForwardSetSchema, input);
+        const existing = db.profiles.find((p) => p.caseId === caseId && p.personId === personId);
+        if (existing) return patch(db.profiles, existing.id, v);
+        const p = makeProfile({ id: caseId, clientId }, personId, v);
+        db.profiles.push(p);
+        return { ...p };
+      }),
+      /** Upsert of the capital losses brought-forward column only (FAT-91). */
+      setCapitalLossesBroughtForward: vi.fn(async (input: CapitalLossesBroughtForwardSet) => {
+        const { caseId, clientId, personId, ...v } = check(CapitalLossesBroughtForwardSetSchema, input);
         const existing = db.profiles.find((p) => p.caseId === caseId && p.personId === personId);
         if (existing) return patch(db.profiles, existing.id, v);
         const p = makeProfile({ id: caseId, clientId }, personId, v);

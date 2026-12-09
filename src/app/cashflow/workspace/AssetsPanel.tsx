@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CasePersonProfile, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave, Section24BroughtForwardSet } from '@calc/core/cashflow';
+import type { CasePersonProfile, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave, Section24BroughtForwardSet, CapitalLossesBroughtForwardSet } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError } from '../../kit';
 import { cashAccountSummary } from '../cashAccounts';
 import { CashAccountForm } from '../components/CashAccountForm';
@@ -8,7 +8,7 @@ import { InvestmentForm } from '../components/InvestmentForm';
 import { InvestmentSales } from '../components/InvestmentSales';
 import { PropertySale } from '../components/PropertySale';
 import { investmentSummary, salesFor } from '../investments';
-import { Section24BroughtForwardForm } from '../components/Section24BroughtForwardForm';
+import { BroughtForwardForm } from '../components/BroughtForwardForm';
 import { formatMoney } from '../../format';
 import { propertySaleFor, propertySummary } from '../properties';
 import { toRepositoryError } from '../data/errors';
@@ -44,7 +44,7 @@ export function AssetsPanel({
   caseStartTaxYear = Number(valuationDate.slice(0, 4)), reload,
 }: Props) {
   const repo = useRepository();
-  const [open, setOpen] = useState<string | 'new-cash' | 'new-property' | 'new-investment' | 's24' | null>(null);
+  const [open, setOpen] = useState<string | 'new-cash' | 'new-property' | 'new-investment' | 's24' | 'cgt-bf' | null>(null);
   const [deleting, setDeleting] = useState<CashAccount | null>(null);
   const [deletingProperty, setDeletingProperty] = useState<Property | null>(null);
   const [deletingInvestment, setDeletingInvestment] = useState<Investment | null>(null);
@@ -97,6 +97,11 @@ export function AssetsPanel({
     reload();
   }
   const broughtForward = clients.map((c) => ({ c, amount: profiles.find((p) => p.personId === c.id)?.section24FinanceCostsBf ?? 0 }));
+  async function saveLossesBroughtForward(values: CapitalLossesBroughtForwardSet) {
+    await repo.profiles.setCapitalLossesBroughtForward(values);
+    reload();
+  }
+  const lossesBroughtForward = clients.map((c) => ({ c, amount: profiles.find((p) => p.personId === c.id)?.capitalLossesBf ?? 0 }));
 
   async function remove(a: CashAccount) {
     setActionError(null);
@@ -250,7 +255,7 @@ export function AssetsPanel({
               </span>
             </button>
             {open === 's24' && (
-              <Section24BroughtForwardForm caseId={caseId} clientId={clientId} people={clients} profiles={profiles} onSave={saveBroughtForward} onDone={() => setOpen(null)} />
+              <BroughtForwardForm kind="section24" caseId={caseId} clientId={clientId} people={clients} profiles={profiles} onSave={saveBroughtForward} onDone={() => setOpen(null)} />
             )}
           </div>
         </section>
@@ -297,14 +302,37 @@ export function AssetsPanel({
         </section>
       )}
 
+      {(properties.length > 0 || investments.length > 0) && (
+        <section aria-label="Capital gains" className="pt-2">
+          <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">Capital gains</h3>
+          <div className={`rounded-xl border ${open === 'cgt-bf' ? 'border-brand' : 'border-line'}`}>
+            <button
+              type="button" aria-expanded={open === 'cgt-bf'} aria-label={`${open === 'cgt-bf' ? 'Close' : 'Edit'} capital losses brought forward`}
+              onClick={() => setOpen(open === 'cgt-bf' ? null : 'cgt-bf')}
+              className="flex w-full items-start justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm"
+            >
+              <span className="min-w-0">
+                <span className="font-medium text-ink">Capital losses brought forward</span>
+                <span className="mt-0.5 block text-ink-muted">
+                  {lossesBroughtForward.map(({ c, amount }) => `${c.firstName} ${amount > 0 ? formatMoney(amount) : 'none'}`).join(' · ')}
+                </span>
+              </span>
+            </button>
+            {open === 'cgt-bf' && (
+              <BroughtForwardForm kind="capitalLosses" caseId={caseId} clientId={clientId} people={clients} profiles={profiles} onSave={saveLossesBroughtForward} onDone={() => setOpen(null)} />
+            )}
+          </div>
+        </section>
+      )}
+
       <p className="pt-3 text-sm text-ink-muted">
         Each account earns interest on its balance at the start of each tax year, at its own rate or the cash interest setting. The interest stays in the account, and each owner’s share is their savings income: taxed after their other income, with the starting rate for savings and the personal savings allowance, or tax-free in a cash ISA. Paying in and taking money out come in Phase 5. Pension pots are under Pensions.
       </p>
       <p className="text-sm text-ink-muted">
-        Each property grows at its own rate or the property growth setting. Rent from it is added under Income and split between its owners by their shares. The purchase price is kept for capital gains tax on a sale, which comes later, as do selling, mortgages and inheritance tax.
+        Each property grows at its own rate or the property growth setting. Rent from it is added under Income and split between its owners by their shares. A sale belongs to the scenario: the purchase price, its costs and improvements are the base cost for capital gains tax, less private residence relief for the time it was the main home. Mortgages and inheritance tax come later.
       </p>
       <p className="text-sm text-ink-muted">
-        Each general investment account grows at its own total return or the investment return setting, less its charges. Its yield is each owner’s dividend income, reinvested or paid out; reinvested income adds to the base cost. Sales belong to the scenario: each takes its share of the base cost, and the gain is worked out for capital gains tax. ISAs and other investments come in Phase 5.
+        Each general investment account grows at its own total return or the investment return setting, less its charges. Its yield is each owner’s dividend income, reinvested or paid out; reinvested income adds to the base cost. Sales belong to the scenario: each takes its share of the base cost, and each owner pays capital gains tax on their gains for the year, from their cash reserve. ISAs and other investments come in Phase 5.
       </p>
 
       <ConfirmDialog

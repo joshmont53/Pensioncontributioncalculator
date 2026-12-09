@@ -7,6 +7,7 @@ import {
   dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
   propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
+  capitalGainsTax, cgtSettings,
 } from '@calc/core/cashflow';
 
 // FAT-53: no hard-coded values. Every setting, changed at every level, must
@@ -367,6 +368,10 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
       }).fraction,
     ]);
   },
+  // a £20,000 gain on £30,000 of taxable income, straddling the basic rate band, every year (FAT-91)
+  capitalGainsTax: (overrides) =>
+    resolve(overrides, LAST).years.map((y) =>
+      capitalGainsTax({ gains: [20_000], lossesBroughtForward: 0, taxableIncome: 30_000, basicRateLimit: incomeTaxSettings(y).basicRateLimit }, cgtSettings(y)).tax),
   // the growth rate of a general investment account with no rate of its own, every year (FAT-89)
   investment: (overrides) => {
     const years = resolve(overrides, LAST).years;

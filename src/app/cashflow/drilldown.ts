@@ -201,6 +201,9 @@ export interface CapitalSourceRow {
   gainBeforeRelief?: number;
   relief?: number;
   reliefFraction?: number;
+  /** Capital gains tax (FAT-91): this gain's share of the annual exempt amount and of the tax; absent with no gain worked out. */
+  exemptUsed?: number;
+  cgt?: number;
 }
 
 /**
@@ -208,7 +211,8 @@ export interface CapitalSourceRow {
  * shown apart from the income rows and never counted in gross income. Capital gains tax on the gains comes with FAT-91.
  */
 export function capitalSourceRows(year: ProjectionYear): CapitalSourceRow[] {
-  return year.people.flatMap((py) => (py.capitalGains ?? []).map((g): CapitalSourceRow => {
+  return year.people.flatMap((py) => (py.capitalGains ?? []).map((g, i): CapitalSourceRow => {
+    const d = py.taxDetail?.capitalGainsTax?.disposals[i];
     const asset = year.assets.find((a) => a.assetId === g.assetId);
     const owners: { personId: string; share: number }[] = asset?.investment?.owners ?? asset?.property?.owners ?? [];
     const share = owners.length > 1 ? owners.find((o) => o.personId === py.personId)?.share : undefined;
@@ -220,12 +224,22 @@ export function capitalSourceRows(year: ProjectionYear): CapitalSourceRow[] {
       description: `${asset?.label ?? (property ? 'Property' : 'Investment')}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`,
       proceeds: g.proceeds, cost: g.costUnknown ? null : g.cost, gain: g.gain,
       ...(property ? { gainBeforeRelief: g.gainBeforeRelief, relief: g.relief, reliefFraction: asset?.property?.sale?.prr.fraction } : {}),
+      ...(d && !g.costUnknown ? { exemptUsed: d.exemptUsed, cgt: d.tax } : {}),
     };
   }));
 }
 
-/** "Gain £40,000 less private residence relief £30,000 (75%) = £10,000 (cost £200,000)" */
+/**
+ * "Gain £40,000 less private residence relief £30,000 (75%) = £10,000 (cost £200,000); £3,000 of the annual exempt
+ * amount; CGT £1,260"
+ */
 export function capitalSourceNote(r: CapitalSourceRow, money: (v: number) => string): string {
+  const base = gainNote(r, money);
+  if (r.cost == null || r.gain <= 0 || r.cgt == null) return base;
+  return `${base}; ${money(r.exemptUsed ?? 0)} of the annual exempt amount; CGT ${money(r.cgt)}`;
+}
+
+function gainNote(r: CapitalSourceRow, money: (v: number) => string): string {
   if (r.cost == null) return 'No purchase price, so the gain isn’t known';
   const gainOrLoss = (v: number) => (v >= 0 ? `Gain ${money(v)}` : `Loss ${money(-v)}`);
   const cost = ` (cost ${money(r.cost)})`;

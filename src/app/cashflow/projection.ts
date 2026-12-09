@@ -53,6 +53,11 @@ export interface ChartRow {
   net: number;
   /** Proceeds of investment (FAT-89) and property (FAT-90) sales: capital, not income, so outside gross and net. */
   sales: number;
+  /** Capital gains tax on them (FAT-91), paid from the proceeds: apart from `tax`, which is on income. */
+  cgt: number;
+  /** For the bars: the proceeds less the CGT, and tax and NI with the CGT, so a bar is still income plus proceeds. */
+  salesAfterCgt: number;
+  taxWithCgt: number;
 }
 
 /** One row per projected year, straight from the engine (divided by the year's CPI index for today's money). */
@@ -64,15 +69,21 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
     const ages = clients
       .map((c) => ({ c, age: y.people.find((py) => py.personId === c.id && py.alive)?.age ?? null }))
       .filter((a) => a.age != null);
+    const tax = sum((py) => py.tax);
+    const sales = sum((py) => (py.capitalGains ?? []).reduce((t, g) => t + g.proceeds, 0));
+    const cgt = sum((py) => py.capitalGainsTax ?? 0);
     return {
       year: y.year,
       label: taxYearLabel(y.year),
       ages: ages.map((a) => `${a.c.firstName} ${a.age}`).join(', '),
       agesShort: ages.map((a) => a.age).join(' / '),
       gross: sum((py) => py.grossIncome),
-      tax: sum((py) => py.tax),
+      tax,
       net: sum((py) => py.netIncome),
-      sales: sum((py) => (py.capitalGains ?? []).reduce((t, g) => t + g.proceeds, 0)),
+      sales,
+      cgt,
+      salesAfterCgt: Math.max(0, sales - cgt),
+      taxWithCgt: tax + cgt,
     };
   });
 }
@@ -88,6 +99,8 @@ export interface YearSummary {
   net: number;
   /** Proceeds of asset sales (capital, not income). */
   sales: number;
+  /** Capital gains tax on them (FAT-91). */
+  cgt: number;
   /** Tax and NI as a share of gross income; null with no income. */
   taxRate: number | null;
   /** Saved to the cash reserves this year (Σ contributions). */
@@ -114,6 +127,7 @@ export function yearSummary(y: ProjectionYear, people: Pick<Person, 'id' | 'firs
     tax: row.tax,
     net: row.net,
     sales: row.sales,
+    cgt: row.cgt,
     taxRate: row.gross > 0 ? row.tax / row.gross : null,
     saved: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.contributions, 0) / k,
     drawn: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.withdrawals, 0) / k,

@@ -106,16 +106,16 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `cgt.annualExemptAmount` | Annual exempt amount | £ a year | £0 to £100,000,000 | yes | Phase 3h: capital gains |
-| `cgt.basicRate` | Rate within the basic rate band | rate | 0% to 100% |  | Phase 3h: capital gains |
-| `cgt.higherRate` | Rate above the basic rate band | rate | 0% to 100% |  | Phase 3h: capital gains |
-| `cgt.badrRate` | Business Asset Disposal Relief rate | rate | 0% to 100% |  | Phase 3h: capital gains |
-| `cgt.badrLifetimeLimit` | Business Asset Disposal Relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 3h: capital gains |
-| `cgt.investorsReliefRate` | Investors' relief rate | rate | 0% to 100% |  | Phase 3h: capital gains |
-| `cgt.investorsReliefLifetimeLimit` | Investors' relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 3h: capital gains |
-| `cgt.foundersReliefRate` | Founders' relief rate | rate | 0% to 100% |  | Phase 3h: capital gains |
+| `cgt.annualExemptAmount` | Annual exempt amount | £ a year | £0 to £100,000,000 | yes | Capital gains tax |
+| `cgt.basicRate` | Rate within the basic rate band | rate | 0% to 100% |  | Capital gains tax |
+| `cgt.higherRate` | Rate above the basic rate band | rate | 0% to 100% |  | Capital gains tax |
+| `cgt.badrRate` | Business Asset Disposal Relief rate | rate | 0% to 100% |  | Phase 5: business assets, reliefs on their disposal |
+| `cgt.badrLifetimeLimit` | Business Asset Disposal Relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 5: business assets, reliefs on their disposal |
+| `cgt.investorsReliefRate` | Investors' relief rate | rate | 0% to 100% |  | Phase 5: business assets, reliefs on their disposal |
+| `cgt.investorsReliefLifetimeLimit` | Investors' relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 5: business assets, reliefs on their disposal |
+| `cgt.foundersReliefRate` | Founders' relief rate | rate | 0% to 100% |  | Phase 5: business assets, reliefs on their disposal |
 | `cgt.prrFinalPeriodMonths` | Private residence relief: final period of ownership | months | 0 months to 120 months, whole |  | Property sales |
-| `cgt.foundersReliefLifetimeLimit` | Founders' relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 3h: capital gains |
+| `cgt.foundersReliefLifetimeLimit` | Founders' relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 5: business assets, reliefs on their disposal |
 
 ### Inheritance tax
 
