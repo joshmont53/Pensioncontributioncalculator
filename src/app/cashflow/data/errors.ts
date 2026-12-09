@@ -89,6 +89,7 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   // FAT-69 lump sum allowances (20261207030000_lump_sum_allowances.sql)
   // FAT-160 small pots (20261207050000_small_pots.sql)
   scenario_events_one_small_pot: 'This pot already has a small pot lump sum in this scenario.',
+  scenario_events_one_property_sale: 'This property already has a sale in this scenario.',
   case_person_profiles_small_pots: 'No more than 3 small pots can be taken from personal pensions.',
   case_person_profiles_protection_figures:
     'Individual protection needs the protected amount; primary, enhanced or other protection needs the LSA and LSDBA from the certificate (the LSDBA at least the LSA).',

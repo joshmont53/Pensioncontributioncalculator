@@ -30,7 +30,7 @@ export const UNIT_RANGES: Record<ConfigUnit, { min: number; max: number; integer
   age: { min: 16, max: 100, integer: true }, // not-config: override range limit
   flag: { min: 0, max: 1, integer: true },
   years: { min: 1, max: 100, integer: true }, // not-config: override range limit
-  months: { min: 0, max: 12, integer: false }, // not-config: months in a year
+  months: { min: 0, max: 120, integer: true }, // not-config: override range limit (tax keys; rental void months has its own 0 to 12)
 };
 
 const taxDefs = TAX_KEYS.map((key): ConfigKeyDef => {

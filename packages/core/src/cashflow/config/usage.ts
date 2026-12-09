@@ -28,6 +28,7 @@ export const CONFIG_CONSUMERS = {
   section24: 'The Section 24 tax reduction on residential finance costs, at the basic rate or the property basic rate (FAT-80)',
   pensionContributions: 'Pension contributions: salary sacrifice, net pay and relief at source, and the relief limit (FAT-82)',
   giftAid: 'Gift Aid donations: grossed up at the basic rate, and the charge when too little tax is paid (FAT-83)',
+  propertySale: 'Property sales: sale costs, and the final period of private residence relief (FAT-90)',
   studentLoans: 'Student loans: repayment thresholds and rates, the unearned income threshold for self-assessment (FAT-86), and interest, the balance and write-off (FAT-87)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
@@ -51,6 +52,7 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'economic.propertyGrowth': { usedBy: ['property'], planned: [] },
   'economic.rentalGrowth': { usedBy: ['incomeEscalation', 'rentalIncome'], planned: [] },
   'economic.rentalVoidMonths': { usedBy: ['rentalIncome'], planned: [] },
+  'economic.propertySaleCosts': { usedBy: ['propertySale'], planned: [] },
   'economic.businessGrowth': { usedBy: [], planned: ['Phase 5: asset growth'] },
   'incomeTax.personalAllowance': { usedBy: ['incomeTax', 'savingsTax'], planned: [] },
   'incomeTax.basicRateLimit': { usedBy: ['incomeTax', 'savingsTax'], planned: [] },
@@ -104,6 +106,7 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'cgt.investorsReliefLifetimeLimit': { usedBy: [], planned: ['Phase 3h: capital gains'] },
   'cgt.foundersReliefRate': { usedBy: [], planned: ['Phase 3h: capital gains'] },
   'cgt.foundersReliefLifetimeLimit': { usedBy: [], planned: ['Phase 3h: capital gains'] },
+  'cgt.prrFinalPeriodMonths': { usedBy: ['propertySale'], planned: [] },
   'iht.nilRateBand': { usedBy: [], planned: ['Phase 8: inheritance tax'] },
   'iht.residenceNilRateBand': { usedBy: [], planned: ['Phase 8: inheritance tax'] },
   'iht.rnrbTaperThreshold': { usedBy: [], planned: ['Phase 8: inheritance tax'] },

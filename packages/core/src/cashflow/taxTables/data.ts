@@ -21,7 +21,7 @@ import type { SourceId } from './sources.js';
 
 export const FIRST_TAX_YEAR = 2026;
 
-export type TaxUnit = 'gbp' | 'gbpWeekly' | 'rate' | 'age' | 'flag' | 'years';
+export type TaxUnit = 'gbp' | 'gbpWeekly' | 'rate' | 'age' | 'flag' | 'years' | 'months';
 export type TaxValue = number | boolean | null;
 export type PublishedStatus = 'legislated' | 'announced';
 export type IndexBy = 'cpi' | 'rpi' | 'earnings' | 'tripleLock';
@@ -308,6 +308,10 @@ export const TAX_TABLE = {
   'cgt.foundersReliefRate': {
     group: 'Capital gains tax', label: "Founders' relief rate", unit: 'rate', knownTo: 2027, projection: flat,
     segments: [seg(2026, null, L, 'ootlar2026', 'Not available before 6 April 2027'), seg(2027, 0.1, A, 'ootlar2026')],
+  },
+  'cgt.prrFinalPeriodMonths': {
+    group: 'Capital gains tax', label: 'Private residence relief: final period of ownership', unit: 'months', knownTo: 2027, projection: flat,
+    segments: [seg(2026, 9, L, 'prrFinalPeriod', 'The last 9 months always count as lived in, if the home was ever the main residence (36 months for some disabled people and care home residents, not modelled)')],
   },
   'cgt.foundersReliefLifetimeLimit': {
     group: 'Capital gains tax', label: "Founders' relief lifetime limit", unit: 'gbp', knownTo: 2027, projection: flat,

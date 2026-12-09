@@ -4,7 +4,7 @@
 
 Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
 
-126 settings.
+128 settings.
 
 ## Economic assumptions
 
@@ -22,6 +22,7 @@ Every value below can be overridden as an adviser default, for a case, or for a 
 | `economic.businessGrowth` | Business value growth | 2% from 2026/27 | Adviser assumption | -20% to 20% | Phase 5: asset growth |
 | `economic.tripleLockMinimum` | Triple lock minimum increase | 2.5% from 2026/27 | Triple lock policy | -20% to 20% | Tax table projection |
 | `economic.rentalVoidMonths` | Rental void months | 0 months from 2026/27 | Adviser assumption (agreed 2026-12-08): no void unless the adviser enters one | 0 months to 12 months | Rental income |
+| `economic.propertySaleCosts` | Property sale costs | 2% from 2026/27 | Adviser assumption (agreed 2026-12-09) | 0% to 20% | Property sales |
 
 ## Tax figures
 
@@ -113,6 +114,7 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | `cgt.investorsReliefRate` | Investors' relief rate | rate | 0% to 100% |  | Phase 3h: capital gains |
 | `cgt.investorsReliefLifetimeLimit` | Investors' relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 3h: capital gains |
 | `cgt.foundersReliefRate` | Founders' relief rate | rate | 0% to 100% |  | Phase 3h: capital gains |
+| `cgt.prrFinalPeriodMonths` | Private residence relief: final period of ownership | months | 0 months to 120 months, whole |  | Property sales |
 | `cgt.foundersReliefLifetimeLimit` | Founders' relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 3h: capital gains |
 
 ### Inheritance tax

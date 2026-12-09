@@ -127,7 +127,7 @@ export function makeCashAccount(c: Pick<Case, 'id' | 'clientId'>, personId: stri
 export function makeScenarioEvent(s: Pick<Scenario, 'id' | 'caseId'>, over: Partial<ScenarioEvent> & Pick<ScenarioEvent, 'eventType' | 'params'>): ScenarioEvent {
   const t = tick();
   return {
-    id: newId(), ownerId: OWNER, caseId: s.caseId, scenarioId: s.id, personId: null, statePensionId: null, dbPensionId: null, dcPensionId: null, investmentId: null,
+    id: newId(), ownerId: OWNER, caseId: s.caseId, scenarioId: s.id, personId: null, statePensionId: null, dbPensionId: null, dcPensionId: null, investmentId: null, propertyId: null,
     triggerKind: null, triggerValue: null, sortOrder: 0, createdAt: t, updatedAt: t, ...over,
   };
 }
@@ -173,7 +173,7 @@ export function makeProperty(c: Pick<Case, 'id' | 'clientId'>, personId: string,
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, name: 'Flat 2', propertyUse: 'buy_to_let', value: 250_000, valueAsAt: '2026-06-01',
-    growthRate: null, purchasePrice: null, purchaseDate: null, purchaseCosts: null, jointTenancy: false, annualFinanceCosts: 0, owners: [{ personId, share: 1 }], notes: null,
+    growthRate: null, purchasePrice: null, purchaseDate: null, purchaseCosts: null, capitalImprovements: null, residencePeriods: [], jointTenancy: false, annualFinanceCosts: 0, owners: [{ personId, share: 1 }], notes: null,
     createdAt: t, updatedAt: t, ...over,
   };
 }
@@ -457,8 +457,11 @@ export function fakeRepository(initial: FakeData = {}) {
         for (const a of db.cashAccounts.filter((x) => x.caseId === src.id)) {
           db.cashAccounts.push(makeCashAccount(c, a.owners[0].personId, { ...a, id: newId(), caseId: c.id, owners: a.owners.map((o) => ({ ...o })) }));
         }
+        const newProperty = new Map<string, string>();
         for (const a of db.properties.filter((x) => x.caseId === src.id)) {
-          db.properties.push(makeProperty(c, a.owners[0].personId, { ...a, id: newId(), caseId: c.id, owners: a.owners.map((o) => ({ ...o })) }));
+          const copy = makeProperty(c, a.owners[0].personId, { ...a, id: newId(), caseId: c.id, owners: a.owners.map((o) => ({ ...o })), residencePeriods: a.residencePeriods.map((r) => ({ ...r })) });
+          db.properties.push(copy);
+          newProperty.set(a.id, copy.id);
         }
         const newInvestment = new Map<string, string>();
         for (const a of db.investments.filter((x) => x.caseId === src.id)) {
@@ -472,6 +475,7 @@ export function fakeRepository(initial: FakeData = {}) {
           db.scenarioEvents.push(makeScenarioEvent({ id: newScenario.get(e.scenarioId)!, caseId: c.id }, {
             ...e, id: newId(), statePensionId: to(e.statePensionId), dbPensionId: to(e.dbPensionId), dcPensionId: to(e.dcPensionId),
             investmentId: e.investmentId && newInvestment.get(e.investmentId)!,
+            propertyId: e.propertyId && newProperty.get(e.propertyId)!,
             caseId: c.id, scenarioId: newScenario.get(e.scenarioId)!,
           }));
         }
@@ -706,12 +710,13 @@ export function fakeRepository(initial: FakeData = {}) {
         db.properties.push(row);
         return { ...row };
       }),
-      /** Like the real one: refused while a rental income points at it. */
+      /** Like the real one: refused while a rental income points at it; its sales go with it. */
       delete: vi.fn(async (id: string) => {
         const i = db.properties.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         if (db.incomes.some((x) => x.rental?.propertyAssetId === id)) throw new RepositoryError('invalid_reference', 'This property has rental income. Delete the rent (under Income) first.');
         db.properties.splice(i, 1);
+        db.scenarioEvents = db.scenarioEvents.filter((x) => x.propertyId !== id);
       }),
     },
     investments: {
@@ -740,14 +745,18 @@ export function fakeRepository(initial: FakeData = {}) {
       save: vi.fn(async (id: string | null, input: ScenarioEventSave) => {
         const v = check(ScenarioEventSaveSchema, input);
         const row = {
-          statePensionId: null, dbPensionId: null, dcPensionId: null, investmentId: null, triggerKind: null, triggerValue: null, ...v, params: { ...v.params } as Record<string, unknown>,
+          statePensionId: null, dbPensionId: null, dcPensionId: null, investmentId: null, propertyId: null, triggerKind: null, triggerValue: null, ...v, params: { ...v.params } as Record<string, unknown>,
         };
         if ('investmentId' in v && !db.investments.some((x) => x.id === v.investmentId && x.caseId === v.caseId)) throw new RepositoryError('constraint', 'That investment isn’t in this case.');
+        if ('propertyId' in v && !db.properties.some((x) => x.id === v.propertyId && x.caseId === v.caseId)) throw new RepositoryError('constraint', 'That property isn’t in this case.');
         if ('dcPensionId' in v && !db.dcPensions.some((x) => x.id === v.dcPensionId && x.caseId === v.caseId)) throw new RepositoryError('constraint', 'That pension isn’t in this case.');
         if (id) return patch(db.scenarioEvents, id, row);
         const clash = db.scenarioEvents.some((x) => x.scenarioId === row.scenarioId
           && ((row.statePensionId && x.statePensionId === row.statePensionId) || (row.dbPensionId && x.dbPensionId === row.dbPensionId)));
         if (clash) throw new RepositoryError('conflict', 'This scenario already has a choice for this pension.');
+        if (row.propertyId && db.scenarioEvents.some((x) => x.scenarioId === row.scenarioId && x.propertyId === row.propertyId)) {
+          throw new RepositoryError('conflict', 'This property already has a sale in this scenario.');
+        }
         const made = makeScenarioEvent({ id: row.scenarioId, caseId: row.caseId }, row);
         db.scenarioEvents.push(made);
         return { ...made };

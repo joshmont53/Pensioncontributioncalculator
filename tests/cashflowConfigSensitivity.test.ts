@@ -5,7 +5,7 @@ import {
   incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
   dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
-  propertyGrowthRate, investmentGrowthRate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
+  propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
 } from '@calc/core/cashflow';
 
@@ -41,7 +41,7 @@ function testValue(key: ConfigKey, current: number): number {
     case 'flag': return 1 - current;
     case 'age': return current < d.max ? current + 1 : current - 1;
     case 'years': return current < d.max ? current + 1 : current - 1;
-    case 'months': return current + 1.5 <= d.max ? current + 1.5 : current - 1.5;
+    case 'months': { const step = d.integer ? 1 : 1.5; return current + step <= d.max ? current + step : current - step; }
     case 'rate': {
       const step = d.kind === 'economic' ? 0.03 : 0.05;
       return Number((current + step <= d.max ? current + step : current - step).toFixed(6));
@@ -354,6 +354,18 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     const years = resolve(overrides, LAST).years;
     const rates = ratesFromConfig(years);
     return years.map((y) => propertyGrowthRate({ growthRate: null }, y.year, rates));
+  },
+  // sale costs on a sale with no rate of its own, and relief on a home lived in for its first five years, every year (FAT-90)
+  propertySale: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    return years.map((y) => [
+      saleCostsRate({ saleCostsRate: null }, y.year, rates),
+      privateResidenceRelief({
+        use: 'buy_to_let', purchaseDate: '2010-04-06', periods: [{ fromDate: '2010-04-06', toDate: '2015-04-06' }], disposalDate: disposalDate(y.year),
+        finalPeriodMonths: settingNumber(y, 'cgt.prrFinalPeriodMonths'),
+      }).fraction,
+    ]);
   },
   // the growth rate of a general investment account with no rate of its own, every year (FAT-89)
   investment: (overrides) => {

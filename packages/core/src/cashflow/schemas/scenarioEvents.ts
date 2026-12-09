@@ -14,11 +14,15 @@ import { id, timestamp } from './common.js';
 // FAT-89 adds investment sales: each names its investment (investmentId) and
 // starts in a tax year (triggerKind 'tax_year', triggerValue the year, 2026 =
 // 2026/27). The base scenario has them too.
+//
+// FAT-90 adds property sales: each names its property (propertyId) and is in a
+// tax year (triggerKind 'tax_year'), at most one per property per scenario.
 
 export const PENSION_CHOICE_TYPES = ['defer_state_pension', 'take_db_pension'] as const;
 export const DC_WITHDRAWAL_TYPES = ['dc_drawdown', 'dc_ufpls', 'dc_tfc_only', 'dc_small_pot'] as const;
 export const INVESTMENT_SALE_TYPES = ['investment_sale'] as const;
-export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES] as const;
+export const PROPERTY_SALE_TYPES = ['property_sale'] as const;
+export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES] as const;
 export type PensionChoiceType = (typeof PENSION_CHOICE_TYPES)[number];
 export type DcWithdrawalType = (typeof DC_WITHDRAWAL_TYPES)[number];
 export const EVENT_TRIGGER_KINDS = ['age', 'tax_year'] as const;
@@ -31,6 +35,7 @@ export const DC_PLAN_AGE_MAX = 100; // not-config: input limit (scenario_events_
 export const DC_PLAN_MAX_INCREASE = 0.2; // not-config(not a tax figure): input limit, as for the economic settings
 export const SALE_YEAR_MIN = 2000; // not-config(not a tax figure): input limit (scenario_events_investment_sale check)
 export const SALE_YEAR_MAX = 2100; // not-config(not a tax figure): input limit (scenario_events_investment_sale check)
+export const SALE_COSTS_MAX = 0.2; // not-config(not a tax figure): input limit, as for the economic settings
 
 /** Defer the State Pension by a number of years, in place of the record's default. */
 export const DeferStatePensionParamsSchema = z.strictObject({
@@ -170,6 +175,20 @@ export const InvestmentSaleParamsSchema = z
   });
 export type InvestmentSaleParams = z.infer<typeof InvestmentSaleParamsSchema>;
 
+/**
+ * Sell a property (FAT-90), all of it, at the start of the tax year: at its projected value then (price null) or at
+ * a price in that year's money, less sale costs as a share of the price (null: the property sale costs setting).
+ */
+export const PropertySaleParamsSchema = z.strictObject({
+  price: planMoney('the price').gt(0, 'Enter the price').nullable(),
+  saleCostsRate: z
+    .number({ error: 'Enter the sale costs' })
+    .min(0, 'Sale costs can’t be negative')
+    .max(SALE_COSTS_MAX, `Sale costs must be ${SALE_COSTS_MAX * 100}% or less`)
+    .nullable(),
+});
+export type PropertySaleParams = z.infer<typeof PropertySaleParamsSchema>;
+
 export const ScenarioEventSchema = z.object({
   id,
   ownerId: id,
@@ -182,6 +201,8 @@ export const ScenarioEventSchema = z.object({
   dcPensionId: id.nullable(),
   /** The investment a sale is from (FAT-89). */
   investmentId: id.nullable(),
+  /** The property a sale is of (FAT-90). */
+  propertyId: id.nullable(),
   triggerKind: z.enum(EVENT_TRIGGER_KINDS).nullable(),
   triggerValue: z.number().int().nullable(),
   /** Checked per event type by the schemas above (see eventParams). */
@@ -204,7 +225,9 @@ const lastAfterFirst = (v: { triggerValue: number; params: { endTaxYear: number 
   if (v.params.endTaxYear != null && v.params.endTaxYear < v.triggerValue) ctx.addIssue({ code: 'custom', path: ['params', 'endTaxYear'], message: 'The last year can’t be before the first' });
 };
 
-/** Create or replace a scenario's pension choice, DC withdrawal plan or investment sale (every field is saved). */
+const propertySale = { ...base, propertyId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('tax year') };
+
+/** Create or replace a scenario's pension choice, DC withdrawal plan, investment sale or property sale (every field is saved). */
 export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...base, eventType: z.literal('defer_state_pension'), statePensionId: id, params: DeferStatePensionParamsSchema }),
   z.object({ ...base, eventType: z.literal('take_db_pension'), dbPensionId: id, params: TakeDbPensionParamsSchema }),
@@ -213,6 +236,7 @@ export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...plan, eventType: z.literal('dc_tfc_only'), params: DcTfcOnlyParamsSchema }),
   z.object({ ...plan, eventType: z.literal('dc_small_pot'), params: DcSmallPotParamsSchema }),
   z.object({ ...sale, eventType: z.literal('investment_sale'), params: InvestmentSaleParamsSchema }).superRefine(lastAfterFirst),
+  z.object({ ...propertySale, eventType: z.literal('property_sale'), params: PropertySaleParamsSchema }),
 ]);
 export type ScenarioEventSave = z.input<typeof ScenarioEventSaveSchema>;
 
@@ -224,7 +248,8 @@ export type EventParams =
   | { ok: true; eventType: 'dc_ufpls'; params: DcUfplsParams }
   | { ok: true; eventType: 'dc_tfc_only'; params: DcTfcOnlyParams }
   | { ok: true; eventType: 'dc_small_pot'; params: DcSmallPotParams }
-  | { ok: true; eventType: 'investment_sale'; params: InvestmentSaleParams };
+  | { ok: true; eventType: 'investment_sale'; params: InvestmentSaleParams }
+  | { ok: true; eventType: 'property_sale'; params: PropertySaleParams };
 
 const PARAMS_SCHEMAS = {
   defer_state_pension: DeferStatePensionParamsSchema,
@@ -234,6 +259,7 @@ const PARAMS_SCHEMAS = {
   dc_tfc_only: DcTfcOnlyParamsSchema,
   dc_small_pot: DcSmallPotParamsSchema,
   investment_sale: InvestmentSaleParamsSchema,
+  property_sale: PropertySaleParamsSchema,
 } as const satisfies Record<ScenarioEventType, z.ZodType>;
 
 /** A stored event's params, checked for its type; null (with the reason) if they don't fit. */
@@ -246,3 +272,4 @@ export function eventParams(e: Pick<ScenarioEvent, 'eventType' | 'params'>): Eve
 export const isPensionChoice = (t: ScenarioEventType): t is PensionChoiceType => (PENSION_CHOICE_TYPES as readonly string[]).includes(t);
 export const isDcWithdrawal = (t: ScenarioEventType): t is DcWithdrawalType => (DC_WITHDRAWAL_TYPES as readonly string[]).includes(t);
 export const isInvestmentSale = (t: ScenarioEventType): t is (typeof INVESTMENT_SALE_TYPES)[number] => (INVESTMENT_SALE_TYPES as readonly string[]).includes(t);
+export const isPropertySale = (t: ScenarioEventType): t is (typeof PROPERTY_SALE_TYPES)[number] => (PROPERTY_SALE_TYPES as readonly string[]).includes(t);

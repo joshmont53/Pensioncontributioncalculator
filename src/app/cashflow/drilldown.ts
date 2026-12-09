@@ -182,35 +182,58 @@ export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], pe
   return `${used.map(([label, v]) => `${label} ${formatPounds(v / k)}`).join(' + ')} = ${formatPounds(total / k)} non-savings income`;
 }
 
-/** One owner's share of one investment sale (FAT-89), for the "Investment sales" rows under the income sources. */
+/** One owner's share of one investment (FAT-89) or property (FAT-90) sale, for the "Asset sales" rows under the income sources. */
 export interface CapitalSourceRow {
   id: string;
   personId: string;
-  investmentId: string;
+  kind: 'investment' | 'property';
+  /** The investment or property sold. */
+  sourceId: string;
   /** "Share portfolio (joint, 50% share)" */
   description: string;
+  /** Their share of what the sale brought in (for a property, after sale costs). */
   proceeds: number;
-  /** The share of the pool's cost the sale took. */
-  cost: number;
-  /** Proceeds less cost; negative is a loss. */
+  /** Their share of the base cost; null when it isn't known. */
+  cost: number | null;
+  /** After any private residence relief; negative is a loss. */
   gain: number;
+  /** Property sales: the gain before relief, the relief and the share relieved. */
+  gainBeforeRelief?: number;
+  relief?: number;
+  reliefFraction?: number;
 }
 
 /**
- * Investment sales this year, one row per owner per sale, in the people's order. Capital, not income: they're
+ * Investment and property sales this year, one row per owner per sale, in the people's order. Capital, not income: they're
  * shown apart from the income rows and never counted in gross income. Capital gains tax on the gains comes with FAT-91.
  */
 export function capitalSourceRows(year: ProjectionYear): CapitalSourceRow[] {
   return year.people.flatMap((py) => (py.capitalGains ?? []).map((g): CapitalSourceRow => {
     const asset = year.assets.find((a) => a.assetId === g.assetId);
-    const owners = asset?.investment?.owners ?? [];
+    const owners: { personId: string; share: number }[] = asset?.investment?.owners ?? asset?.property?.owners ?? [];
     const share = owners.length > 1 ? owners.find((o) => o.personId === py.personId)?.share : undefined;
+    const property = g.propertyId != null;
     return {
-      id: `${g.saleId}:${py.personId}`, personId: py.personId, investmentId: g.investmentId,
-      description: `${asset?.label ?? 'Investment'}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`,
-      proceeds: g.proceeds, cost: g.cost, gain: g.gain,
+      id: `${g.saleId}:${py.personId}`, personId: py.personId,
+      kind: property ? 'property' : 'investment',
+      sourceId: (property ? g.propertyId : g.investmentId) ?? g.assetId,
+      description: `${asset?.label ?? (property ? 'Property' : 'Investment')}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`,
+      proceeds: g.proceeds, cost: g.costUnknown ? null : g.cost, gain: g.gain,
+      ...(property ? { gainBeforeRelief: g.gainBeforeRelief, relief: g.relief, reliefFraction: asset?.property?.sale?.prr.fraction } : {}),
     };
   }));
+}
+
+/** "Gain £40,000 less private residence relief £30,000 (75%) = £10,000 (cost £200,000)" */
+export function capitalSourceNote(r: CapitalSourceRow, money: (v: number) => string): string {
+  if (r.cost == null) return 'No purchase price, so the gain isn’t known';
+  const gainOrLoss = (v: number) => (v >= 0 ? `Gain ${money(v)}` : `Loss ${money(-v)}`);
+  const cost = ` (cost ${money(r.cost)})`;
+  if (r.relief && r.gainBeforeRelief != null) {
+    const pct = r.reliefFraction != null ? ` (${formatRate(Math.round(r.reliefFraction * 1000) / 1000)})` : '';
+    return `${gainOrLoss(r.gainBeforeRelief)} less private residence relief ${money(Math.abs(r.relief))}${pct} = ${money(r.gain)}${cost}`;
+  }
+  return `${gainOrLoss(r.gain)}${cost}`;
 }
 
 /**

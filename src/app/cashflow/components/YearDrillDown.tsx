@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
-import { agesText, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
+import { agesText, capitalSourceNote, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
 import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
 import type { Basis } from '../projection';
@@ -22,7 +22,7 @@ const BAD = color.danger;
 /** Client avatar colours, by order (as in the prototype). */
 const AVATARS = ['bg-[#E6F1FB] text-[#0C447C]', 'bg-[#EAF3DE] text-[#3B6D11]'];
 const PILLS = { earned: 'bg-[#E6F1FB] text-[#0C447C]', savings: 'bg-[#FAF0D7] text-[#7A5A12]', dividend: 'bg-[#EEE8F7] text-[#4E3380]', free: 'bg-[#E1F5EE] text-[#0F6E56]' };
-/** The capital gains tax pill (investment sales), as in the prototype. */
+/** The capital gains tax pill (asset sales), as in the prototype. */
 const CAPITAL_PILL = 'bg-[#FEF3E2] text-[#B45309]';
 
 type Tab = 'summary' | 'income' | 'outflow' | 'assets' | 'iht';
@@ -284,7 +284,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
           )}
           <p className="text-[12px]" style={{ color: TX.hint }}>
             {studentLoans.length > 0 && 'Student loans add interest on the balance at the start of the year; repayments come from income (see the tax card), the last one no more than what’s owed. '}
-            {properties.length > 0 && 'Property grows at its rate; rent from it is under Income detail. Selling, mortgages and capital gains tax come later. '}
+            {properties.length > 0 && 'Property grows at its rate; rent from it is under Income detail. A sale is at the start of the year: the price less sale costs goes to the owners’ cash, and the gain is after private residence relief. Mortgages come in Phase 4; capital gains tax next (FAT-91). '}
             {investments.length > 0 && 'Investment sales come off at the start of the year, each taking its share of the base cost; then the rest grows at its total return, less charges. The yield is dividend income; reinvested, it adds to the base cost. Capital gains tax on the gains comes next (FAT-91). '}
             {cashAccounts.length > 0 && 'Cash accounts earn interest on the balance at the start of the year, which stays in the account; paying in and taking out arrive in Phase 5. '}
             {pots.length > 0 && 'Pension withdrawals come off at the start of the year; then each pot grows at its rate, less charges. Contributions arrive in Phase 3f. '}
@@ -398,11 +398,35 @@ function PropertyCard({ asset: a, name, money }: { asset: AssetYear; name: (id: 
   return (
     <Card title={`${a.label} (${PROPERTY_USE_LABELS[p.propertyUse].toLowerCase()})`}>
       <Row label="Start of year" value={money(a.opening)} />
-      <Row label="Growth" note={`${formatRate(p.growthRate)}${p.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
-      {a.transfersOut > 0 && <Row label="Passes on at death" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
+      {p.sale ? <PropertySaleRows sale={p.sale} money={money} /> : <Row label="Growth" note={`${formatRate(p.growthRate)}${p.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />}
+      {a.transfersOut > 0 && !p.sale && <Row label="Passes on at death" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
       <Row label="End of year" kind="total" value={money(a.closing)} />
       <Row label="Owner" value={owners} dim />
     </Card>
+  );
+}
+
+/** A property sold at the start of the year (FAT-90): price, costs, base cost, relief and the gain. */
+function PropertySaleRows({ sale: s, money }: { sale: NonNullable<NonNullable<AssetYear['property']>['sale']>; money: (v: number) => string }) {
+  const prrNote = s.prr.basis === 'main_residence' ? 'main home throughout'
+    : s.prr.basis === 'periods' ? `${s.prr.occupiedDays} days lived in${s.prr.finalPeriodDays > 0 ? ` + ${s.prr.finalPeriodDays} days of the final period` : ''}, of ${s.prr.ownedDays} owned`
+      : 'not a main home';
+  return (
+    <>
+      <Row label="Sold" note={s.priceEntered ? 'at the price entered' : 'at its projected value'} value={money(s.price)} />
+      {s.saleCosts > 0 && <Row label="Sale costs" note={formatRate(s.costsRate)} value={`-${money(s.saleCosts)}`} valueColor={BAD} />}
+      <Row label="To the owners’ cash" value={`-${money(s.netProceeds)}`} valueColor={BAD} />
+      {s.cost == null
+        ? <Row label="Base cost" note="no purchase price, so the gain isn’t known" value="—" dim />
+        : (
+          <>
+            <Row label="Base cost" note="purchase price, costs and improvements" value={money(s.cost)} dim />
+            <Row label={(s.gainBeforeRelief ?? 0) >= 0 ? 'Gain' : 'Loss'} value={money(Math.abs(s.gainBeforeRelief ?? 0))} dim />
+            {s.relief !== 0 && <Row label="Private residence relief" note={`${formatRate(Math.round(s.prr.fraction * 1000) / 1000)}: ${prrNote}`} value={`-${money(Math.abs(s.relief))}`} dim />}
+            <Row label={(s.gain ?? 0) >= 0 ? 'Chargeable gain' : 'Allowable loss'} kind="total" value={money(Math.abs(s.gain ?? 0))} />
+          </>
+        )}
+    </>
   );
 }
 
@@ -591,21 +615,21 @@ function IncomeSources({ rows, sales, basis, firstYear, money, name, avatarIndex
             <>
               <tr>
                 <td className="px-2 pt-4 pb-1 text-[11px] font-medium uppercase tracking-[.05em]" style={{ color: TX.hint }} colSpan={6}>
-                  Investment sales · capital, not income
+                  Asset sales · capital, not income
                 </td>
               </tr>
               {sales.map((r) => (
                 <tr key={r.id}>
                   <td className={td}><span className="inline-flex items-center gap-1.5"><Avatar name={name(r.personId)} index={avatarIndex(r.personId)} />{name(r.personId)}</span></td>
-                  <td className={td}>Investment sale</td>
+                  <td className={td}>{r.kind === 'property' ? 'Property sale' : 'Investment sale'}</td>
                   <td className={td}>{r.description}</td>
                   <td className={`${td} text-right tabular-nums`}>{money(r.proceeds)}</td>
                   <td className={td}><span className={`inline-block whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[10px] ${CAPITAL_PILL}`}>Capital gains tax</span></td>
-                  <td className={`${td} text-[11px]`} style={{ color: TX.hint }}>{r.gain >= 0 ? `Gain ${money(r.gain)}` : `Loss ${money(-r.gain)}`} (cost {money(r.cost)})</td>
+                  <td className={`${td} text-[11px]`} style={{ color: TX.hint }}>{capitalSourceNote(r, money)}</td>
                 </tr>
               ))}
               <tr className="font-semibold">
-                <td className="px-2 pt-2" colSpan={3}>Total from investment sales</td>
+                <td className="px-2 pt-2" colSpan={3}>Total from asset sales</td>
                 <td className="px-2 pt-2 text-right tabular-nums">{money(sales.reduce((t, r) => t + r.proceeds, 0))}</td>
                 <td /><td />
               </tr>

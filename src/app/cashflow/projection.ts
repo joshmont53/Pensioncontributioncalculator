@@ -51,7 +51,7 @@ export interface ChartRow {
   gross: number;
   tax: number;
   net: number;
-  /** Proceeds of investment sales (FAT-89): capital, not income, so outside gross and net. */
+  /** Proceeds of investment (FAT-89) and property (FAT-90) sales: capital, not income, so outside gross and net. */
   sales: number;
 }
 
@@ -86,7 +86,7 @@ export interface YearSummary {
   gross: number;
   tax: number;
   net: number;
-  /** Proceeds of investment sales (capital, not income). */
+  /** Proceeds of asset sales (capital, not income). */
   sales: number;
   /** Tax and NI as a share of gross income; null with no income. */
   taxRate: number | null;

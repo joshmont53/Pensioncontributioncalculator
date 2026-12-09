@@ -6,10 +6,11 @@ import { CashAccountForm } from '../components/CashAccountForm';
 import { PropertyForm } from '../components/PropertyForm';
 import { InvestmentForm } from '../components/InvestmentForm';
 import { InvestmentSales } from '../components/InvestmentSales';
+import { PropertySale } from '../components/PropertySale';
 import { investmentSummary, salesFor } from '../investments';
 import { Section24BroughtForwardForm } from '../components/Section24BroughtForwardForm';
 import { formatMoney } from '../../format';
-import { propertySummary } from '../properties';
+import { propertySaleFor, propertySummary } from '../properties';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 
@@ -225,6 +226,12 @@ export function AssetsPanel({
                       )}
                     />
                   )}
+                  {scenario && (
+                    <PropertySale
+                      scenario={scenario} property={p} caseStartTaxYear={caseStartTaxYear} people={people}
+                      sale={propertySaleFor(events, scenario.id, p.id)} onSave={saveSale} onDelete={deleteSale}
+                    />
+                  )}
                 </li>
               );
             })}
@@ -322,7 +329,7 @@ export function AssetsPanel({
         title={`Delete ${deletingProperty?.name ?? 'the property'}?`}
         description={deletingProperty && rentsOf(deletingProperty).length > 0
           ? 'It has rental income under Income, which must be deleted first.'
-          : 'It is removed from this case and every scenario in it. Clones of the case keep their own copy.'}
+          : `It is removed from this case and every scenario in it${events.some((e) => e.propertyId === deletingProperty?.id) ? ', with its sales' : ''}. Clones of the case keep their own copy.`}
         confirmLabel="Delete property"
         onConfirm={() => deletingProperty && removeProperty(deletingProperty)}
       />

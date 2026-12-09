@@ -60,6 +60,11 @@ export const SOURCES = {
     url: 'https://www.gov.uk/government/publications/rates-and-allowances-pension-schemes/pension-schemes-rates',
     checked: CHECKED,
   },
+  prrFinalPeriod: {
+    title: 'Private residence relief (HS283): final period exemption of 9 months from 6 April 2020 (TCGA 1992 s223)',
+    url: 'https://www.gov.uk/government/publications/private-residence-relief-hs283-self-assessment-helpsheet',
+    checked: '2026-12-09',
+  },
   minimumPensionAge: {
     title: 'Increasing normal minimum pension age (55 to 57 from 6 April 2028, Finance Act 2022)',
     url: 'https://www.gov.uk/government/publications/increasing-normal-minimum-pension-age',

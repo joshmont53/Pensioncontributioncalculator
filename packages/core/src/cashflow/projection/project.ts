@@ -75,7 +75,8 @@ import { dcStepsForYear, isOccupationalPot, scheduleDcPlan, smallPotBlock, withd
 import {
   DC_PCLS_FRACTION, NON_OCCUPATIONAL_SMALL_POTS, SMALL_POT_TAX_FREE_FRACTION, UFPLS_TAX_FREE_FRACTION,
 } from '../dcPension/rules.js';
-import { eventParams, isDcWithdrawal, isInvestmentSale, type InvestmentSaleParams } from '../schemas/scenarioEvents.js';
+import { eventParams, isDcWithdrawal, isInvestmentSale, isPropertySale, type InvestmentSaleParams, type PropertySaleParams } from '../schemas/scenarioEvents.js';
+import { disposalDate, privateResidenceRelief, propertyBaseCost, propertySale, type PropertySaleFacts } from '../property/sale.js';
 import { applyScenarioChoices, type ScenarioChoice } from './choices.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
 import { incomeTaxSettings, type IncomeTaxResult } from '../tax/incomeTax.js';
@@ -203,6 +204,11 @@ interface PropertyState {
   value: number;
   owners: PropertyOwner[];
   rentals: ProjectIncome[];
+  /** The base cost for capital gains tax (null: no purchase price), rebased on a death (FAT-90). */
+  cost: number | null;
+  /** This scenario's sale of it, if any (FAT-90); once sold, it's gone from later years. */
+  sale: PropertySaleFacts | null;
+  sold: boolean;
 }
 
 /** An investment as the projection runs: its value, base cost and owners at the end of last year, and its sales (FAT-89). */
@@ -1018,13 +1024,38 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     }
     return { facts: f, assetId: cashAccountAssetId(f.id), balance: f.balance, owners: f.owners.map((o) => ({ ...o })) };
   });
+  // property sales (FAT-90): at most one per property
+  const propertySales = new Map<string, PropertySaleFacts>();
+  for (const e of scenario.events ?? []) {
+    if (!isPropertySale(e.eventType)) continue;
+    const r = eventParams(e);
+    if (!r.ok || !e.propertyId || e.triggerValue == null) {
+      warnings.push(`A property sale couldn’t be read (${r.ok ? 'it has no property or tax year' : r.reason}), so it isn’t used.`);
+      continue;
+    }
+    if (propertySales.has(e.propertyId)) {
+      warnings.push('A property has more than one sale in this scenario; only the first is used.');
+      continue;
+    }
+    propertySales.set(e.propertyId, { id: e.id, propertyId: e.propertyId, year: e.triggerValue, params: r.params as PropertySaleParams });
+  }
   // properties and their rental incomes (FAT-78): value and owners at the end of last year
   const properties: PropertyState[] = (choices.facts.properties ?? []).map((f) => {
+    let nonClient = false;
     for (const o of f.owners) {
       const owner = plans.find((p) => p.person.id === o.personId);
       if (!owner || !owner.person.isClient) {
+        nonClient = true;
         warnings.push(`${owner ? `${fullName(owner.person)}, who isn’t a client,` : 'Someone who has died or been archived'} owns ${percent(o.share)} of ${f.name}: any rent on that share isn’t projected.`);
       }
+    }
+    let sale = propertySales.get(f.id) ?? null;
+    if (sale && nonClient) {
+      warnings.push(`The sale of ${f.name} isn’t used: someone who isn’t a client owns part of it, and the projection only pays proceeds to clients.`);
+      sale = null;
+    } else if (sale && (sale.year < base || sale.year > end)) {
+      warnings.push(`The sale of ${f.name} in ${taxYearLabel(sale.year)} is outside the projection (${taxYearLabel(base)} to ${taxYearLabel(end)}), so it isn’t used.`);
+      sale = null;
     }
     if (taxYearOf(f.valueAsAt) !== base) {
       warnings.push(`The value of ${f.name} is at ${longDate(f.valueAsAt)}, outside ${taxYearLabel(base)}; it’s used as the value on 6 April ${base}, so update it if it has changed.`);
@@ -1032,8 +1063,17 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     if (f.propertyUse === 'main_residence' && (f.annualFinanceCosts ?? 0) > 0) {
       warnings.push(`${f.name} is a main residence, so its mortgage interest isn’t a cost of letting and isn’t counted (FAT-80).`);
     }
-    return { facts: f, assetId: propertyAssetId(f.id), value: f.value, owners: f.owners.map((o) => ({ ...o })), rentals: [] };
+    const cost = propertyBaseCost({ purchasePrice: f.purchasePrice ?? null, purchaseCosts: f.purchaseCosts ?? null, capitalImprovements: f.capitalImprovements ?? null });
+    if (sale && cost == null) {
+      warnings.push(`${f.name} is sold in ${taxYearLabel(sale.year)} but has no purchase price, so its gain isn’t worked out. Add the purchase price to the property.`);
+    }
+    return { facts: f, assetId: propertyAssetId(f.id), value: f.value, owners: f.owners.map((o) => ({ ...o })), rentals: [], cost, sale, sold: false };
   });
+  // only one home can have private residence relief at a time for a person, or a married couple living together (TCGA 1992 s222(6))
+  const homes = properties.filter((x) => x.facts.propertyUse === 'main_residence' && x.owners.some((o) => clientsById.has(o.personId)));
+  if (homes.length > 1) {
+    warnings.push(`${homes.map((x) => x.facts.name).join(' and ')} are both marked as a main residence. A person, or a married couple, can only have one main residence at a time for private residence relief (TCGA 1992 s222), so check which it is.`);
+  }
   for (const income of choices.facts.incomes) {
     if (income.incomeType !== 'rental') continue;
     const what = income.description ? `“${income.description}”` : 'rental income';
@@ -1388,6 +1428,64 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
 
     // properties: growth on the value at 6 April; rent less voids and expenses, split by the owners' shares (FAT-78)
     const propertyYears: AssetYear[] = [];
+    /**
+     * A property sold at the start of the year (FAT-90): no growth or rent this year. Its value moves to the sale price,
+     * the sale costs come off, and the rest goes to the owners' cash reserves by their shares; each owner's share of the
+     * gain, after private residence relief, is recorded for capital gains tax (FAT-91).
+     */
+    const sellProperty = (prop: PropertyState) => {
+      const f = prop.facts;
+      const sale = prop.sale!;
+      const prr = privateResidenceRelief({
+        use: f.propertyUse, purchaseDate: f.purchaseDate ?? null, periods: f.residencePeriods ?? [], disposalDate: disposalDate(year),
+        finalPeriodMonths: settingNumber(cfg, 'cgt.prrFinalPeriodMonths'),
+      });
+      const r = propertySale({ value: prop.value, params: sale.params, year, cost: prop.cost, prr, rates });
+      const joint = prop.owners.length > 1;
+      prop.sold = true;
+      propertyYears.push({
+        assetId: prop.assetId, liquid: false, opening: prop.value, growth: r.price - prop.value, charges: r.saleCosts, contributions: 0, withdrawals: 0,
+        transfersIn: 0, transfersOut: r.netProceeds, closing: 0, personId: joint ? undefined : prop.owners[0]?.personId, label: f.name,
+        property: {
+          propertyId: f.id, propertyUse: f.propertyUse, growthRate: 0, rateSource: f.growthRate == null ? 'setting' : 'own', owners: prop.owners.map((o) => ({ ...o })),
+          sale: { ...r, saleId: sale.id },
+        },
+      });
+      const ownerNames = prop.owners.map((o) => fullName(clientsById.get(o.personId)?.person ?? { firstName: 'Someone', lastName: null } as ProjectPerson));
+      const reliefText = prr.basis === 'main_residence'
+        ? 'It’s a main residence with no periods entered, so it’s taken as the main home throughout: private residence relief covers all of the gain (TCGA 1992 s223).'
+        : prr.basis === 'periods'
+          ? `Private residence relief covers ${percent(prr.fraction)}: ${prr.occupiedDays.toLocaleString('en-GB')} days lived in as the main home${prr.finalPeriodDays > 0 ? ` and ${prr.finalPeriodDays.toLocaleString('en-GB')} more days of the final period` : ''} out of ${prr.ownedDays.toLocaleString('en-GB')} days owned (TCGA 1992 s223).`
+          : 'It wasn’t the main home, so there’s no private residence relief.';
+      // the 60-day return and payment is for UK residential property (TCGA 1992 Sch 2)
+      const residential = !['commercial', 'land', 'overseas'].includes(f.propertyUse);
+      lines.push({
+        id: `${year}:asset:${prop.assetId}:sale:${sale.id}`, category: 'asset', propertyId: f.id, assetId: prop.assetId, amount: r.price, label: `Sale: ${f.name}`,
+        explanation: `Sold at the start of the year for ${formatMoney(r.price)} (${r.priceEntered ? 'the price entered' : 'its projected value on 6 April'}), less ${formatMoney(r.saleCosts)} of sale costs (${percent(r.costsRate)}), leaving ${formatMoney(r.netProceeds)} for `
+          + `${joint ? `the owners’ cash reserves by their shares (${prop.owners.map((o, k) => `${ownerNames[k]} ${percent(o.share)}`).join(', ')})` : `${ownerNames[0]}’s cash reserve`}. `
+          + (r.cost == null
+            ? 'There’s no purchase price, so the gain isn’t worked out. '
+            : `The base cost is ${formatMoney(r.cost)}, so the ${r.gainBeforeRelief! >= 0 ? 'gain' : 'loss'} is ${formatMoney(Math.abs(r.gainBeforeRelief!))}. ${reliefText} `)
+          + 'Any mortgage isn’t repaid from the proceeds yet: mortgages come in Phase 4.'
+          + (residential && (r.gain ?? 0) > 0 ? ' Capital gains tax on UK residential property is due within 60 days of the sale; the projection counts it in the year of the sale.' : ''),
+      });
+      for (const [k, o] of prop.owners.entries()) {
+        const share = (v: number) => v * o.share;
+        saleProceeds.set(o.personId, (saleProceeds.get(o.personId) ?? 0) + share(r.netProceeds));
+        const g: CapitalGainYear = {
+          propertyId: f.id, assetId: prop.assetId, saleId: sale.id, proceeds: share(r.netProceeds), cost: share(r.cost ?? 0), gain: share(r.gain ?? 0),
+          gainBeforeRelief: share(r.gainBeforeRelief ?? 0), relief: share(r.relief), ...(r.cost == null ? { costUnknown: true } : {}),
+        };
+        capitalGains.set(o.personId, [...(capitalGains.get(o.personId) ?? []), g]);
+        lines.push({
+          id: `${year}:note:${o.personId}:capital-gain:${sale.id}`, category: 'note', personId: o.personId, propertyId: f.id, assetId: prop.assetId, amount: g.gain,
+          label: `Capital ${g.gain >= 0 ? 'gain' : 'loss'}: ${f.name}`,
+          explanation: r.cost == null
+            ? `${joint ? `${ownerNames[k]}’s ${percent(o.share)} share: ` : ''}proceeds of ${formatMoney(g.proceeds)}; the gain isn’t worked out without a purchase price.`
+            : `${joint ? `${ownerNames[k]}’s ${percent(o.share)} share: ` : ''}proceeds of ${formatMoney(g.proceeds)} less ${formatMoney(g.cost)} of base cost${g.relief ? `, less ${formatMoney(Math.abs(g.relief))} of private residence relief` : ''}. Capital gains tax on it is worked out from FAT-91.`,
+        });
+      }
+    };
     /** Each person's share: profit, and receipts (after voids) and expenses for the reliefs, rent-a-room apart (FAT-79). */
     type Share = {
       profit: number; lines: AuditLine[]; room: { receipts: number; expenses: number; shared: boolean }; other: { receipts: number; expenses: number };
@@ -1396,7 +1494,12 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     };
     const rentalShares = new Map<string, Share>();
     for (const prop of properties) {
+      if (prop.sold) continue;
       const f = prop.facts;
+      if (prop.sale?.year === year) {
+        sellProperty(prop);
+        continue;
+      }
       const rate = propertyGrowthRate(f, year, rates);
       const growth = prop.value * rate;
       const joint = prop.owners.length > 1;
@@ -1596,7 +1699,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const interestKept = interest ? interest.taxable + interest.taxFree : 0;
       const incomeKept = reinvestedIncome.get(p.person.id) ?? 0;
       const kept = interestKept + incomeKept;
-      // investment sale proceeds come in at the start of the year (FAT-89)
+      // investment (FAT-89) and property (FAT-90) sale proceeds come in at the start of the year
       const proceeds = saleProceeds.get(p.person.id) ?? 0;
       // the client's own pension contributions (net pay, relief at source net of the top-up) come out of take-home pay (FAT-82)
       const paid = contributionsByPerson.get(p.person.id)?.clientPays ?? 0;
@@ -1605,7 +1708,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const withdrawals = Math.min(opening + proceeds, Math.max(0, -net));
       unfundedShortfall += Math.max(0, -net) - withdrawals;
       assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: proceeds, transfersOut: 0, closing: opening + proceeds + contributions - withdrawals });
-      if (proceeds > 0) lines.push({ id: `${year}:asset:${assetId}:sale-proceeds`, category: 'asset', personId: p.person.id, assetId, amount: proceeds, label: 'Investment sale proceeds', explanation: 'From the investment sales at the start of the year (see each sale).' });
+      if (proceeds > 0) lines.push({ id: `${year}:asset:${assetId}:sale-proceeds`, category: 'asset', personId: p.person.id, assetId, amount: proceeds, label: 'Sale proceeds', explanation: 'From the sales of investments and property at the start of the year (see each sale).' });
       const keptText = [interestKept > 0 ? `${formatMoney(interestKept)} of interest left in cash accounts` : '', incomeKept > 0 ? `${formatMoney(incomeKept)} of investment income reinvested` : ''].filter(Boolean).join(' and ');
       if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${outgoings > 0 ? ` and after ${formatMoney(outgoings)} of Gift Aid donations,` : ''} saved in the cash reserve.` });
       if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
@@ -1765,6 +1868,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     // a client's final year: their share of each property passes to the other owners still living, or else the surviving client
     // (joint tenancy and wills come in Phase 8)
     for (const prop of properties) {
+      if (prop.sold) continue;
       for (const o of [...prop.owners]) {
         const p = clientsById.get(o.personId);
         if (!p || timeline.finalYear[p.person.id] !== year || year === end) continue;
@@ -1773,15 +1877,23 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         if (!next) continue;
         const to = next.filter((x) => (prop.owners.find((y) => y.personId === x.personId)?.share ?? 0) < x.share).map((x) => fullName(clientsById.get(x.personId)!.person));
         prop.owners = next;
+        const value = propertyYears.find((a) => a.assetId === prop.assetId)?.closing ?? 0;
+        // the share that passes is taken on at its value then (TCGA 1992 s62), for capital gains tax on a later sale (FAT-90)
+        const costBefore = prop.cost;
+        if (prop.cost != null) prop.cost = rebaseOnDeath(prop.cost, value, o.share);
         lines.push({
           id: `${year}:asset:${prop.assetId}:share-passes:${p.person.id}`, category: 'asset', personId: p.person.id, propertyId: prop.facts.id, assetId: prop.assetId,
-          amount: (propertyYears.find((a) => a.assetId === prop.assetId)?.closing ?? 0) * o.share,
+          amount: value * o.share,
           label: `${fullName(p.person)}’s share of ${prop.facts.name} passes to ${to.join(' and ')}`,
-          explanation: `On death their ${percent(o.share)} share passes to ${to.join(' and ')}, with its share of the rent. Joint tenancy, wills and inheritance tax come in Phase 8.`,
+          explanation: `On death their ${percent(o.share)} share passes to ${to.join(' and ')}, with its share of the rent. There’s no capital gains tax on death, and the share is taken on at its value then, ${formatMoney(value * o.share)} (TCGA 1992 s62)`
+            + `${costBefore != null ? `: the base cost goes from ${formatMoney(costBefore)} to ${formatMoney(prop.cost!)}` : ''}. Joint tenancy, wills and inheritance tax come in Phase 8.`,
         });
       }
     }
-    for (const prop of properties) prop.value = propertyYears.find((a) => a.assetId === prop.assetId)!.closing;
+    for (const prop of properties) {
+      const y = propertyYears.find((a) => a.assetId === prop.assetId);
+      if (y) prop.value = y.closing;
+    }
 
     for (const a of assets) reserves.set(a.assetId, a.closing);
     pots = [...pots.filter((x) => !passed.some((q) => q.facts.id === x.facts.id)), ...passed];

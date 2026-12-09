@@ -9,7 +9,7 @@ import type { Basis, ChartRow, LifeEvent } from '../projection';
 // Orange is under 3:1 against white, so every figure is also in the tooltip and the table.
 const NET_COLOR = color.seriesNet;
 const TAX_COLOR = color.seriesTax;
-/** Investment sales: capital, stacked on net income but outside gross and net (FAT-89). */
+/** Asset sales (investments and property): capital, stacked on net income but outside gross and net (FAT-89). */
 const SALES_COLOR = color.seriesCapital;
 const AXIS_TEXT = color.inkMuted;
 const SELECTED_TEXT = color.ink;
@@ -75,7 +75,7 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: { paylo
         <dd className="text-right tabular-nums">{formatPounds(r.net)}</dd>
         {r.sales > 0 && (
           <>
-            <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: SALES_COLOR }} />Investment sales</dt>
+            <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: SALES_COLOR }} />Asset sales</dt>
             <dd className="text-right tabular-nums">{formatPounds(r.sales)}</dd>
           </>
         )}
@@ -98,7 +98,7 @@ function YearTick({ x, y, payload, rows, selectedYear, showAges }: { x?: number;
   );
 }
 
-/** Net income and tax per tax year (FAT-59), with investment sales between them (FAT-89). Clicking a bar selects its year (FAT-154). */
+/** Net income and tax per tax year (FAT-59), with asset sales between them (FAT-89, FAT-90). Clicking a bar selects its year (FAT-154). */
 export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, basis, onBasisChange: setBasis, ageRows = [], events = [] }: Props) {
   const [showTable, setShowTable] = useState(false);
   const [frameRef, frameWidth] = useWidth<HTMLDivElement>(1000);
@@ -118,7 +118,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
           <h2 id="cash-flow-title" className="text-base font-semibold text-ink">Cash flow</h2>
           <p className="text-sm text-ink-muted">
             {basis === 'nominal'
-              ? `Each year’s income, tax and National Insurance${anySales ? ', and investment sales' : ''}, in the money of that year.`
+              ? `Each year’s income, tax and National Insurance${anySales ? ', and asset sales' : ''}, in the money of that year.`
               : `In today’s money: each year’s figures divided by CPI inflation since ${taxYearLabel(firstYear)}.`}
           </p>
         </div>
@@ -127,7 +127,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
 
       <ul aria-label="Key" className="mb-2 flex flex-wrap gap-4 text-xs text-ink-2">
         <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: NET_COLOR }} />Net income</li>
-        {anySales && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: SALES_COLOR }} />Investment sales (capital)</li>}
+        {anySales && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: SALES_COLOR }} />Asset sales (capital)</li>}
         <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: TAX_COLOR }} />Tax and NI</li>
         <li className="text-ink-muted">Spending (outgoings) is added in Phase 4</li>
       </ul>
@@ -143,7 +143,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
             <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
             <Bar dataKey="net" name="Net income" stackId="cash" fill={NET_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
-            <Bar dataKey="sales" name="Investment sales" stackId="cash" fill={SALES_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
+            <Bar dataKey="sales" name="Asset sales" stackId="cash" fill={SALES_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
             <Bar dataKey="tax" name="Tax and NI" stackId="cash" fill={TAX_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1} radius={[4, 4, 0, 0]}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
@@ -168,7 +168,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
               <Th scope="col" num>Gross income</Th>
               <Th scope="col" num>Tax and NI</Th>
               <Th scope="col" num>Net income</Th>
-              {anySales && <Th scope="col" num>Investment sales</Th>}
+              {anySales && <Th scope="col" num>Asset sales</Th>}
             </tr>
           </thead>
           <tbody>

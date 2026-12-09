@@ -1152,6 +1152,7 @@ export type Database = {
         Row: {
           annual_finance_costs: number
           asset_id: string
+          capital_improvements: number | null
           case_id: string
           category: string
           created_at: string
@@ -1167,6 +1168,7 @@ export type Database = {
         Insert: {
           annual_finance_costs?: number
           asset_id: string
+          capital_improvements?: number | null
           case_id: string
           category?: string
           created_at?: string
@@ -1181,6 +1183,7 @@ export type Database = {
         Update: {
           annual_finance_costs?: number
           asset_id?: string
+          capital_improvements?: number | null
           case_id?: string
           category?: string
           created_at?: string
@@ -1196,7 +1199,7 @@ export type Database = {
           {
             foreignKeyName: "property_details_asset_id_case_id_fkey"
             columns: ["asset_id", "case_id"]
-            isOneToOne: false
+            isOneToOne: true
             referencedRelation: "assets"
             referencedColumns: ["id", "case_id"]
           },
@@ -1209,6 +1212,55 @@ export type Database = {
           },
           {
             foreignKeyName: "property_details_asset_id_owner_id_fkey"
+            columns: ["asset_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
+      property_residence_periods: {
+        Row: {
+          asset_id: string
+          case_id: string
+          created_at: string
+          from_date: string
+          id: string
+          owner_id: string
+          to_date: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          case_id: string
+          created_at?: string
+          from_date: string
+          id?: string
+          owner_id?: string
+          to_date?: string | null
+          updated_at?: string
+        }
+        Update: {
+          asset_id?: string
+          case_id?: string
+          created_at?: string
+          from_date?: string
+          id?: string
+          owner_id?: string
+          to_date?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "property_residence_periods_asset_id_case_id_fkey"
+            columns: ["asset_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "property_details"
+            referencedColumns: ["asset_id", "case_id"]
+          },
+          {
+            foreignKeyName: "property_residence_periods_asset_id_owner_id_fkey"
             columns: ["asset_id", "owner_id"]
             isOneToOne: false
             referencedRelation: "assets"
@@ -1375,6 +1427,7 @@ export type Database = {
           owner_id: string
           params: NonNullable<Json>
           person_id: string | null
+          property_id: string | null
           scenario_id: string
           sort_order: number
           state_pension_id: string | null
@@ -1394,6 +1447,7 @@ export type Database = {
           owner_id?: string
           params?: NonNullable<Json>
           person_id?: string | null
+          property_id?: string | null
           scenario_id: string
           sort_order?: number
           state_pension_id?: string | null
@@ -1412,6 +1466,7 @@ export type Database = {
           owner_id?: string
           params?: NonNullable<Json>
           person_id?: string | null
+          property_id?: string | null
           scenario_id?: string
           sort_order?: number
           state_pension_id?: string | null
@@ -1454,6 +1509,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "people"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scenario_events_property_fkey"
+            columns: ["property_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "property_details"
+            referencedColumns: ["asset_id", "case_id"]
           },
           {
             foreignKeyName: "scenario_events_scenario_id_case_id_fkey"
@@ -1952,7 +2014,13 @@ export type Database = {
         }
       }
       save_property: {
-        Args: { p_asset: Json; p_details: Json; p_id: string; p_owners: Json }
+        Args: {
+          p_asset: Json
+          p_details: Json
+          p_id: string
+          p_owners: Json
+          p_periods?: Json
+        }
         Returns: {
           annual_charge: number | null
           asset_type: string

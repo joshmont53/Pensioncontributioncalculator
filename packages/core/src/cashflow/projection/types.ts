@@ -22,6 +22,7 @@ import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
 import type { IncomeTreatment, InvestmentOwner, InvestmentWrapper } from '../schemas/investments.js';
 import type { SaleResult } from '../investments/gia.js';
+import type { PropertySaleResult } from '../property/sale.js';
 
 export interface PersonYear {
   personId: string;
@@ -39,19 +40,28 @@ export interface PersonYear {
   mpaa?: MpaaStatus;
   /** Each student loan still running at the start of the year: interest, repayment, write-off and balance (FAT-87). */
   studentLoans?: StudentLoanBalanceYear[];
-  /** Their share of each sale from an investment this year, with its gain or loss (FAT-89); taxed from FAT-91. */
+  /** Their share of each sale this year, from an investment (FAT-89) or of a property (FAT-90), with its gain or loss; taxed from FAT-91. */
   capitalGains?: CapitalGainYear[];
 }
 
-/** A person's share of one sale (FAT-89). */
+/** A person's share of one sale: from an investment (FAT-89) or of a property (FAT-90). */
 export interface CapitalGainYear {
-  investmentId: string;
+  investmentId?: string;
+  propertyId?: string;
   assetId: string;
   saleId: string;
-  /** Their share of what was sold, of the pool's cost it took, and of the gain (negative: a loss). */
+  /**
+   * Their share of the proceeds (for a property, after sale costs: what they receive), of the base cost, and of the
+   * gain after any private residence relief (negative: an allowable loss).
+   */
   proceeds: number;
   cost: number;
   gain: number;
+  /** Property sales: their share of the gain before relief, and of the relief (FAT-90). */
+  gainBeforeRelief?: number;
+  relief?: number;
+  /** The base cost isn't known (no purchase price), so no gain is worked out: gain is 0. */
+  costUnknown?: boolean;
 }
 
 export interface PersonTaxDetail {
@@ -161,6 +171,8 @@ export interface PropertyAssetDetail {
   rateSource: 'setting' | 'own';
   /** Who owns it this year, and their shares (rent is split the same way). */
   owners: PropertyOwner[];
+  /** Sold at the start of this year (FAT-90): the price, costs, base cost, relief and gain. Its value is then nil. */
+  sale?: PropertySaleResult & { saleId: string };
 }
 
 export interface CashAccountAssetDetail {

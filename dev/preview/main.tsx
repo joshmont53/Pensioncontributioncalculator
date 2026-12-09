@@ -66,6 +66,8 @@ const data = {
     }),
     makeProperty(model, ann.id, {
       id: id(13), name: 'Flat 3, Quay Street', value: 240_000, growthRate: 0.025, purchasePrice: 165_000, purchaseDate: '2017-03-01', annualFinanceCosts: 4_800,
+      // lived in for two years before it was let (FAT-90): partial private residence relief on a sale
+      capitalImprovements: 12_000, residencePeriods: [{ fromDate: '2017-03-01', toDate: '2019-03-01' }],
       owners: [{ personId: ann.id, share: 0.7 }, { personId: bob.id, share: 0.3 }],
     }),
   ],
@@ -104,6 +106,11 @@ const data = {
     makeScenarioEvent(retireEarly, {
       eventType: 'investment_sale', investmentId: id(22), triggerKind: 'tax_year', triggerValue: 2030,
       params: { sell: 'all', amount: null, endTaxYear: null, increase: 'none', increaseRate: null },
+    }),
+    // retiring at 60, the buy-to-let flat is sold in 2032/33 at its projected value (FAT-90)
+    makeScenarioEvent(retireEarly, {
+      eventType: 'property_sale', propertyId: id(13), triggerKind: 'tax_year', triggerValue: 2032,
+      params: { price: null, saleCostsRate: null },
     }),
   ],
   // Ann's SIPP, part crystallised, with its own growth and a charge; Bob's workplace pot on the settings

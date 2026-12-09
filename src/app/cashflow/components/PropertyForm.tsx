@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { PROPERTY_USES, PropertySaveSchema, type Person, type Property, type PropertySave, type PropertyUse } from '@calc/core/cashflow';
-import { Field, InlineForm, Input, NativeSelect } from '../../kit';
+import { Button, Field, InlineForm, Input, NativeSelect } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
 import { fieldErrors, invalid } from '../formHelpers';
@@ -23,6 +23,9 @@ type Fields = {
   purchasePrice: string;
   purchaseDate: string;
   purchaseCosts: string;
+  capitalImprovements: string;
+  /** Periods lived in as the main home (FAT-90); a blank end runs to the sale. */
+  periods: { from: string; to: string }[];
   /** Mortgage interest a year (FAT-80; interim until Phase 4's mortgages). */
   annualFinanceCosts: string;
 };
@@ -46,6 +49,8 @@ function fromRecord(p: Property | undefined, people: Person[], valuationDate: st
     purchasePrice: moneyText(p?.purchasePrice),
     purchaseDate: p?.purchaseDate ?? '',
     purchaseCosts: moneyText(p?.purchaseCosts),
+    capitalImprovements: moneyText(p?.capitalImprovements),
+    periods: (p?.residencePeriods ?? []).map((r) => ({ from: r.fromDate, to: r.toDate ?? '' })),
     annualFinanceCosts: p && p.annualFinanceCosts > 0 ? String(p.annualFinanceCosts) : '',
   };
 }
@@ -70,6 +75,8 @@ function toSave(f: Fields, people: Person[], caseId: string, clientId: string, n
     purchasePrice: parseMoney(f.purchasePrice) ?? null,
     purchaseDate: f.purchaseDate || null,
     purchaseCosts: parseMoney(f.purchaseCosts) ?? null,
+    capitalImprovements: parseMoney(f.capitalImprovements) ?? null,
+    residencePeriods: f.periods.map((r) => ({ fromDate: r.from, toDate: r.to || null })),
     // not for the home: its interest isn't a cost of letting
     annualFinanceCosts: f.propertyUse === 'main_residence' ? 0 : (parseMoney(f.annualFinanceCosts) ?? 0),
     notes,
@@ -104,6 +111,7 @@ export function PropertyForm({ caseId, clientId, valuationDate, people, record, 
     </Field>
   );
   const joint = fields.owner === JOINT;
+  const setPeriod = (i: number, k: 'from' | 'to', v: string) => set('periods', fields.periods.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -164,11 +172,33 @@ export function PropertyForm({ caseId, clientId, valuationDate, people, record, 
         {joint && fields.tenancy === 'in_common' && box('property-share', 'firstShare', `${fullName(people[0])}’s share (%)`, `${fullName(people[1])} owns the rest.`)}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        {box('property-price', 'purchasePrice', 'Purchase price (£, optional)', 'For capital gains tax on a sale, which comes later.')}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {box('property-price', 'purchasePrice', 'Purchase price (£, optional)', 'Needed to work out the gain on a sale. For an inherited property, its value then.')}
         {box('property-bought', 'purchaseDate', 'Purchase date (optional)', undefined, 'date')}
         {box('property-costs', 'purchaseCosts', 'Purchase costs (£, optional)', 'Stamp duty, legal and survey fees.')}
+        {box('property-improvements', 'capitalImprovements', 'Capital improvements (£, optional)', 'Extensions and other improvements, not repairs. Part of the base cost.')}
       </div>
+
+      <fieldset className="space-y-2" aria-describedby="property-periods-hint">
+        <legend className="text-sm font-medium text-ink">Lived in as the main home (optional)</legend>
+        <p id="property-periods-hint" className="text-xs text-ink-muted">
+          For private residence relief on a sale. Leave empty for a main residence lived in throughout. Add any time HMRC treats as lived in
+          (working abroad, up to 4 years working elsewhere in the UK, up to 3 years for any reason). The last 9 months always count.
+        </p>
+        {fields.periods.map((r, i) => (
+          <div key={i} className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]">
+            <Field id={`property-period-from-${i}`} label={`Period ${i + 1}: from`}>
+              <Input id={`property-period-from-${i}`} type="date" value={r.from} onChange={(e) => setPeriod(i, 'from', e.target.value)} />
+            </Field>
+            <Field id={`property-period-to-${i}`} label={`Period ${i + 1}: to`} hint="Blank: to the sale.">
+              <Input id={`property-period-to-${i}`} type="date" value={r.to} onChange={(e) => setPeriod(i, 'to', e.target.value)} />
+            </Field>
+            <Button type="button" size="sm" variant="secondary" onClick={() => set('periods', fields.periods.filter((_, j) => j !== i))} aria-label={`Remove period ${i + 1}`}>Remove</Button>
+          </div>
+        ))}
+        <Button type="button" size="sm" variant="secondary" onClick={() => set('periods', [...fields.periods, { from: '', to: '' }])}>Add a period</Button>
+        {errors.residencePeriods && <p role="alert" className="text-sm text-danger">{errors.residencePeriods}</p>}
+      </fieldset>
 
       {fields.propertyUse !== 'main_residence' && (
         <div className="grid gap-4 sm:grid-cols-3">

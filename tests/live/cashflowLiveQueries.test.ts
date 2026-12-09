@@ -206,6 +206,15 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
       caseId: ID, scenarioId: ID, eventType: 'investment_sale', investmentId: ID2, triggerValue: 2027,
       params: { sell: 'amount', amount: 1, endTaxYear: 2030, increase: 'cpi', increaseRate: null },
     })],
+    ['properties.save (improvements and periods lived in, FAT-90)', () => repo.properties.save(ID, {
+      caseId: ID, clientId: ID, name: 'Live check', propertyUse: 'buy_to_let', value: 1, valueAsAt: '2026-11-01',
+      purchasePrice: 1, purchaseDate: '2010-01-01', purchaseCosts: 1, capitalImprovements: 1, owners: [{ personId: ID, share: 1 }],
+      residencePeriods: [{ fromDate: '2010-01-01', toDate: '2015-01-01' }, { fromDate: '2020-01-01', toDate: null }],
+    })],
+    ['scenarioEvents.save (property sale, FAT-90)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'property_sale', propertyId: ID2, triggerValue: 2030,
+      params: { price: 1, saleCostsRate: 0.015 },
+    })],
     ['incomes.save (rental, a room in the home, as a yield, FAT-78, FAT-79, FAT-163)', () => repo.incomes.save(null, {
       caseId: ID, clientId: ID, personId: null, incomeType: 'rental', amount: 1, frequency: 'monthly', escalationType: 'rental',
       rental: { propertyAssetId: ID2, voidMonths: 1, annualExpenses: 1, rentARoom: true, grossYield: 0.05 },

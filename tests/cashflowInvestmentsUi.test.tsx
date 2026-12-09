@@ -198,11 +198,11 @@ describe('the year drill-down', () => {
     renderCashFlow(`${at}/years/2026`, data({ investments: [inv], scenarioEvents: events }));
     fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
     const table = within(await screen.findByRole('table', { name: 'Income sources' }));
-    expect(table.getByText('Investment sales · capital, not income')).toBeTruthy();
+    expect(table.getByText('Asset sales · capital, not income')).toBeTruthy();
     expect(table.getAllByText('Investment sale')).toHaveLength(2);
     expect(table.getAllByText('Capital gains tax')).toHaveLength(2);
     expect(table.getAllByText('Gain £2,000 (cost £8,000)')).toHaveLength(2);
-    expect(table.getByText('Total from investment sales')).toBeTruthy();
+    expect(table.getByText('Total from asset sales')).toBeTruthy();
     expect(table.getByText('£20,000')).toBeTruthy();
   });
 
@@ -210,12 +210,12 @@ describe('the year drill-down', () => {
     const { inv, events } = jointSale();
     renderCashFlow(at, data({ investments: [inv], scenarioEvents: events }));
     const key = await screen.findByRole('list', { name: 'Key' });
-    expect(within(key).getByText('Investment sales (capital)')).toBeTruthy();
+    expect(within(key).getByText('Asset sales (capital)')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show figures as a table' }));
     const table = within(screen.getByRole('table', { name: 'Cash flow figures' }));
-    expect(table.getByRole('columnheader', { name: 'Investment sales' })).toBeTruthy();
+    expect(table.getByRole('columnheader', { name: 'Asset sales' })).toBeTruthy();
     cleanup();
     renderCashFlow(at, data({ investments: [inv] }));
-    expect(within(await screen.findByRole('list', { name: 'Key' })).queryByText('Investment sales (capital)')).toBeNull();
+    expect(within(await screen.findByRole('list', { name: 'Key' })).queryByText('Asset sales (capital)')).toBeNull();
   });
 });

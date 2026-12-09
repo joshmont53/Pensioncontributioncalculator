@@ -17,7 +17,7 @@ import {
   StudentLoanSaveSchema, StudentLoanSchema, type StudentLoan, type StudentLoanSave,
   AssetOwnershipSchema, AssetSchema, DcPensionDetailsSchema, DcPensionSaveSchema, dcPensionFromRows, type DcPension, type DcPensionSave,
   CashAccountSaveSchema, CashDetailsSchema, cashAccountFromRows, type CashAccount, type CashAccountSave,
-  PropertyDetailsSchema, PropertySaveSchema, propertyFromRows, type Property, type PropertySave,
+  PropertyDetailsSchema, PropertyResidencePeriodRowSchema, PropertySaveSchema, propertyFromRows, type Property, type PropertySave,
   InvestmentDetailsSchema, InvestmentSaveSchema, investmentFromRows, type Investment, type InvestmentSave,
   ScenarioEventSaveSchema, ScenarioEventSchema, type ScenarioEvent, type ScenarioEventSave,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate,
@@ -149,16 +149,19 @@ function toCashAccount(row: Record<string, unknown>): CashAccount {
 }
 
 const PROPERTY_SELECT =
-  '*, asset_ownership!asset_ownership_asset_id_owner_id_fkey(*), property_details!property_details_asset_id_owner_id_fkey(*)';
+  '*, asset_ownership!asset_ownership_asset_id_owner_id_fkey(*), property_details!property_details_asset_id_owner_id_fkey(*), property_residence_periods!property_residence_periods_asset_id_owner_id_fkey(*)';
 
 /** A property asset row with its embedded owners and details, as the combined record (FAT-78). */
 function toProperty(row: Record<string, unknown>): Property {
-  const { asset_ownership: owners, property_details: details, ...asset } = row;
+  const { asset_ownership: owners, property_details: details, property_residence_periods: periods, ...asset } = row;
   const list = (v: unknown) => (Array.isArray(v) ? v : v ? [v] : []) as object[];
   const [d] = list(details);
   const ownerRows = list(owners);
   if (!d || ownerRows.length === 0) throw new RepositoryError('validation', 'A property record is incomplete.');
-  return propertyFromRows(AssetSchema.parse(camelize(asset)), ownerRows.map((o) => AssetOwnershipSchema.parse(camelize(o))), PropertyDetailsSchema.parse(camelize(d)));
+  return propertyFromRows(
+    AssetSchema.parse(camelize(asset)), ownerRows.map((o) => AssetOwnershipSchema.parse(camelize(o))), PropertyDetailsSchema.parse(camelize(d)),
+    list(periods).map((r) => PropertyResidencePeriodRowSchema.parse(camelize(r))),
+  );
 }
 
 const INVESTMENT_SELECT =
@@ -676,7 +679,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
           if (error) throw fromDatabaseError(error);
           return (data ?? []).map((r) => toProperty(r as Record<string, unknown>));
         }),
-      /** Creates (id null) or replaces a property, its owners and its details (every field is saved), in one transaction. */
+      /** Creates (id null) or replaces a property, its owners, its details and its residence periods (every field is saved), in one transaction; its sales are kept. */
       save: (id: string | null, input: PropertySave): Promise<Property> =>
         run(async () => {
           const v = validate(PropertySaveSchema, input);
@@ -684,7 +687,8 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
             p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
             p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.value, valueAsAt: v.valueAsAt, growthRate: v.growthRate, notes: v.notes }) as never,
             p_owners: v.owners.map((o) => snakeize(o)) as never,
-            p_details: snakeize({ propertyUse: v.propertyUse, purchasePrice: v.purchasePrice, purchaseDate: v.purchaseDate, purchaseCosts: v.purchaseCosts, jointTenancy: v.jointTenancy, annualFinanceCosts: v.annualFinanceCosts }) as never,
+            p_details: snakeize({ propertyUse: v.propertyUse, purchasePrice: v.purchasePrice, purchaseDate: v.purchaseDate, purchaseCosts: v.purchaseCosts, capitalImprovements: v.capitalImprovements, jointTenancy: v.jointTenancy, annualFinanceCosts: v.annualFinanceCosts }) as never,
+            p_periods: v.residencePeriods.map((r) => snakeize(r)) as never,
           }));
           const { data, error } = await db.from('assets').select(PROPERTY_SELECT).eq('id', saved.id).single();
           if (error) throw fromDatabaseError(error);

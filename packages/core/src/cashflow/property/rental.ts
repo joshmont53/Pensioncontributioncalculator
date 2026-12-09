@@ -30,7 +30,7 @@ import type { IncomeWithDetails, RentalDetails } from '../schemas/incomes.js';
 import type { Property } from '../schemas/properties.js';
 
 export type PropertyFacts = Pick<Property, 'id' | 'name' | 'propertyUse' | 'value' | 'valueAsAt' | 'growthRate' | 'jointTenancy' | 'owners'>
-  & Partial<Pick<Property, 'annualFinanceCosts'>>;
+  & Partial<Pick<Property, 'annualFinanceCosts' | 'purchasePrice' | 'purchaseDate' | 'purchaseCosts' | 'capitalImprovements' | 'residencePeriods'>>;
 
 export type RentalTerms = Pick<IncomeWithDetails, 'amount' | 'frequency' | 'startTaxYear' | 'endTaxYear' | 'escalationType' | 'escalationRate'> & {
   rental: Pick<RentalDetails, 'propertyAssetId' | 'voidMonths' | 'annualExpenses'> & Partial<Pick<RentalDetails, 'grossYield'>>;
