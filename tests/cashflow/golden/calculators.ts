@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { computeTax, DEFAULT_CONFIG } from '@calc/core';
 import {
-  CASH_ACCOUNT_TYPES, cashAccountAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES, STUDENT_LOAN_PLANS,
+  CASH_ACCOUNT_TYPES, cashAccountAssetId, investmentAssetId, propertyAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES, STUDENT_LOAN_PLANS,
   TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, type ScenarioChoice,
 } from '@calc/core/cashflow';
 import type { GoldenCalculator } from './harness';
@@ -49,6 +49,8 @@ const ProjectionYearInput = z.object({
     smallPotsTaken: z.number().int().min(0).default(0),
     /** Section 24 finance costs brought forward from before the projection (FAT-80). */
     section24FinanceCostsBf: z.number().min(0).default(0),
+    /** Capital losses brought forward from before the projection (FAT-91). */
+    capitalLossesBf: z.number().min(0).default(0),
   })).min(1),
   incomes: z.array(z.object({
     /** Names an employment for workplace pension contributions (FAT-82). */
@@ -81,6 +83,25 @@ const ProjectionYearInput = z.object({
     owners: z.array(z.object({ person: z.string(), share: z.number().gt(0).max(1) })).min(1),
     /** Mortgage interest a year, £ (FAT-80). */
     annualFinanceCosts: z.number().min(0).default(0),
+    /** For capital gains tax on a sale (FAT-90): the purchase, its costs, improvements and the periods lived in as the main home. */
+    purchasePrice: z.number().min(0).nullable().default(null),
+    purchaseDate: z.iso.date().nullable().default(null),
+    purchaseCosts: z.number().min(0).nullable().default(null),
+    capitalImprovements: z.number().min(0).nullable().default(null),
+    residencePeriods: z.array(z.object({ fromDate: z.iso.date(), toDate: z.iso.date().nullable().default(null) })).default([]),
+  })).default([]),
+  /** General investment accounts (FAT-89); `id` names the account for sales. */
+  investments: z.array(z.object({
+    id: z.string().regex(/^[a-z]+$/),
+    value: z.number().min(0),
+    valueAsAt: z.iso.date().nullable().default(null),
+    baseCost: z.number().min(0),
+    /** Null: the investment return setting. */
+    growthRate: z.number().nullable().default(null),
+    annualCharge: z.number().nullable().default(null),
+    yieldRate: z.number().min(0).default(0),
+    incomeTreatment: z.enum(['reinvest', 'distribute']).default('reinvest'),
+    owners: z.array(z.object({ person: z.string(), share: z.number().gt(0).max(1) })).min(1),
   })).default([]),
   /** State Pension records (FAT-63), at most one a person. */
   statePensions: z.array(z.object({
@@ -190,6 +211,10 @@ const ProjectionYearInput = z.object({
     }),
     // a DC withdrawal plan from an age; params as the plan type's schema (the engine reads them)
     ...DC_WITHDRAWAL_TYPES.map((t) => z.object({ type: z.literal(t), dcPension: z.string(), age: z.number().int(), params: z.record(z.string(), z.unknown()).default({}) })),
+    // a sale from an investment (FAT-89) from a tax year; params as InvestmentSaleParamsSchema
+    z.object({ type: z.literal('investment_sale'), investment: z.string(), year: z.number().int(), params: z.record(z.string(), z.unknown()) }),
+    // a property's sale (FAT-90) in a tax year
+    z.object({ type: z.literal('property_sale'), property: z.string(), year: z.number().int(), price: z.number().nullable().default(null), saleCostsRate: z.number().nullable().default(null) }),
   ])).default([]),
 });
 
@@ -250,8 +275,20 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         employerValue: c.employerValue, frequency: c.frequency, startTaxYear: null, endTaxYear: null, escalationType: 'none' as const, escalationRate: null,
       };
     });
+    const investments = v.investments.map(({ owners, ...i }) => ({
+      ...i, name: i.id, wrapper: 'gia' as const, valueAsAt: i.valueAsAt ?? `${start}-06-01`,
+      owners: owners.map((o) => ({ personId: known(`Investment ${i.id}`, o.person), share: o.share })),
+    }));
     const studentLoans = v.studentLoans.map(({ person, ...l }) => ({ ...l, personId: known(`Student loan ${l.id}`, person), balanceAsAt: `${start}-04-05` }));
     const events: ScenarioChoice[] = v.scenarioChoices.map((c, n) => {
+      if (c.type === 'investment_sale') {
+        if (!investments.some((i) => i.id === c.investment)) throw new Error(`Choice ${n + 1}: no investment "${c.investment}"`);
+        return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, investmentId: c.investment, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
+      }
+      if (c.type === 'property_sale') {
+        if (!properties.some((pr) => pr.id === c.property)) throw new Error(`Choice ${n + 1}: no property "${c.property}"`);
+        return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, propertyId: c.property, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: { price: c.price, saleCostsRate: c.saleCostsRate } };
+      }
       if ('dcPension' in c) {
         if (!dcPensions.some((d) => d.id === c.dcPension)) throw new Error(`Choice ${n + 1}: no pot "${c.dcPension}"`);
         return {
@@ -271,14 +308,14 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       {
         caseRecord: { id: 'case', startTaxYear: start, valuationDate: `${start}-06-01` }, people, profiles: v.people.map((p) => ({
           personId: p.key, ageAtDeath: p.ageAtDeath, lsaUsed: p.lsaUsed, lsdbaUsed: p.lsdbaUsed, mpaaTriggeredOn: p.mpaaTriggeredOn, smallPotsTaken: p.smallPotsTaken,
-          section24FinanceCostsBf: p.section24FinanceCostsBf,
+          section24FinanceCostsBf: p.section24FinanceCostsBf, capitalLossesBf: p.capitalLossesBf,
         })), incomes,
-        statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, contributions, studentLoans,
+        statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, contributions, studentLoans,
       },
       { id: 'scenario', caseId: 'case', isBase: events.length === 0, events },
       { overrides: [] },
     );
-    const unread = projection.warnings.filter((w) => /scenario pension choice couldn’t be read|withdrawal plan couldn’t be read/.test(w));
+    const unread = projection.warnings.filter((w) => /couldn’t be read/.test(w));
     if (unread.length) throw new Error(unread.join(' '));
     const y = projection.years.find((x) => x.year === taxYear);
     if (!y) throw new Error(`${taxYear} isn’t in the projection`);
@@ -291,6 +328,7 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       const k = p.personId;
       const it = p.taxDetail?.incomeTax;
       const ni = p.taxDetail?.nationalInsurance;
+      const cgt = p.taxDetail?.capitalGainsTax;
       const band = (name: string) => it?.bands.find((b) => b.band === name)?.tax ?? 0;
       const st = p.taxDetail?.savingsTax;
       const savingsBand = (name: string) => st?.bands.find((b) => b.band === name)?.tax ?? 0;
@@ -392,6 +430,18 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         /** 1 from the tax year the MPAA is triggered (FAT-70). */
         [`${k}.mpaaTriggered`]: p.mpaa ? 1 : 0,
         [`${k}.cashReserve`]: y.assets.find((a) => a.assetId === cashReserveId(k))?.closing ?? 0,
+        /** Capital gains tax (FAT-91): their share of the sales, the gains and losses, and how they were taxed. */
+        [`${k}.saleProceeds`]: (p.capitalGains ?? []).reduce((t, g) => t + g.proceeds, 0),
+        [`${k}.capitalGains`]: cgt?.gains ?? 0,
+        [`${k}.capitalLosses`]: cgt?.losses ?? 0,
+        [`${k}.capitalLossesBroughtForwardUsed`]: cgt?.broughtForwardUsed ?? 0,
+        [`${k}.annualExemptAmountUsed`]: cgt?.exemptUsed ?? 0,
+        [`${k}.taxableGains`]: cgt?.taxableGains ?? 0,
+        [`${k}.cgtBasicRateBandLeft`]: cgt?.basicRateBandLeft ?? 0,
+        [`${k}.cgtBasicRateTax`]: cgt?.basic.tax ?? 0,
+        [`${k}.cgtHigherRateTax`]: cgt?.higher.tax ?? 0,
+        [`${k}.capitalGainsTax`]: p.capitalGainsTax ?? 0,
+        [`${k}.capitalLossesCarriedForward`]: cgt?.lossesCarriedForward ?? 0,
       });
     }
     for (const l of studentLoans) {
@@ -433,6 +483,36 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       const a = y.assets.find((x) => x.assetId === cashAccountAssetId(c.id));
       Object.assign(out, { [`${c.id}.opening`]: a?.opening ?? 0, [`${c.id}.interest`]: a?.growth ?? 0, [`${c.id}.closing`]: a?.closing ?? 0 });
     }
+    for (const i of investments) {
+      const a = y.assets.find((x) => x.assetId === investmentAssetId(i.id));
+      const sales = a?.investment?.sales ?? [];
+      Object.assign(out, {
+        [`${i.id}.opening`]: a?.opening ?? 0,
+        [`${i.id}.sold`]: sales.reduce((t, x) => t + x.sold, 0),
+        /** The section 104 pool's cost the sales took, and their gain (FAT-89). */
+        [`${i.id}.costOfSales`]: sales.reduce((t, x) => t + x.cost, 0),
+        [`${i.id}.gain`]: sales.reduce((t, x) => t + x.gain, 0),
+        [`${i.id}.growth`]: a?.growth ?? 0,
+        [`${i.id}.closing`]: a?.closing ?? 0,
+        [`${i.id}.baseCost`]: a?.investment?.closingCost ?? 0,
+      });
+    }
+    for (const pr of properties) {
+      const sale = y.assets.find((x) => x.assetId === propertyAssetId(pr.id))?.property?.sale;
+      if (!sale) continue;
+      Object.assign(out, {
+        [`${pr.id}.salePrice`]: sale.price,
+        [`${pr.id}.saleCosts`]: sale.saleCosts,
+        [`${pr.id}.netProceeds`]: sale.netProceeds,
+        [`${pr.id}.baseCost`]: sale.cost ?? 0,
+        [`${pr.id}.gainBeforeRelief`]: sale.gainBeforeRelief ?? 0,
+        /** Private residence relief (FAT-90): the share of the gain relieved, as a percentage, and the relief. */
+        [`${pr.id}.prrPercent`]: sale.prr.fraction * 100,
+        [`${pr.id}.privateResidenceRelief`]: sale.relief,
+        [`${pr.id}.gain`]: sale.gain ?? 0,
+      });
+    }
+    out['household.capitalGainsTax'] = y.household.capitalGainsTax;
     out['household.externalIncome'] = y.household.externalIncome;
     out['household.tax'] = y.household.tax;
     /** Spending from household cash; Gift Aid donations are part of it (FAT-83). */

@@ -1,0 +1,95 @@
+{
+  "id": "projection-071",
+  "title": "A loss carried forward: £25,000 loss in 2026/27 used against a £20,000 gain in 2027/28, only down to the exempt amount",
+  "phase": "3h",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1960-06-15"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "other_taxable",
+        "amount": 30000
+      }
+    ],
+    "investments": [
+      {
+        "id": "fund",
+        "value": 20000,
+        "baseCost": 45000,
+        "growthRate": 0,
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ]
+      },
+      {
+        "id": "shares",
+        "value": 50000,
+        "baseCost": 30000,
+        "growthRate": 0,
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ]
+      }
+    ],
+    "scenarioChoices": [
+      {
+        "type": "investment_sale",
+        "investment": "fund",
+        "year": 2026,
+        "params": {
+          "sell": "all",
+          "amount": null,
+          "endTaxYear": null,
+          "increase": "none",
+          "increaseRate": null
+        }
+      },
+      {
+        "type": "investment_sale",
+        "investment": "shares",
+        "year": 2027,
+        "params": {
+          "sell": "all",
+          "amount": null,
+          "endTaxYear": null,
+          "increase": "none",
+          "increaseRate": null
+        }
+      }
+    ]
+  },
+  "expected": {
+    "shares.sold": 50000,
+    "shares.costOfSales": 30000,
+    "shares.gain": 20000,
+    "ann.capitalGains": 20000,
+    "ann.capitalLosses": 0,
+    "ann.capitalLossesBroughtForwardUsed": 17000,
+    "ann.annualExemptAmountUsed": 3000,
+    "ann.taxableGains": 0,
+    "ann.capitalGainsTax": 0,
+    "ann.capitalLossesCarriedForward": 8000
+  },
+  "workings": [
+    "2026/27: the fund is sold in full for £20,000 against a £45,000 cost: a £25,000 allowable loss, with no gains to set it against, so it's carried forward.",
+    "2027/28: the shares are sold in full for £50,000 against £30,000: a £20,000 gain.",
+    "Losses brought forward come off only down to the annual exempt amount (TCGA 1992 s2(2)(b), s3(5)): £20,000 − £3,000 = £17,000 used. The £3,000 exempt amount takes the rest. Nothing taxable; no CGT.",
+    "Carried forward: £25,000 − £17,000 = £8,000."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md. Income tax 2026/27 and 2027/28: personal allowance £12,570, basic rate band £37,700 at 20%, higher rate 40%. Class 1 primary: £12,570 to £50,270 at 8%, 2% above. Capital gains tax (TCGA 1992 ss1H, 2, 3, 4; HMRC HS284 and CG21500+): annual exempt amount £3,000; 18% within the basic rate band left after taxable income, 24% above; this year's losses come off in full, losses brought forward only down to the annual exempt amount (s2(2), s3(5)). Rules agreed with the adviser for FAT-89 to FAT-91 (9 Dec 2026).",
+  "signedOff": null
+}
