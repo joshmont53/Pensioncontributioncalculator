@@ -28,6 +28,7 @@ export * from './schemas/cashAccounts.js';
 export * from './schemas/properties.js';
 export * from './schemas/investments.js';
 export * from './schemas/bonds.js';
+export * from './schemas/subscriptionLots.js';
 export * from './schemas/scenarioEvents.js';
 export * from './schemas/contributions.js';
 export * from './schemas/studentLoans.js';

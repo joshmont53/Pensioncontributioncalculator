@@ -20,6 +20,11 @@ import type { Asset, AssetOwnership } from './dcPensions.js';
 // isn't dividend income and a sale makes no capital gain, so there's no base
 // cost (it's saved as 0). Cash ISAs are cash accounts (FAT-73); bonds have their
 // own records (FAT-93).
+//
+// FAT-98: VCT, EIS and SEIS holdings (wrappers vct, eis, seis) have one owner,
+// as the relief is the subscriber's. Their existing subscriptions are lots
+// (subscription_lots), each with its cost and holding clock, so there's no
+// base cost here (saved as 0); new subscriptions are scenario events.
 
 const MAX_MONEY = 999_999_999_999.99; // not-config: numeric(14,2) column
 export const INVESTMENT_GROWTH_LIMIT = 0.2; // not-config(not a tax figure): input limit (assets.growth_rate check)
@@ -28,14 +33,21 @@ export const INVESTMENT_YIELD_LIMIT = 0.2; // not-config(not a tax figure): inpu
 /** Shares are stored to 6 decimal places (numeric(7,6)). */
 const SHARE_TOLERANCE = 0.0000005; // not-config: half the smallest stored share
 
-/** The tax wrappers: general investment accounts (FAT-89), stocks and shares ISAs (FAT-167) and Lifetime ISAs (FAT-97). */
-export const INVESTMENT_WRAPPERS = ['gia', 'isa', 'lisa'] as const;
+/** The tax wrappers: general investment accounts (FAT-89), stocks and shares ISAs (FAT-167), Lifetime ISAs (FAT-97), and VCT, EIS and SEIS holdings (FAT-98). */
+export const INVESTMENT_WRAPPERS = ['gia', 'isa', 'lisa', 'vct', 'eis', 'seis'] as const;
 export type InvestmentWrapper = (typeof INVESTMENT_WRAPPERS)[number];
-export const INVESTMENT_WRAPPER_LABELS: Record<InvestmentWrapper, string> = { gia: 'General investment account', isa: 'Stocks and shares ISA', lisa: 'Lifetime ISA' };
+export const INVESTMENT_WRAPPER_LABELS: Record<InvestmentWrapper, string> = {
+  gia: 'General investment account', isa: 'Stocks and shares ISA', lisa: 'Lifetime ISA', vct: 'VCT', eis: 'EIS', seis: 'SEIS',
+};
+/** The venture capital schemes (FAT-98): income tax relief on subscriptions, each with its own holding clock. */
+export type VentureWrapper = 'vct' | 'eis' | 'seis';
+export const isVentureWrapper = (w: InvestmentWrapper): w is VentureWrapper => w === 'vct' || w === 'eis' || w === 'seis';
 /** Tax-free wrappers: no tax on the income, no capital gain on a sale, so no base cost. */
 export const isTaxFreeWrapper = (w: InvestmentWrapper) => w === 'isa' || w === 'lisa';
-/** Wrappers held by one person only (ISAs). */
-export const isOneOwnerWrapper = (w: InvestmentWrapper) => w === 'isa' || w === 'lisa';
+/** Wrappers held by one person only: ISAs, and VCT, EIS and SEIS holdings (the relief is the subscriber's). */
+export const isOneOwnerWrapper = (w: InvestmentWrapper) => w === 'isa' || w === 'lisa' || isVentureWrapper(w);
+/** Wrappers with no base cost to enter: tax-free ones, and venture capital holdings, whose lots carry the cost. */
+export const hasNoBaseCost = (w: InvestmentWrapper) => isTaxFreeWrapper(w) || isVentureWrapper(w);
 /** What happens to the yield: kept in the account, or paid out to the owners. */
 export const INCOME_TREATMENTS = ['reinvest', 'distribute'] as const;
 export type IncomeTreatment = (typeof INCOME_TREATMENTS)[number];
@@ -115,10 +127,10 @@ export const InvestmentSaveSchema = z
     const total = v.owners.reduce((t, o) => t + o.share, 0);
     if (v.owners.length > 0 && Math.abs(total - 1) > SHARE_TOLERANCE) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'The shares must add up to 100%' });
     if (new Set(v.owners.map((o) => o.personId)).size !== v.owners.length) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'Each owner can only be listed once' });
-    if (isOneOwnerWrapper(v.wrapper) && v.owners.length > 1) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'An ISA has one owner' });
-    if (!isTaxFreeWrapper(v.wrapper) && v.baseCost == null) ctx.addIssue({ code: 'custom', path: ['baseCost'], message: 'Enter the base cost' });
+    if (isOneOwnerWrapper(v.wrapper) && v.owners.length > 1) ctx.addIssue({ code: 'custom', path: ['owners'], message: isVentureWrapper(v.wrapper) ? 'This account has one owner' : 'An ISA has one owner' });
+    if (!hasNoBaseCost(v.wrapper) && v.baseCost == null) ctx.addIssue({ code: 'custom', path: ['baseCost'], message: 'Enter the base cost' });
   })
-  .transform((v) => ({ ...v, baseCost: isTaxFreeWrapper(v.wrapper) ? 0 : v.baseCost! }));
+  .transform((v) => ({ ...v, baseCost: hasNoBaseCost(v.wrapper) ? 0 : v.baseCost! }));
 export type InvestmentSave = z.input<typeof InvestmentSaveSchema>;
 
 /** The combined record from its rows. */

@@ -21,7 +21,7 @@ const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; /
 /** The date of someone's birthday in a given year (29 February → 1 March in non-leap years), as UTC ms. */
 export function birthdayIn(dateOfBirth: string, year: number): number {
   const [, m, d] = parse(dateOfBirth);
-  return m === 2 && d === 29 && !isLeap(year) ? utc(year, 3, 1) : utc(year, m, d); // not-config: 29 February moves to 1 March
+  return m === 2 && d === 29 && !isLeap(year) ? utc(year, 3, 1) : utc(year, m, d); // not-config(not a tax figure): 29 February moves to 1 March
 }
 
 /** Age in years with a fraction: whole years, plus the share of the current birthday-year gone. */

@@ -35,7 +35,7 @@ import { STUDENT_LOAN_CUTOFF, STUDENT_LOAN_PLAN_LABELS, type StudentLoanPlan } f
 import { studentLoanRepayments, type StudentLoanFacts, type StudentLoanIncome, type StudentLoanSettings, type StudentLoanYear } from './repayment.js';
 
 /** Months of a tax year before the rates change on 1 September (April to August). */
-const MONTHS_BEFORE_SEPTEMBER = 5; // not-config: calendar (6 April to 31 August), agreed with the user
+const MONTHS_BEFORE_SEPTEMBER = 5; // not-config(not a tax figure): calendar (6 April to 31 August), agreed with the user
 const MONTHS = 12; // not-config: months in a year
 
 /** The rates set on one 1 September. */
@@ -180,12 +180,12 @@ export interface StudentLoansForYear {
   states: Map<string, StudentLoanState>;
 }
 
-const day = (iso: string) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))); // not-config: positions in an ISO date (YYYY-MM-DD)
+const day = (iso: string) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))); // not-config(not a tax figure): positions in an ISO date (YYYY-MM-DD)
 const MS_PER_DAY = 86_400_000; // not-config: milliseconds in a day
 
 /** A birthday at `age` (born 29 February: 1 March in other years). */
 function birthday(dateOfBirth: string, age: number): string {
-  const d = new Date(Date.UTC(Number(dateOfBirth.slice(0, 4)) + age, Number(dateOfBirth.slice(5, 7)) - 1, Number(dateOfBirth.slice(8, 10)))); // not-config: positions in an ISO date (YYYY-MM-DD)
+  const d = new Date(Date.UTC(Number(dateOfBirth.slice(0, 4)) + age, Number(dateOfBirth.slice(5, 7)) - 1, Number(dateOfBirth.slice(8, 10)))); // not-config(not a tax figure): positions in an ISO date (YYYY-MM-DD)
   return d.toISOString().slice(0, 10); // not-config: length of an ISO date (YYYY-MM-DD)
 }
 

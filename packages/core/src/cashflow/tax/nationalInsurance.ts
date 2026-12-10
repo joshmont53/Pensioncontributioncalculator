@@ -122,7 +122,7 @@ export function statePensionAgeNote(date: string, year: number, employed: boolea
 }
 
 const DAY = 86_400_000; // not-config: milliseconds in a day
-const TAX_YEAR_START_MONTH = 3; // not-config: April (0-based month), the tax year starts 6 April
+const TAX_YEAR_START_MONTH = 3; // not-config(not a tax figure): April (0-based month), the tax year starts 6 April
 const TAX_YEAR_START_DAY = 6; // not-config: the tax year starts 6 April
 const WEEKS_IN_ANNUAL_MAXIMUM = 53; // not-config: SSCR 2001 reg 21, step 1
 const WEEKS_IN_YEAR = 52; // not-config: weekly thresholds are the annual ones over 52, rounded up to £1 as published

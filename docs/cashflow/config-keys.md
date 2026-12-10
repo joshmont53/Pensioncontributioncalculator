@@ -4,7 +4,7 @@
 
 Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
 
-133 settings.
+136 settings.
 
 ## Economic assumptions
 
@@ -184,6 +184,9 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | `ventureCapital.seisLimit` | SEIS annual limit | £ a year | £0 to £100,000,000 | yes | Phase 3j: venture capital relief |
 | `ventureCapital.vctRate` | VCT income tax relief | rate | 0% to 100% |  | Phase 3j: venture capital relief |
 | `ventureCapital.vctLimit` | VCT annual limit | £ a year | £0 to £100,000,000 | yes | Phase 3j: venture capital relief |
+| `ventureCapital.vctHoldingYears` | VCT minimum holding period | years | 1 year to 100 years, whole |  | Phase 3j: venture capital relief |
+| `ventureCapital.eisHoldingYears` | EIS minimum holding period | years | 1 year to 100 years, whole |  | Phase 3j: venture capital relief |
+| `ventureCapital.seisHoldingYears` | SEIS minimum holding period | years | 1 year to 100 years, whole |  | Phase 3j: venture capital relief |
 
 ### Investment bonds
 

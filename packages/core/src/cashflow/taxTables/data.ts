@@ -529,6 +529,18 @@ export const TAX_TABLE = {
     group: 'Venture capital schemes', label: 'VCT annual limit', unit: 'gbp', knownTo: 2026, projection: flat,
     segments: [seg(2026, 200000, L, 'ventureCapital')],
   },
+  'ventureCapital.vctHoldingYears': {
+    group: 'Venture capital schemes', label: 'VCT minimum holding period', unit: 'years', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 5, L, 'ventureCapital', 'Relief is withdrawn on shares sold sooner')],
+  },
+  'ventureCapital.eisHoldingYears': {
+    group: 'Venture capital schemes', label: 'EIS minimum holding period', unit: 'years', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 3, L, 'ventureCapital', 'Relief is withdrawn on shares sold sooner, and the gain is chargeable')],
+  },
+  'ventureCapital.seisHoldingYears': {
+    group: 'Venture capital schemes', label: 'SEIS minimum holding period', unit: 'years', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 3, L, 'ventureCapital', 'Relief is withdrawn on shares sold sooner, and the gain is chargeable')],
+  },
 
   // ---------------------------------------------------------------- investment bonds (FAT-93)
   'bonds.allowanceRate': {
