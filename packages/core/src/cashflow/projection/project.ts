@@ -811,8 +811,11 @@ function bondGainsTaxText(b: BondGainsTaxResult): string {
   const text = [
     `${formatMoney(b.gains)} of chargeable event gains, savings income taxed as the highest part of income (ITTOIA 2005 s465A, ITA 2007 s1012)${parts.length > 0 ? `: ${parts.join(', ')}` : ''}, ${formatMoney(s.tax)} of tax.`,
     t.relief > 0
-      ? `Top-slicing relief ${formatMoney(t.relief)} (ss535-537): the tax on the gains less ${percent(t.rate)} of them is ${formatMoney(t.totalLiability)}; on the annual equivalent of ${formatMoney(t.annualEquivalent)} (each gain over its complete years), ${formatMoney(t.slice.tax - t.rate * t.annualEquivalent)}, × ${formatMoney(b.gains)} ÷ ${formatMoney(t.annualEquivalent)} = ${formatMoney(t.relievedLiability)}.`
-      : 'No top-slicing relief: the slice is taxed no lower than the whole.',
+      ? `Top-slicing relief ${formatMoney(t.relief)} (ss535-537): the tax on the gains less ${percent(t.rate)} of them is ${formatMoney(t.totalLiability)}; on the annual equivalent of ${formatMoney(t.annualEquivalent)} (each gain over its complete years), ${formatMoney(t.slice.tax - t.rate * t.annualEquivalent)}, × ${formatMoney(b.gains)} ÷ ${formatMoney(t.annualEquivalent)} = ${formatMoney(t.relievedLiability)}`
+        + `${t.relief < t.worked - 0.005 ? `; the difference, ${formatMoney(t.worked)}, is capped at the tax on the gains less the tax treated as paid on them, so it doesn’t reach the tax on other income` : ''}.` // not-config(not a tax figure): half a penny
+      : t.worked > 0
+        ? 'No top-slicing relief: the tax treated as paid already covers the tax on the gains, and the relief doesn’t reach the tax on other income.'
+        : 'No top-slicing relief: the slice is taxed no lower than the whole.',
     b.deficiency && b.deficiency.relief > 0
       ? `Deficiency relief ${formatMoney(b.deficiency.relief)} (s539): ${b.deficiency.parts.map((x) => `${formatMoney(x.amount)} of ${x.what} at ${percent(x.to)} instead of ${percent(x.from)}`).join(', ')}.`
       : '',

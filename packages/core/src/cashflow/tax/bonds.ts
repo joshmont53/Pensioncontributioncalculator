@@ -15,7 +15,9 @@
 //      annual equivalent (AE)  = Σ each gain ÷ its N (complete years; at least 1)
 //      relieved liability (RL) = (tax on AE as the highest part, with the personal allowance worked out as if the gains
 //                                 were AE − savings basic rate × AE) × total gains ÷ AE
-//      relief                  = TL − RL, if more than nothing
+//      relief                  = TL − RL, if more than nothing, but never more than the tax on the gains less the tax
+//                                treated as paid on them (agreed with the adviser, 10 Dec 2026: the relief never reaches
+//                                the tax on other income; RL can be below nil where the slice falls in nil bands)
 //    The savings basic rate comes off both, offshore too (IPTM3830). Gift Aid is ignored in both (s535(7)); the
 //    allowance goes against other income first (s535(8)). The starting rate and the savings allowance are worked out
 //    again with the slice (IPTM3820). With one gain, total gains ÷ AE is N, as in s536.
@@ -102,6 +104,9 @@ export interface TopSlicingResult {
   relievedLiability: number;
   /** The savings basic rate used for the tax treated as paid. */
   rate: number;
+  /** TL − RL (if more than nil), and the most relief can be: the tax on the gains less the tax treated as paid on them. */
+  worked: number;
+  limit: number;
   relief: number;
 }
 
@@ -154,7 +159,11 @@ export function topSlicingRelief(gains: readonly BondGainForTax[], forRelief: Bo
   const sliced = forRelief(annualEquivalent);
   const slice = gainsSliceTax(annualEquivalent, sliced.stacked, sliced.settings, ss);
   const relievedLiability = annualEquivalent > 0 ? (slice.tax - rate * annualEquivalent) * total / annualEquivalent : 0;
-  return { totalLiability, taxOnGains, annualEquivalent, slice, relievedLiability, rate, relief: Math.max(0, totalLiability - relievedLiability) };
+  // never more than the tax on the gains less the tax treated as paid on them (agreed with the adviser, 10 Dec 2026):
+  // the relief doesn't reach the tax on other income
+  const limit = Math.max(0, taxOnGains - rate * gains.filter((g) => g.onshore).reduce((t, g) => t + g.gain, 0));
+  const worked = Math.max(0, totalLiability - relievedLiability);
+  return { totalLiability, taxOnGains, annualEquivalent, slice, relievedLiability, rate, worked, limit, relief: Math.min(worked, limit) };
 }
 
 /** Deficiency relief (s539): `deficiency` of the income at the higher rates is taxed at the lower rate beside each instead, the biggest saving first. */
@@ -188,7 +197,7 @@ export function bondGainsTax(input: BondGainsTaxInput): BondGainsTaxResult {
   const slice = gainsSliceTax(gains, actual.stacked, actual.settings, ss);
   const topSlicing = gains > 0
     ? topSlicingRelief(input.gains, input.forRelief, ss)
-    : { totalLiability: 0, taxOnGains: 0, annualEquivalent: 0, slice, relievedLiability: 0, rate: ss.basicRate, relief: 0 };
+    : { totalLiability: 0, taxOnGains: 0, annualEquivalent: 0, slice, relievedLiability: 0, rate: ss.basicRate, worked: 0, limit: 0, relief: 0 };
   const deficiency = input.deficiency > 0 ? deficiencyRelief(input.deficiency, actual.stacked, slice, actual.settings, actual.property, ss, input.dividends) : null;
   // Step 6 reductions, then the tax treated as paid, never below nil
   const liability = actual.charged + slice.tax;

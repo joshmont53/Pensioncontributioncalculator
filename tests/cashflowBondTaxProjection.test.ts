@@ -72,17 +72,18 @@ describe('bond gains in the owner’s income tax', () => {
     // the gain from £39,930 (higher rate): £500 savings allowance, £69,500 at 44%
     expect(b.slice.tax).toBeCloseTo(30_580, 6);
     // TL = £30,580 − £16,800 = £13,780; the slice (£4,117.65, full allowance back) £1,000 savings allowance, £3,117.65 at
-    // 24%: RL = (£748.24 − £988.24) × 17 = −£4,080; relief £17,860
+    // 24%: RL = (£748.24 − £988.24) × 17 = −£4,080; TL − RL £17,860, but no more than £30,580 − £16,800 = £13,780
     expect(b.topSlicing.totalLiability).toBeCloseTo(13_780, 6);
     expect(b.topSlicing.relievedLiability).toBeCloseTo(-4_080, 6);
-    expect(b.topSlicing.relief).toBeCloseTo(17_860, 6);
-    // £8,432 + £30,580 − £17,860 = £21,152, less £16,800 treated as paid: £4,352
+    expect(b.topSlicing.worked).toBeCloseTo(17_860, 6);
+    expect(b.topSlicing.relief).toBeCloseTo(13_780, 6);
+    // £8,432 + £30,580 − £13,780 − £16,800 treated as paid: £8,432; the gain adds nothing to the tax with the allowance tapered
     expect(b.taxTreatedAsPaid).toMatchObject({ rate: 0.24, amount: 16_800, used: 16_800 });
-    expect(b.totalIncomeTax).toBeCloseTo(4_352, 6);
-    expect(b.tax).toBeCloseTo(4_352 - 8_432, 6);
-    // in the year's tax, beside NI: the same pay without the surrender has £6,486 of income tax
+    expect(b.totalIncomeTax).toBeCloseTo(8_432, 6);
+    expect(b.tax).toBeCloseTo(0, 6);
+    // in the year's tax, beside NI: the same pay without the surrender has £6,486 of income tax (the gain costs the allowance lost)
     const without = ann28(run([bond()], [salary(45_000)]));
-    expect(ann28(p).tax - without.tax).toBeCloseTo(4_352 - 6_486, 6);
+    expect(ann28(p).tax - without.tax).toBeCloseTo(8_432 - 6_486, 6);
   });
 
   it('no gains, no bond tax', () => {

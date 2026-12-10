@@ -93,19 +93,31 @@ describe('beyond the examples', () => {
     expect(r.tax).toBeCloseTo(18_846 - 4_616, 9);
   });
 
-  it('a basic rate taxpayer: the savings allowance on each slice gives relief beyond the tax on the gain (for adviser sign-off)', () => {
+  it('a basic rate taxpayer: the relief never reaches the tax on other income (agreed with the adviser, 10 Dec 2026)', () => {
     // £20,000 of pay (£1,486 tax), a £10,000 onshore gain over 10 years: £1,000 in the savings allowance, £9,000 at 20%
     const r = tax({ employment: 20_000 }, [{ gain: 10_000, years: 10, onshore: true }]);
     expect(r.slice.personalSavingsAllowance).toMatchObject({ tier: 'basic', amount: 1_000 });
     expect(r.slice.tax).toBeCloseTo(1_800, 9);
-    // TL = £1,800 − £2,000 = −£200; each £1,000 slice is in the savings allowance: RL = (£0 − £200) × 10 = −£2,000;
-    // relief £1,800 (IPTM3820: relief can come from the savings allowance alone; s535(2): a reduction or repayment)
+    // TL = £1,800 − £2,000 = −£200; each £1,000 slice is in the savings allowance: RL = −£2,000; TL − RL = £1,800, but
+    // the tax on the gain (£1,800) less the £2,000 treated as paid leaves nothing to relieve
     expect(r.topSlicing.totalLiability).toBeCloseTo(-200, 9);
     expect(r.topSlicing.relievedLiability).toBeCloseTo(-2_000, 9);
-    expect(r.topSlicing.relief).toBeCloseTo(1_800, 9);
-    // the £2,000 treated as paid then covers the tax on the pay, down to nil (it isn't repaid)
-    expect(r.taxTreatedAsPaid.used).toBeCloseTo(1_486, 9);
-    expect(r.totalIncomeTax).toBe(0);
+    expect(r.topSlicing.worked).toBeCloseTo(1_800, 9);
+    expect(r.topSlicing.limit).toBe(0);
+    expect(r.topSlicing.relief).toBe(0);
+    // the £2,000 treated as paid covers the £1,800 on the gain and £200 of the tax on pay
+    expect(r.taxTreatedAsPaid.used).toBeCloseTo(2_000, 9);
+    expect(r.totalIncomeTax).toBeCloseTo(1_286, 9);
+  });
+
+  it('offshore, the slice in the allowance: relief up to the whole tax on the gain, not beyond', () => {
+    // no other income; £30,000 offshore gain over 10 years: £12,570 allowance, £5,000 starting rate, £1,000 savings allowance, £11,430 at 20%
+    const r = tax({}, [{ gain: 30_000, years: 10, onshore: false }]);
+    expect(r.slice.tax).toBeCloseTo(2_286, 9);
+    // TL = £2,286 − £6,000 (the notional basic rate) = −£3,714; the £3,000 slice is in the allowance: RL = −£6,000; TL − RL = £2,286
+    expect(r.topSlicing.worked).toBeCloseTo(2_286, 9);
+    expect(r.topSlicing.limit).toBeCloseTo(2_286, 9);
+    expect(r.totalIncomeTax).toBeCloseTo(0, 9);
   });
 
   it('the tax treated as paid isn’t repayable', () => {

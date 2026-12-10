@@ -1008,14 +1008,16 @@ function BondGainsSection({ b, money }: { b: BondGainsTaxResult; money: (v: numb
       <Row label="Tax on the gains" kind="total" value={money(s.tax)} />
       <Row
         label="Top-slicing relief"
-        note={t.relief > 0 ? `annual equivalent ${money(t.annualEquivalent)} (each gain over its complete years); ITTOIA 2005 ss535-537` : 'none: the slice is taxed no lower than the whole'}
+        note={t.relief > 0
+          ? `annual equivalent ${money(t.annualEquivalent)} (each gain over its complete years)${t.relief < t.worked - 0.005 ? '; capped at the tax on the gains, less any tax treated as paid' : ''}; ITTOIA 2005 ss535-537` /* not-config(not a tax figure): half a penny */
+          : t.worked > 0 ? 'none: the tax treated as paid already covers the tax on the gains' : 'none: the slice is taxed no lower than the whole'}
         dim={t.relief === 0} value={t.relief > 0 ? minus(t.relief) : '—'}
       />
       {b.deficiency && b.deficiency.relief > 0 && <Row label="Deficiency relief" note={`${money(b.deficiency.deficiency)} loss on a surrender; s539`} value={minus(b.deficiency.relief)} />}
       {b.taxTreatedAsPaid.amount > 0
         ? <Row label={`Tax treated as paid (${formatRate(b.taxTreatedAsPaid.rate)})`} note={`onshore gains ${money(b.onshoreGains)}${b.taxTreatedAsPaid.used < b.taxTreatedAsPaid.amount - 0.005 ? `; ${money(b.taxTreatedAsPaid.used)} used, the rest isn’t repayable` : ''}; s530`} value={minus(b.taxTreatedAsPaid.used)} /> /* not-config(not a tax figure): half a penny */
         : <Row label="No tax treated as paid" note="offshore bonds only" dim value="—" />}
-      <Row label="Income tax from the gains" kind="total" note={b.tax < 0 ? 'the reliefs reach the tax on other income too' : undefined} value={b.tax < 0 ? minus(-b.tax) : money(b.tax)} />
+      <Row label="Income tax from the gains" kind="total" note={b.tax < 0 ? 'the tax treated as paid is more than the tax on the gains; the rest comes off other tax' : undefined} value={b.tax < 0 ? minus(-b.tax) : money(b.tax)} />
     </>
   );
 }
