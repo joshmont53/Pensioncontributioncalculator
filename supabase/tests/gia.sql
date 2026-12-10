@@ -143,7 +143,7 @@ begin
       jsonb_build_array(jsonb_build_object('person_id', ann, 'share', 1)), '{}'::jsonb);
     raise exception 'FAIL: no base cost';
   exception when not_null_violation then null; end;
-  begin update public.investment_details set wrapper = 'isa' where asset_id = gia.id; raise exception 'FAIL: an ISA wrapper (Phase 5)';
+  begin update public.investment_details set wrapper = 'unknown' where asset_id = gia.id; raise exception 'FAIL: an unknown wrapper';
   exception when check_violation then null; end;
   begin update public.investment_details set base_cost = -1 where asset_id = gia.id; raise exception 'FAIL: negative base cost';
   exception when check_violation then null; end;

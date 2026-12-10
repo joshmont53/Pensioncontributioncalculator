@@ -1,0 +1,58 @@
+{
+  "id": "projection-075",
+  "title": "Stocks and shares ISA: £60,000 sold from £100,000 and a 2% yield paid out, on a £40,000 salary: no capital gains tax, no tax on the yield",
+  "phase": "3j",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [{ "key": "ann", "dateOfBirth": "1970-06-15" }],
+    "incomes": [{ "person": "ann", "type": "employment", "amount": 40000 }],
+    "investments": [
+      {
+        "id": "isa",
+        "wrapper": "isa",
+        "value": 100000,
+        "growthRate": 0.05,
+        "yieldRate": 0.02,
+        "incomeTreatment": "distribute",
+        "owners": [{ "person": "ann", "share": 1 }]
+      }
+    ],
+    "scenarioChoices": [
+      {
+        "type": "investment_sale",
+        "investment": "isa",
+        "year": 2026,
+        "params": { "sell": "amount", "amount": 60000, "endTaxYear": null, "increase": "none", "increaseRate": null }
+      }
+    ]
+  },
+  "expected": {
+    "isa.opening": 100000,
+    "isa.sold": 60000,
+    "isa.costOfSales": 0,
+    "isa.gain": 0,
+    "isa.growth": 2000,
+    "isa.closing": 41200,
+    "isa.baseCost": 0,
+    "ann.isaSaleProceeds": 60000,
+    "ann.saleProceeds": 0,
+    "ann.capitalGains": 0,
+    "ann.capitalGainsTax": 0,
+    "ann.isaIncome": 800,
+    "ann.dividends": 0,
+    "ann.dividendTax": 0,
+    "ann.incomeTax": 5486,
+    "ann.nationalInsurance": 2194.4,
+    "ann.totalTax": 7680.4,
+    "household.capitalGainsTax": 0
+  },
+  "workings": [
+    "The sale is at the start of the year, from the value entered: £60,000 out of £100,000. In an ISA there is no capital gain (TCGA 1992 s151; ISA Regulations 1998 reg 34), so nothing goes into the capital gains computation and there is no base cost to track.",
+    "The £40,000 left grows 5%: £2,000 (a total return, the yield being part of it). The 2% yield, £800, is paid out to Ann: closing £40,000 + £2,000 − £800 = £41,200.",
+    "The £800 is tax-free (ITTOIA 2005 s694; ISA Regulations 1998 reg 22): it isn't dividend income and uses none of the dividend allowance.",
+    "Income: £40,000 − £12,570 = £27,430 at 20% = £5,486. NI (£40,000 − £12,570) × 8% = £2,194.40. Total tax £7,680.40, the same as with no ISA at all. Compare projection-067, the same sale from a GIA, which pays £7,303.80 of CGT."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md. Income tax 2026/27: personal allowance £12,570, basic rate band £37,700 at 20%. Class 1 primary: £12,570 to £50,270 at 8%. ISA income and gains are exempt (ITTOIA 2005 ss694-701; TCGA 1992 s151; Individual Savings Account Regulations 1998, SI 1998/1870). Growth and yield arithmetic as for a GIA (FAT-89).",
+  "signedOff": null
+}

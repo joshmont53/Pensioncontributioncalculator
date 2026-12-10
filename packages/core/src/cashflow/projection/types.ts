@@ -47,6 +47,8 @@ export interface PersonYear {
   /** Their share of each sale this year, from an investment (FAT-89) or of a property (FAT-90), with its gain or loss. */
   /** Their share of bond withdrawals this year (FAT-93): capital, paid into their cash reserve. */
   bondWithdrawals?: BondWithdrawalShare[];
+  /** Their share of this year's sales from stocks and shares ISAs (FAT-167): capital, tax-free. */
+  isaSales?: IsaSaleShare[];
   /** Their share of this year's investment bond chargeable event gains (FAT-94); taxed as savings income from FAT-95. */
   bondGains?: BondGainShare[];
   capitalGains?: CapitalGainYear[];
@@ -63,6 +65,14 @@ export interface BondWithdrawalShare {
   assetId: string;
   /** The withdrawal plan. */
   withdrawalId: string;
+  amount: number;
+}
+
+/** A person's share of a sale from a stocks and shares ISA (FAT-167): tax-free capital, into their cash reserve. */
+export interface IsaSaleShare {
+  investmentId: string;
+  assetId: string;
+  saleId: string;
   amount: number;
 }
 

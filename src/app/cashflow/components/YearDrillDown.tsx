@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent, type BondGainsTaxResult } from '@calc/core/cashflow';
+import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent, type BondGainsTaxResult, INVESTMENT_WRAPPER_LABELS } from '@calc/core/cashflow';
 import { agesText, assetActiveInYear, bondWithdrawalRows, capitalSourceNote, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type BondWithdrawalRow, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
 import { BOND_WRAPPER_LABELS, bondAllowanceTracker, bondEncashmentRows } from '../bonds';
 import { PROPERTY_USE_LABELS } from '../properties';
@@ -396,21 +396,24 @@ function InvestmentCard({ asset: a, name, money }: { asset: AssetYear; name: (id
   const owners = v.owners.length === 1 ? name(v.owners[0].personId) : `Joint: ${v.owners.map((o) => `${name(o.personId)} ${formatRate(Number(o.share.toFixed(6)))}`).join(', ')}`;
   const sold = v.sales.filter((x) => x.sold > 0);
   const deathOut = a.transfersOut - sold.reduce((t, x) => t + x.sold, 0);
+  const isa = v.wrapper === 'isa';
   return (
-    <Card title={`${a.label} (general investment account)`}>
+    <Card title={`${a.label} (${INVESTMENT_WRAPPER_LABELS[v.wrapper].replace(/^./, (c) => c.toLowerCase())})`}>
       <Row label="Start of year" value={money(a.opening)} />
       {sold.map((x, k) => (
-        <Row key={x.saleId} label={sold.length > 1 ? `Sold (${k + 1})` : 'Sold'} note={`start of year; cost ${money(x.cost)}, ${x.gain < 0 ? 'loss' : 'gain'} ${money(Math.abs(x.gain))}`} value={`-${money(x.sold)}`} valueColor={BAD} />
+        <Row key={x.saleId} label={sold.length > 1 ? `Sold (${k + 1})` : 'Sold'} note={isa ? 'start of year; tax-free, no capital gain' : `start of year; cost ${money(x.cost)}, ${x.gain < 0 ? 'loss' : 'gain'} ${money(Math.abs(x.gain))}`} value={`-${money(x.sold)}`} valueColor={BAD} />
       ))}
       <Row label="Growth" note={`${formatRate(v.growthRate)}${v.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}, the ${formatRate(v.yieldRate)} yield included`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
       {a.charges > 0 && <Row label="Charges" note={`${formatRate(v.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
-      {v.paidOut > 0 && <Row label="Income paid out" note="dividends" value={`-${money(v.paidOut)}`} valueColor={BAD} />}
+      {v.paidOut > 0 && <Row label="Income paid out" note={isa ? 'tax-free' : 'dividends'} value={`-${money(v.paidOut)}`} valueColor={BAD} />}
       {deathOut > 0.005 && <Row label="Passes on at death" value={`-${money(deathOut)}`} valueColor={BAD} />}
       <Row label="End of year" kind="total" value={money(a.closing)} />
-      <Row label="Base cost" note={`start ${money(v.openingCost)}${v.reinvested > 0 ? `, + ${money(v.reinvested)} reinvested` : ''}`} value={money(v.closingCost)} dim />
+      {!isa && <Row label="Base cost" note={`start ${money(v.openingCost)}${v.reinvested > 0 ? `, + ${money(v.reinvested)} reinvested` : ''}`} value={money(v.closingCost)} dim />}
       <Row label="Owner" value={owners} dim />
       <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
-        {v.income > 0 ? `The ${money(v.income)} yield is each owner’s dividend income${v.incomeTreatment === 'reinvest' ? ', reinvested' : ''}. ` : ''}Sale proceeds go to the owners’ cash reserves.
+        {isa
+          ? `${v.income > 0 ? `The ${money(v.income)} yield is tax-free${v.incomeTreatment === 'reinvest' ? ', reinvested' : ''}. ` : ''}Sales are tax-free too, with no capital gain; the proceeds go to the owner’s cash reserve.`
+          : `${v.income > 0 ? `The ${money(v.income)} yield is each owner’s dividend income${v.incomeTreatment === 'reinvest' ? ', reinvested' : ''}. ` : ''}Sale proceeds go to the owners’ cash reserves.`}
       </p>
     </Card>
   );
@@ -762,10 +765,10 @@ function IncomeSources({ rows, sales, bondRows, cgtByPerson, basis, firstYear, m
               {sales.map((r) => (
                 <tr key={r.id}>
                   <td className={td}><span className="inline-flex items-center gap-1.5"><Avatar name={name(r.personId)} index={avatarIndex(r.personId)} />{name(r.personId)}</span></td>
-                  <td className={td}>{r.kind === 'property' ? 'Property sale' : 'Investment sale'}</td>
+                  <td className={td}>{r.kind === 'property' ? 'Property sale' : r.kind === 'isa' ? 'ISA sale' : 'Investment sale'}</td>
                   <td className={td}>{r.description}</td>
                   <td className={`${td} text-right tabular-nums`}>{money(r.proceeds)}</td>
-                  <td className={td}><span className={`inline-block whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[10px] ${CAPITAL_PILL}`}>Capital gains tax</span></td>
+                  <td className={td}><span className={`inline-block whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[10px] ${r.kind === 'isa' ? PILLS.free : CAPITAL_PILL}`}>{r.kind === 'isa' ? 'Tax-free (ISA)' : 'Capital gains tax'}</span></td>
                   <td className={`${td} text-[11px]`} style={{ color: TX.hint }}>{capitalSourceNote(r, money)}</td>
                 </tr>
               ))}

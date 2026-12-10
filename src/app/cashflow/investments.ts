@@ -1,4 +1,4 @@
-// General investment accounts and their sales (FAT-89), for the Assets section. No components here, so Vite can hot-reload.
+// General investment accounts (FAT-89), stocks and shares ISAs (FAT-167) and their sales, for the Assets section. No components here, so Vite can hot-reload.
 
 import { eventParams, isInvestmentSale, longDate, taxYearLabel, type IncomeTreatment, type Investment, type Person, type ScenarioEvent } from '@calc/core/cashflow';
 import { formatMoney } from '../format';
@@ -9,14 +9,17 @@ const pct = (r: number) => `${Number((r * 100).toFixed(2))}%`; // not-config: as
 
 export const INCOME_TREATMENT_LABELS: Record<IncomeTreatment, string> = { reinvest: 'Reinvested', distribute: 'Paid out' };
 
-/** One line for the list: "£100,000 (1 June 2026) · base cost £60,000 · growth at the investment return setting · 2% yield, reinvested · 0.5% charges · Ann Smith". */
+/**
+ * One line for the list: "£100,000 (1 June 2026) · base cost £60,000 · growth at the investment return setting · 2% yield,
+ * reinvested · 0.5% charges · Ann Smith". An ISA says "tax-free" in place of the base cost.
+ */
 export function investmentSummary(
-  i: Pick<Investment, 'value' | 'valueAsAt' | 'baseCost' | 'growthRate' | 'yieldRate' | 'incomeTreatment' | 'annualCharge' | 'owners'>,
+  i: Pick<Investment, 'wrapper' | 'value' | 'valueAsAt' | 'baseCost' | 'growthRate' | 'yieldRate' | 'incomeTreatment' | 'annualCharge' | 'owners'>,
   people: Person[],
 ): string {
   return [
     `${formatMoney(i.value)} (${longDate(i.valueAsAt)})`,
-    `base cost ${formatMoney(i.baseCost)}`,
+    i.wrapper === 'isa' ? 'tax-free' : `base cost ${formatMoney(i.baseCost)}`,
     i.growthRate == null ? 'growth at the investment return setting' : `growth ${pct(i.growthRate)} a year`,
     i.yieldRate > 0 ? `${pct(i.yieldRate)} yield, ${INCOME_TREATMENT_LABELS[i.incomeTreatment].toLowerCase()}` : 'no yield',
     i.annualCharge ? `${pct(i.annualCharge)} charges` : '',

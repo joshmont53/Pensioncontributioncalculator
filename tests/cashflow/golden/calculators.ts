@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { computeTax, DEFAULT_CONFIG } from '@calc/core';
 import {
-  bondAssetId, bondGainsTax, BOND_WRAPPERS, mainRatesAsPropertyRates, stackedIncomeTax, CASH_ACCOUNT_TYPES, cashAccountAssetId, investmentAssetId, propertyAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES, STUDENT_LOAN_PLANS,
+  bondAssetId, bondGainsTax, BOND_WRAPPERS, INVESTMENT_WRAPPERS, mainRatesAsPropertyRates, stackedIncomeTax, CASH_ACCOUNT_TYPES, cashAccountAssetId, investmentAssetId, propertyAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES, STUDENT_LOAN_PLANS,
   TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, type ScenarioChoice,
 } from '@calc/core/cashflow';
 import type { GoldenCalculator } from './harness';
@@ -104,12 +104,14 @@ const ProjectionYearInput = z.object({
     capitalImprovements: z.number().min(0).nullable().default(null),
     residencePeriods: z.array(z.object({ fromDate: z.iso.date(), toDate: z.iso.date().nullable().default(null) })).default([]),
   })).default([]),
-  /** General investment accounts (FAT-89); `id` names the account for sales. */
+  /** General investment accounts (FAT-89) and stocks and shares ISAs (FAT-167); `id` names the account for sales. */
   investments: z.array(z.object({
     id: z.string().regex(/^[a-z]+$/),
+    wrapper: z.enum(INVESTMENT_WRAPPERS).default('gia'),
     value: z.number().min(0),
     valueAsAt: z.iso.date().nullable().default(null),
-    baseCost: z.number().min(0),
+    /** Required for a GIA; an ISA's is 0. */
+    baseCost: z.number().min(0).nullable().default(null),
     /** Null: the investment return setting. */
     growthRate: z.number().nullable().default(null),
     annualCharge: z.number().nullable().default(null),
@@ -307,10 +309,14 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         employerValue: c.employerValue, frequency: c.frequency, startTaxYear: null, endTaxYear: null, escalationType: 'none' as const, escalationRate: null,
       };
     });
-    const investments = v.investments.map(({ owners, ...i }) => ({
-      ...i, name: i.id, wrapper: 'gia' as const, valueAsAt: i.valueAsAt ?? `${start}-06-01`,
-      owners: owners.map((o) => ({ personId: known(`Investment ${i.id}`, o.person), share: o.share })),
-    }));
+    const investments = v.investments.map(({ owners, ...i }) => {
+      if (i.wrapper === 'gia' && i.baseCost === null) throw new Error(`Investment ${i.id}: a GIA needs a baseCost`);
+      if (i.wrapper === 'isa' && owners.length !== 1) throw new Error(`Investment ${i.id}: an ISA has one owner`);
+      return {
+        ...i, name: i.id, baseCost: i.baseCost ?? 0, valueAsAt: i.valueAsAt ?? `${start}-06-01`,
+        owners: owners.map((o) => ({ personId: known(`Investment ${i.id}`, o.person), share: o.share })),
+      };
+    });
     const bonds = v.bonds.map(({ owners, ...b }) => ({
       ...b, name: b.id, valueAsAt: b.valueAsAt ?? `${start}-06-01`,
       owners: owners.map((o) => ({ personId: known(`Bond ${b.id}`, o.person), share: o.share })),
@@ -472,6 +478,9 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         [`${k}.cashReserve`]: y.assets.find((a) => a.assetId === cashReserveId(k))?.closing ?? 0,
         /** Capital gains tax (FAT-91): their share of the sales, the gains and losses, and how they were taxed. */
         [`${k}.saleProceeds`]: (p.capitalGains ?? []).reduce((t, g) => t + g.proceeds, 0),
+        /** Stocks and shares ISA (FAT-167): sales make no gain, the yield is tax-free income. */
+        [`${k}.isaSaleProceeds`]: (p.isaSales ?? []).reduce((t, x) => t + x.amount, 0),
+        [`${k}.isaIncome`]: income(k, 'isa-income'),
         [`${k}.capitalGains`]: cgt?.gains ?? 0,
         [`${k}.capitalLosses`]: cgt?.losses ?? 0,
         [`${k}.capitalLossesBroughtForwardUsed`]: cgt?.broughtForwardUsed ?? 0,

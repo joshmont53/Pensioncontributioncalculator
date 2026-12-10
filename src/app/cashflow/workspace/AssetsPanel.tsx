@@ -182,7 +182,7 @@ export function AssetsPanel({
       )}
 
       {cashAccounts.length === 0 && properties.length === 0 && investments.length === 0 && bonds.length === 0 && open === null && clients.length > 0 && (
-        <p className="text-sm text-ink-muted">No assets added yet. Add each current account, savings account and cash ISA, with its balance and interest rate; each property: the home, second homes and lets; each general investment account, with its base cost; and each investment bond, with its premiums.</p>
+        <p className="text-sm text-ink-muted">No assets added yet. Add each current account, savings account and cash ISA, with its balance and interest rate; each property: the home, second homes and lets; each general investment account, with its base cost, and stocks and shares ISA; and each investment bond, with its premiums.</p>
       )}
 
       {investments.length > 0 && (
@@ -190,7 +190,7 @@ export function AssetsPanel({
           <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">Investments</h3>
           <ul className="space-y-2.5">
             {investments.map((i) => {
-              const label = `${i.name} investment account`;
+              const label = `${i.name} ${i.wrapper === 'isa' ? 'ISA' : 'investment account'}`;
               const isOpen = open === i.id;
               const sales = scenario ? salesFor(events, scenario.id, i.id) : [];
               return (
@@ -203,7 +203,7 @@ export function AssetsPanel({
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="font-medium text-ink">{i.name}</span>
-                        <Badge tone="neutral">GIA</Badge>
+                        <Badge tone="neutral">{i.wrapper === 'isa' ? 'ISA' : 'GIA'}</Badge>
                         {i.owners.length > 1 && <Badge tone="neutral">Joint</Badge>}
                       </span>
                       <span className="mt-0.5 block text-ink-muted">{investmentSummary(i, people)}</span>

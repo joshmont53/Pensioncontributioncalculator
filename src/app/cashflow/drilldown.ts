@@ -82,13 +82,15 @@ export function incomeSourceRows(
         };
       }
       if (l.investmentId) {
-        // the engine names the account in the line: "Dividends: Share portfolio"
+        // the engine names the account in the line: "Dividends: Share portfolio", "ISA income: Vanguard ISA" (FAT-167)
         const inv = year.assets.find((a) => a.investment?.investmentId === l.investmentId)?.investment;
         const share = inv && inv.owners.length > 1 ? inv.owners.find((o) => o.personId === l.personId)?.share : undefined;
+        const isa = l.id.includes(':isa-income:');
+        const kind = isa ? 'isa_income' : 'investment_dividends';
         return {
-          lineId: l.id, personId: l.personId!, incomeType: 'investment_dividends', category: 'Dividends (investments)',
+          lineId: l.id, personId: l.personId!, incomeType: kind, category: isa ? 'ISA income' : 'Dividends (investments)',
           description: `${l.label.replace(/^[^:]*: /, '')}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`, amount: l.amount,
-          treatment: TAX_TREATMENT.investment_dividends,
+          treatment: TAX_TREATMENT[kind],
           escalation: inv ? `Yield ${formatRate(inv.yieldRate)}, ${inv.incomeTreatment === 'reinvest' ? 'reinvested' : 'paid out'}` : '—', investmentId: l.investmentId,
         };
       }
@@ -182,11 +184,12 @@ export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], pe
   return `${used.map(([label, v]) => `${label} ${formatPounds(v / k)}`).join(' + ')} = ${formatPounds(total / k)} non-savings income`;
 }
 
-/** One owner's share of one investment (FAT-89) or property (FAT-90) sale, for the "Asset sales" rows under the income sources. */
+/** One owner's share of one investment (FAT-89), ISA (FAT-167) or property (FAT-90) sale, for the "Asset sales" rows under the income sources. */
 export interface CapitalSourceRow {
   id: string;
   personId: string;
-  kind: 'investment' | 'property';
+  /** An ISA sale is tax-free: no cost and no gain. */
+  kind: 'investment' | 'isa' | 'property';
   /** The investment or property sold. */
   sourceId: string;
   /** "Share portfolio (joint, 50% share)" */
@@ -211,7 +214,7 @@ export interface CapitalSourceRow {
  * shown apart from the income rows and never counted in gross income. Capital gains tax on the gains comes with FAT-91.
  */
 export function capitalSourceRows(year: ProjectionYear): CapitalSourceRow[] {
-  return year.people.flatMap((py) => (py.capitalGains ?? []).map((g, i): CapitalSourceRow => {
+  return year.people.flatMap((py) => [...(py.capitalGains ?? []).map((g, i): CapitalSourceRow => {
     const d = py.taxDetail?.capitalGainsTax?.disposals[i];
     const asset = year.assets.find((a) => a.assetId === g.assetId);
     const owners: { personId: string; share: number }[] = asset?.investment?.owners ?? asset?.property?.owners ?? [];
@@ -226,7 +229,10 @@ export function capitalSourceRows(year: ProjectionYear): CapitalSourceRow[] {
       ...(property ? { gainBeforeRelief: g.gainBeforeRelief, relief: g.relief, reliefFraction: asset?.property?.sale?.prr.fraction } : {}),
       ...(d && !g.costUnknown ? { exemptUsed: d.exemptUsed, cgt: d.tax } : {}),
     };
-  }));
+  }), ...(py.isaSales ?? []).map((s): CapitalSourceRow => ({
+    id: `${s.saleId}:${py.personId}`, personId: py.personId, kind: 'isa', sourceId: s.investmentId,
+    description: year.assets.find((a) => a.assetId === s.assetId)?.label ?? 'ISA', proceeds: s.amount, cost: null, gain: 0,
+  }))]);
 }
 
 /** One owner's share of an investment bond withdrawal (FAT-93), or of a payout after the last owner's death. */
@@ -274,6 +280,7 @@ export function capitalSourceNote(r: CapitalSourceRow, money: (v: number) => str
 }
 
 function gainNote(r: CapitalSourceRow, money: (v: number) => string): string {
+  if (r.kind === 'isa') return 'Tax-free: no capital gain in an ISA';
   if (r.cost == null) return 'No purchase price, so the gain isn’t known';
   const gainOrLoss = (v: number) => (v >= 0 ? `Gain ${money(v)}` : `Loss ${money(-v)}`);
   const cost = ` (cost ${money(r.cost)})`;

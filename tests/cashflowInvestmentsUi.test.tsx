@@ -154,6 +154,56 @@ describe('the Assets section', () => {
   });
 });
 
+describe('stocks and shares ISAs (FAT-167)', () => {
+  it('adds an ISA: no base cost, one owner', async () => {
+    const fake = fakeRepository(data());
+    renderCashFlow(`${at}/assets`, fake);
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Assets' })).getByRole('button', { name: 'Add investment account' }));
+    set('Account type', 'isa');
+    expect(screen.queryByLabelText('Base cost (£)')).toBeNull();
+    expect(within(screen.getByLabelText('Owner')).queryByRole('option', { name: /Joint/ })).toBeNull();
+    set('Provider or account name', 'Vanguard');
+    set('Owner', ann.id);
+    set('Value (£)', '50000');
+    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add investment' }));
+    await waitFor(() => expect(fake.db.investments).toHaveLength(1));
+    expect(fake.db.investments[0]).toMatchObject({ name: 'Vanguard', wrapper: 'isa', value: 50_000, baseCost: 0, owners: [{ personId: ann.id, share: 1 }] });
+    const row = await screen.findByRole('listitem', { name: 'Vanguard ISA' });
+    expect(row.textContent).toContain('ISA');
+    expect(row.textContent).toContain('tax-free');
+    fireEvent.click(within(row).getByRole('button', { name: /Edit/ }));
+    expect((screen.getByLabelText('Account type') as HTMLSelectElement).disabled).toBe(true);
+  });
+
+  it('summarises an ISA without a base cost', () => {
+    expect(investmentSummary(makeInvestment(model, ann.id, { wrapper: 'isa', baseCost: 0, yieldRate: 0.02 }), [ann, bob]))
+      .toBe('£100,000 (1 June 2026) · tax-free · growth at the investment return setting · 2% yield, reinvested · Ann Smith');
+  });
+
+  it('shows the yield as tax-free ISA income and a sale with no gain', async () => {
+    const inv = makeInvestment(model, ann.id, { name: 'Vanguard', wrapper: 'isa', baseCost: 0, growthRate: 0.05, yieldRate: 0.02 });
+    const events = [sale({ amount: 20_000 }, 2026, inv.id)];
+    const p = project({ caseRecord: model, people: [ann, bob], profiles, incomes: [], investments: [inv] }, { id: base.id, caseId: model.id, isBase: true, events }, { overrides: [] });
+    const y = p.years[0];
+    const income = incomeSourceRows(y, []);
+    expect(income.map((r) => [r.personId, r.category, r.amount])).toEqual([[ann.id, 'ISA income', 1_600]]);
+    expect(income[0].treatment).toMatchObject({ label: 'Tax-free (ISA)', tone: 'free' });
+    expect(capitalSourceRows(y).map((r) => [r.kind, r.proceeds, r.cost, r.gain])).toEqual([['isa', 20_000, null, 0]]);
+    expect(y.assets.find((a) => a.investment)?.investment?.sales[0]).toMatchObject({ sold: 20_000, cost: 0, gain: 0 });
+
+    renderCashFlow(`${at}/years/2026`, data({ investments: [inv], scenarioEvents: events }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
+    const table = within(await screen.findByRole('table', { name: 'Income sources' }));
+    expect(table.getByText('ISA sale')).toBeTruthy();
+    expect(table.getAllByText('Tax-free (ISA)').length).toBeGreaterThanOrEqual(2);
+    expect(table.queryByText('Capital gains tax')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /Assets & liabilities/ }));
+    const card = within(await screen.findByRole('region', { name: 'Vanguard (stocks and shares ISA)' }));
+    expect(card.getByText('start of year; tax-free, no capital gain')).toBeTruthy();
+    expect(card.queryByText('Base cost')).toBeNull();
+  });
+});
+
 describe('the year drill-down', () => {
   it('shows each owner’s dividends as income', () => {
     const p = project(

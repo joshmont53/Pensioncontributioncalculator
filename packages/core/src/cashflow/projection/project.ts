@@ -93,7 +93,7 @@ import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
 import { section24Relief, type Section24Result } from '../property/section24.js';
 import type { CashOwner } from '../schemas/cashAccounts.js';
 import { investmentGrowthRate, investmentYear, rebaseOnDeath, salesDue, type InvestmentFacts, type InvestmentSaleFacts } from '../investments/gia.js';
-import type { InvestmentOwner } from '../schemas/investments.js';
+import { isTaxFreeWrapper, type InvestmentOwner } from '../schemas/investments.js';
 import { bondStart, bondWithdrawalsDue, bondYear, initialAllowance, surrenderGain, topSlicingYears, BOND_WRAPPER_NAMES, type BondAllowanceState, type BondChargeableEvent, type BondFacts, type BondSegmentState, type BondWithdrawalFacts } from '../investments/bonds.js';
 import type { BondOwner } from '../schemas/bonds.js';
 import { nationalInsurance, nationalInsuranceSettings } from '../tax/nationalInsurance.js';
@@ -101,7 +101,7 @@ import { settingFlag, settingNumber, settingNumberOrNull } from '../tax/settings
 import { tradingProfit } from '../tax/tradingAllowance.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 import { buildTimeline, type Timeline } from '../timeline.js';
-import type { AssetYear, AuditLine, BondGainShare, BondWithdrawalShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear } from './types.js';
+import type { AssetYear, AuditLine, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear } from './types.js';
 
 export type ProjectPerson = Pick<Person, 'id' | 'firstName' | 'lastName' | 'dateOfBirth' | 'sex' | 'taxResidency' | 'isClient' | 'dateOfDeath' | 'archivedAt'>;
 
@@ -555,7 +555,7 @@ function personYear(
   // Gift Aid donations (FAT-83)
   const giftAid = giftAidYear(p.giftAid, year, base, rates, settingNumber(cfg, 'incomeTax.basicRate'));
   const sacrificed = (incomeId: string) => contrib.contributions.filter((c) => c.employmentIncomeId === incomeId).reduce((t, c) => t + c.sacrificed, 0);
-  if (amounts.length === 0 && contrib.contributions.length === 0 && pensions.taxable <= 0 && pensions.taxFree <= 0 && savings.taxable <= 0 && savings.taxFree <= 0 && (savings.dividends ?? 0) <= 0 && rental.profit <= 0 && giftAid.paid <= 0 && capital.gains.length === 0 && (capital.bondGains ?? []).length === 0) {
+  if (amounts.length === 0 && contrib.contributions.length === 0 && pensions.taxable <= 0 && pensions.taxFree <= 0 && savings.taxable <= 0 && savings.taxFree <= 0 && (savings.dividends ?? 0) <= 0 && (savings.isaIncome ?? 0) <= 0 && rental.profit <= 0 && giftAid.paid <= 0 && capital.gains.length === 0 && (capital.bondGains ?? []).length === 0) {
     lines.push(...pensions.lines, ...savings.lines, ...rental.lines);
     // no income, so nothing is repaid, but interest is still added
     const sl = loansFor({ jobs: [], earned: 0, unearned: 0, reliefAtSourceGross: 0, hasTradingOrPropertyIncome: { trading: false, property: false }, higherRateReliefToClaim: false });
@@ -587,7 +587,7 @@ function personYear(
   // rental profit is property income, taxed after other non-savings income (FAT-79); a loss adds nothing (it's carried forward)
   // net pay contributions come off employment income before income tax (FA 2004 s193)
   const nonSavingsIncome = employment.reduce((t, e) => t + e, 0) - contrib.netPayRelief + trading.profit + partnership + sum(['other_taxable']) + pensions.taxable;
-  const grossIncome = amounts.reduce((t, a) => t + a.total, 0) - jobs.reduce((t, a) => t + sacrificed(a.income.id), 0) + pensions.taxable + pensions.taxFree + savings.taxable + savings.taxFree + (savings.dividends ?? 0) + Math.max(0, rental.profit);
+  const grossIncome = amounts.reduce((t, a) => t + a.total, 0) - jobs.reduce((t, a) => t + sacrificed(a.income.id), 0) + pensions.taxable + pensions.taxFree + savings.taxable + savings.taxFree + (savings.dividends ?? 0) + (savings.isaIncome ?? 0) + Math.max(0, rental.profit);
 
   // company dividends (FAT-76) and investment income (FAT-89)
   const dividends = sum(['company_dividend']) + (savings.dividends ?? 0);
@@ -854,7 +854,8 @@ interface PensionIncome { taxable: number; taxFree: number; lines: AuditLine[] }
  * A person's income from the household's own savings and investments for a year: savings interest (FAT-73), taxable
  * or tax-free (cash ISAs), and dividends from investments (FAT-89), with their lines.
  */
-interface SavingsIncome { taxable: number; taxFree: number; dividends?: number; lines: AuditLine[] }
+/** `taxFree` is cash ISA interest (it stays in the accounts); `isaIncome` a stocks and shares ISA's yield (FAT-167), paid out or reinvested. */
+interface SavingsIncome { taxable: number; taxFree: number; dividends?: number; isaIncome?: number; lines: AuditLine[] }
 const NO_SAVINGS: SavingsIncome = { taxable: 0, taxFree: 0, lines: [] };
 
 /** How the tax on savings interest was worked out (FAT-72). */
@@ -1495,6 +1496,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const reinvestedIncome = new Map<string, number>();
     /** Each owner's share of this year's sales, with the gains (taxed from FAT-91). */
     const capitalGains = new Map<string, CapitalGainYear[]>();
+    /** Each owner's share of this year's ISA sales (FAT-167): tax-free, no gain. */
+    const isaSales = new Map<string, IsaSaleShare[]>();
     for (const inv of investments) {
       const f = inv.facts;
       const living = (personId: string) => { const q = clientsById.get(personId); return !!q && isAlive(q, year); };
@@ -1507,6 +1510,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
       const livingShare = inv.owners.filter((o) => living(o.personId)).reduce((t, o) => t + o.share, 0);
       const reinvest = f.incomeTreatment === 'reinvest';
+      // a stocks and shares ISA (FAT-167): no tax on the income, no capital gain on a sale
+      const isa = isTaxFreeWrapper(f.wrapper);
       const r = investmentYear({ value: inv.value, cost: inv.cost }, due, { growth: rate, charge, yield: f.yieldRate }, reinvest ? 0 : livingShare);
       const sold = r.sales.reduce((t, x) => t + x.sold, 0);
       const joint = inv.owners.length > 1;
@@ -1514,7 +1519,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       if (year === base) {
         lines.push({
           id: `${year}:note:investment-value:${f.id}`, category: 'note', investmentId: f.id, assetId: inv.assetId, amount: 0, label: `Investment: ${f.name}`,
-          explanation: `The value of ${formatMoney(f.value)} (${longDate(f.valueAsAt)}) is taken as the value on 6 April ${base}, with a base cost of ${formatMoney(f.baseCost)}.`,
+          explanation: `The value of ${formatMoney(f.value)} (${longDate(f.valueAsAt)}) is taken as the value on 6 April ${base}${isa ? '. A stocks and shares ISA: its income and sales are tax-free, so there’s no base cost.' : `, with a base cost of ${formatMoney(f.baseCost)}.`}`,
         });
       }
       // sales, each taking its share of the pool's cost
@@ -1529,13 +1534,20 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           lines.push({
             id: `${year}:asset:${inv.assetId}:sale:${x.saleId}`, category: 'asset', investmentId: f.id, assetId: inv.assetId, amount: x.sold, label: `Sale: ${f.name}`,
             explanation: `${formatMoney(x.sold)} sold at the start of the year${x.capped ? ` (${formatMoney(x.requested)} was asked for, but that’s all there was)` : ''}, out of ${formatMoney(valueBefore)}. `
-              + `Its cost is ${formatMoney(x.cost)}: the ${formatMoney(costBefore)} base cost × ${formatMoney(x.sold)} ÷ ${formatMoney(valueBefore)} (TCGA 1992 s42), a ${x.gain >= 0 ? 'gain' : 'loss'} of ${formatMoney(Math.abs(x.gain))}. `
+              + (isa ? 'Tax-free (stocks and shares ISA): no capital gain. ' : `Its cost is ${formatMoney(x.cost)}: the ${formatMoney(costBefore)} base cost × ${formatMoney(x.sold)} ÷ ${formatMoney(valueBefore)} (TCGA 1992 s42), a ${x.gain >= 0 ? 'gain' : 'loss'} of ${formatMoney(Math.abs(x.gain))}. `)
               + `The proceeds go to ${joint ? `the owners’ cash reserves by their shares (${inv.owners.map((o, k) => `${ownerNames[k]} ${percent(o.share)}`).join(', ')})` : `${ownerNames[0]}’s cash reserve`}.`,
           });
         }
         costBefore -= x.cost;
         valueBefore -= x.sold;
         if (x.sold <= 0) continue;
+        if (isa) {
+          for (const o of inv.owners) {
+            saleProceeds.set(o.personId, (saleProceeds.get(o.personId) ?? 0) + x.sold * o.share);
+            isaSales.set(o.personId, [...(isaSales.get(o.personId) ?? []), { investmentId: f.id, assetId: inv.assetId, saleId: x.saleId, amount: x.sold * o.share }]);
+          }
+          continue;
+        }
         for (const [k, o] of inv.owners.entries()) {
           saleProceeds.set(o.personId, (saleProceeds.get(o.personId) ?? 0) + x.sold * o.share);
           const g: CapitalGainYear = { investmentId: f.id, assetId: inv.assetId, saleId: x.saleId, proceeds: x.sold * o.share, cost: x.cost * o.share, gain: x.gain * o.share };
@@ -1547,20 +1559,23 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           });
         }
       }
-      // income: each living owner's share is their dividend income
+      // income: each living owner's share is their dividend income (in an ISA, tax-free income)
       if (r.income > 0) {
         for (const [k, o] of inv.owners.entries()) {
           if (!living(o.personId)) continue;
           const amount = r.income * o.share;
           const inc = savingsIncome.get(o.personId) ?? { taxable: 0, taxFree: 0, lines: [] };
           savingsIncome.set(o.personId, inc);
-          inc.dividends = (inc.dividends ?? 0) + amount;
+          if (isa) inc.isaIncome = (inc.isaIncome ?? 0) + amount;
+          else inc.dividends = (inc.dividends ?? 0) + amount;
           if (reinvest) reinvestedIncome.set(o.personId, (reinvestedIncome.get(o.personId) ?? 0) + amount);
           inc.lines.push({
-            id: `${year}:income:investment-income:${f.id}:${o.personId}`, category: 'income', personId: o.personId, investmentId: f.id, assetId: inv.assetId,
-            amount, label: `Dividends: ${f.name}`,
+            id: `${year}:income:${isa ? 'isa-income' : 'investment-income'}:${f.id}:${o.personId}`, category: 'income', personId: o.personId, investmentId: f.id, assetId: inv.assetId,
+            amount, label: `${isa ? 'ISA income' : 'Dividends'}: ${f.name}`,
             explanation: `${percent(f.yieldRate)} yield on ${formatMoney(r.invested)}, the value on 6 April${sold > 0 ? ' after the sales' : ''}${joint ? `: ${ownerNames[k]}’s ${percent(o.share)} share of ${formatMoney(r.income)}` : ''}. `
-              + `${reinvest ? 'Reinvested: it stays in the account and adds to the base cost (HMRC CG57707).' : 'Paid out of the account.'} Taxed as dividends.`,
+              + (isa
+                ? `${reinvest ? 'Reinvested: it stays in the account.' : 'Paid out of the account.'} Tax-free (stocks and shares ISA).`
+                : `${reinvest ? 'Reinvested: it stays in the account and adds to the base cost (HMRC CG57707).' : 'Paid out of the account.'} Taxed as dividends.`),
           });
         }
       }
@@ -1578,7 +1593,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       if (r.paidOut > 0) {
         lines.push({
           id: `${year}:asset:${inv.assetId}:income-paid-out`, category: 'asset', investmentId: f.id, assetId: inv.assetId, amount: r.paidOut, label: `Income paid out: ${f.name}`,
-          explanation: 'The yield, paid out to the owners as dividends.',
+          explanation: isa ? 'The yield, paid out to the owner, tax-free (ISA).' : 'The yield, paid out to the owners as dividends.',
         });
       }
       investmentYears.push({
@@ -1586,7 +1601,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         closing: r.closing, personId: joint ? undefined : inv.owners[0]?.personId, label: f.name,
         investment: {
           investmentId: f.id, wrapper: f.wrapper, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', chargeRate: charge, yieldRate: f.yieldRate,
-          incomeTreatment: f.incomeTreatment, openingCost: r.openingCost, closingCost: r.closingCost, sales: r.sales, income: r.income, paidOut: r.paidOut,
+          // an ISA has no base cost and its sales no gain (FAT-167): the pool arithmetic doesn't apply to it
+          incomeTreatment: f.incomeTreatment, openingCost: isa ? 0 : r.openingCost, closingCost: isa ? 0 : r.closingCost,
+          sales: isa ? r.sales.map((x) => ({ ...x, cost: 0, gain: 0 })) : r.sales, income: r.income, paidOut: r.paidOut,
           reinvested: r.reinvested, owners: inv.owners.map((o) => ({ ...o })),
         },
       });
@@ -1968,7 +1985,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const shares = bondShares.get(id) ?? [];
       const withGains0 = capital.gains.length > 0 ? { ...py, capitalGains: [...capital.gains] } : py;
       const bondGains = bondGainShares.get(id) ?? [];
-      const withShares = shares.length > 0 ? { ...withGains0, bondWithdrawals: shares } : withGains0;
+      const isaShares = isaSales.get(id) ?? [];
+      const withIsa = isaShares.length > 0 ? { ...withGains0, isaSales: isaShares } : withGains0;
+      const withShares = shares.length > 0 ? { ...withIsa, bondWithdrawals: shares } : withIsa;
       const withGains = bondGains.length > 0 ? { ...withShares, bondGains } : withShares;
       return m && taxYearOf(m.triggeredOn) <= year ? { ...withGains, mpaa: m } : withGains;
     });
@@ -2166,8 +2185,10 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           id: `${year}:asset:${inv.assetId}:share-passes:${p.person.id}`, category: 'asset', personId: p.person.id, investmentId: inv.facts.id, assetId: inv.assetId,
           amount: inv.value * o.share,
           label: `${fullName(p.person)}’s share of ${inv.facts.name} passes to ${to.join(' and ')}`,
-          explanation: `On death their ${percent(o.share)} share passes to ${to.join(' and ')}. There’s no capital gains tax on death, and the share is taken on at its value then, ${formatMoney(inv.value * o.share)} (TCGA 1992 s62): `
-            + `the base cost goes from ${formatMoney(costBefore)} to ${formatMoney(inv.cost)}. Estate rules and inheritance tax come in Phase 8.`,
+          explanation: isTaxFreeWrapper(inv.facts.wrapper)
+            ? `On death the ISA passes to ${to.join(' and ')} and stays tax-free here. The spouse’s additional permitted subscription and estate rules come in Phase 8.`
+            : `On death their ${percent(o.share)} share passes to ${to.join(' and ')}. There’s no capital gains tax on death, and the share is taken on at its value then, ${formatMoney(inv.value * o.share)} (TCGA 1992 s62): `
+              + `the base cost goes from ${formatMoney(costBefore)} to ${formatMoney(inv.cost)}. Estate rules and inheritance tax come in Phase 8.`,
         });
       }
     }
@@ -2260,7 +2281,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       household: {
         // DC withdrawals are part of people's income, but come from an asset; so are savings interest, which stays in its
         // account, and investment income, reinvested or paid out of the account (FAT-89)
-        externalIncome: sum(people, (p) => p.grossIncome) - sum([...draws.values()], (w) => w.taxFree + w.taxable) - sum([...savingsIncome.values()], (i) => i.taxable + i.taxFree + (i.dividends ?? 0)),
+        externalIncome: sum(people, (p) => p.grossIncome) - sum([...draws.values()], (w) => w.taxFree + w.taxable) - sum([...savingsIncome.values()], (i) => i.taxable + i.taxFree + (i.dividends ?? 0) + (i.isaIncome ?? 0)),
         tax: sum(people, (p) => p.tax),
         capitalGainsTax: sum(people, (p) => p.capitalGainsTax ?? 0),
         outgoings: sum([...giftAidByPerson.values()], (g) => g.paid),
