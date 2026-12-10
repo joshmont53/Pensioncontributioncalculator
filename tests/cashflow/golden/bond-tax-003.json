@@ -60,5 +60,8 @@
     "Total income tax: £12,460 + £62,500 − £3,500 − £30,000 = £41,460."
   ],
   "source": "HMRC Insurance Policyholder Taxation Manual IPTM3850 (worked examples, gains in 2022/23), with the method at IPTM3820-3840; ITTOIA 2005 ss530, 535-537 as amended by FA 2020 s37. 2022/23 rates given in the input (the projection starts in 2026/27): personal allowance £12,570, basic rate band £37,700, additional rate from £150,000, 20/40/45%, starting rate for savings £5,000 at 0%, personal savings allowance £1,000/£500/nil.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-10"
+  }
 }

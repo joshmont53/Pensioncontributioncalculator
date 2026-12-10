@@ -95,5 +95,8 @@
     "NI: (£45,000 − £12,570) × 8% = £2,594.40. Total tax £8,432 + £2,594.40 = £11,026.40."
   ],
   "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md for 2026/27: personal allowance £12,570 tapered by £1 for every £2 of adjusted net income over £100,000; basic rate band £37,700 at 20%, higher rate 40%, additional rate from £125,140 at 45%; savings: starting rate band £5,000 at 0% (reduced by other taxable income), personal savings allowance £1,000/£500/nil, savings rates 20/40/45%. Bond gains: ITTOIA 2005 s491 (surrender), s507 (excess over the 5% allowance), s530 (20% treated as paid on onshore gains, not repayable), ss535-537 as amended by FA 2020 s37 (top-slicing; the allowance, starting rate and savings allowance worked out again on the slice), s536 (N complete years), with HMRC's method at IPTM3820-3850. Class 1 primary: £12,570 to £50,270 at 8%.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-10"
+  }
 }
