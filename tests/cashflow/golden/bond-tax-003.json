@@ -1,0 +1,64 @@
+{
+  "id": "bond-tax-003",
+  "title": "HMRC IPTM3850 Example 3: £150,000 onshore gain over 5 years on £50,000 of pay, allowance lost then given back on the slice (2022/23 rates)",
+  "phase": "3i",
+  "calculator": "bondGains.tax",
+  "taxYear": 2026,
+  "input": {
+    "settings": {
+      "incomeTax": {
+        "personalAllowance": 12570,
+        "personalAllowanceIncomeLimit": 100000,
+        "basicRateLimit": 37700,
+        "additionalRateThreshold": 150000,
+        "basicRate": 0.2,
+        "higherRate": 0.4,
+        "additionalRate": 0.45
+      },
+      "savings": {
+        "startingRateLimit": 5000,
+        "startingRate": 0,
+        "basicRate": 0.2,
+        "higherRate": 0.4,
+        "additionalRate": 0.45,
+        "allowanceBasic": 1000,
+        "allowanceHigher": 500,
+        "allowanceAdditional": 0
+      },
+      "dividends": {
+        "allowance": 2000,
+        "ordinaryRate": 0.0875,
+        "upperRate": 0.3375,
+        "additionalRate": 0.3935
+      }
+    },
+    "nonSavingsIncome": 50000,
+    "gains": [
+      {
+        "gain": 150000,
+        "years": 5,
+        "onshore": true
+      }
+    ]
+  },
+  "expected": {
+    "taxOnGains": 62500,
+    "totalLiability": 32500,
+    "annualEquivalent": 30000,
+    "sliceTax": 11800,
+    "relievedLiability": 29000,
+    "topSlicingRelief": 3500,
+    "taxTreatedAsPaid": 30000,
+    "otherIncomeTax": 12460,
+    "totalIncomeTax": 41460
+  },
+  "workings": [
+    "Adjusted net income £200,000: no personal allowance. Pay £50,000: £37,700 at 20% = £7,540, £12,300 at 40% = £4,920: £12,460.",
+    "Tax on the gains (additional rate taxpayer: no savings allowance): £100,000 at 40% = £40,000 (to £150,000), £50,000 at 45% = £22,500: £62,500. Less 20% of £150,000: total liability £32,500.",
+    "Annual equivalent £30,000; adjusted net income £80,000, so the full allowance: pay taxable £37,430. Savings allowance £500 (higher rate), then £29,500 at 40% = £11,800; less £6,000 = £5,800; × 5 = £29,000.",
+    "Relief £32,500 − £29,000 = £3,500 (HMRC's figure).",
+    "Total income tax: £12,460 + £62,500 − £3,500 − £30,000 = £41,460."
+  ],
+  "source": "HMRC Insurance Policyholder Taxation Manual IPTM3850 (worked examples, gains in 2022/23), with the method at IPTM3820-3840; ITTOIA 2005 ss530, 535-537 as amended by FA 2020 s37. 2022/23 rates given in the input (the projection starts in 2026/27): personal allowance £12,570, basic rate band £37,700, additional rate from £150,000, 20/40/45%, starting rate for savings £5,000 at 0%, personal savings allowance £1,000/£500/nil.",
+  "signedOff": null
+}

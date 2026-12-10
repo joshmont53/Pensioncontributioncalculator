@@ -1,0 +1,91 @@
+{
+  "id": "projection-073",
+  "title": "Personal allowance restoration: an offshore bond's £100,000 gain over 10 years on £20,000 of other income",
+  "phase": "3i",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1975-06-15"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "other_taxable",
+        "amount": 20000
+      }
+    ],
+    "bonds": [
+      {
+        "id": "bond",
+        "growthRate": 0,
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ],
+        "wrapper": "offshore_bond",
+        "value": 200000,
+        "premiums": [
+          {
+            "date": "2016-04-01",
+            "amount": 100000,
+            "segments": 10
+          }
+        ]
+      }
+    ],
+    "scenarioChoices": [
+      {
+        "type": "bond_withdrawal",
+        "bond": "bond",
+        "year": 2026,
+        "params": {
+          "basis": "all",
+          "amount": null,
+          "rate": null,
+          "endTaxYear": null,
+          "increase": "none",
+          "increaseRate": null
+        }
+      }
+    ]
+  },
+  "expected": {
+    "bond.gain": 100000,
+    "bond.years": 10,
+    "ann.personalAllowance": 2570,
+    "ann.incomeTax": 3486,
+    "ann.bondGains": 100000,
+    "ann.bondGainsPersonalSavingsAllowance": 500,
+    "ann.bondGainsBasicRateTax": 3954,
+    "ann.bondGainsHigherRateTax": 31892,
+    "ann.bondGainsAdditionalRateTax": 0,
+    "ann.bondGainsTaxBeforeRelief": 35846,
+    "ann.topSlicingTotalLiability": 15846,
+    "ann.topSlicingAnnualEquivalent": 10000,
+    "ann.topSlicingSliceTax": 1800,
+    "ann.topSlicingRelievedLiability": -2000,
+    "ann.topSlicingRelief": 17846,
+    "ann.bondTaxTreatedAsPaid": 0,
+    "ann.bondTaxTreatedAsPaidUsed": 0,
+    "ann.otherIncomeTax": 3486,
+    "ann.totalIncomeTax": 21486,
+    "ann.bondGainsTax": 18000,
+    "ann.totalTax": 21486
+  },
+  "workings": [
+    "Gain: £200,000 − £100,000 premiums = £100,000. N: 10 complete years from 1 April 2016 to 6 April 2026. Offshore: nothing treated as paid.",
+    "Adjusted net income £120,000: allowance £12,570 − £10,000 = £2,570. Other income £17,430 taxable at 20% = £3,486 (£1,486 without the gain: £2,000 more for the allowance lost).",
+    "The gain on top, from £17,430 (higher rate, savings allowance £500; no starting rate, other income is over £5,000): £500 at 0%, £19,770 at 20% = £3,954, £79,730 at 40% = £31,892: £35,846. Total liability £35,846 − £20,000 = £15,846.",
+    "Slice £10,000: adjusted net income £30,000, the full allowance back (FA 2020): other income £7,430 taxable; basic rate, savings allowance £1,000: £9,000 at 20% = £1,800. Less £2,000 = −£200; × 10 = −£2,000.",
+    "Relief £15,846 + £2,000 = £17,846. Tax £3,486 + £35,846 − £17,846 = £21,486: £20,000 more than without the gain, 20% of it. The relief gives back the £2,000 the lost allowance cost, and the higher rate on the gain."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md for 2026/27: personal allowance £12,570 tapered by £1 for every £2 of adjusted net income over £100,000; basic rate band £37,700 at 20%, higher rate 40%, additional rate from £125,140 at 45%; savings: starting rate band £5,000 at 0% (reduced by other taxable income), personal savings allowance £1,000/£500/nil, savings rates 20/40/45%. Bond gains: ITTOIA 2005 s491 (surrender), s507 (excess over the 5% allowance), s530 (20% treated as paid on onshore gains, not repayable), ss535-537 as amended by FA 2020 s37 (top-slicing; the allowance, starting rate and savings allowance worked out again on the slice), s536 (N complete years), with HMRC's method at IPTM3820-3850. Class 1 primary: £12,570 to £50,270 at 8%.",
+  "signedOff": null
+}

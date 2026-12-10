@@ -1,0 +1,99 @@
+{
+  "id": "projection-072",
+  "title": "An onshore bond surrendered on £45,000 of pay: £70,000 gain over 15 years, the allowance tapered, 20% treated as paid",
+  "phase": "3i",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1975-06-15"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 45000
+      }
+    ],
+    "bonds": [
+      {
+        "id": "bond",
+        "growthRate": 0,
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ],
+        "value": 150000,
+        "premiums": [
+          {
+            "date": "2010-07-01",
+            "amount": 100000,
+            "segments": 100
+          }
+        ],
+        "withdrawalsToDate": 20000
+      }
+    ],
+    "scenarioChoices": [
+      {
+        "type": "bond_withdrawal",
+        "bond": "bond",
+        "year": 2026,
+        "params": {
+          "basis": "all",
+          "amount": null,
+          "rate": null,
+          "endTaxYear": null,
+          "increase": "none",
+          "increaseRate": null
+        }
+      }
+    ]
+  },
+  "expected": {
+    "bond.opening": 150000,
+    "bond.withdrawn": 150000,
+    "bond.gain": 70000,
+    "bond.years": 15,
+    "bond.closing": 0,
+    "ann.personalAllowance": 5070,
+    "ann.incomeTax": 8432,
+    "ann.bondGains": 70000,
+    "ann.bondGainsPersonalAllowance": 0,
+    "ann.bondGainsStartingRate": 0,
+    "ann.bondGainsPersonalSavingsAllowance": 500,
+    "ann.bondGainsBasicRateTax": 0,
+    "ann.bondGainsHigherRateTax": 27800,
+    "ann.bondGainsAdditionalRateTax": 0,
+    "ann.bondGainsTaxBeforeRelief": 27800,
+    "ann.topSlicingTotalLiability": 13800,
+    "ann.topSlicingAnnualEquivalent": 4666.67,
+    "ann.topSlicingSliceTax": 733.33,
+    "ann.topSlicingRelievedLiability": -3000,
+    "ann.topSlicingRelief": 16800,
+    "ann.bondTaxTreatedAsPaid": 14000,
+    "ann.bondTaxTreatedAsPaidUsed": 14000,
+    "ann.otherIncomeTax": 8432,
+    "ann.totalIncomeTax": 5432,
+    "ann.bondGainsTax": -3000,
+    "ann.nationalInsurance": 2594.4,
+    "ann.totalTax": 8026.4
+  },
+  "workings": [
+    "Gain (s491): £150,000 surrendered on 6 April 2026 + £20,000 withdrawn before − £100,000 premiums = £70,000. N: 15 complete years from 1 July 2010 to 6 April 2026.",
+    "Adjusted net income £45,000 + £70,000 = £115,000: allowance £12,570 − £7,500 = £5,070. Pay £39,930 taxable: £37,700 at 20% = £7,540, £2,230 at 40% = £892: £8,432.",
+    "The gain on top, from £39,930 (higher rate, savings allowance £500, no starting rate): £500 at 0%, £69,500 at 40% = £27,800. Total liability £27,800 − £14,000 (20%) = £13,800.",
+    "Slice £70,000 ÷ 15 = £4,666.67; adjusted net income £49,666.67, full allowance, pay £32,430 taxable; top £37,096.67 is basic rate, savings allowance £1,000: £1,000 at 0%, £3,666.67 at 20% = £733.33. Less £933.33 (20%) = −£200; × 15 = −£3,000.",
+    "Relief £13,800 + £3,000 = £16,800. Tax £8,432 + £27,800 − £16,800 = £19,432, less £14,000 treated as paid: £5,432.",
+    "So the gain adds −£3,000: £5,432 against £6,486 on the pay alone (£32,430 at 20%). FOR ADVISER SIGN-OFF: the slice's savings allowance makes the relieved liability negative, and the relief then reaches the tax on the pay. The law sets no floor; check against a provider's top-slicing calculator.",
+    "NI: (£45,000 − £12,570) × 8% = £2,594.40. Total tax £5,432 + £2,594.40 = £8,026.40."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md for 2026/27: personal allowance £12,570 tapered by £1 for every £2 of adjusted net income over £100,000; basic rate band £37,700 at 20%, higher rate 40%, additional rate from £125,140 at 45%; savings: starting rate band £5,000 at 0% (reduced by other taxable income), personal savings allowance £1,000/£500/nil, savings rates 20/40/45%. Bond gains: ITTOIA 2005 s491 (surrender), s507 (excess over the 5% allowance), s530 (20% treated as paid on onshore gains, not repayable), ss535-537 as amended by FA 2020 s37 (top-slicing; the allowance, starting rate and savings allowance worked out again on the slice), s536 (N complete years), with HMRC's method at IPTM3820-3850. Class 1 primary: £12,570 to £50,270 at 8%.",
+  "signedOff": null
+}

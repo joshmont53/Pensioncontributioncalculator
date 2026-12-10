@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { project } from '@calc/core/cashflow';
-import { bondSummary, withdrawalSummary } from '../src/app/cashflow/bonds';
+import { bondAssetId, project } from '@calc/core/cashflow';
+import { bondAllowanceTracker, bondEncashmentRows, bondSummary, withdrawalSummary } from '../src/app/cashflow/bonds';
 import { bondWithdrawalRows } from '../src/app/cashflow/drilldown';
 import { chartRows } from '../src/app/cashflow/projection';
 import { formatPounds } from '../src/app/format';
@@ -245,6 +245,47 @@ describe('the year drill-down', () => {
     expect(screen.getByText('Tax treated as paid (24%)')).toBeTruthy();
     expect(screen.getByText('Income tax from the gains')).toBeTruthy();
     expect(screen.getAllByText('Total income tax').length).toBeGreaterThan(0);
+  });
+
+  describe('the allowance tracker and the gain if cashed in (FAT-96)', () => {
+    // £100,000 in 20 segments on 1 July 2020, £150,000 now with no growth, £20,000 withdrawn before
+    const held = makeBond(model, ann.id, { name: 'Held bond', value: 150_000, growthRate: 0, withdrawalsToDate: 20_000 });
+    const year = () => project({ caseRecord: model, people: [ann, bob], profiles, incomes: [], bonds: [held] }, { id: base.id, caseId: model.id, isBase: true, events: [] }, { overrides: [] })
+      .years.find((y) => y.year === 2026)!.assets.find((x) => x.assetId === bondAssetId(held.id))!;
+
+    it('the tracker: withdrawn so far, available now and still to come add up to the premiums (5% for 20 years)', () => {
+      // 6 policy years begun by 6 April 2026: £30,000 built up, £20,000 withdrawn, £10,000 available; 14 years to come
+      expect(bondAllowanceTracker(year())).toEqual({ withdrawn: 20_000, available: 10_000, toCome: 70_000, total: 100_000 });
+    });
+
+    it('the gain on one segment, half and all of them: value + withdrawals before − premiums − earlier gains', () => {
+      expect(bondEncashmentRows(year()).map((r) => [r.segments, r.of, r.value, r.premiums, r.gain])).toEqual([
+        [1, 20, 7_500, 5_000, 3_500],
+        [10, 20, 75_000, 50_000, 35_000],
+        [20, 20, 150_000, 100_000, 70_000],
+      ]);
+    });
+
+    it('nothing once the bond is surrendered', () => {
+      const p = project({ caseRecord: model, people: [ann, bob], profiles, incomes: [], bonds: [held] }, { id: base.id, caseId: model.id, isBase: true, events: [withdrawal({ basis: 'all' }, 2026, held.id)] }, { overrides: [] });
+      const a = p.years.find((y) => y.year === 2026)!.assets.find((x) => x.assetId === bondAssetId(held.id))!;
+      expect(bondAllowanceTracker(a)).toBeNull();
+      expect(bondEncashmentRows(a)).toEqual([]);
+    });
+
+    it('shows them on the bond’s card', async () => {
+      renderCashFlow(`${at}/years/2026`, data({ bonds: [held] }));
+      fireEvent.click(await screen.findByRole('tab', { name: /Assets & liabilities/ }));
+      const card = within(await screen.findByRole('region', { name: 'Held bond (onshore bond)' }));
+      const tracker = within(card.getByRole('group', { name: '5% allowance tracker' }));
+      expect(tracker.getByText('Withdrawn so far')).toBeTruthy();
+      expect(tracker.getByText('£70,000')).toBeTruthy();
+      const table = within(card.getByRole('table', { name: 'Gain if cashed in' }));
+      expect(table.getByText('1 of 20')).toBeTruthy();
+      expect(table.getByText('All 20')).toBeTruthy();
+      expect(table.getByText('£3,500')).toBeTruthy();
+      expect(table.getAllByText('£70,000')).toHaveLength(1);
+    });
   });
 
   function run(evs: typeof events) {

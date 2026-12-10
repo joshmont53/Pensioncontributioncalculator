@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent, type BondGainsTaxResult } from '@calc/core/cashflow';
 import { agesText, assetActiveInYear, bondWithdrawalRows, capitalSourceNote, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type BondWithdrawalRow, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
-import { BOND_WRAPPER_LABELS } from '../bonds';
+import { BOND_WRAPPER_LABELS, bondAllowanceTracker, bondEncashmentRows } from '../bonds';
 import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
 import type { Basis } from '../projection';
@@ -455,10 +455,73 @@ function BondCard({ asset: a, name, money }: { asset: AssetYear; name: (id: stri
       </>}
       <Row label="Withdrawn to date" value={money(b.withdrawalsToDate)} dim />
       <Row label="Owner" note="the lives assured" value={owners} dim />
+      <BondAllowanceTrackerBar asset={a} money={money} />
+      <BondEncashmentTable asset={a} money={money} />
       <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
         Policy year {al.policyYear}: {longDate(al.policyYearFrom)} to {longDate(al.policyYearTo)}. Each premium builds up {rate} a policy year for {al.years} years{al.toCome > 0 ? `; ${money(al.toCome)} still to come` : ''}. {b.endedOnDeath ? 'The last life assured died this year: the bond ends and is paid out to the surviving client’s cash reserve at the end of the year.' : 'Withdrawals go to the owners’ cash reserves.'}
       </p>
     </Card>
+  );
+}
+
+/** The withdrawal allowance over the bond's life (FAT-96): withdrawn so far, available now, still to come. */
+function BondAllowanceTrackerBar({ asset, money }: { asset: AssetYear; money: (v: number) => string }) {
+  const t = bondAllowanceTracker(asset);
+  if (!t || t.total <= 0) return null;
+  const rate = formatRate(asset.bond!.allowance.rate);
+  const parts = [
+    { key: 'withdrawn', label: 'Withdrawn so far', value: t.withdrawn, fill: color.seriesCapital },
+    { key: 'available', label: 'Available now', value: t.available, fill: color.brand },
+    { key: 'toCome', label: 'Still to come', value: t.toCome, fill: color.line },
+  ];
+  return (
+    <div className="mt-3" role="group" aria-label={`${rate} allowance tracker`}>
+      <div className="mb-1 text-[11.5px] font-medium" style={{ color: TX.sec }}>{rate} allowance over the bond’s life</div>
+      <div className="flex h-2.5 w-full gap-[2px] overflow-hidden rounded-full" aria-hidden>
+        {parts.filter((p) => p.value > 0).map((p) => <div key={p.key} style={{ width: `${(p.value / t.total) * 100}%`, background: p.fill }} />)}
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px]" style={{ color: TX.sec }}>
+        {parts.map((p) => (
+          <span key={p.key} className="inline-flex items-center gap-1.5">
+            <span className="inline-block size-2 rounded-full" style={{ background: p.fill }} />{p.label} <span className="tabular-nums" style={{ color: TX.pri }}>{money(p.value)}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The chargeable event gain if whole segments were cashed in at the end of the year (FAT-96). */
+function BondEncashmentTable({ asset, money }: { asset: AssetYear; money: (v: number) => string }) {
+  const rows = bondEncashmentRows(asset);
+  if (rows.length === 0) return null;
+  return (
+    <div className="mt-3">
+      <div className="mb-1 text-[11.5px] font-medium" style={{ color: TX.sec }}>Gain if cashed in at the end of the year</div>
+      <table className="w-full text-[11.5px] tabular-nums" aria-label="Gain if cashed in">
+        <thead>
+          <tr style={{ color: TX.hint }}>
+            <th className="py-0.5 text-left font-normal">Segments</th>
+            <th className="py-0.5 text-right font-normal">Value</th>
+            <th className="py-0.5 text-right font-normal">Premiums</th>
+            <th className="py-0.5 text-right font-normal">Gain</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.segments} className="border-t border-black/5">
+              <td className="py-0.5">{r.segments === r.of ? `All ${r.of}` : `${r.segments} of ${r.of}`}</td>
+              <td className="py-0.5 text-right">{money(r.value)}</td>
+              <td className="py-0.5 text-right">{money(r.premiums)}</td>
+              <td className="py-0.5 text-right font-medium">{money(r.gain)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-1 text-[10.5px]" style={{ color: TX.hint }}>
+        Value + withdrawals before − premiums − gains already taxed, for the segments cashed in (ITTOIA 2005 s491). Each segment is an equal share of the bond.
+      </p>
+    </div>
   );
 }
 
@@ -934,6 +997,8 @@ function BondGainsSection({ b, money }: { b: BondGainsTaxResult; money: (v: numb
     <>
       <SectionLabel>Investment bond gains</SectionLabel>
       <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>{money(b.gains)} of chargeable event gains, savings income taxed as the top slice of income</div>
+      {b.onshoreGains > 0 && <Row label="Onshore bond gains" note="tax at the savings basic rate treated as paid" value={money(b.onshoreGains)} dim />}
+      {b.gains - b.onshoreGains > 0.005 && <Row label="Offshore bond gains" note="no tax treated as paid" value={money(b.gains - b.onshoreGains)} dim />} {/* not-config(not a tax figure): half a penny */}
       {s.personalAllowanceUsed > 0 && <Row label="Personal allowance (0%)" note={`on ${money(s.personalAllowanceUsed)}, the allowance left`} dim value="—" />}
       {s.startingRate.amount > 0 && <Row label={`Starting rate for savings (${formatRate(s.startingRate.rate)})`} note={`on ${money(s.startingRate.amount)}`} dim={s.startingRate.tax === 0} value={s.startingRate.tax > 0 ? money(s.startingRate.tax) : '—'} />}
       {psa.amount > 0 && <Row label="Personal savings allowance (0%)" note={`on ${money(psa.amount)}, what the interest left of ${money(psa.allowance)}`} dim value="—" />}
@@ -949,7 +1014,7 @@ function BondGainsSection({ b, money }: { b: BondGainsTaxResult; money: (v: numb
       {b.deficiency && b.deficiency.relief > 0 && <Row label="Deficiency relief" note={`${money(b.deficiency.deficiency)} loss on a surrender; s539`} value={minus(b.deficiency.relief)} />}
       {b.taxTreatedAsPaid.amount > 0
         ? <Row label={`Tax treated as paid (${formatRate(b.taxTreatedAsPaid.rate)})`} note={`onshore gains ${money(b.onshoreGains)}${b.taxTreatedAsPaid.used < b.taxTreatedAsPaid.amount - 0.005 ? `; ${money(b.taxTreatedAsPaid.used)} used, the rest isn’t repayable` : ''}; s530`} value={minus(b.taxTreatedAsPaid.used)} /> /* not-config(not a tax figure): half a penny */
-        : <Row label="No tax treated as paid" note="offshore bond" dim value="—" />}
+        : <Row label="No tax treated as paid" note="offshore bonds only" dim value="—" />}
       <Row label="Income tax from the gains" kind="total" note={b.tax < 0 ? 'the reliefs reach the tax on other income too' : undefined} value={b.tax < 0 ? minus(-b.tax) : money(b.tax)} />
     </>
   );

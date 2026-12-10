@@ -1,6 +1,6 @@
 // Investment bonds and their withdrawals (FAT-93), for the Assets section. No components here, so Vite can hot-reload.
 
-import { BOND_WRAPPER_LABELS, bondStartDate, eventParams, isBondWithdrawal, longDate, resolveYearConfig, taxYearLabel, type AssumptionOverride, type Bond, type Person, type ScenarioEvent } from '@calc/core/cashflow';
+import { BOND_WRAPPER_LABELS, bondStartDate, surrenderGain, type AssetYear, eventParams, isBondWithdrawal, longDate, resolveYearConfig, taxYearLabel, type AssumptionOverride, type Bond, type Person, type ScenarioEvent } from '@calc/core/cashflow';
 import { formatMoney } from '../format';
 import { ownersText } from './cashAccounts';
 
@@ -63,4 +63,50 @@ export function withdrawalSummary(e: Pick<ScenarioEvent, 'eventType' | 'params' 
   if (x.endTaxYear == null || x.endTaxYear === e.triggerValue) return `Withdraw ${what} in ${first}${how}`;
   const rising = x.basis === 'amount' && x.increase !== 'none' ? `, rising ${x.increase === 'cpi' ? 'with CPI' : `${pct(x.increaseRate ?? 0)} a year`}` : '';
   return `Withdraw ${what} a year, ${first} to ${taxYearLabel(x.endTaxYear)}${rising}${how}`;
+}
+
+/** The allowance tracker (FAT-96): withdrawn so far, available now and still to come from the premiums held. */
+export interface BondAllowanceTracker {
+  withdrawn: number;
+  available: number;
+  toCome: number;
+  /** All three: what the allowance gives over the bond's life, less what went with segments cashed in. */
+  total: number;
+}
+
+export function bondAllowanceTracker(a: AssetYear): BondAllowanceTracker | null {
+  const b = a.bond;
+  if (!b || b.surrendered || a.closing <= 0) return null;
+  const withdrawn = b.withdrawalsToDate;
+  const available = b.allowance.carriedForward;
+  const toCome = b.allowance.toCome;
+  return { withdrawn, available, toCome, total: withdrawn + available + toCome };
+}
+
+/** A row of the "gain if cashed in" table (FAT-96): cashing in this many whole segments at the end of the year. */
+export interface BondEncashmentRow {
+  segments: number;
+  of: number;
+  /** What they're worth, their share of the premiums, of the withdrawals before and of the gains already taxed. */
+  value: number;
+  premiums: number;
+  withdrawalsBefore: number;
+  gainsBefore: number;
+  /** The chargeable event gain (ITTOIA 2005 s491), never below nil. */
+  gain: number;
+}
+
+/**
+ * The gain if whole segments were cashed in at the end of the year, at their value then: one segment, half of them and
+ * all of them. Segments are equal shares of the bond (agreed for FAT-94), so the gain is the same share of the whole.
+ */
+export function bondEncashmentRows(a: AssetYear): BondEncashmentRow[] {
+  const b = a.bond;
+  if (!b || b.surrendered || a.closing <= 0 || b.segments <= 0) return [];
+  const n = b.segments;
+  const counts = [...new Set([1, Math.floor(n / 2), n])].filter((k) => k >= 1).sort((x, y) => x - y); // not-config(not a tax figure): one, half and all segments
+  return counts.map((k) => {
+    const x = surrenderGain(k / n, a.closing, { withdrawalsToDate: b.withdrawalsToDate, premiums: b.premiumsPaid, gainsTaxed: b.gainsToDate });
+    return { segments: k, of: n, value: x.proceeds, premiums: x.premiums, withdrawalsBefore: x.withdrawalsBefore, gainsBefore: x.gainsBefore, gain: x.gain };
+  });
 }
