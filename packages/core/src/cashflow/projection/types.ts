@@ -23,7 +23,7 @@ import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
 import type { IncomeTreatment, InvestmentOwner, InvestmentWrapper } from '../schemas/investments.js';
 import type { SaleResult } from '../investments/gia.js';
-import type { BondAllowanceYear, BondWithdrawalResult } from '../investments/bonds.js';
+import type { BondAllowanceYear, BondChargeableEvent, BondEventKind, BondWithdrawalResult } from '../investments/bonds.js';
 import type { BondOwner, BondWrapper } from '../schemas/bonds.js';
 import type { PropertySaleResult } from '../property/sale.js';
 
@@ -46,6 +46,8 @@ export interface PersonYear {
   /** Their share of each sale this year, from an investment (FAT-89) or of a property (FAT-90), with its gain or loss. */
   /** Their share of bond withdrawals this year (FAT-93): capital, paid into their cash reserve. */
   bondWithdrawals?: BondWithdrawalShare[];
+  /** Their share of this year's investment bond chargeable event gains (FAT-94); taxed as savings income from FAT-95. */
+  bondGains?: BondGainShare[];
   capitalGains?: CapitalGainYear[];
   /**
    * Capital gains tax this year (FAT-91), when they made a gain or loss or had losses brought forward; the working is in
@@ -64,6 +66,24 @@ export interface BondWithdrawalShare {
 }
 
 /** A person's share of one sale: from an investment (FAT-89) or of a property (FAT-90). */
+/** One owner's share of a bond's chargeable event gain (FAT-94; ITTOIA 2005 s469). */
+export interface BondGainShare {
+  bondId: string;
+  assetId: string;
+  wrapper: BondWrapper;
+  kind: BondEventKind;
+  /** When the gain arises. */
+  date: string;
+  /** Their share of the bond. */
+  share: number;
+  gain: number;
+  /** Their share of a surrender's loss up to the earlier gains (deficiency relief, s539, from FAT-95). */
+  deficiency: number;
+  /** For top-slicing (FAT-95): the bond's start, and the end of the policy year of its last excess event before this. */
+  startDate: string;
+  previousExcessDate: string | null;
+}
+
 export interface CapitalGainYear {
   investmentId?: string;
   propertyId?: string;
@@ -179,7 +199,13 @@ export interface BondAssetDetail {
   startDate: string;
   premiumsPaid: number;
   segments: number;
+  /** Segments bought: `premiumsPaid` and `segments` are of those still held, after any cashed in (FAT-94). */
+  segmentsBought: number;
   withdrawals: BondWithdrawalResult[];
+  /** Chargeable events this year and their gains (FAT-94), for the whole bond. */
+  events: BondChargeableEvent[];
+  /** Every segment was cashed in this year: the bond has ended. */
+  surrendered?: boolean;
   allowance: BondAllowanceYear;
   /** Withdrawals taken and gains from chargeable events to date, this year's included. */
   withdrawalsToDate: number;

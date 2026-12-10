@@ -384,7 +384,7 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     const rates = ratesFromConfig(years);
     const premiums = [{ date: '2020-04-06', amount: 100_000, segments: 1 }];
     return years.map((y) => {
-      const r = bondYear({ premiums }, { value: 100_000, allowance: { available: 0, asAt: `${y.year - 1}-04-06`, withdrawalsToDate: 0, gainsTaxed: 0 } }, y.year, [],
+      const r = bondYear({ premiums }, { value: 100_000, allowance: { available: 0, asAt: `${y.year - 1}-04-06`, withdrawalsToDate: 0, gainsTaxed: 0 }, segments: { segments: 1, premiums: 100_000, share: 1 } }, y.year, [],
         { growth: rates('economic.investmentReturn', y.year), charge: 0 }, { rate: settingNumber(y, 'bonds.allowanceRate'), years: settingNumber(y, 'bonds.allowanceYears') });
       return [r.allowance.added, r.growth];
     });

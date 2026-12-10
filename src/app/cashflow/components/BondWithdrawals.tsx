@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import {
   PLAN_INCREASE_TYPES, ScenarioEventSaveSchema, eventParams,
-  type Bond, type BondWithdrawalBasis, type Person, type PlanIncreaseType, type ScenarioEvent, type ScenarioEventSave,
+  type Bond, type BondWithdrawalBasis, type BondWithdrawalMethod, type Person, type PlanIncreaseType, type ScenarioEvent, type ScenarioEventSave,
 } from '@calc/core/cashflow';
 import type { BondAllowanceTerms } from '../bonds';
 import { Button, ConfirmDialog, Field, InlineForm, Input, NativeSelect } from '../../kit';
@@ -83,7 +83,7 @@ export function BondWithdrawals({ scenario, bond, caseStartTaxYear, people, with
   );
 }
 
-type Key = 'triggerValue' | 'basis' | 'amount' | 'rate' | 'endTaxYear' | 'increase' | 'increaseRate';
+type Key = 'triggerValue' | 'basis' | 'amount' | 'rate' | 'endTaxYear' | 'increase' | 'increaseRate' | 'method';
 
 const yearOf = (v: string) => (v === '' ? null : Number(v));
 const yearValue = (y: number | null | undefined) => (y == null ? '' : String(y));
@@ -100,17 +100,21 @@ function WithdrawalForm({ scenario, bond, caseStartTaxYear, people, allowance, e
   const [endYear, setEndYear] = useState(yearValue(p.endTaxYear as number | null));
   const [increase, setIncrease] = useState<PlanIncreaseType>((p.increase as PlanIncreaseType) ?? 'none');
   const [increaseRate, setIncreaseRate] = useState(percentInput((p.increaseRate as number | null) ?? null));
+  const [method, setMethod] = useState<BondWithdrawalMethod>((p.method as BondWithdrawalMethod | undefined) ?? 'across');
   const [errors, setErrors] = useState<Partial<Record<Key, string>>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const premiums = basis === 'premiums';
+  const all = basis === 'all';
   const values = {
     caseId: scenario.caseId, scenarioId: scenario.id, personId: null, eventType: 'bond_withdrawal', bondId: bond.id,
     triggerKind: 'tax_year', triggerValue: yearOf(firstYear) as number,
-    params: premiums
-      ? { basis, amount: null, rate: parsePercent(rate) ?? null, endTaxYear: yearOf(endYear), increase: 'none', increaseRate: null }
-      : { basis, amount: parseMoney(amount) ?? null, rate: null, endTaxYear: yearOf(endYear), increase, increaseRate: increase === 'fixed' ? parsePercent(increaseRate) ?? null : null },
+    params: all
+      ? { basis, amount: null, rate: null, endTaxYear: null, increase: 'none', increaseRate: null, method: 'across' }
+      : premiums
+        ? { basis, amount: null, rate: parsePercent(rate) ?? null, endTaxYear: yearOf(endYear), increase: 'none', increaseRate: null, method }
+        : { basis, amount: parseMoney(amount) ?? null, rate: null, endTaxYear: yearOf(endYear), increase, increaseRate: increase === 'fixed' ? parsePercent(increaseRate) ?? null : null, method },
   } as ScenarioEventSave;
 
   async function submit(e: FormEvent) {
@@ -161,12 +165,19 @@ function WithdrawalForm({ scenario, bond, caseStartTaxYear, people, allowance, e
           <NativeSelect id="withdrawal-basis" value={basis} onChange={(e) => setBasis(e.target.value as BondWithdrawalBasis)}>
             <option value="premiums">A share of the premiums</option>
             <option value="amount">An amount</option>
+            <option value="all">Everything (surrender the bond)</option>
           </NativeSelect>
         </Field>
-        {yearSelect('withdrawal-first', 'triggerValue', 'First tax year', firstYear, setFirstYear, null, 'Taken on 6 April. Ages are on 6 April.')}
-        {yearSelect('withdrawal-last', 'endTaxYear', 'Last tax year', endYear, setEndYear, 'Once only', 'Taken each year up to and including this one.')}
+        {yearSelect('withdrawal-first', 'triggerValue', all ? 'Tax year' : 'First tax year', firstYear, setFirstYear, null, 'Taken on 6 April. Ages are on 6 April.')}
+        {!all && yearSelect('withdrawal-last', 'endTaxYear', 'Last tax year', endYear, setEndYear, 'Once only', 'Taken each year up to and including this one.')}
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      {!all && <div className="grid gap-4 sm:grid-cols-3">
+        <Field id="withdrawal-method" label="How" error={errors.method}>
+          <NativeSelect id="withdrawal-method" value={method} onChange={(e) => setMethod(e.target.value as BondWithdrawalMethod)}>
+            <option value="across">Across all the segments</option>
+            <option value="segments">By cashing in whole segments</option>
+          </NativeSelect>
+        </Field>
         {premiums
           ? box('withdrawal-rate', 'rate', 'Share of the premiums (% a year)', rate, setRate, `${allowance.rateText} a year is the allowance: no tax now, until it’s used up.`)
           : box('withdrawal-amount', 'amount', 'Amount (£)', amount, setAmount, 'The first year’s amount. If there’s less left, what’s left is taken.')}
@@ -178,9 +189,14 @@ function WithdrawalForm({ scenario, bond, caseStartTaxYear, people, allowance, e
           </Field>
         )}
         {!premiums && increase === 'fixed' && box('withdrawal-increase-rate', 'increaseRate', 'Increase (% a year)', increaseRate, setIncreaseRate)}
-      </div>
+      </div>}
       <p className="text-sm text-ink-muted">
-        Taken evenly across the segments, and paid to the owners’ cash reserves by their shares. Each year’s withdrawals are set against the {allowance.rateText} allowance built up so far; anything over it is a chargeable gain at the end of the policy year, and the allowance starts again.
+        {all
+          ? 'Every segment is cashed in on 6 April and the bond ends. The gain is what it pays out plus the withdrawals before, less the premiums and the gains already taxed; it’s shared by the owners.'
+          : method === 'segments'
+            ? 'Enough whole segments are cashed in to cover it (the extra goes to cash too). Each is an equal share of the bond, with its own gain: its share of the value and the withdrawals before, less its share of the premiums and the gains already taxed. The allowance isn’t used.'
+            : <>Taken evenly across the segments. Each year’s withdrawals are set against the {allowance.rateText} allowance built up so far; anything over it is a chargeable gain at the end of the policy year, and the allowance starts again.</>}
+        {' '}Paid to the owners’ cash reserves by their shares.
       </p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </InlineForm>

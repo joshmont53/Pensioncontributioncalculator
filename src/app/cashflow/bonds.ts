@@ -50,15 +50,17 @@ export function withdrawalsFor(events: readonly ScenarioEvent[], scenarioId: str
   return events.filter((e) => e.scenarioId === scenarioId && e.bondId === bondId && isBondWithdrawal(e.eventType));
 }
 
-/** One line for a plan: "Withdraw 5% of the premiums a year, 2027/28 to 2046/47" or "Withdraw £10,000 in 2030/31". */
+/** One line for a plan: "Withdraw 5% of the premiums a year, 2027/28 to 2046/47", "Withdraw £10,000 in 2030/31, cashing in whole segments" or "Surrender everything in 2035/36". */
 export function withdrawalSummary(e: Pick<ScenarioEvent, 'eventType' | 'params' | 'triggerValue'>): string {
   const p = eventParams(e);
   if (!p.ok) return `Withdrawal: can’t be read (${p.reason})`;
   if (p.eventType !== 'bond_withdrawal' || e.triggerValue == null) return 'Not a withdrawal';
   const x = p.params;
   const first = taxYearLabel(e.triggerValue);
+  if (x.basis === 'all') return `Surrender everything in ${first}`;
+  const how = x.method === 'segments' ? ', cashing in whole segments' : '';
   const what = x.basis === 'premiums' ? `${pct(x.rate ?? 0)} of the premiums` : formatMoney(x.amount ?? 0);
-  if (x.endTaxYear == null || x.endTaxYear === e.triggerValue) return `Withdraw ${what} in ${first}`;
+  if (x.endTaxYear == null || x.endTaxYear === e.triggerValue) return `Withdraw ${what} in ${first}${how}`;
   const rising = x.basis === 'amount' && x.increase !== 'none' ? `, rising ${x.increase === 'cpi' ? 'with CPI' : `${pct(x.increaseRate ?? 0)} a year`}` : '';
-  return `Withdraw ${what} a year, ${first} to ${taxYearLabel(x.endTaxYear)}${rising}`;
+  return `Withdraw ${what} a year, ${first} to ${taxYearLabel(x.endTaxYear)}${rising}${how}`;
 }

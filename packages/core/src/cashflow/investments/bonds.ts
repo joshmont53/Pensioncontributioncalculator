@@ -1,4 +1,5 @@
-// Investment bonds in the projection (FAT-93): their value, withdrawals and the 5% allowance.
+// Investment bonds in the projection (FAT-93): their value, withdrawals and the 5% allowance; chargeable events and
+// their gains (FAT-94).
 //
 // Agreed with the adviser (10 Dec 2026):
 //   policy years  run from the bond's start (its first premium's date), anniversary to
@@ -21,6 +22,17 @@
 //                 after growth, as for general investment accounts.
 //   owners        are the lives assured: on a death the share passes to the other owners
 //                 still living; the bond ends on the last owner's death (projection.ts).
+//
+// Agreed for FAT-94 (10 Dec 2026):
+//   segments      are equal shares of the bond: cashing in k of n takes k/n of its value,
+//                 premiums, withdrawals to date, gains to date and allowance (exact for one
+//                 premium; with top-ups, an approximation).
+//   a plan        takes its withdrawals across all the segments (a part surrender) or by
+//                 cashing in whole segments, rounded up to cover the amount (the extra goes
+//                 to cash too); or surrenders everything once.
+//   gains         s491 for a surrender (of segments, everything, or on the last death);
+//                 s507 for an excess, at the end of the policy year. Shared by the owners'
+//                 shares (s469) and taxed in FAT-95.
 
 import { addYears } from '../dcPension/fund.js';
 import { escalationFactor, type RateLookup } from '../escalation.js';
@@ -95,42 +107,107 @@ export function initialAllowance(b: Pick<BondFacts, 'premiums' | 'valueAsAt' | '
   return { amount: Math.max(0, builtUp - b.withdrawalsToDate), source: 'worked out', builtUp };
 }
 
-/** A withdrawal due this year. */
+/** A withdrawal due this year, and how it's taken. */
 export interface BondWithdrawalDue {
   withdrawalId: string;
+  /** Asked for (ignored when surrendering everything). */
   amount: number;
+  /** Across all the segments, by cashing in whole segments, or everything (FAT-94). */
+  method: 'across' | 'segments' | 'all';
 }
 
-/** The withdrawals due in a year, in their order: an amount (risen since the first year as chosen), or a share of the premiums. */
+/** The withdrawals due in a year, in their order: an amount (risen since the first year as chosen), a share of the premiums, or everything. */
 export function bondWithdrawalsDue(plans: readonly BondWithdrawalFacts[], year: number, premiumsPaid: number, rates: RateLookup): BondWithdrawalDue[] {
   return [...plans]
     .filter((w) => year >= w.firstYear && year <= (w.params.endTaxYear ?? w.firstYear))
     .sort((a, b) => a.firstYear - b.firstYear || a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
     .map((w): BondWithdrawalDue => {
-      if (w.params.basis === 'premiums') return { withdrawalId: w.id, amount: (w.params.rate ?? 0) * premiumsPaid };
+      const method = w.params.method ?? 'across';
+      if (w.params.basis === 'all') return { withdrawalId: w.id, amount: 0, method: 'all' };
+      if (w.params.basis === 'premiums') return { withdrawalId: w.id, amount: (w.params.rate ?? 0) * premiumsPaid, method };
       const factor = escalationFactor({ escalationType: w.params.increase, escalationRate: w.params.increaseRate }, w.firstYear, year, rates);
-      return { withdrawalId: w.id, amount: (w.params.amount ?? 0) * factor };
+      return { withdrawalId: w.id, amount: (w.params.amount ?? 0) * factor, method };
     });
 }
 
-/** The 5% allowance between years. */
+/** The 5% allowance and the bond's history between years. */
 export interface BondAllowanceState {
   /** Available and not yet used (carried forward), as at `asAt`. */
   available: number;
   /** The date it's counted to: the valuation date, then each 6 April. */
   asAt: string;
-  /** Withdrawals taken to date, before the case and since. */
+  /** Withdrawals taken to date (part surrenders), before the case and since: of the segments still held. */
   withdrawalsToDate: number;
-  /** Gains from chargeable events to date (excesses over the allowance). */
+  /** Gains from chargeable events to date (excesses over the allowance): of the segments still held. */
   gainsTaxed: number;
+  /** The end of the policy year of the last excess event, for top-slicing (FAT-95); null if none in the projection. */
+  previousExcessDate?: string | null;
+}
+
+/** The bond's segments between years (FAT-94): each is an equal share of the bond. */
+export interface BondSegmentState {
+  /** Segments still held. */
+  segments: number;
+  /** The premiums of the segments still held. */
+  premiums: number;
+  /** The segments still held as a share of all the segments bought: the allowance still building up is this share of each premium's. */
+  share: number;
 }
 
 export interface BondWithdrawalResult {
   withdrawalId: string;
   requested: number;
+  /** Paid out: for whole segments, enough segments to cover what was asked, so it can be more. */
   taken: number;
   /** Less was taken than asked, as the bond ran out. */
   capped: boolean;
+  method: BondWithdrawalDue['method'];
+  /** Whole segments cashed in (method segments or all). */
+  segments?: number;
+}
+
+/** What makes a chargeable event (ITTOIA 2005 s484): an excess over the allowance, cashing in segments, surrendering everything, or the last life assured's death. */
+export type BondEventKind = 'excess' | 'segments' | 'surrender' | 'death';
+
+/**
+ * A chargeable event and its gain (FAT-94), for the whole bond; each owner is taxed on their share (s469), in FAT-95.
+ * A surrender (of segments, everything, or on death; s491): the proceeds, plus the earlier withdrawals from what's
+ * surrendered, less its premiums and its earlier gains. An excess (s507): the withdrawals in the policy year over the
+ * allowance.
+ */
+export interface BondChargeableEvent {
+  kind: BondEventKind;
+  /** When the gain arises: the end of the policy year for an excess; 6 April for a surrender; the end of the tax year for a death. */
+  date: string;
+  /** Surrenders: the segments cashed in, of those held. */
+  segments?: number;
+  segmentsOf?: number;
+  /** The working. An excess: withdrawals in the policy year and the allowance available. A surrender: the s491 figures. */
+  proceeds: number;
+  allowance?: number;
+  withdrawalsBefore: number;
+  premiums: number;
+  gainsBefore: number;
+  /** The gain (never negative). */
+  gain: number;
+  /** A surrender's loss, up to the earlier gains on what's surrendered: may give deficiency relief (s539), in FAT-95. */
+  deficiency: number;
+  /** For top-slicing (FAT-95): when the bond started, and the end of the policy year of the last excess event before this (null: none). */
+  startDate: string;
+  previousExcessDate: string | null;
+}
+
+/**
+ * A surrender of a share of the bond (s491, equal shares): that share of the value, of the withdrawals to date, of the
+ * premiums and of the gains to date. A loss gives no gain; up to the earlier gains it's a deficiency.
+ */
+export function surrenderGain(fraction: number, value: number, h: { withdrawalsToDate: number; premiums: number; gainsTaxed: number }) {
+  const proceeds = value * fraction;
+  const withdrawalsBefore = h.withdrawalsToDate * fraction;
+  const premiums = h.premiums * fraction;
+  const gainsBefore = h.gainsTaxed * fraction;
+  const raw = proceeds + withdrawalsBefore - premiums - gainsBefore;
+  return { proceeds, withdrawalsBefore, premiums, gainsBefore, gain: Math.max(0, raw), deficiency: raw < 0 ? Math.min(-raw, gainsBefore) : 0 };
 }
 
 export interface BondAllowanceYear {
@@ -142,16 +219,18 @@ export interface BondAllowanceYear {
   broughtForward: number;
   /** Built up by the policy years begun since. */
   added: number;
-  /** Available for this policy year's withdrawals. */
+  /** Available for this policy year's withdrawals (after any segments cashed in take their share). */
   available: number;
-  /** Withdrawals set against it. */
+  /** Withdrawals across the segments set against it. */
   used: number;
-  /** Withdrawals over it: a chargeable event gain at the end of the policy year (worked out and taxed from FAT-94/95). */
+  /** Withdrawals over it: a chargeable event gain at the end of the policy year (none in the year the bond is surrendered). */
   excess: number;
   /** Carried forward to next year (0 after an excess: the count starts again). */
   carriedForward: number;
   /** Allowance still to come from the premiums' remaining policy years, at this year's rate. */
   toCome: number;
+  /** Taken from the allowance with segments cashed in (their share of it goes with them). */
+  surrendered: number;
   rate: number;
   years: number;
 }
@@ -159,22 +238,35 @@ export interface BondAllowanceYear {
 export interface BondYearResult {
   opening: number;
   withdrawals: BondWithdrawalResult[];
-  /** Taken this year, all withdrawals. */
+  /** Paid out this year, all withdrawals and surrenders. */
   withdrawn: number;
-  /** What was left after the withdrawals: growth is on this. */
+  /** What was left after them: growth is on this. */
   invested: number;
   growth: number;
   charges: number;
   closing: number;
   allowance: BondAllowanceYear;
-  /** The allowance state for next year. */
+  /** Chargeable events this year, in order. */
+  events: BondChargeableEvent[];
+  /** Every segment has been cashed in: the bond has ended. */
+  ended: boolean;
+  /** The state for next year. */
   state: BondAllowanceState;
+  segments: BondSegmentState;
 }
 
-/** One year of a bond: on 6 April, the allowance and the withdrawals; then growth and charges. */
+const METHOD_ORDER: Record<BondWithdrawalDue['method'], number> = { segments: 0, across: 1, all: 2 };
+
+/**
+ * One year of a bond: on 6 April, the allowance, then whole segments cashed in, then withdrawals across the segments
+ * still held (set against the allowance), then a surrender of everything; then growth and charges on what's left.
+ * Segments go first so a part withdrawal isn't counted in the gain on segments cashed in the same day. A surrender of
+ * everything comes last, as a final event: the year's part withdrawals count in its gain, and there's no excess event
+ * that year (s498).
+ */
 export function bondYear(
   b: Pick<BondFacts, 'premiums'>,
-  start: { value: number; allowance: BondAllowanceState },
+  start: { value: number; allowance: BondAllowanceState; segments: BondSegmentState },
   year: number,
   due: readonly BondWithdrawalDue[],
   rates: { growth: number; charge: number },
@@ -183,34 +275,81 @@ export function bondYear(
   const sixth = `${year}-04-06`;
   const bondFrom = bondStart(b.premiums);
   const st = start.allowance;
-  // the policy years begun since the allowance was last counted bring this year's rate of their premiums
+  let seg = { ...start.segments };
+  // the policy years begun since the allowance was last counted bring this year's rate of their premiums (of the segments held)
   const added = sixth > st.asAt
-    ? b.premiums.reduce((t, p) => t + p.amount * s.rate * Math.max(0, allowanceYearsBegun(bondFrom, p.date, sixth, s.years) - allowanceYearsBegun(bondFrom, p.date, st.asAt, s.years)), 0)
+    ? seg.share * b.premiums.reduce((t, p) => t + p.amount * s.rate * Math.max(0, allowanceYearsBegun(bondFrom, p.date, sixth, s.years) - allowanceYearsBegun(bondFrom, p.date, st.asAt, s.years)), 0)
     : 0;
-  const available = st.available + added;
+  let available = st.available + added;
+  let w = st.withdrawalsToDate;
+  let g = st.gainsTaxed;
+  let previousExcessDate = st.previousExcessDate ?? null;
+  const n = policyYearOf(bondFrom, sixth);
+  const dates = policyYearDates(bondFrom, Math.max(1, n));
 
   let value = start.value;
   const withdrawals: BondWithdrawalResult[] = [];
-  for (const d of due) {
-    const taken = Math.max(0, Math.min(d.amount, value));
-    withdrawals.push({ withdrawalId: d.withdrawalId, requested: d.amount, taken, capped: d.amount > taken + HALF_PENNY });
-    value -= taken;
+  const events: BondChargeableEvent[] = [];
+  let surrendered = 0;
+  /** Cash in a share of the bond (whole segments or everything): a final event for those segments. */
+  const surrender = (k: number, kind: 'segments' | 'surrender') => {
+    const f = k / seg.segments;
+    const x = surrenderGain(f, value, { withdrawalsToDate: w, premiums: seg.premiums, gainsTaxed: g });
+    events.push({ kind, date: sixth, segments: k, segmentsOf: seg.segments, ...x, startDate: bondFrom, previousExcessDate });
+    surrendered += available * f;
+    available -= available * f;
+    value -= x.proceeds;
+    w -= x.withdrawalsBefore;
+    g -= x.gainsBefore;
+    seg = { segments: seg.segments - k, premiums: seg.premiums - x.premiums, share: seg.share * (1 - f) };
+    return x.proceeds;
+  };
+
+  let across = 0;
+  let final = false;
+  for (const d of [...due].sort((a, c) => METHOD_ORDER[a.method] - METHOD_ORDER[c.method])) {
+    if (d.method === 'all') {
+      const k = seg.segments;
+      const taken = k > 0 && value > 0 ? surrender(k, 'surrender') : 0;
+      final = final || taken > 0;
+      withdrawals.push({ withdrawalId: d.withdrawalId, requested: taken, taken, capped: false, method: 'all', segments: k });
+    } else if (d.method === 'segments') {
+      const each = seg.segments > 0 ? value / seg.segments : 0;
+      const want = each > 0 ? Math.ceil(d.amount / each - 1e-9) : 0; // not-config: a rounding tolerance
+      const k = Math.min(seg.segments, Math.max(0, want));
+      const taken = k > 0 ? surrender(k, 'segments') : 0;
+      if (seg.segments === 0 && taken > 0) final = true;
+      withdrawals.push({ withdrawalId: d.withdrawalId, requested: d.amount, taken, capped: d.amount > taken + HALF_PENNY, method: 'segments', segments: k });
+    } else {
+      const taken = Math.max(0, Math.min(d.amount, value));
+      withdrawals.push({ withdrawalId: d.withdrawalId, requested: d.amount, taken, capped: d.amount > taken + HALF_PENNY, method: 'across' });
+      value -= taken;
+      across += taken;
+      w += taken;
+    }
   }
-  const withdrawn = withdrawals.reduce((t, w) => t + w.taken, 0);
-  const excess = withdrawn > available + HALF_PENNY ? withdrawn - available : 0;
-  const used = excess > 0 ? available : withdrawn;
-  const carriedForward = excess > 0 ? 0 : Math.max(0, available - withdrawn);
+  // the year's part withdrawals against the allowance: an excess is a gain at the end of the policy year, unless the bond
+  // has been surrendered this year (its gain takes them in)
+  const over = across > available + HALF_PENNY ? across - available : 0;
+  const excess = final ? 0 : over;
+  const used = Math.min(across, available);
+  const carriedForward = final ? 0 : excess > 0 ? 0 : Math.max(0, available - across);
+  if (excess > 0) {
+    events.push({ kind: 'excess', date: dates.to, proceeds: across, allowance: available, withdrawalsBefore: 0, premiums: 0, gainsBefore: 0, gain: excess, deficiency: 0, startDate: bondFrom, previousExcessDate });
+    g += excess;
+    previousExcessDate = dates.to;
+  }
 
   const invested = value;
   const growth = invested * rates.growth;
   const charges = (invested + growth) * rates.charge;
-  const n = policyYearOf(bondFrom, sixth);
-  const dates = policyYearDates(bondFrom, Math.max(1, n));
-  const toCome = b.premiums.reduce((t, p) => t + p.amount * s.rate * (s.years - allowanceYearsBegun(bondFrom, p.date, sixth, s.years)), 0);
+  const withdrawn = withdrawals.reduce((t, x) => t + x.taken, 0);
+  const toCome = seg.share * b.premiums.reduce((t, p) => t + p.amount * s.rate * (s.years - allowanceYearsBegun(bondFrom, p.date, sixth, s.years)), 0);
   return {
-    opening: start.value, withdrawals, withdrawn, invested, growth, charges, closing: invested + growth - charges,
-    allowance: { policyYear: n, policyYearFrom: dates.from, policyYearTo: dates.to, broughtForward: st.available, added, available, used, excess, carriedForward, toCome, rate: s.rate, years: s.years },
-    state: { available: carriedForward, asAt: sixth > st.asAt ? sixth : st.asAt, withdrawalsToDate: st.withdrawalsToDate + withdrawn, gainsTaxed: st.gainsTaxed + excess },
+    opening: start.value, withdrawals, withdrawn, invested, growth, charges, closing: invested + growth - charges, events, ended: seg.segments === 0,
+    allowance: { policyYear: n, policyYearFrom: dates.from, policyYearTo: dates.to, broughtForward: st.available, added, available: available + surrendered, used, excess, carriedForward, toCome, surrendered, rate: s.rate, years: s.years },
+    state: { available: carriedForward, asAt: sixth > st.asAt ? sixth : st.asAt, withdrawalsToDate: w, gainsTaxed: g, previousExcessDate },
+    segments: seg,
   };
 }
 

@@ -248,9 +248,14 @@ export function bondWithdrawalRows(year: ProjectionYear, money: (v: number) => s
     const b = asset?.bond;
     const share = b && b.owners.length > 1 ? b.owners.find((o) => o.personId === py.personId)?.share : undefined;
     const rate = b ? formatRate(b.allowance.rate) : 'the';
-    const note = w.withdrawalId === 'death' ? 'Paid out after the last life assured’s death; the gain is worked out from FAT-94'
-      : b && b.allowance.excess > 0 ? `The bond’s withdrawals are ${money(b.allowance.excess)} over the ${rate} allowance: a chargeable event gain (taxed from FAT-95)`
-        : `Within the ${rate} allowance: no tax now`;
+    // their share of the gains on this bond this year (FAT-94)
+    const gains = (py.bondGains ?? []).filter((g) => g.bondId === w.bondId).reduce((t, g) => t + g.gain, 0);
+    const method = b?.withdrawals.find((x) => x.withdrawalId === w.withdrawalId)?.method;
+    const note = w.withdrawalId === 'death' ? 'Paid out after the last life assured’s death; the gain was theirs, in the year they died'
+      : method === 'all' || method === 'segments'
+        ? `${method === 'all' ? 'The bond surrendered' : 'Whole segments cashed in'}: a chargeable event gain of ${money(gains)} for them (taxed from FAT-95)`
+        : b && b.allowance.excess > 0 ? `${money(b.allowance.excess)} over the ${rate} allowance: a chargeable event gain of ${money(gains)} for them (taxed from FAT-95)`
+          : `Within the ${rate} allowance: no tax now`;
     return {
       id: `${w.withdrawalId}:${w.bondId}:${py.personId}`, personId: py.personId, bondId: w.bondId,
       description: `${asset?.label ?? 'Investment bond'}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`,

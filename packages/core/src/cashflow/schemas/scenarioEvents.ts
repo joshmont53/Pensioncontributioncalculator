@@ -194,14 +194,25 @@ export const PropertySaleParamsSchema = z.strictObject({
 });
 export type PropertySaleParams = z.infer<typeof PropertySaleParamsSchema>;
 
-/** What a bond withdrawal takes each year: an amount, or a share of the premiums paid (5% = the yearly allowance). */
-export const BOND_WITHDRAWAL_BASES = ['amount', 'premiums'] as const;
+/**
+ * What a bond withdrawal takes each year: an amount, or a share of the premiums paid (5% = the yearly allowance); or
+ * everything, surrendering the bond (FAT-94).
+ */
+export const BOND_WITHDRAWAL_BASES = ['amount', 'premiums', 'all'] as const;
 export type BondWithdrawalBasis = (typeof BOND_WITHDRAWAL_BASES)[number];
 
 /**
- * Withdraw from a bond (FAT-93), on 6 April of the tax year, taken evenly across its segments: an amount, or a share of
- * the premiums paid; in that year only (no last year) or each year to the last year. An amount can rise as chosen; a
- * share of the premiums stays the same. Paid to the owners' cash reserves by their shares.
+ * How a withdrawal is taken (FAT-94): evenly across all the segments (a part surrender, set against the allowance), or
+ * by cashing in whole segments, enough to cover it (each a full surrender of that segment, with its own gain).
+ */
+export const BOND_WITHDRAWAL_METHODS = ['across', 'segments'] as const;
+export type BondWithdrawalMethod = (typeof BOND_WITHDRAWAL_METHODS)[number];
+
+/**
+ * Withdraw from a bond (FAT-93, FAT-94), on 6 April of the tax year: an amount, or a share of the premiums paid, in that
+ * year only (no last year) or each year to the last year, taken across the segments or by cashing in whole segments; or
+ * everything, once. An amount can rise as chosen; a share of the premiums stays the same. Paid to the owners' cash
+ * reserves by their shares. Plans saved before FAT-94 have no method: across the segments.
  */
 export const BondWithdrawalParamsSchema = z
   .strictObject({
@@ -214,9 +225,18 @@ export const BondWithdrawalParamsSchema = z
       .nullable(),
     endTaxYear: saleYear('last year').nullable(),
     ...increase,
+    method: z.enum(BOND_WITHDRAWAL_METHODS).default('across'),
   })
   .superRefine((v, ctx) => {
     checkIncrease(v, ctx);
+    if (v.basis === 'all') {
+      if (v.amount != null) ctx.addIssue({ code: 'custom', path: ['amount'], message: 'An amount is only for withdrawing “an amount”' });
+      if (v.rate != null) ctx.addIssue({ code: 'custom', path: ['rate'], message: 'A share of the premiums is only for withdrawing “a share of the premiums”' });
+      if (v.endTaxYear != null) ctx.addIssue({ code: 'custom', path: ['endTaxYear'], message: 'Surrendering everything happens once, so it has no last year' });
+      if (v.increase !== 'none') ctx.addIssue({ code: 'custom', path: ['increase'], message: 'Surrendering everything has no increase' });
+      if (v.method !== 'across') ctx.addIssue({ code: 'custom', path: ['method'], message: 'Surrendering everything cashes in every segment' });
+      return;
+    }
     if (v.basis === 'amount' && !v.amount) ctx.addIssue({ code: 'custom', path: ['amount'], message: 'Enter the amount to withdraw' });
     if (v.basis === 'amount' && v.rate != null) ctx.addIssue({ code: 'custom', path: ['rate'], message: 'A share of the premiums is only for withdrawing “a share of the premiums”' });
     if (v.basis === 'premiums' && v.rate == null) ctx.addIssue({ code: 'custom', path: ['rate'], message: 'Enter the share of the premiums' });

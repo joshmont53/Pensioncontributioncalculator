@@ -80,8 +80,8 @@ describe('25 years with irregular withdrawals', () => {
     let value = 1_000_000;
     let excesses = 0;
     for (let year = 2026; year <= 2050; year++) {
-      const due = plan[year] ? [{ withdrawalId: `w${year}`, amount: plan[year] }] : [];
-      const r = bondYear({ premiums }, { value, allowance: state }, year, due, { growth: 0, charge: 0 }, S);
+      const due = plan[year] ? [{ withdrawalId: `w${year}`, amount: plan[year], method: 'across' as const }] : [];
+      const r = bondYear({ premiums }, { value, allowance: state, segments: { segments: 150, premiums: 150_000, share: 1 } }, year, due, { growth: 0, charge: 0 }, S);
       const e = expected[year];
       if (e) {
         const { added, available, used, excess, carriedForward, toCome } = r.allowance;
@@ -101,17 +101,17 @@ describe('25 years with irregular withdrawals', () => {
 
   it('the allowance built up plus what’s still to come is always 100% of the premiums', () => {
     for (let year = 2026; year <= 2050; year++) {
-      const r = bondYear({ premiums }, { value: 0, allowance: { available: 0, asAt: '2010-06-30', withdrawalsToDate: 0, gainsTaxed: 0 } }, year, [], { growth: 0, charge: 0 }, S);
+      const r = bondYear({ premiums }, { value: 0, allowance: { available: 0, asAt: '2010-06-30', withdrawalsToDate: 0, gainsTaxed: 0 }, segments: { segments: 150, premiums: 150_000, share: 1 } }, year, [], { growth: 0, charge: 0 }, S);
       expect(r.allowance.added + r.allowance.toCome, `${year}`).toBeCloseTo(150_000, 6);
     }
   });
 });
 
 describe('a year of a bond', () => {
-  const start = { value: 100_000, allowance: { available: 5_000, asAt: '2026-04-06', withdrawalsToDate: 0, gainsTaxed: 0 } };
+  const start = { value: 100_000, allowance: { available: 5_000, asAt: '2026-04-06', withdrawalsToDate: 0, gainsTaxed: 0 }, segments: { segments: 1, premiums: 100_000, share: 1 } };
 
   it('withdrawals on 6 April, then growth on what’s left, then charges on the value after growth', () => {
-    const r = bondYear({ premiums: [{ date: '2020-04-06', amount: 100_000, segments: 1 }] }, start, 2026, [{ withdrawalId: 'w', amount: 4_000 }], { growth: 0.05, charge: 0.01 }, S);
+    const r = bondYear({ premiums: [{ date: '2020-04-06', amount: 100_000, segments: 1 }] }, start, 2026, [{ withdrawalId: 'w', amount: 4_000, method: 'across' as const }], { growth: 0.05, charge: 0.01 }, S);
     expect(r.withdrawn).toBe(4_000);
     expect(r.invested).toBe(96_000);
     expect(r.growth).toBeCloseTo(4_800, 9);
@@ -121,13 +121,13 @@ describe('a year of a bond', () => {
   });
 
   it('a withdrawal is capped at the value, and flagged', () => {
-    const r = bondYear({ premiums: [{ date: '2020-04-06', amount: 100_000, segments: 1 }] }, { ...start, value: 3_000 }, 2026, [{ withdrawalId: 'w', amount: 4_000 }], { growth: 0.05, charge: 0 }, S);
-    expect(r.withdrawals).toEqual([{ withdrawalId: 'w', requested: 4_000, taken: 3_000, capped: true }]);
+    const r = bondYear({ premiums: [{ date: '2020-04-06', amount: 100_000, segments: 1 }] }, { ...start, value: 3_000 }, 2026, [{ withdrawalId: 'w', amount: 4_000, method: 'across' as const }], { growth: 0.05, charge: 0 }, S);
+    expect(r.withdrawals).toEqual([{ withdrawalId: 'w', requested: 4_000, taken: 3_000, capped: true, method: 'across' }]);
     expect(r.closing).toBe(0);
   });
 
   it('two withdrawals in a year are one policy year’s: together against the allowance', () => {
-    const r = bondYear({ premiums: [{ date: '2020-04-06', amount: 100_000, segments: 1 }] }, start, 2026, [{ withdrawalId: 'a', amount: 3_000 }, { withdrawalId: 'b', amount: 3_000 }], { growth: 0, charge: 0 }, S);
+    const r = bondYear({ premiums: [{ date: '2020-04-06', amount: 100_000, segments: 1 }] }, start, 2026, [{ withdrawalId: 'a', amount: 3_000, method: 'across' as const }, { withdrawalId: 'b', amount: 3_000, method: 'across' as const }], { growth: 0, charge: 0 }, S);
     expect(r.allowance).toMatchObject({ used: 5_000, excess: 1_000, carriedForward: 0 });
   });
 
@@ -138,18 +138,18 @@ describe('a year of a bond', () => {
 });
 
 describe('withdrawals due', () => {
-  const amount = (over: object) => ({ basis: 'amount' as const, amount: 10_000, rate: null, endTaxYear: null, increase: 'none' as const, increaseRate: null, ...over });
+  const amount = (over: object) => ({ basis: 'amount' as const, amount: 10_000, rate: null, endTaxYear: null, increase: 'none' as const, increaseRate: null, method: 'across' as const, ...over });
   it('an amount once, or each year to the last, rising as chosen; a share of the premiums paid', () => {
     const plans = [
       { id: 'once', bondId: 'b', firstYear: 2027, sortOrder: 0, params: amount({}) },
       { id: 'rising', bondId: 'b', firstYear: 2026, sortOrder: 0, params: amount({ endTaxYear: 2030, increase: 'fixed', increaseRate: 0.02 }) },
-      { id: 'five', bondId: 'b', firstYear: 2026, sortOrder: 1, params: { basis: 'premiums' as const, amount: null, rate: 0.05, endTaxYear: 2045, increase: 'none' as const, increaseRate: null } },
+      { id: 'five', bondId: 'b', firstYear: 2026, sortOrder: 1, params: { basis: 'premiums' as const, amount: null, rate: 0.05, endTaxYear: 2045, increase: 'none' as const, increaseRate: null, method: 'across' as const } },
     ];
-    expect(bondWithdrawalsDue(plans, 2026, 150_000, flat)).toEqual([{ withdrawalId: 'rising', amount: 10_000 }, { withdrawalId: 'five', amount: 7_500 }]);
+    expect(bondWithdrawalsDue(plans, 2026, 150_000, flat)).toEqual([{ withdrawalId: 'rising', amount: 10_000, method: 'across' as const }, { withdrawalId: 'five', amount: 7_500, method: 'across' as const }]);
     const y27 = bondWithdrawalsDue(plans, 2027, 150_000, flat);
     expect(y27.map((d) => d.withdrawalId)).toEqual(['rising', 'five', 'once']);
     expect(y27[0].amount).toBeCloseTo(10_200, 9);
-    expect(bondWithdrawalsDue(plans, 2031, 150_000, flat)).toEqual([{ withdrawalId: 'five', amount: 7_500 }]);
+    expect(bondWithdrawalsDue(plans, 2031, 150_000, flat)).toEqual([{ withdrawalId: 'five', amount: 7_500, method: 'across' as const }]);
     expect(bondWithdrawalsDue(plans, 2046, 150_000, flat)).toEqual([]);
   });
 });

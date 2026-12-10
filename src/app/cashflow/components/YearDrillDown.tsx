@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult } from '@calc/core/cashflow';
+import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent } from '@calc/core/cashflow';
 import { agesText, assetActiveInYear, bondWithdrawalRows, capitalSourceNote, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type BondWithdrawalRow, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
 import { BOND_WRAPPER_LABELS } from '../bonds';
 import { PROPERTY_USE_LABELS } from '../properties';
@@ -430,18 +430,29 @@ function BondCard({ asset: a, name, money }: { asset: AssetYear; name: (id: stri
       <Row label="Start of year" value={money(a.opening)} />
       {(b.paidOutOnDeath ?? 0) > 0 && <Row label="Paid out" note="after the last life assured’s death" value={`-${money(b.paidOutOnDeath!)}`} valueColor={BAD} />}
       {taken.map((w, k) => (
-        <Row key={w.withdrawalId} label={taken.length > 1 ? `Withdrawn (${k + 1})` : 'Withdrawn'} note={w.capped ? `6 April; ${money(w.requested)} asked for, all there was` : '6 April'} value={`-${money(w.taken)}`} valueColor={BAD} />
+        <Row
+          key={w.withdrawalId}
+          label={w.method === 'all' ? 'Surrendered' : w.method === 'segments' ? 'Segments cashed in' : taken.length > 1 ? `Withdrawn (${k + 1})` : 'Withdrawn'}
+          note={w.method === 'all' ? `6 April; all ${w.segments} segments` : w.method === 'segments' ? `6 April; ${w.segments} whole segment${w.segments === 1 ? '' : 's'}, to cover ${money(w.requested)}` : w.capped ? `6 April; ${money(w.requested)} asked for, all there was` : '6 April'}
+          value={`-${money(w.taken)}`} valueColor={BAD}
+        />
       ))}
       <Row label="Growth" note={`${formatRate(b.growthRate)}${b.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
       {a.charges > 0 && <Row label="Charges" note={`${formatRate(b.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
       {deathOut > 0.005 && <Row label="Passes on at death" value={`-${money(deathOut)}`} valueColor={BAD} />}
       <Row label="End of year" kind="total" value={money(a.closing)} />
+      {b.events.map((e, k) => (
+        <Row key={`event-${k}`} label="Chargeable event gain" note={bondEventNote(e, money)} value={money(e.gain)} valueColor={e.gain > 0 ? BAD : undefined} />
+      ))}
+      {!b.surrendered && <>
       <Row label={`${rate} allowance brought forward`} value={money(al.broughtForward)} dim />
       {al.added > 0 && <Row label="Added" note={`${rate} of the premiums for the policy years begun`} value={`+${money(al.added)}`} dim />}
       {al.used > 0 && <Row label="Used" value={`-${money(al.used)}`} dim />}
       {al.excess > 0 && <Row label="Over the allowance" note="a chargeable event gain at the end of the policy year" value={money(al.excess)} valueColor={BAD} />}
+      {al.surrendered > 0 && <Row label="Went with the segments cashed in" value={`-${money(al.surrendered)}`} dim />}
       <Row label="Carried forward" note={al.excess > 0 ? 'the count starts again after an excess' : undefined} value={money(al.carriedForward)} dim />
-      <Row label="Premiums" note={`from ${longDate(b.startDate)}; ${b.segments} segment${b.segments === 1 ? '' : 's'}`} value={money(b.premiumsPaid)} dim />
+      <Row label="Premiums" note={`from ${longDate(b.startDate)}; ${b.segments === b.segmentsBought ? `${b.segments} segment${b.segments === 1 ? '' : 's'}` : `of the ${b.segments} segments held, of ${b.segmentsBought} bought`}`} value={money(b.premiumsPaid)} dim />
+      </>}
       <Row label="Withdrawn to date" value={money(b.withdrawalsToDate)} dim />
       <Row label="Owner" note="the lives assured" value={owners} dim />
       <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
@@ -449,6 +460,13 @@ function BondCard({ asset: a, name, money }: { asset: AssetYear; name: (id: stri
       </p>
     </Card>
   );
+}
+
+/** "Surrender, 6 April 2028: £150,000 + £20,000 withdrawn before − £100,000 premiums − £0 earlier gains" */
+function bondEventNote(e: BondChargeableEvent, money: (v: number) => string): string {
+  if (e.kind === 'excess') return `over the allowance in the policy year to ${longDate(e.date)}: ${money(e.proceeds)} withdrawn, ${money(e.allowance ?? 0)} available`;
+  const what = e.kind === 'death' ? 'on the last life assured’s death' : e.kind === 'surrender' ? 'surrender' : `${e.segments} of ${e.segmentsOf} segments`;
+  return `${what}: ${money(e.proceeds)} + ${money(e.withdrawalsBefore)} withdrawn before − ${money(e.premiums)} premiums − ${money(e.gainsBefore)} earlier gains${e.deficiency > 0 ? `; a deficiency of ${money(e.deficiency)}` : ''}`;
 }
 
 /** A property for the year (FAT-78): its growth and who owns it. */

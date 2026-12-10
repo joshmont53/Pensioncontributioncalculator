@@ -138,6 +138,32 @@ describe('the Assets section', () => {
     expect(screen.getByText(/its own 4% withdrawal allowance for 25 policy years/)).toBeTruthy();
   });
 
+  it('plans cashing in whole segments, and surrendering everything (FAT-94)', async () => {
+    const bond = makeBond(model, ann.id);
+    const fake = fakeRepository(data({ bonds: [bond] }));
+    renderCashFlow(`${at}/assets`, fake);
+    const group = await screen.findByRole('group', { name: `Withdrawals from Investment bond in ${base.name}` });
+    fireEvent.click(within(group).getByRole('button', { name: 'Add withdrawal' }));
+    set('Withdraw', 'amount');
+    set('First tax year', '2028');
+    set('Amount (£)', '12,000');
+    set('How', 'segments');
+    fireEvent.click(within(group).getByRole('button', { name: 'Add withdrawal' }));
+    await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(1));
+    expect(fake.db.scenarioEvents[0].params).toMatchObject({ basis: 'amount', amount: 12_000, method: 'segments' });
+    expect(await screen.findByRole('listitem', { name: 'Withdraw £12,000 in 2028/29, cashing in whole segments' })).toBeTruthy();
+
+    fireEvent.click(within(group).getByRole('button', { name: 'Add withdrawal' }));
+    set('Withdraw', 'all');
+    expect(screen.queryByLabelText('Last tax year')).toBeNull();
+    expect(screen.queryByLabelText('How')).toBeNull();
+    set('Tax year', '2035');
+    fireEvent.click(within(group).getByRole('button', { name: 'Add withdrawal' }));
+    await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(2));
+    expect(fake.db.scenarioEvents[1]).toMatchObject({ triggerValue: 2035, params: { basis: 'all', amount: null, rate: null, endTaxYear: null, method: 'across' } });
+    expect(await screen.findByRole('listitem', { name: 'Surrender everything in 2035/36' })).toBeTruthy();
+  });
+
   it('deleting the bond deletes its withdrawals', async () => {
     const bond = makeBond(model, ann.id);
     const fake = fakeRepository(data({ bonds: [bond], scenarioEvents: [withdrawal({ amount: 5_000 }, 2027, bond.id)] }));
@@ -193,6 +219,22 @@ describe('the year drill-down', () => {
     renderCashFlow(at, data({ bonds: [bond], scenarioEvents: events }));
     expect(within(await screen.findByRole('list', { name: 'Key' })).getByText('Asset sales and withdrawals (capital)')).toBeTruthy();
   });
+  it('a surrender: the card shows the gain and its working; the income row says it’s a gain (FAT-94)', async () => {
+    const solo = makeBond(model, ann.id, { name: 'Growth bond', value: 150_000, withdrawalsToDate: 20_000 });
+    const surrender = [withdrawal({ basis: 'all' }, 2027, solo.id)];
+    renderCashFlow(`${at}/years/2027`, data({ bonds: [solo], scenarioEvents: surrender }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Assets & liabilities/ }));
+    const card = within(await screen.findByRole('region', { name: 'Growth bond (onshore bond)' }));
+    expect(card.getByText('Surrendered')).toBeTruthy();
+    expect(card.getByText('Chargeable event gain')).toBeTruthy();
+    // grown at the setting for 2026/27 first, so the figures aren't round: just the shape of the working
+    expect(card.getByText(/^surrender: £[\d,]+ \+ £20,000 withdrawn before − £100,000 premiums − £0 earlier gains$/)).toBeTruthy();
+    expect(card.queryByText(/allowance brought forward/)).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /Income detail/ }));
+    const table = within(await screen.findByRole('table', { name: 'Income sources' }));
+    expect(table.getByText(/^The bond surrendered: a chargeable event gain of £[\d,]+ for them \(taxed from FAT-95\)$/)).toBeTruthy();
+  });
+
   function run(evs: typeof events) {
     return project({ caseRecord: model, people: [ann, bob], profiles, incomes: [], bonds: [bond] }, { id: base.id, caseId: model.id, isBase: true, events: evs }, { overrides: [] });
   }

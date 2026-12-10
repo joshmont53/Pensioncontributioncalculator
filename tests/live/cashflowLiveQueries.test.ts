@@ -231,6 +231,14 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
       caseId: ID, scenarioId: ID, eventType: 'bond_withdrawal', bondId: ID2, triggerValue: 2027,
       params: { basis: 'premiums', amount: null, rate: 0.05, endTaxYear: 2046, increase: 'none', increaseRate: null },
     })],
+    ['scenarioEvents.save (bond surrender and whole segments, FAT-94)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'bond_withdrawal', bondId: ID2, triggerValue: 2030,
+      params: { basis: 'all', amount: null, rate: null, endTaxYear: null, increase: 'none', increaseRate: null, method: 'across' },
+    })],
+    ['scenarioEvents.save (bond withdrawal by whole segments, FAT-94)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'bond_withdrawal', bondId: ID2, triggerValue: 2027,
+      params: { basis: 'amount', amount: 10_000, rate: null, endTaxYear: 2030, increase: 'cpi', increaseRate: null, method: 'segments' },
+    })],
     ['incomes.save (rental, a room in the home, as a yield, FAT-78, FAT-79, FAT-163)', () => repo.incomes.save(null, {
       caseId: ID, clientId: ID, personId: null, incomeType: 'rental', amount: 1, frequency: 'monthly', escalationType: 'rental',
       rental: { propertyAssetId: ID2, voidMonths: 1, annualExpenses: 1, rentARoom: true, grossYield: 0.05 },
