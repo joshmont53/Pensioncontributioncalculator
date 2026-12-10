@@ -189,9 +189,12 @@ export interface CapitalSourceRow {
   id: string;
   personId: string;
   /** An ISA or Lifetime ISA sale is tax-free: no cost and no gain; a Lifetime ISA's may have a withdrawal charge (FAT-97). */
-  kind: 'investment' | 'isa' | 'lisa' | 'property';
+  kind: 'investment' | 'isa' | 'lisa' | 'property' | 'venture';
   /** A Lifetime ISA withdrawal's charge (FAT-97). */
   charge?: number;
+  /** The exempt part of a VCT, EIS or SEIS sale (FAT-98; a chargeable part is an `investment` row): its scheme and any relief withdrawn on the sale. */
+  scheme?: 'vct' | 'eis' | 'seis';
+  withdrawn?: number;
   /** The investment or property sold. */
   sourceId: string;
   /** "Share portfolio (joint, 50% share)" */
@@ -239,6 +242,17 @@ export function capitalSourceRows(year: ProjectionYear): CapitalSourceRow[] {
       description: year.assets.find((a) => a.assetId === s.assetId)?.label ?? 'ISA', proceeds: s.amount, cost: null, gain: 0,
       ...(lisa ? { charge: s.charge } : {}),
     };
+  }), ...(py.ventureSales ?? []).flatMap((s): CapitalSourceRow[] => {
+    // the part of a VCT, EIS or SEIS sale with no chargeable gain (FAT-98); the chargeable part is in capitalGains above
+    const charged = (py.capitalGains ?? []).filter((g) => g.saleId === s.saleId).reduce((t, g) => t + g.proceeds, 0);
+    const exempt = s.proceeds - charged;
+    const asset = year.assets.find((a) => a.assetId === s.assetId);
+    const w = asset?.investment?.wrapper;
+    if (exempt <= 0.005 || (w !== 'vct' && w !== 'eis' && w !== 'seis')) return []; // not-config: half a penny, a rounding tolerance
+    return [{
+      id: `${s.saleId}:${py.personId}:exempt`, personId: py.personId, kind: 'venture', scheme: w, withdrawn: s.withdrawn,
+      sourceId: asset?.investment?.investmentId ?? s.assetId, description: asset?.label ?? 'Investment', proceeds: exempt, cost: null, gain: 0,
+    }];
   })]);
 }
 
@@ -288,6 +302,10 @@ export function capitalSourceNote(r: CapitalSourceRow, money: (v: number) => str
 
 function gainNote(r: CapitalSourceRow, money: (v: number) => string): string {
   if (r.kind === 'isa') return 'Tax-free: no capital gain in an ISA';
+  if (r.kind === 'venture') {
+    const why = r.scheme === 'vct' ? 'no capital gains tax on a VCT' : 'held for the holding period with the relief kept';
+    return `Exempt: ${why}; ${(r.withdrawn ?? 0) > 0 ? `relief withdrawn ${money(r.withdrawn!)}` : 'no relief withdrawn'}`;
+  }
   if (r.kind === 'lisa') {
     const charge = r.charge ?? 0;
     return charge > 0 ? `Tax-free, but a ${formatRate(Number((charge / r.proceeds).toFixed(6)))} withdrawal charge of ${money(charge)}` : 'Tax-free, with no withdrawal charge';

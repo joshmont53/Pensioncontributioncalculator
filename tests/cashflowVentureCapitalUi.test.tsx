@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { investmentSummary, lotSummary, subscriptionSummary, ventureTerms } from '../src/app/cashflow/investments';
+import { chartRows, scenarioProjection } from '../src/app/cashflow/projection';
 import {
   fakeRepository, makeCase, makeClient, makeIncome, makeInvestment, makePerson, makeProfile, makeScenario, makeScenarioEvent, makeSubscriptionLot, type FakeData,
 } from './cashflow/fakeRepository';
@@ -57,6 +58,21 @@ describe('summaries', () => {
     expect(subscriptionSummary(subscribe(vct.id, 2026, 20_000))).toBe('Subscribe £20,000 in 2026/27');
     expect(subscriptionSummary(subscribe(eis.id, 2027, 10_000, { endTaxYear: 2030, increase: 'fixed', increaseRate: 0.03, carryBack: true })))
       .toBe('Subscribe £10,000 a year, 2027/28 to 2030/31, rising 3% a year · carried back');
+  });
+});
+
+describe('the chart', () => {
+  it('counts a VCT, EIS or SEIS sale’s proceeds once, exempt or not', () => {
+    const run = (investments: typeof vct[], subscriptionLots: ReturnType<typeof makeSubscriptionLot>[], events: ReturnType<typeof sell>[]) => chartRows(scenarioProjection({
+      caseRecord: model, scenario: base, people: [ann], profiles, incomes: [makeIncome(model, ann.id, { amount: 60_000 })], statePensions: [], dbPensions: [],
+      investments, subscriptionLots, events, overrides: [],
+    }), [ann], 'nominal');
+    const held = { ...vct, value: 10_000 };
+    const vctLot = makeSubscriptionLot(model, { assetId: vct.id, subscriptionDate: '2020-01-15', amount: 10_000, reliefRate: 0.3, claimTaxYear: 2019 });
+    // an exempt VCT sale
+    expect(run([held], [vctLot], [sell(vct.id, 2026)]).find((r) => r.year === 2026)!.sales).toBeCloseTo(10_000, 6);
+    // an EIS sale with a chargeable gain
+    expect(run([eis], [eisLot], [sell(eis.id, 2027)]).find((r) => r.year === 2027)!.sales).toBeCloseTo(11_000, 6);
   });
 });
 
@@ -132,6 +148,16 @@ describe('the year drill-down', () => {
     expect(card.getByText('Venture capital relief')).toBeTruthy();
     expect(card.getByText('VCT relief')).toBeTruthy();
     expect(card.getByText('−£4,000')).toBeTruthy();
+  });
+
+  it('an exempt VCT sale is an asset sale row', async () => {
+    const lot = makeSubscriptionLot(model, { assetId: vct.id, subscriptionDate: '2020-01-15', amount: 10_000, reliefRate: 0.3, claimTaxYear: 2019 });
+    renderCashFlow(`${at}/years/2026`, data({ investments: [{ ...vct, value: 10_000 }], subscriptionLots: [lot], scenarioEvents: [sell(vct.id, 2026)] }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
+    const table = within(await screen.findByRole('table', { name: 'Income sources' }));
+    expect(table.getByText('VCT sale')).toBeTruthy();
+    expect(table.getByText('Exempt (VCT)')).toBeTruthy();
+    expect(table.getByText('Exempt: no capital gains tax on a VCT; no relief withdrawn')).toBeTruthy();
   });
 
   it('an early sale: relief withdrawn, the gain chargeable', async () => {

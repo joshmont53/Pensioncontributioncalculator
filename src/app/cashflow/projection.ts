@@ -84,7 +84,10 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
     const withdrawals = sum((py) => (py.bondWithdrawals ?? []).reduce((t, w) => t + w.amount, 0));
     // stocks and shares ISA (FAT-167) and Lifetime ISA (FAT-97) sales make no gain, so aren't in capitalGains
     const isaSales = sum((py) => (py.isaSales ?? []).reduce((t, x) => t + x.amount, 0));
-    const sales = sum((py) => (py.capitalGains ?? []).reduce((t, g) => t + g.proceeds, 0)) + isaSales + withdrawals;
+    // a VCT, EIS or SEIS sale (FAT-98) counts in full once: its capital gain covers only the chargeable part, if any
+    const venture = (py: Projection['years'][number]['people'][number]) => new Set((py.ventureSales ?? []).map((x) => x.saleId));
+    const ventureSales = sum((py) => (py.ventureSales ?? []).reduce((t, x) => t + x.proceeds, 0));
+    const sales = sum((py) => { const v = venture(py); return (py.capitalGains ?? []).filter((g) => !v.has(g.saleId)).reduce((t, g) => t + g.proceeds, 0); }) + isaSales + ventureSales + withdrawals;
     const cgt = sum((py) => py.capitalGainsTax ?? 0);
     // the Lifetime ISA withdrawal charge (FAT-97) is paid from the proceeds, as CGT is, so it's stacked with it
     const lisaCharge = sum((py) => py.lisaWithdrawalCharge ?? 0);

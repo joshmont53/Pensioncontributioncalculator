@@ -28,6 +28,7 @@ const CAPITAL_PILL = 'bg-[#FEF3E2] text-[#B45309]';
 /** The pill on an asset sale row: CGT, tax-free in an ISA, or a Lifetime ISA's tax-free or charged withdrawal (FAT-97). */
 function capitalPill(r: CapitalSourceRow): { label: string; tone: string } {
   if (r.kind === 'isa') return { label: 'Tax-free (ISA)', tone: PILLS.free };
+  if (r.kind === 'venture') return { label: `Exempt (${INVESTMENT_WRAPPER_LABELS[r.scheme ?? 'vct']})`, tone: PILLS.free };
   if (r.kind === 'lisa') {
     return r.charge && r.charge > 0 ? { label: `${formatRate(Number((r.charge / r.proceeds).toFixed(6)))} charge`, tone: CAPITAL_PILL } : { label: 'Tax-free (LISA)', tone: PILLS.free };
   }
@@ -802,7 +803,7 @@ function IncomeSources({ rows, sales, bondRows, cgtByPerson, basis, firstYear, m
               {sales.map((r) => (
                 <tr key={r.id}>
                   <td className={td}><span className="inline-flex items-center gap-1.5"><Avatar name={name(r.personId)} index={avatarIndex(r.personId)} />{name(r.personId)}</span></td>
-                  <td className={td}>{r.kind === 'property' ? 'Property sale' : r.kind === 'isa' ? 'ISA sale' : r.kind === 'lisa' ? 'LISA withdrawal' : 'Investment sale'}</td>
+                  <td className={td}>{r.kind === 'property' ? 'Property sale' : r.kind === 'isa' ? 'ISA sale' : r.kind === 'lisa' ? 'LISA withdrawal' : r.kind === 'venture' ? `${INVESTMENT_WRAPPER_LABELS[r.scheme ?? 'vct']} sale` : 'Investment sale'}</td>
                   <td className={td}>{r.description}</td>
                   <td className={`${td} text-right tabular-nums`}>{money(r.proceeds)}</td>
                   <td className={td}><span className={`inline-block whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[10px] ${capitalPill(r).tone}`}>{capitalPill(r).label}</span></td>
