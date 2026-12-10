@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BondSaveSchema, CashAccountSaveSchema, DcPensionSaveSchema, InvestmentSaveSchema } from '@calc/core/cashflow';
-import { fakeRepository, makeCase, makeClient, makeContribution, makeDcPension, makePerson, makeScenario, makeScenarioEvent } from './cashflow/fakeRepository';
+import { bondAssetId, BondSaveSchema, CashAccountSaveSchema, dcPensionAssetId, DcPensionSaveSchema, InvestmentSaveSchema, scenarioFacts } from '@calc/core/cashflow';
+import { scenarioProjection } from '../src/app/cashflow/projection';
+import { fakeRepository, makeBond, makeCase, makeClient, makeContribution, makeDcPension, makePerson, makeProfile, makeScenario, makeScenarioEvent } from './cashflow/fakeRepository';
 
 // FAT-172: a scenario can create plans (a pension, cash account, ISA, GIA or bond). They start at nil: their money comes
 // from transfers (FAT-173 onwards). Design: docs/superpowers/specs/2026-12-10-transfers-design.md, section 1.
@@ -69,5 +70,56 @@ describe('the fake repository, like the database', () => {
     expect(db.contributions.filter((x) => x.assetId === copied.id)).toHaveLength(1);
     expect(db.scenarioEvents.find((x) => x.scenarioId === copy.id)!.dcPensionId).toBe(copied.id);
     expect(db.scenarioEvents.find((x) => x.scenarioId === consolidate.id)!.dcPensionId).toBe(sipp.id);
+  });
+});
+
+describe('a scenario’s own plans in its projection', () => {
+  const household = makeClient({ name: 'Smith household' });
+  const ann = makePerson(household.id, { firstName: 'Ann', isClient: true, dateOfBirth: '1970-06-15', sex: 'female' });
+  const model = makeCase(household.id, { startTaxYear: 2026, valuationDate: '2026-06-01' });
+  const base = makeScenario(model.id, { name: 'Base', isBase: true });
+  const consolidate = makeScenario(model.id, { name: 'Consolidate', isBase: false, sortOrder: 1 });
+  const old = makeDcPension(model, ann.id, { provider: 'Old pot', fundValue: 50_000, growthRate: 0 });
+  const sipp = makeDcPension(model, ann.id, { provider: 'New SIPP', fundValue: 0, growthRate: 0, scenarioId: consolidate.id });
+  const bond = makeBond(model, ann.id, { name: 'New bond', value: 0, premiums: [], scenarioId: consolidate.id });
+  const paid = makeContribution(model, { personId: ann.id, method: 'relief_at_source', assetId: sipp.id, employeeBasis: 'amount', employeeValue: 100, employeeAmountIsNet: true, frequency: 'monthly' });
+  const draw = makeScenarioEvent(consolidate, { eventType: 'dc_drawdown', personId: ann.id, dcPensionId: sipp.id, triggerKind: 'age', triggerValue: 60,
+    params: { crystallise: 'all', crystalliseAmount: null, annualIncome: 1_000, endAge: null, increase: 'none', increaseRate: null } });
+  const run = (scenario: typeof base) => scenarioProjection({
+    caseRecord: model, scenario, people: [ann], profiles: [makeProfile(model, ann.id, { ageAtDeath: 85 })], incomes: [], statePensions: [], dbPensions: [],
+    dcPensions: [old, sipp], bonds: [bond], contributions: [paid], events: [draw], overrides: [],
+  });
+  const asset = (p: ReturnType<typeof run>, year: number, id: string) => p.years.find((y) => y.year === year)!.assets.find((a) => a.assetId === id);
+
+  it('the base doesn’t see it, or warn about it', () => {
+    const p = run(base);
+    expect(asset(p, 2026, dcPensionAssetId(old.id))).toBeTruthy();
+    expect(asset(p, 2026, dcPensionAssetId(sipp.id))).toBeUndefined();
+    expect(asset(p, 2026, bondAssetId(bond.id))).toBeUndefined();
+    expect(p.warnings.filter((w) => /New SIPP|New bond|isn’t projected/.test(w))).toEqual([]);
+  });
+
+  it('its scenario has it from nil, with the contributions into it', () => {
+    const p = run(consolidate);
+    const first = asset(p, 2026, dcPensionAssetId(sipp.id))!;
+    expect(first.opening).toBe(0);
+    // £100 a month net, relief at source: £1,500 gross a year
+    expect(first.contributions).toBeCloseTo(1_500, 6);
+    expect(asset(p, 2026, bondAssetId(bond.id))?.closing ?? 0).toBe(0);
+  });
+
+  it('its withdrawal plan on the new plan is used', () => {
+    const p = run(consolidate);
+    // Ann is 60 on 6 April 2031
+    expect(asset(p, 2030, dcPensionAssetId(sipp.id))!.withdrawals).toBe(0);
+    expect(asset(p, 2031, dcPensionAssetId(sipp.id))!.withdrawals).toBeGreaterThan(0);
+  });
+
+  it('scenarioFacts drops other scenarios’ plans and what points at them', () => {
+    const f = scenarioFacts({ dcPensions: [old, sipp], bonds: [bond], contributions: [paid], subscriptionLots: [] }, base.id);
+    expect(f.dcPensions.map((x) => x.id)).toEqual([old.id]);
+    expect(f.bonds).toEqual([]);
+    expect(f.contributions).toEqual([]);
+    expect(scenarioFacts({ dcPensions: [old, sipp], contributions: [paid] }, consolidate.id).dcPensions).toHaveLength(2);
   });
 });

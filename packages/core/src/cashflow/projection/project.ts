@@ -1420,7 +1420,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     withdrawalFacts.push({ id: e.id, bondId: e.bondId, firstYear: e.triggerValue, sortOrder: e.sortOrder ?? 0, params: r.params as BondWithdrawalParams });
   }
   const baseCfg = resolved.years[0];
-  const bonds: BondState[] = (choices.facts.bonds ?? []).map((f) => {
+  // a bond a scenario creates has no premium until money is transferred into it (FAT-172, FAT-175): nothing to project yet
+  const bonds: BondState[] = (choices.facts.bonds ?? []).filter((f) => f.premiums.length > 0).map((f) => {
     let nonClient = false;
     for (const o of f.owners) {
       const owner = plans.find((p) => p.person.id === o.personId);

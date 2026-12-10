@@ -67,5 +67,6 @@ export * from './tax/index.js';
 export * from './projection/types.js';
 export * from './projection/invariants.js';
 export * from './projection/project.js';
+export * from './projection/scenarioFacts.js';
 export * from './lumpSumAllowance/index.js';
 export * from './lumpSumAllowance/rules.js';
