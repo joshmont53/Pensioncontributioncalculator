@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CONFIG_CONSUMERS, CONFIG_KEYS, CONFIG_REGISTRY, CONFIG_USAGE, ECONOMIC_KEYS, TAX_KEYS, TAX_TABLE, UPRATE_METHODS,
+  bondYear, CONFIG_CONSUMERS, CONFIG_KEYS, CONFIG_REGISTRY, CONFIG_USAGE, ECONOMIC_KEYS, TAX_KEYS, TAX_TABLE, UPRATE_METHODS,
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
   incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
   dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
   propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
-  capitalGainsTax, cgtSettings,
+  capitalGainsTax, cgtSettings, bondGainsTax, mainRatesAsPropertyRates,
 } from '@calc/core/cashflow';
 
 // FAT-53: no hard-coded values. Every setting, changed at every level, must
@@ -377,6 +377,37 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     const years = resolve(overrides, LAST).years;
     const rates = ratesFromConfig(years);
     return years.map((y) => investmentGrowthRate({ growthRate: null }, y.year, rates));
+  },
+  // a £100,000 bond from 6 April 2020, no rate of its own: each year's allowance added and growth on £100,000 (FAT-93)
+  // bond gains on top of pay and interest, onshore and offshore, 1 or 10 years, either side of every savings threshold, every year
+  bondGainsTax: (overrides) =>
+    resolve(overrides, LAST).years.map((y) => {
+      const s = incomeTaxSettings(y);
+      const ss = savingsTaxSettings(y);
+      const ds = dividendTaxSettings(y);
+      const stack = (pay: number, interest: number, gains: number) => stackedIncomeTax(
+        { nonSavingsIncome: pay, savingsIncome: interest, dividendIncome: 0, adjustedNetIncome: pay + interest + gains, incomeAbove: gains }, s, ss, ds,
+        { allowancesAgainstOtherIncomeFirst: true },
+      );
+      return [[0, 0, 15_000, 1, true], [14_000, 0, 6_000, 1, false], [20_000, 0, 10_000, 10, true], [45_000, 400, 30_000, 5, false], [60_000, 0, 1_000, 1, true], [130_000, 0, 50_000, 3, true]]
+        .map(([pay, interest, gain, years, onshore]) => {
+          const actual = stack(pay as number, interest as number, gain as number);
+          return bondGainsTax({
+            gains: [{ gain: gain as number, years: years as number, onshore: onshore as boolean }], deficiency: 0,
+            actual: { stacked: actual, settings: s, property: mainRatesAsPropertyRates(s), charged: actual.tax },
+            forRelief: (g) => ({ stacked: stack(pay as number, interest as number, g), settings: s }), savings: ss, dividends: ds,
+          }).totalIncomeTax;
+        });
+    }),
+  investmentBonds: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const premiums = [{ date: '2020-04-06', amount: 100_000, segments: 1 }];
+    return years.map((y) => {
+      const r = bondYear({ premiums }, { value: 100_000, allowance: { available: 0, asAt: `${y.year - 1}-04-06`, withdrawalsToDate: 0, gainsTaxed: 0 }, segments: { segments: 1, premiums: 100_000, share: 1 } }, y.year, [],
+        { growth: rates('economic.investmentReturn', y.year), charge: 0 }, { rate: settingNumber(y, 'bonds.allowanceRate'), years: settingNumber(y, 'bonds.allowanceYears') });
+      return [r.allowance.added, r.growth];
+    });
   },
   // £1,000 a month rent with £2,000 of expenses, rising with rental growth, voids from the setting, every year
   rentalIncome: (overrides) => {

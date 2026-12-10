@@ -518,6 +518,16 @@ export const TAX_TABLE = {
     segments: [seg(2026, 200000, L, 'ventureCapital')],
   },
 
+  // ---------------------------------------------------------------- investment bonds (FAT-93)
+  'bonds.allowanceRate': {
+    group: 'Investment bonds', label: 'Withdrawal allowance a policy year, as a share of each premium', unit: 'rate', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 0.05, L, 'ittoia507', 'Built up each insurance year, from the year the premium is paid; unused allowance carries forward')],
+  },
+  'bonds.allowanceYears': {
+    group: 'Investment bonds', label: 'Withdrawal allowance runs for', unit: 'years', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 20, L, 'ittoia507', 'Insurance years, counted per premium from the year it is paid')],
+  },
+
   // ---------------------------------------------------------------- student loans
   'studentLoans.plan1Threshold': {
     group: 'Student loans', label: 'Plan 1 repayment threshold', unit: 'gbp', knownTo: 2027, projection: index('rpi', 'nearest5'),

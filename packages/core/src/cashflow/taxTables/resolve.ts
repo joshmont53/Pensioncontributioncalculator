@@ -69,7 +69,7 @@ export function roundTax(value: number, rule: TaxRounding): number {
     case 'up100': return Math.ceil(value / 100 - eps) * 100;
     case 'up1000': return Math.ceil(value / 1000 - eps) * 1000; // not-config(not a tax figure): rounding step
     case 'nearest5': return Math.round(value / 5) * 5; // not-config: rounding step
-    case 'nearest0.05': return Math.round(value * 20) / 20; // not-config: rounding step
+    case 'nearest0.05': return Math.round(value * 20) / 20; // not-config(not a tax figure): rounding step
     case 'nearest1': return Math.round(value + eps);
     case 'nearest0.01': return Math.round(value * 100 + eps) / 100;
   }

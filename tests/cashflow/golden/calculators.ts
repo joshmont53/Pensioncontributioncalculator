@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { computeTax, DEFAULT_CONFIG } from '@calc/core';
 import {
-  CASH_ACCOUNT_TYPES, cashAccountAssetId, investmentAssetId, propertyAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES, STUDENT_LOAN_PLANS,
+  bondAssetId, bondGainsTax, BOND_WRAPPERS, mainRatesAsPropertyRates, stackedIncomeTax, CASH_ACCOUNT_TYPES, cashAccountAssetId, investmentAssetId, propertyAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES, STUDENT_LOAN_PLANS,
   TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, type ScenarioChoice,
 } from '@calc/core/cashflow';
 import type { GoldenCalculator } from './harness';
@@ -29,6 +29,20 @@ const CashFlowIncomeTaxInput = z.object({
   /** Defaults to the non-savings income. */
   adjustedNetIncome: z.number().optional(),
   taxResidency: z.enum(TAX_RESIDENCIES).default('ruk'),
+});
+
+const Rate = z.number().min(0).max(1);
+const BondGainsTaxInput = z.object({
+  settings: z.object({
+    incomeTax: z.object({ personalAllowance: z.number(), personalAllowanceIncomeLimit: z.number(), basicRateLimit: z.number(), additionalRateThreshold: z.number(), basicRate: Rate, higherRate: Rate, additionalRate: Rate }),
+    savings: z.object({ startingRateLimit: z.number(), startingRate: Rate, basicRate: Rate, higherRate: Rate, additionalRate: Rate, allowanceBasic: z.number(), allowanceHigher: z.number(), allowanceAdditional: z.number() }),
+    dividends: z.object({ allowance: z.number(), ordinaryRate: Rate, upperRate: Rate, additionalRate: Rate }),
+  }),
+  nonSavingsIncome: z.number().min(0).default(0),
+  savingsIncome: z.number().min(0).default(0),
+  dividendIncome: z.number().min(0).default(0),
+  gains: z.array(z.object({ gain: z.number().min(0), years: z.number().int().min(1), onshore: z.boolean().default(true) })).min(1),
+  deficiency: z.number().min(0).default(0),
 });
 
 const ProjectionYearInput = z.object({
@@ -101,6 +115,22 @@ const ProjectionYearInput = z.object({
     annualCharge: z.number().nullable().default(null),
     yieldRate: z.number().min(0).default(0),
     incomeTreatment: z.enum(['reinvest', 'distribute']).default('reinvest'),
+    owners: z.array(z.object({ person: z.string(), share: z.number().gt(0).max(1) })).min(1),
+  })).default([]),
+  /** Investment bonds (FAT-93 to FAT-95); `id` names the bond for withdrawals and output lines ("<id>.gain"). */
+  bonds: z.array(z.object({
+    id: z.string().regex(/^[a-z]+$/),
+    wrapper: z.enum(BOND_WRAPPERS).default('onshore_bond'),
+    value: z.number().min(0),
+    valueAsAt: z.iso.date().nullable().default(null),
+    /** Null: the investment return setting. */
+    growthRate: z.number().nullable().default(null),
+    annualCharge: z.number().nullable().default(null),
+    premiums: z.array(z.object({ date: z.iso.date(), amount: z.number().gt(0), segments: z.number().int().min(1).default(1) })).min(1),
+    withdrawalsToDate: z.number().min(0).default(0),
+    gainsTaxed: z.number().min(0).default(0),
+    /** The provider's figure; null: worked out from the premiums. */
+    allowanceAvailable: z.number().min(0).nullable().default(null),
     owners: z.array(z.object({ person: z.string(), share: z.number().gt(0).max(1) })).min(1),
   })).default([]),
   /** State Pension records (FAT-63), at most one a person. */
@@ -213,6 +243,8 @@ const ProjectionYearInput = z.object({
     ...DC_WITHDRAWAL_TYPES.map((t) => z.object({ type: z.literal(t), dcPension: z.string(), age: z.number().int(), params: z.record(z.string(), z.unknown()).default({}) })),
     // a sale from an investment (FAT-89) from a tax year; params as InvestmentSaleParamsSchema
     z.object({ type: z.literal('investment_sale'), investment: z.string(), year: z.number().int(), params: z.record(z.string(), z.unknown()) }),
+    // a bond withdrawal plan (FAT-93, FAT-94) from a tax year; params as BondWithdrawalParamsSchema
+    z.object({ type: z.literal('bond_withdrawal'), bond: z.string(), year: z.number().int(), params: z.record(z.string(), z.unknown()) }),
     // a property's sale (FAT-90) in a tax year
     z.object({ type: z.literal('property_sale'), property: z.string(), year: z.number().int(), price: z.number().nullable().default(null), saleCostsRate: z.number().nullable().default(null) }),
   ])).default([]),
@@ -279,11 +311,19 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       ...i, name: i.id, wrapper: 'gia' as const, valueAsAt: i.valueAsAt ?? `${start}-06-01`,
       owners: owners.map((o) => ({ personId: known(`Investment ${i.id}`, o.person), share: o.share })),
     }));
+    const bonds = v.bonds.map(({ owners, ...b }) => ({
+      ...b, name: b.id, valueAsAt: b.valueAsAt ?? `${start}-06-01`,
+      owners: owners.map((o) => ({ personId: known(`Bond ${b.id}`, o.person), share: o.share })),
+    }));
     const studentLoans = v.studentLoans.map(({ person, ...l }) => ({ ...l, personId: known(`Student loan ${l.id}`, person), balanceAsAt: `${start}-04-05` }));
     const events: ScenarioChoice[] = v.scenarioChoices.map((c, n) => {
       if (c.type === 'investment_sale') {
         if (!investments.some((i) => i.id === c.investment)) throw new Error(`Choice ${n + 1}: no investment "${c.investment}"`);
         return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, investmentId: c.investment, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
+      }
+      if (c.type === 'bond_withdrawal') {
+        if (!bonds.some((b) => b.id === c.bond)) throw new Error(`Choice ${n + 1}: no bond "${c.bond}"`);
+        return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, bondId: c.bond, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
       }
       if (c.type === 'property_sale') {
         if (!properties.some((pr) => pr.id === c.property)) throw new Error(`Choice ${n + 1}: no property "${c.property}"`);
@@ -310,7 +350,7 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
           personId: p.key, ageAtDeath: p.ageAtDeath, lsaUsed: p.lsaUsed, lsdbaUsed: p.lsdbaUsed, mpaaTriggeredOn: p.mpaaTriggeredOn, smallPotsTaken: p.smallPotsTaken,
           section24FinanceCostsBf: p.section24FinanceCostsBf, capitalLossesBf: p.capitalLossesBf,
         })), incomes,
-        statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, contributions, studentLoans,
+        statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, bonds, contributions, studentLoans,
       },
       { id: 'scenario', caseId: 'case', isBase: events.length === 0, events },
       { overrides: [] },
@@ -443,6 +483,34 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         [`${k}.capitalGainsTax`]: p.capitalGainsTax ?? 0,
         [`${k}.capitalLossesCarriedForward`]: cgt?.lossesCarriedForward ?? 0,
       });
+      // investment bond gains (FAT-95), in a year with any
+      const bg = p.taxDetail?.bondGains;
+      if (bg) {
+        const slice = (name: string) => bg.slice.bands.find((b) => b.band === name)?.tax ?? 0;
+        Object.assign(out, {
+          [`${k}.bondGains`]: bg.gains,
+          [`${k}.bondGainsPersonalAllowance`]: bg.slice.personalAllowanceUsed,
+          [`${k}.bondGainsStartingRate`]: bg.slice.startingRate.amount,
+          [`${k}.bondGainsPersonalSavingsAllowance`]: bg.slice.personalSavingsAllowance.amount,
+          [`${k}.bondGainsBasicRateTax`]: slice('basic'),
+          [`${k}.bondGainsHigherRateTax`]: slice('higher'),
+          [`${k}.bondGainsAdditionalRateTax`]: slice('additional'),
+          [`${k}.bondGainsTaxBeforeRelief`]: bg.slice.tax,
+          [`${k}.topSlicingTotalLiability`]: bg.topSlicing.totalLiability,
+          [`${k}.topSlicingAnnualEquivalent`]: bg.topSlicing.annualEquivalent,
+          [`${k}.topSlicingSliceTax`]: bg.topSlicing.slice.tax,
+          [`${k}.topSlicingRelievedLiability`]: bg.topSlicing.relievedLiability,
+          [`${k}.topSlicingRelief`]: bg.topSlicing.relief,
+          [`${k}.bondDeficiencyRelief`]: bg.deficiency?.relief ?? 0,
+          [`${k}.bondTaxTreatedAsPaid`]: bg.taxTreatedAsPaid.amount,
+          [`${k}.bondTaxTreatedAsPaidUsed`]: bg.taxTreatedAsPaid.used,
+          /** Income tax on other income, with the gains in adjusted net income; then the year's total after the gains. */
+          [`${k}.otherIncomeTax`]: bg.otherIncomeTax,
+          [`${k}.totalIncomeTax`]: bg.totalIncomeTax,
+          /** What the gains add to the year's income tax (in `.totalTax`). */
+          [`${k}.bondGainsTax`]: bg.tax,
+        });
+      }
     }
     for (const l of studentLoans) {
       const b = y.people.find((p) => p.personId === l.personId)?.studentLoans?.find((x) => x.loanId === l.id);
@@ -512,6 +580,22 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         [`${pr.id}.gain`]: sale.gain ?? 0,
       });
     }
+    for (const b of bonds) {
+      const a = y.assets.find((x) => x.assetId === bondAssetId(b.id));
+      const events = a?.bond?.events ?? [];
+      const shares = y.people.flatMap((p) => p.bondGains ?? []).filter((g) => g.bondId === b.id);
+      Object.assign(out, {
+        [`${b.id}.opening`]: a?.opening ?? 0,
+        [`${b.id}.withdrawn`]: (a?.bond?.withdrawals ?? []).reduce((t, w) => t + w.taken, 0),
+        [`${b.id}.allowanceAvailable`]: a?.bond?.allowance.available ?? 0,
+        [`${b.id}.excess`]: a?.bond?.allowance.excess ?? 0,
+        /** Chargeable event gains this year, and N for top-slicing (the first event's). */
+        [`${b.id}.gain`]: events.reduce((t, e) => t + e.gain, 0),
+        [`${b.id}.years`]: shares[0]?.years ?? 0,
+        [`${b.id}.growth`]: a?.growth ?? 0,
+        [`${b.id}.closing`]: a?.closing ?? 0,
+      });
+    }
     out['household.capitalGainsTax'] = y.household.capitalGainsTax;
     out['household.externalIncome'] = y.household.externalIncome;
     out['household.tax'] = y.household.tax;
@@ -520,6 +604,39 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
     out['household.netIncome'] = y.people.reduce((t, p) => t + p.netIncome, 0);
     out['household.cashReserves'] = y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.closing, 0);
     return out;
+  },
+
+  /**
+   * Income tax on bond gains with top-slicing relief (FAT-95), with the settings given in the input: HMRC's worked
+   * examples (IPTM3850) are for 2022/23, before the projection's first year, so their figures come with the fixture.
+   */
+  'bondGains.tax': (input) => {
+    const v = BondGainsTaxInput.parse(input);
+    const { incomeTax: S, savings: SS, dividends: DS } = v.settings;
+    const other = (gains: number) => stackedIncomeTax(
+      { nonSavingsIncome: v.nonSavingsIncome, savingsIncome: v.savingsIncome, dividendIncome: v.dividendIncome, adjustedNetIncome: v.nonSavingsIncome + v.savingsIncome + v.dividendIncome + gains, incomeAbove: gains },
+      S, SS, DS, { allowancesAgainstOtherIncomeFirst: false },
+    );
+    const total = v.gains.reduce((t, g) => t + g.gain, 0);
+    const stacked = other(total);
+    const r = bondGainsTax({
+      gains: v.gains, deficiency: v.deficiency, actual: { stacked, settings: S, property: mainRatesAsPropertyRates(S), charged: stacked.tax },
+      forRelief: (g) => ({ stacked: other(g), settings: S }), savings: SS, dividends: DS,
+    });
+    return {
+      gains: r.gains,
+      taxOnGains: r.topSlicing.taxOnGains,
+      totalLiability: r.topSlicing.totalLiability,
+      annualEquivalent: r.topSlicing.annualEquivalent,
+      sliceTax: r.topSlicing.slice.tax,
+      relievedLiability: r.topSlicing.relievedLiability,
+      topSlicingRelief: r.topSlicing.relief,
+      deficiencyRelief: r.deficiency?.relief ?? 0,
+      taxTreatedAsPaid: r.taxTreatedAsPaid.amount,
+      taxTreatedAsPaidUsed: r.taxTreatedAsPaid.used,
+      otherIncomeTax: r.otherIncomeTax,
+      totalIncomeTax: r.totalIncomeTax,
+    };
   },
 
   /** Cash flow income tax (FAT-57), with the year's shipped settings from the multi-year tables. */

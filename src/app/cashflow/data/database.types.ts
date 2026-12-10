@@ -336,6 +336,120 @@ export type Database = {
           },
         ]
       }
+      bond_details: {
+        Row: {
+          allowance_available: number | null
+          asset_id: string
+          case_id: string
+          category: string
+          created_at: string
+          gains_taxed: number
+          owner_id: string
+          updated_at: string
+          withdrawals_to_date: number
+          wrapper: string
+        }
+        ComputedFields: never
+        Insert: {
+          allowance_available?: number | null
+          asset_id: string
+          case_id: string
+          category?: string
+          created_at?: string
+          gains_taxed?: number
+          owner_id?: string
+          updated_at?: string
+          withdrawals_to_date?: number
+          wrapper: string
+        }
+        Update: {
+          allowance_available?: number | null
+          asset_id?: string
+          case_id?: string
+          category?: string
+          created_at?: string
+          gains_taxed?: number
+          owner_id?: string
+          updated_at?: string
+          withdrawals_to_date?: number
+          wrapper?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bond_details_asset_id_case_id_fkey"
+            columns: ["asset_id", "case_id"]
+            isOneToOne: true
+            referencedRelation: "assets"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "bond_details_asset_id_category_fkey"
+            columns: ["asset_id", "category"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "category"]
+          },
+          {
+            foreignKeyName: "bond_details_asset_id_owner_id_fkey"
+            columns: ["asset_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
+      bond_premiums: {
+        Row: {
+          amount: number
+          asset_id: string
+          case_id: string
+          created_at: string
+          id: string
+          owner_id: string
+          premium_date: string
+          segments: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          asset_id: string
+          case_id: string
+          created_at?: string
+          id?: string
+          owner_id?: string
+          premium_date: string
+          segments?: number
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          asset_id?: string
+          case_id?: string
+          created_at?: string
+          id?: string
+          owner_id?: string
+          premium_date?: string
+          segments?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bond_premiums_asset_id_case_id_fkey"
+            columns: ["asset_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "bond_details"
+            referencedColumns: ["asset_id", "case_id"]
+          },
+          {
+            foreignKeyName: "bond_premiums_asset_id_owner_id_fkey"
+            columns: ["asset_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
       case_person_profiles: {
         Row: {
           age_at_death: number | null
@@ -1420,6 +1534,7 @@ export type Database = {
       }
       scenario_events: {
         Row: {
+          bond_id: string | null
           case_id: string
           created_at: string
           db_pension_id: string | null
@@ -1440,6 +1555,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          bond_id?: string | null
           case_id: string
           created_at?: string
           db_pension_id?: string | null
@@ -1459,6 +1575,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          bond_id?: string | null
           case_id?: string
           created_at?: string
           db_pension_id?: string | null
@@ -1478,6 +1595,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "scenario_events_bond_fkey"
+            columns: ["bond_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "bond_details"
+            referencedColumns: ["asset_id", "case_id"]
+          },
           {
             foreignKeyName: "scenario_events_case_id_owner_id_fkey"
             columns: ["case_id", "owner_id"]
@@ -1905,6 +2029,37 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "client_opens"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_bond: {
+        Args: {
+          p_asset: Json
+          p_details: Json
+          p_id: string
+          p_owners: Json
+          p_premiums: Json
+        }
+        Returns: {
+          annual_charge: number | null
+          asset_type: string
+          case_id: string
+          category: string
+          client_id: string
+          created_at: string
+          current_value: number
+          growth_rate: number | null
+          id: string
+          name: string
+          notes: string | null
+          owner_id: string
+          updated_at: string
+          value_as_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "assets"
           isOneToOne: true
           isSetofReturn: false
         }

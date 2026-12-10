@@ -1,0 +1,68 @@
+{
+  "id": "bond-tax-001",
+  "title": "HMRC IPTM3850 Example 1: £50,000 onshore gain over 5 years on £45,000 of pay (2022/23 rates)",
+  "phase": "3i",
+  "calculator": "bondGains.tax",
+  "taxYear": 2026,
+  "input": {
+    "settings": {
+      "incomeTax": {
+        "personalAllowance": 12570,
+        "personalAllowanceIncomeLimit": 100000,
+        "basicRateLimit": 37700,
+        "additionalRateThreshold": 150000,
+        "basicRate": 0.2,
+        "higherRate": 0.4,
+        "additionalRate": 0.45
+      },
+      "savings": {
+        "startingRateLimit": 5000,
+        "startingRate": 0,
+        "basicRate": 0.2,
+        "higherRate": 0.4,
+        "additionalRate": 0.45,
+        "allowanceBasic": 1000,
+        "allowanceHigher": 500,
+        "allowanceAdditional": 0
+      },
+      "dividends": {
+        "allowance": 2000,
+        "ordinaryRate": 0.0875,
+        "upperRate": 0.3375,
+        "additionalRate": 0.3935
+      }
+    },
+    "nonSavingsIncome": 45000,
+    "gains": [
+      {
+        "gain": 50000,
+        "years": 5,
+        "onshore": true
+      }
+    ]
+  },
+  "expected": {
+    "taxOnGains": 18846,
+    "totalLiability": 8846,
+    "annualEquivalent": 10000,
+    "sliceTax": 2846,
+    "relievedLiability": 4230,
+    "topSlicingRelief": 4616,
+    "taxTreatedAsPaid": 10000,
+    "otherIncomeTax": 6486,
+    "totalIncomeTax": 10716
+  },
+  "workings": [
+    "Pay: £45,000 − £12,570 = £32,430 at 20% = £6,486.",
+    "Tax on the gains (the top slice of £95,000 of income, so the savings allowance is £500): £500 at 0%, £4,770 at 20% = £954 (to £37,700), £44,730 at 40% = £17,892: £18,846.",
+    "Total liability: £18,846 − £10,000 (20% of £50,000) = £8,846.",
+    "Annual equivalent £50,000 ÷ 5 = £10,000, on top of the pay: £500 at 0%, £4,770 at 20% = £954, £4,730 at 40% = £1,892: £2,846; less £2,000 = £846; × 5 = £4,230 relieved liability.",
+    "Relief £8,846 − £4,230 = £4,616 (HMRC's figure).",
+    "Total income tax: £6,486 + £18,846 − £4,616 − £10,000 treated as paid = £10,716."
+  ],
+  "source": "HMRC Insurance Policyholder Taxation Manual IPTM3850 (worked examples, gains in 2022/23), with the method at IPTM3820-3840; ITTOIA 2005 ss530, 535-537 as amended by FA 2020 s37. 2022/23 rates given in the input (the projection starts in 2026/27): personal allowance £12,570, basic rate band £37,700, additional rate from £150,000, 20/40/45%, starting rate for savings £5,000 at 0%, personal savings allowance £1,000/£500/nil.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-10"
+  }
+}

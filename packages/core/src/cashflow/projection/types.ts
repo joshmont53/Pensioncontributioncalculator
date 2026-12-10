@@ -17,12 +17,15 @@ import type { PropertyTaxResult, PropertyTaxSettings } from '../tax/property.js'
 import type { Section24Result } from '../property/section24.js';
 import type { AllowanceSplit } from '../tax/stacked.js';
 import type { CgtResult, CgtSettings } from '../tax/cgt.js';
+import type { BondGainsTaxResult } from '../tax/bonds.js';
 import type { GiftAidYear } from '../contributions/giftAid.js';
 import type { StudentLoanYear } from '../studentLoans/repayment.js';
 import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
 import type { IncomeTreatment, InvestmentOwner, InvestmentWrapper } from '../schemas/investments.js';
 import type { SaleResult } from '../investments/gia.js';
+import type { BondAllowanceYear, BondChargeableEvent, BondEventKind, BondWithdrawalResult } from '../investments/bonds.js';
+import type { BondOwner, BondWrapper } from '../schemas/bonds.js';
 import type { PropertySaleResult } from '../property/sale.js';
 
 export interface PersonYear {
@@ -42,6 +45,10 @@ export interface PersonYear {
   /** Each student loan still running at the start of the year: interest, repayment, write-off and balance (FAT-87). */
   studentLoans?: StudentLoanBalanceYear[];
   /** Their share of each sale this year, from an investment (FAT-89) or of a property (FAT-90), with its gain or loss. */
+  /** Their share of bond withdrawals this year (FAT-93): capital, paid into their cash reserve. */
+  bondWithdrawals?: BondWithdrawalShare[];
+  /** Their share of this year's investment bond chargeable event gains (FAT-94); taxed as savings income from FAT-95. */
+  bondGains?: BondGainShare[];
   capitalGains?: CapitalGainYear[];
   /**
    * Capital gains tax this year (FAT-91), when they made a gain or loss or had losses brought forward; the working is in
@@ -50,7 +57,36 @@ export interface PersonYear {
   capitalGainsTax?: number;
 }
 
+/** One owner's share of a bond withdrawal (or a payout after the last owner's death). */
+export interface BondWithdrawalShare {
+  bondId: string;
+  assetId: string;
+  /** The withdrawal plan. */
+  withdrawalId: string;
+  amount: number;
+}
+
 /** A person's share of one sale: from an investment (FAT-89) or of a property (FAT-90). */
+/** One owner's share of a bond's chargeable event gain (FAT-94; ITTOIA 2005 s469). */
+export interface BondGainShare {
+  bondId: string;
+  assetId: string;
+  wrapper: BondWrapper;
+  kind: BondEventKind;
+  /** When the gain arises. */
+  date: string;
+  /** Their share of the bond. */
+  share: number;
+  gain: number;
+  /** Their share of a surrender's loss up to the earlier gains (deficiency relief, s539, from FAT-95). */
+  deficiency: number;
+  /** For top-slicing (FAT-95): the bond's start, and the end of the policy year of its last excess event before this. */
+  startDate: string;
+  previousExcessDate: string | null;
+  /** N for top-slicing relief (s536): complete years, at least 1 (FAT-95). */
+  years: number;
+}
+
 export interface CapitalGainYear {
   investmentId?: string;
   propertyId?: string;
@@ -118,6 +154,11 @@ export interface PersonTaxDetail {
     reliefAtSource?: { paid: number; gross: number; basicRateAdded: number; higherRate: number };
     giftAid?: { paid: number; gross: number; claimedByCharity: number; higherRate: number };
   };
+  /**
+   * Income tax on the person's bond chargeable event gains (FAT-95): the gains as the highest part of income, top-slicing
+   * relief, any deficiency relief and the tax treated as paid on onshore gains. `tax` (what the gains add) is in `tax`.
+   */
+  bondGains?: BondGainsTaxResult;
   /** Student loan repayments (FAT-86): the basis (self-assessment or PAYE) and why, the income repaid on, and each loan's part. In `tax`. */
   studentLoan?: StudentLoanYear;
 }
@@ -151,6 +192,37 @@ export interface AssetYear {
   property?: PropertyAssetDetail;
   /** An investment (FAT-89): its income, sales and the pool's cost. Sales are the transfers out (to the owners' cash reserves). */
   investment?: InvestmentAssetDetail;
+  /** An investment bond (FAT-93): its withdrawals (the transfers out, to the owners' cash reserves) and the 5% allowance. */
+  bond?: BondAssetDetail;
+}
+
+export interface BondAssetDetail {
+  bondId: string;
+  wrapper: BondWrapper;
+  /** The growth rate used this year, and where it came from; the charge. */
+  growthRate: number;
+  rateSource: 'setting' | 'own';
+  chargeRate: number;
+  /** When the bond started (its first premium), the premiums paid and their segments. */
+  startDate: string;
+  premiumsPaid: number;
+  segments: number;
+  /** Segments bought: `premiumsPaid` and `segments` are of those still held, after any cashed in (FAT-94). */
+  segmentsBought: number;
+  withdrawals: BondWithdrawalResult[];
+  /** Chargeable events this year and their gains (FAT-94), for the whole bond. */
+  events: BondChargeableEvent[];
+  /** Every segment was cashed in this year: the bond has ended. */
+  surrendered?: boolean;
+  allowance: BondAllowanceYear;
+  /** Withdrawals taken and gains from chargeable events to date, this year's included. */
+  withdrawalsToDate: number;
+  gainsToDate: number;
+  owners: BondOwner[];
+  /** The bond ended at the end of this year: the last owner (life assured) died, and its value is paid to the surviving client's cash reserve then (`paidOutOnDeath`). */
+  endedOnDeath?: boolean;
+  /** Paid to the surviving client's cash reserve at the end of this year, on the last owner's death. */
+  paidOutOnDeath?: number;
 }
 
 export interface InvestmentAssetDetail {
@@ -263,6 +335,8 @@ export interface AuditLine {
   propertyId?: string;
   /** The investment a line comes from (FAT-89). */
   investmentId?: string;
+  /** The investment bond a line comes from (FAT-93). */
+  bondId?: string;
   /** The annuity a line comes from (FAT-65). */
   annuityId?: string;
   /** The defined contribution pension a line comes from (FAT-67). */

@@ -6,6 +6,7 @@
 import type {
   AgeAtDeathSet, PensionAllowancesSet, EmploymentDetails, Income, IncomeSave, SelfEmploymentDetails, AssumptionOverride, AssumptionOverrideCreate, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, ClientOpen, Person, PersonCreate,
   Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave, DbPension, DbPensionSave, Annuity, AnnuitySave, Asset, AssetOwnership, DcPensionDetails, CashDetails, PropertyDetails, PropertyResidencePeriodRow, InvestmentDetails, RentalDetails, ScenarioEvent, ScenarioEventSave,
+  BondDetails, BondPremiumRow,
 } from '@calc/core/cashflow';
 import type { Database } from './database.types';
 import type { Camelize } from './caseConvert';
@@ -54,6 +55,9 @@ export const driftCheck: {
   property_residence_periods: [MatchesRow<PropertyResidencePeriodRow, RowOf<'property_residence_periods'>>, FitsInsert<Pick<PropertyResidencePeriodRow, 'assetId' | 'caseId' | 'fromDate' | 'toDate'>, InsertOf<'property_residence_periods'>>];
   // investment_details is written through save_investment (FAT-89)
   investment_details: [MatchesRow<InvestmentDetails, RowOf<'investment_details'>>, FitsInsert<Pick<InvestmentDetails, 'assetId' | 'caseId' | 'wrapper' | 'baseCost' | 'yieldRate' | 'incomeTreatment'>, InsertOf<'investment_details'>>];
+  // bond_details and bond_premiums are written through save_bond (FAT-93)
+  bond_details: [MatchesRow<BondDetails, RowOf<'bond_details'>>, FitsInsert<Pick<BondDetails, 'assetId' | 'caseId' | 'wrapper' | 'withdrawalsToDate' | 'gainsTaxed' | 'allowanceAvailable'>, InsertOf<'bond_details'>>];
+  bond_premiums: [MatchesRow<BondPremiumRow, RowOf<'bond_premiums'>>, FitsInsert<Pick<BondPremiumRow, 'assetId' | 'caseId' | 'premiumDate' | 'amount' | 'segments'>, InsertOf<'bond_premiums'>>];
   rental_details: [MatchesRow<RentalDetails, RowOf<'rental_details'>>, FitsInsert<NonNullable<IncomeSave['rental']>, InsertOf<'rental_details'>>];
   // params is JSONB (Json in the types), checked by Zod per event type, so it's left out of the column match
   scenario_events: [MatchesRow<Omit<ScenarioEvent, 'params'>, Omit<RowOf<'scenario_events'>, 'params'>>, FitsInsert<ScenarioEventSave, InsertOf<'scenario_events'>>];
@@ -81,6 +85,8 @@ export const driftCheck: {
   property_details: [true, true],
   property_residence_periods: [true, true],
   investment_details: [true, true],
+  bond_details: [true, true],
+  bond_premiums: [true, true],
   rental_details: [true, true],
   scenario_events: [true, true],
 };

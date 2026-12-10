@@ -19,6 +19,7 @@ import {
   CashAccountSaveSchema, CashDetailsSchema, cashAccountFromRows, type CashAccount, type CashAccountSave,
   PropertyDetailsSchema, PropertyResidencePeriodRowSchema, PropertySaveSchema, propertyFromRows, type Property, type PropertySave,
   InvestmentDetailsSchema, InvestmentSaveSchema, investmentFromRows, type Investment, type InvestmentSave,
+  BondDetailsSchema, BondPremiumRowSchema, BondSaveSchema, bondFromRows, type Bond, type BondSave,
   ScenarioEventSaveSchema, ScenarioEventSchema, type ScenarioEvent, type ScenarioEventSave,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate,
   type Client, type ClientCreate, type ClientOpen, type ClientUpdate,
@@ -175,6 +176,25 @@ function toInvestment(row: Record<string, unknown>): Investment {
   const ownerRows = list(owners);
   if (!d || ownerRows.length === 0) throw new RepositoryError('validation', 'An investment record is incomplete.');
   return investmentFromRows(AssetSchema.parse(camelize(asset)), ownerRows.map((o) => AssetOwnershipSchema.parse(camelize(o))), InvestmentDetailsSchema.parse(camelize(d)));
+}
+
+const BOND_SELECT =
+  '*, asset_ownership!asset_ownership_asset_id_owner_id_fkey(*), bond_details!bond_details_asset_id_owner_id_fkey(*), bond_premiums!bond_premiums_asset_id_owner_id_fkey(*)';
+/** The investment bond asset types (FAT-93): kept out of the investment lists, which are the GIAs (and later other wrappers). */
+const BOND_TYPES = '(onshore_bond,offshore_bond)';
+
+/** A bond asset row with its embedded owners, details and premiums, as the combined record (FAT-93). */
+function toBond(row: Record<string, unknown>): Bond {
+  const { asset_ownership: owners, bond_details: details, bond_premiums: premiums, ...asset } = row;
+  const list = (v: unknown) => (Array.isArray(v) ? v : v ? [v] : []) as object[];
+  const [d] = list(details);
+  const ownerRows = list(owners);
+  const premiumRows = list(premiums);
+  if (!d || ownerRows.length === 0 || premiumRows.length === 0) throw new RepositoryError('validation', 'A bond record is incomplete.');
+  return bondFromRows(
+    AssetSchema.parse(camelize(asset)), ownerRows.map((o) => AssetOwnershipSchema.parse(camelize(o))), BondDetailsSchema.parse(camelize(d)),
+    premiumRows.map((r) => BondPremiumRowSchema.parse(camelize(r))),
+  );
 }
 
 export function createCashFlowRepository(db: Db = getSupabase()) {
@@ -725,13 +745,13 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       /** Every case's investments, for Home's projections; read-only, ordered as listByCase. */
       listAll: (): Promise<Investment[]> =>
         run(async () => {
-          const { data, error } = await db.from('assets').select(INVESTMENT_SELECT).eq('category', 'investment').order('created_at').order('id');
+          const { data, error } = await db.from('assets').select(INVESTMENT_SELECT).eq('category', 'investment').not('asset_type', 'in', BOND_TYPES).order('created_at').order('id');
           if (error) throw fromDatabaseError(error);
           return (data ?? []).map((r) => toInvestment(r as Record<string, unknown>));
         }),
       listByCase: (caseId: string): Promise<Investment[]> =>
         run(async () => {
-          const { data, error } = await db.from('assets').select(INVESTMENT_SELECT).eq('case_id', caseId).eq('category', 'investment').order('created_at').order('id');
+          const { data, error } = await db.from('assets').select(INVESTMENT_SELECT).eq('case_id', caseId).eq('category', 'investment').not('asset_type', 'in', BOND_TYPES).order('created_at').order('id');
           if (error) throw fromDatabaseError(error);
           return (data ?? []).map((r) => toInvestment(r as Record<string, unknown>));
         }),
@@ -752,7 +772,50 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       /** Deletes the investment; its owners, details and sales go with it. */
       delete: (id: string) =>
         run(async () => {
-          const { data, error } = await db.from('assets').delete().eq('id', id).eq('category', 'investment').select('id');
+          const { data, error } = await db.from('assets').delete().eq('id', id).eq('category', 'investment').not('asset_type', 'in', BOND_TYPES).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /**
+     * Investment bonds (FAT-93): several per case, owned by one person or jointly (the owners are the lives assured).
+     * Each is an asset (category investment, type onshore_bond or offshore_bond) with its owners, details and premiums,
+     * read and written together. Withdrawals are scenario events.
+     */
+    bonds: {
+      /** Every case's bonds, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<Bond[]> =>
+        run(async () => {
+          const { data, error } = await db.from('assets').select(BOND_SELECT).eq('category', 'investment').in('asset_type', ['onshore_bond', 'offshore_bond']).order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toBond(r as Record<string, unknown>));
+        }),
+      listByCase: (caseId: string): Promise<Bond[]> =>
+        run(async () => {
+          const { data, error } = await db.from('assets').select(BOND_SELECT).eq('case_id', caseId).eq('category', 'investment').in('asset_type', ['onshore_bond', 'offshore_bond']).order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toBond(r as Record<string, unknown>));
+        }),
+      /** Creates (id null) or replaces a bond, its owners, its details and its premiums (every field is saved), in one transaction. */
+      save: (id: string | null, input: BondSave): Promise<Bond> =>
+        run(async () => {
+          const v = validate(BondSaveSchema, input);
+          const saved = one(AssetSchema, await db.rpc('save_bond', {
+            p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
+            p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.value, valueAsAt: v.valueAsAt, growthRate: v.growthRate, annualCharge: v.annualCharge, notes: v.notes }) as never,
+            p_owners: v.owners.map((o) => snakeize(o)) as never,
+            p_details: snakeize({ wrapper: v.wrapper, withdrawalsToDate: v.withdrawalsToDate, gainsTaxed: v.gainsTaxed, allowanceAvailable: v.allowanceAvailable }) as never,
+            p_premiums: v.premiums.map((p) => snakeize({ premiumDate: p.date, amount: p.amount, segments: p.segments })) as never,
+          }));
+          const { data, error } = await db.from('assets').select(BOND_SELECT).eq('id', saved.id).single();
+          if (error) throw fromDatabaseError(error);
+          return toBond(data as Record<string, unknown>);
+        }),
+      /** Deletes the bond; its owners, details, premiums and withdrawals go with it. */
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('assets').delete().eq('id', id).eq('category', 'investment').in('asset_type', ['onshore_bond', 'offshore_bond']).select('id');
           if (error) throw fromDatabaseError(error);
           if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
         }),

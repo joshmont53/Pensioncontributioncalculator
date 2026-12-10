@@ -4,7 +4,7 @@
 
 Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
 
-128 settings.
+130 settings.
 
 ## Economic assumptions
 
@@ -14,7 +14,7 @@ Every value below can be overridden as an adviser default, for a case, or for a 
 | `economic.rpi` | RPI inflation | 3% from 2026/27; same as CPI inflation from 2030/31 | About CPI + 1% until RPI’s method is aligned with CPIH from February 2030; the same as CPI from 2030/31 | -20% to 20% | Tax table projection; Income escalation; Defined benefit pensions; Annuities in payment |
 | `economic.earnings` | Average earnings growth | 3.5% from 2026/27 | Long-run earnings growth assumption | -20% to 20% | Tax table projection; Income escalation |
 | `economic.salaryGrowth` | Salary growth | 3.5% from 2026/27 | In line with average earnings growth | -20% to 20% | Income escalation |
-| `economic.investmentReturn` | Investment return (ISA, GIA) | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Investments; planned: Phase 5: ISAs and other investments |
+| `economic.investmentReturn` | Investment return (ISA, GIA) | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Investments; Investment bonds; planned: Phase 5: ISAs and other investments |
 | `economic.pensionReturn` | Pension fund return | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Defined contribution pensions |
 | `economic.cashReturn` | Cash interest | 3% from 2026/27 | Adviser assumption | -20% to 20% | Cash accounts |
 | `economic.propertyGrowth` | Property growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Property |
@@ -48,14 +48,14 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `savings.startingRateBand` | Starting rate for savings band | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
-| `savings.startingRate` | Starting rate for savings | rate | 0% to 100% |  | Income tax on savings income |
-| `savings.basicRate` | Savings basic rate | rate | 0% to 100% |  | Income tax on savings income |
-| `savings.higherRate` | Savings higher rate | rate | 0% to 100% |  | Income tax on savings income |
-| `savings.additionalRate` | Savings additional rate | rate | 0% to 100% |  | Income tax on savings income |
-| `savings.personalSavingsAllowanceBasic` | Personal savings allowance: basic rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
-| `savings.personalSavingsAllowanceHigher` | Personal savings allowance: higher rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
-| `savings.personalSavingsAllowanceAdditional` | Personal savings allowance: additional rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
+| `savings.startingRateBand` | Starting rate for savings band | £ a year | £0 to £100,000,000 | yes | Income tax on savings income; Income tax on investment bond gains |
+| `savings.startingRate` | Starting rate for savings | rate | 0% to 100% |  | Income tax on savings income; Income tax on investment bond gains |
+| `savings.basicRate` | Savings basic rate | rate | 0% to 100% |  | Income tax on savings income; Income tax on investment bond gains |
+| `savings.higherRate` | Savings higher rate | rate | 0% to 100% |  | Income tax on savings income; Income tax on investment bond gains |
+| `savings.additionalRate` | Savings additional rate | rate | 0% to 100% |  | Income tax on savings income; Income tax on investment bond gains |
+| `savings.personalSavingsAllowanceBasic` | Personal savings allowance: basic rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income; Income tax on investment bond gains |
+| `savings.personalSavingsAllowanceHigher` | Personal savings allowance: higher rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income; Income tax on investment bond gains |
+| `savings.personalSavingsAllowanceAdditional` | Personal savings allowance: additional rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income; Income tax on investment bond gains |
 
 ### Dividends
 
@@ -181,6 +181,13 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | `ventureCapital.seisLimit` | SEIS annual limit | £ a year | £0 to £100,000,000 | yes | Phase 3j: venture capital relief |
 | `ventureCapital.vctRate` | VCT income tax relief | rate | 0% to 100% |  | Phase 3j: venture capital relief |
 | `ventureCapital.vctLimit` | VCT annual limit | £ a year | £0 to £100,000,000 | yes | Phase 3j: venture capital relief |
+
+### Investment bonds
+
+| Key | Setting | Unit | Allowed | Rule | Used by |
+|---|---|---|---|---|---|
+| `bonds.allowanceRate` | Withdrawal allowance a policy year, as a share of each premium | rate | 0% to 100% |  | Investment bonds |
+| `bonds.allowanceYears` | Withdrawal allowance runs for | years | 1 year to 100 years, whole |  | Investment bonds |
 
 ### Student loans
 

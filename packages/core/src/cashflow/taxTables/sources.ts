@@ -60,6 +60,11 @@ export const SOURCES = {
     url: 'https://www.gov.uk/government/publications/rates-and-allowances-pension-schemes/pension-schemes-rates',
     checked: CHECKED,
   },
+  ittoia507: {
+    title: 'ITTOIA 2005 s507: periodic calculations for life insurance policies (each premium\u2019s 5% allowable element for each insurance year from the year it was paid, up to 20)',
+    url: 'https://www.legislation.gov.uk/ukpga/2005/5/section/507',
+    checked: '2026-12-10',
+  },
   prrFinalPeriod: {
     title: 'Private residence relief (HS283): final period exemption of 9 months from 6 April 2020 (TCGA 1992 s223)',
     url: 'https://www.gov.uk/government/publications/private-residence-relief-hs283-self-assessment-helpsheet',

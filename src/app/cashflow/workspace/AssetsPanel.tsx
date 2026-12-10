@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import type { CasePersonProfile, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave, Section24BroughtForwardSet, CapitalLossesBroughtForwardSet } from '@calc/core/cashflow';
+import type { AssumptionOverride, Bond, BondSave, CasePersonProfile, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave, Section24BroughtForwardSet, CapitalLossesBroughtForwardSet } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError } from '../../kit';
 import { cashAccountSummary } from '../cashAccounts';
 import { CashAccountForm } from '../components/CashAccountForm';
 import { PropertyForm } from '../components/PropertyForm';
 import { InvestmentForm } from '../components/InvestmentForm';
 import { InvestmentSales } from '../components/InvestmentSales';
+import { BondForm } from '../components/BondForm';
+import { BondWithdrawals } from '../components/BondWithdrawals';
+import { BOND_WRAPPER_LABELS, bondAllowanceTerms, bondSummary, withdrawalsFor } from '../bonds';
 import { PropertySale } from '../components/PropertySale';
 import { investmentSummary, salesFor } from '../investments';
 import { BroughtForwardForm } from '../components/BroughtForwardForm';
@@ -28,6 +31,10 @@ interface Props {
   profiles?: CasePersonProfile[];
   /** General investment accounts (FAT-89), and the open scenario and the case's events, for each one's sales. */
   investments?: Investment[];
+  /** Investment bonds (FAT-93), with their withdrawals in the open scenario. */
+  bonds?: Bond[];
+  /** The settings' overrides, for the bond allowance's terms (FAT-93). */
+  overrides?: AssumptionOverride[];
   scenario?: Scenario | null;
   events?: ScenarioEvent[];
   /** The case's first tax year, the default first year of a sale. */
@@ -36,18 +43,20 @@ interface Props {
 }
 
 /**
- * The Assets section: cash accounts (FAT-73), property (FAT-78) and general investment accounts (FAT-89), each owned
- * by one client or jointly; pension pots are under Pensions. ISAs and other investments arrive in Phase 5.
+ * The Assets section: cash accounts (FAT-73), property (FAT-78), general investment accounts (FAT-89) and investment
+ * bonds (FAT-93), each owned by one client or jointly; pension pots are under Pensions. ISAs and other investments
+ * arrive in Phase 5.
  */
 export function AssetsPanel({
-  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], profiles = [], investments = [], scenario = null, events = [],
+  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], profiles = [], investments = [], bonds = [], overrides = [], scenario = null, events = [],
   caseStartTaxYear = Number(valuationDate.slice(0, 4)), reload,
 }: Props) {
   const repo = useRepository();
-  const [open, setOpen] = useState<string | 'new-cash' | 'new-property' | 'new-investment' | 's24' | 'cgt-bf' | null>(null);
+  const [open, setOpen] = useState<string | 'new-cash' | 'new-property' | 'new-investment' | 'new-bond' | 's24' | 'cgt-bf' | null>(null);
   const [deleting, setDeleting] = useState<CashAccount | null>(null);
   const [deletingProperty, setDeletingProperty] = useState<Property | null>(null);
   const [deletingInvestment, setDeletingInvestment] = useState<Investment | null>(null);
+  const [deletingBond, setDeletingBond] = useState<Bond | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const clients = people.filter((p) => p.isClient && !p.archivedAt && !p.dateOfDeath);
 
@@ -77,6 +86,22 @@ export function AssetsPanel({
     setActionError(null);
     try {
       await repo.investments.delete(i.id);
+      setOpen(null);
+      reload();
+    } catch (e) {
+      setActionError(toRepositoryError(e).message);
+    }
+  }
+  // the bond withdrawal allowance in the first tax year, from the settings with this case's and scenario's overrides
+  const allowance = bondAllowanceTerms(caseStartTaxYear, overrides, caseId, scenario?.id);
+  async function saveBond(id: string | null, values: BondSave) {
+    await repo.bonds.save(id, values);
+    reload();
+  }
+  async function removeBond(b: Bond) {
+    setActionError(null);
+    try {
+      await repo.bonds.delete(b.id);
       setOpen(null);
       reload();
     } catch (e) {
@@ -121,6 +146,7 @@ export function AssetsPanel({
           <Button type="button" onClick={() => setOpen('new-cash')}>Add cash account</Button>
           <Button type="button" variant="secondary" onClick={() => setOpen('new-property')}>Add property</Button>
           <Button type="button" variant="secondary" onClick={() => setOpen('new-investment')}>Add investment account</Button>
+          <Button type="button" variant="secondary" onClick={() => setOpen('new-bond')}>Add investment bond</Button>
         </div>
       ) : (
         <p className="text-sm text-ink-muted">Add the clients under People first; assets are owned by clients.</p>
@@ -148,8 +174,15 @@ export function AssetsPanel({
         </div>
       )}
 
-      {cashAccounts.length === 0 && properties.length === 0 && investments.length === 0 && open === null && clients.length > 0 && (
-        <p className="text-sm text-ink-muted">No assets added yet. Add each current account, savings account and cash ISA, with its balance and interest rate; each property: the home, second homes and lets; and each general investment account, with its base cost.</p>
+      {open === 'new-bond' && (
+        <div className="rounded-xl border border-brand">
+          <p className="px-4 pt-3 text-sm font-medium text-ink">New investment bond</p>
+          <BondForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add investment bond" allowance={allowance} onSave={(v) => saveBond(null, v)} onDone={() => setOpen(null)} />
+        </div>
+      )}
+
+      {cashAccounts.length === 0 && properties.length === 0 && investments.length === 0 && bonds.length === 0 && open === null && clients.length > 0 && (
+        <p className="text-sm text-ink-muted">No assets added yet. Add each current account, savings account and cash ISA, with its balance and interest rate; each property: the home, second homes and lets; each general investment account, with its base cost; and each investment bond, with its premiums.</p>
       )}
 
       {investments.length > 0 && (
@@ -188,6 +221,49 @@ export function AssetsPanel({
                     />
                   )}
                   {scenario && <InvestmentSales scenario={scenario} investment={i} caseStartTaxYear={caseStartTaxYear} people={people} sales={sales} onSave={saveSale} onDelete={deleteSale} />}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {bonds.length > 0 && (
+        <section aria-label="Investment bonds" className="pt-2">
+          <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">Investment bonds</h3>
+          <ul className="space-y-2.5">
+            {bonds.map((b) => {
+              const label = `${b.name} investment bond`;
+              const isOpen = open === b.id;
+              const withdrawals = scenario ? withdrawalsFor(events, scenario.id, b.id) : [];
+              return (
+                <li key={b.id} aria-label={label} className={`rounded-xl border ${isOpen ? 'border-brand' : 'border-line'}`}>
+                  <button
+                    type="button" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : 'Edit'} ${label}`}
+                    onClick={() => setOpen(isOpen ? null : b.id)}
+                    className="flex w-full items-start justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm"
+                  >
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium text-ink">{b.name}</span>
+                        <Badge tone="neutral">{BOND_WRAPPER_LABELS[b.wrapper]}</Badge>
+                        {b.owners.length > 1 && <Badge tone="neutral">Joint</Badge>}
+                      </span>
+                      <span className="mt-0.5 block text-ink-muted">{bondSummary(b, people)}</span>
+                    </span>
+                  </button>
+                  {isOpen && (
+                    <BondForm
+                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={b}
+                      label={`Edit ${label}`} allowance={allowance} onSave={(v) => saveBond(b.id, v)} onDone={() => setOpen(null)}
+                      extra={(
+                        <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeletingBond(b)} aria-label={`Delete ${label}`}>
+                          Delete
+                        </Button>
+                      )}
+                    />
+                  )}
+                  {scenario && <BondWithdrawals scenario={scenario} bond={b} caseStartTaxYear={caseStartTaxYear} people={people} withdrawals={withdrawals} allowance={allowance} onSave={saveSale} onDelete={deleteSale} />}
                 </li>
               );
             })}
@@ -334,6 +410,9 @@ export function AssetsPanel({
       <p className="text-sm text-ink-muted">
         Each general investment account grows at its own total return or the investment return setting, less its charges. Its yield is each owner’s dividend income, reinvested or paid out; reinvested income adds to the base cost. Sales belong to the scenario: each takes its share of the base cost, and each owner pays capital gains tax on their gains for the year, from their cash reserve. ISAs and other investments come in Phase 5.
       </p>
+      <p className="text-sm text-ink-muted">
+        Each investment bond grows at its own rate or the investment return setting, less its charges, with no income to tax. Withdrawals belong to the scenario and are taken on 6 April: each premium builds up a {allowance.rateText} allowance a policy year for {allowance.years} years (the settings), and what isn’t used carries forward. Withdrawals over it, and surrenders, give chargeable event gains, taxed as the owners’ income with top-slicing relief. The owners are the lives assured: the bond ends on the last one’s death.
+      </p>
 
       <ConfirmDialog
         open={deleting !== null}
@@ -350,6 +429,14 @@ export function AssetsPanel({
         description={`It is removed from this case and every scenario in it${deletingInvestment && events.some((e) => e.investmentId === deletingInvestment.id) ? ', with its sales in every scenario' : ''}. Clones of the case keep their own copy.`}
         confirmLabel="Delete investment account"
         onConfirm={() => deletingInvestment && removeInvestment(deletingInvestment)}
+      />
+      <ConfirmDialog
+        open={deletingBond !== null}
+        onOpenChange={(o) => !o && setDeletingBond(null)}
+        title={`Delete ${deletingBond?.name ?? 'the investment bond'}?`}
+        description={`It is removed from this case and every scenario in it${deletingBond && events.some((e) => e.bondId === deletingBond.id) ? ', with its withdrawals in every scenario' : ''}. Clones of the case keep their own copy.`}
+        confirmLabel="Delete investment bond"
+        onConfirm={() => deletingBond && removeBond(deletingBond)}
       />
       <ConfirmDialog
         open={deletingProperty !== null}
