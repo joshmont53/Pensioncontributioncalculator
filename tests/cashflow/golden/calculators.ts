@@ -199,6 +199,9 @@ const ProjectionYearInput = z.object({
     annualCharge: z.number().nullable().default(null),
     protectedPensionAge: z.number().int().nullable().default(null),
     tfcRate: z.number().nullable().default(null),
+    hasGuaranteedAnnuityRate: z.boolean().default(false),
+    /** A plan the scenario creates (FAT-172): it belongs to the golden's scenario. */
+    scenarioPlan: z.boolean().default(false),
   })).default([]),
   /** Cash accounts (FAT-73); `id` names the account in output lines ("<id>.interest"). Owners' shares total 1; a cash ISA has one owner. */
   cashAccounts: z.array(z.object({
@@ -254,6 +257,8 @@ const ProjectionYearInput = z.object({
     z.object({ type: z.literal('investment_subscription'), investment: z.string(), year: z.number().int(), params: z.record(z.string(), z.unknown()) }),
     // a bond withdrawal plan (FAT-93, FAT-94) from a tax year; params as BondWithdrawalParamsSchema
     z.object({ type: z.literal('bond_withdrawal'), bond: z.string(), year: z.number().int(), params: z.record(z.string(), z.unknown()) }),
+    // a transfer between DC pensions (FAT-173) in a tax year; params as TransferParamsSchema
+    z.object({ type: z.literal('transfer'), from: z.string(), to: z.string(), year: z.number().int(), params: z.record(z.string(), z.unknown()) }),
     // a property's sale (FAT-90) in a tax year
     z.object({ type: z.literal('property_sale'), property: z.string(), year: z.number().int(), price: z.number().nullable().default(null), saleCostsRate: z.number().nullable().default(null) }),
   ])).default([]),
@@ -303,7 +308,7 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
     const statePensions = v.statePensions.map(({ person, ...sp }) => ({ ...sp, id: `sp-${person}`, personId: known('A State Pension', person) }));
     const dbPensions = v.dbPensions.map(({ person, ...d }) => ({ ...d, schemeName: d.id, personId: known(`Scheme ${d.id}`, person) }));
     const annuities = v.annuities.map(({ person, ...a }) => ({ ...a, provider: a.id, personId: known(`Annuity ${a.id}`, person) }));
-    const dcPensions = v.dcPensions.map(({ person, ...d }) => ({ ...d, provider: d.id, valueAsAt: d.valueAsAt ?? `${start}-06-01`, personId: known(`Pot ${d.id}`, person) }));
+    const dcPensions = v.dcPensions.map(({ person, scenarioPlan, ...d }) => ({ ...d, scenarioId: scenarioPlan ? 'scenario' : null, provider: d.id, valueAsAt: d.valueAsAt ?? `${start}-06-01`, personId: known(`Pot ${d.id}`, person) }));
     const cashAccounts = v.cashAccounts.map(({ owners, ...c }) => ({
       ...c, name: c.id, valueAsAt: c.valueAsAt ?? `${start}-06-01`, owners: owners.map((o) => ({ personId: known(`Account ${c.id}`, o.person), share: o.share })),
     }));
@@ -343,6 +348,10 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       if (c.type === 'bond_withdrawal') {
         if (!bonds.some((b) => b.id === c.bond)) throw new Error(`Choice ${n + 1}: no bond "${c.bond}"`);
         return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, bondId: c.bond, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
+      }
+      if (c.type === 'transfer') {
+        for (const pot of [c.from, c.to]) if (!dcPensions.some((d) => d.id === pot)) throw new Error(`Choice ${n + 1}: no pot "${pot}"`);
+        return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, assetId: c.from, targetAssetId: c.to, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
       }
       if (c.type === 'property_sale') {
         if (!properties.some((pr) => pr.id === c.property)) throw new Error(`Choice ${n + 1}: no property "${c.property}"`);
@@ -568,6 +577,9 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         /** Paid in this year (FAT-82): by the client, the employer (salary sacrifice included) and the provider's top-up. */
         [`${d.id}.contributions`]: a?.contributions ?? 0,
         [`${d.id}.withdrawals`]: a?.withdrawals ?? 0,
+        /** Moved in from and out to other pots this year (FAT-173), before charges and fees for out. */
+        [`${d.id}.transfersIn`]: a?.transfersIn ?? 0,
+        [`${d.id}.transfersOut`]: a?.transfersOut ?? 0,
         [`${d.id}.taxFreeCash`]: line('dc-tax-free-cash'),
         [`${d.id}.taxable`]: line('dc-pension'),
         [`${d.id}.crystallisedInYear`]: a?.dcPension?.crystallisedInYear ?? 0,
@@ -638,6 +650,9 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
     out['household.tax'] = y.household.tax;
     /** Spending from household cash; Gift Aid donations are part of it (FAT-83). */
     out['household.outgoings'] = y.household.outgoings;
+    out['household.transferCharges'] = y.household.transferCharges;
+    out['household.adviserFees'] = y.household.adviserFees;
+    out['household.adviserFeesFromCash'] = y.household.adviserFeesFromCash;
     out['household.netIncome'] = y.people.reduce((t, p) => t + p.netIncome, 0);
     out['household.cashReserves'] = y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.closing, 0);
     return out;
