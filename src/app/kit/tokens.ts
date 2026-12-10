@@ -27,6 +27,8 @@ export const color = {
   seriesNet: '#257de0',
   seriesTax: '#f47230',
   seriesCapital: '#00b894',
+  /** Gifts, inheritances and payouts (FAT-99): violet, categorical slot 7; yellow (slot 4) is too close to the tax orange it sits under. */
+  seriesInflow: '#6a4ce2',
   tintMint: '#eef5f0',
   tintSand: '#fbefd5',
   tintTeal: '#1f6670',

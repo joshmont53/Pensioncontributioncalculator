@@ -64,6 +64,7 @@ export const INCOME_TYPE_LABELS: Record<IncomeType, string> = {
   other_tax_free: 'Other tax-free income',
   gift_received: 'Gift received',
   inheritance_received: 'Inheritance received',
+  protection_payout: 'Protection payout',
 };
 
 /** Help under the amount, by type. */
@@ -73,9 +74,11 @@ export const INCOME_TYPE_NOTES: Partial<Record<IncomeType, string>> = {
   partnership: 'Their share of the partnership’s taxable profit.',
   company_dividend: 'Dividends from their own company. Taxed as dividends, after all other income; no National Insurance.',
   rental: 'The rent due, before voids and expenses. Split between the property’s owners by their shares, and the profit taxed as income with no National Insurance.',
-  other_tax_free: 'Not taxed, and not counted towards any allowance.',
-  gift_received: 'Not taxed for the recipient.',
-  inheritance_received: 'Received after any inheritance tax; not taxed for the recipient.',
+  other_taxable: 'Taxed as income, with no National Insurance. Confirm the tax treatment with the client.',
+  other_tax_free: 'Not taxed, and not counted towards any allowance. Confirm the tax treatment with the client.',
+  gift_received: 'Not taxed for the recipient. Not income: shown apart on the chart and paid into the cash reserve.',
+  inheritance_received: 'Received after any inheritance tax; not taxed for the recipient. Not income: shown apart on the chart and paid into the cash reserve.',
+  protection_payout: 'Life cover, critical illness or an individual income protection claim: not taxed. Group income protection paid through payroll is taxable: use Other taxable income. Not income: shown apart on the chart and paid into the cash reserve.',
 };
 
 /** Dropdown text. */
@@ -111,7 +114,7 @@ export const ESCALATION_LABELS: Record<EscalationType, string> = {
 export const CERTAINTY_LABELS: Record<Certainty, string> = { confirmed: 'Confirmed', expected: 'Expected', possible: 'Possible' };
 
 /** Income types, plus pension income the engine works out from its own records (FAT-63, FAT-64, FAT-65), DC withdrawals (FAT-68), interest on cash accounts (FAT-73) and dividends from investments (FAT-89). */
-export type IncomeKind = IncomeType | 'state_pension' | 'db_pension' | 'db_tax_free_cash' | 'annuity' | 'dc_pension' | 'dc_tax_free_cash' | 'savings_interest' | 'cash_isa_interest' | 'investment_dividends';
+export type IncomeKind = IncomeType | 'state_pension' | 'db_pension' | 'db_tax_free_cash' | 'annuity' | 'dc_pension' | 'dc_tax_free_cash' | 'savings_interest' | 'cash_isa_interest' | 'investment_dividends' | 'isa_income';
 
 /** How each income type is taxed, for the drill-down's "Tax treatment" pill. */
 
@@ -125,6 +128,7 @@ export const TAX_TREATMENT: Record<IncomeKind, { label: string; tone: 'earned' |
   other_tax_free: { label: 'Tax-free', tone: 'free' },
   gift_received: { label: 'Tax-free', tone: 'free' },
   inheritance_received: { label: 'Tax-free', tone: 'free' },
+  protection_payout: { label: 'Tax-free', tone: 'free' },
   state_pension: { label: 'Income tax · pension, no NI', tone: 'earned' },
   db_pension: { label: 'Income tax · pension, no NI', tone: 'earned' },
   db_tax_free_cash: { label: 'Tax-free', tone: 'free' },
@@ -134,4 +138,5 @@ export const TAX_TREATMENT: Record<IncomeKind, { label: string; tone: 'earned' |
   savings_interest: { label: 'Income tax · savings, no NI', tone: 'savings' },
   cash_isa_interest: { label: 'Tax-free (cash ISA)', tone: 'free' },
   investment_dividends: { label: 'Income tax · dividends, no NI', tone: 'dividend' },
+  isa_income: { label: 'Tax-free (ISA)', tone: 'free' },
 };

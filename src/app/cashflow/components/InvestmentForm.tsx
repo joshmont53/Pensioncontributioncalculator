@@ -1,15 +1,16 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { INCOME_TREATMENTS, InvestmentSaveSchema, type IncomeTreatment, type Investment, type InvestmentSave, type Person } from '@calc/core/cashflow';
+import { INCOME_TREATMENTS, INVESTMENT_WRAPPER_LABELS, INVESTMENT_WRAPPERS, InvestmentSaveSchema, hasNoBaseCost, isOneOwnerWrapper, isTaxFreeWrapper, isVentureWrapper, type IncomeTreatment, type Investment, type InvestmentSave, type InvestmentWrapper, type Person, type VentureSettings } from '@calc/core/cashflow';
 import { Field, InlineForm, Input, NativeSelect } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
 import { fieldErrors, invalid } from '../formHelpers';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
-import { INCOME_TREATMENT_LABELS } from '../investments';
+import { INCOME_TREATMENT_LABELS, ventureTermsText } from '../investments';
 
 const JOINT = 'joint';
 
 type Fields = {
+  wrapper: InvestmentWrapper;
   name: string;
   value: string;
   valueAsAt: string;
@@ -32,10 +33,11 @@ function fromRecord(i: Investment | undefined, people: Person[], valuationDate: 
   const joint = (i?.owners.length ?? 0) > 1;
   const first = joint ? i!.owners.find((o) => o.personId === people[0]?.id) : undefined;
   return {
+    wrapper: i?.wrapper ?? 'gia',
     name: i?.name ?? '',
     value: moneyText(i?.value),
     valueAsAt: i?.valueAsAt ?? valuationDate,
-    baseCost: moneyText(i?.baseCost),
+    baseCost: i && hasNoBaseCost(i.wrapper) ? '' : moneyText(i?.baseCost),
     growthRate: percentInput(i?.growthRate ?? null),
     annualCharge: percentInput(i?.annualCharge ?? null),
     yieldRate: i && i.yieldRate > 0 ? percentInput(i.yieldRate) : '',
@@ -47,18 +49,19 @@ function fromRecord(i: Investment | undefined, people: Person[], valuationDate: 
 
 /** Form values → what is saved. Blank growth uses the investment return setting; blank charges and yield are none. */
 function toSave(f: Fields, people: Person[], caseId: string, clientId: string, notes: string | null): InvestmentSave {
-  const joint = f.owner === JOINT;
+  // an ISA, Lifetime ISA, VCT, EIS or SEIS holding: one owner, no base cost (a venture holding's subscriptions carry it)
+  const joint = f.owner === JOINT && !isOneOwnerWrapper(f.wrapper);
   const share = parsePercent(f.firstShare) as number;
   const owners = joint
     ? [{ personId: people[0].id, share }, { personId: people[1].id, share: 1 - share }]
-    : f.owner ? [{ personId: f.owner, share: 1 }] : [];
+    : f.owner && f.owner !== JOINT ? [{ personId: f.owner, share: 1 }] : [];
   return {
     caseId, clientId,
     name: f.name,
-    wrapper: 'gia',
+    wrapper: f.wrapper,
     value: parseMoney(f.value) as number,
     valueAsAt: f.valueAsAt,
-    baseCost: parseMoney(f.baseCost) as number,
+    baseCost: hasNoBaseCost(f.wrapper) ? undefined : (parseMoney(f.baseCost) as number),
     growthRate: parsePercent(f.growthRate) ?? null,
     annualCharge: parsePercent(f.annualCharge) ?? null,
     yieldRate: parsePercent(f.yieldRate) ?? 0,
@@ -79,10 +82,15 @@ interface Props {
   onDone: () => void;
   label: string;
   extra?: ReactNode;
+  /** The VCT, EIS and SEIS terms in the case's first year (FAT-98), for the note. */
+  venture?: VentureSettings;
 }
 
-/** Add or edit a general investment account, in place in the Assets section (FAT-89). Same rules as the asset tables. */
-export function InvestmentForm({ caseId, clientId, valuationDate, people, record, onSave, onDone, label, extra }: Props) {
+/**
+ * Add or edit a general investment account (FAT-89) or a stocks and shares ISA (FAT-167), in place in the Assets section.
+ * Same rules as the asset tables. The account type can't be changed once saved.
+ */
+export function InvestmentForm({ caseId, clientId, valuationDate, people, record, onSave, onDone, label, extra, venture }: Props) {
   const [fields, setFields] = useState<Fields>(() => fromRecord(record, people, valuationDate));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
@@ -95,7 +103,11 @@ export function InvestmentForm({ caseId, clientId, valuationDate, people, record
       <Input id={id} type={type} inputMode={type ? undefined : 'decimal'} value={fields[k] as string} onChange={text(k)} {...invalid(id, errors[k])} />
     </Field>
   );
-  const joint = fields.owner === JOINT;
+  const isa = isTaxFreeWrapper(fields.wrapper);
+  const scheme = isVentureWrapper(fields.wrapper) ? fields.wrapper : null;
+  const oneOwner = isOneOwnerWrapper(fields.wrapper);
+  const joint = fields.owner === JOINT && !oneOwner;
+  const oneOwnerText = isa ? 'An ISA has one owner' : 'This account has one owner';
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -106,6 +118,7 @@ export function InvestmentForm({ caseId, clientId, valuationDate, people, record
     const parsed = InvestmentSaveSchema.safeParse(values);
     Object.assign(errs, parsed.success ? {} : fieldErrors<ErrorKey>(parsed.error.issues));
     if (!fields.owner) errs.owners = 'Choose who owns it';
+    else if (oneOwner && fields.owner === JOINT) errs.owners = oneOwnerText;
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
     setError(null);
@@ -122,13 +135,18 @@ export function InvestmentForm({ caseId, clientId, valuationDate, people, record
 
   return (
     <InlineForm label={label} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={record ? 'Save changes' : 'Add investment'} extra={extra}>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field id="investment-wrapper" label="Account type" error={errors.wrapper} hint={record ? 'Can’t be changed once saved.' : scheme ? (venture ? ventureTermsText(scheme, venture) : undefined) : fields.wrapper === 'lisa' ? 'Tax-free, with a government bonus on payments in (add them under Contributions). Some withdrawals are charged: see the sale form.' : isa ? 'Tax-free: no tax on the income, no capital gain on sales.' : undefined}>
+          <NativeSelect id="investment-wrapper" value={fields.wrapper} disabled={!!record} onChange={(e) => set('wrapper', e.target.value as InvestmentWrapper)}>
+            {INVESTMENT_WRAPPERS.map((w) => <option key={w} value={w}>{INVESTMENT_WRAPPER_LABELS[w]}</option>)}
+          </NativeSelect>
+        </Field>
         {box('investment-name', 'name', 'Provider or account name', undefined, 'text')}
-        <Field id="investment-owner" label="Owner" error={errors.owners} hint="Income, sales and gains are split by the owners’ shares.">
+        <Field id="investment-owner" label="Owner" error={errors.owners} hint={oneOwner ? `${oneOwnerText}.` : 'Income, sales and gains are split by the owners’ shares.'}>
           <NativeSelect id="investment-owner" value={fields.owner} onChange={text('owner')} {...invalid('investment-owner', errors.owners)}>
             <option value="">Choose…</option>
             {people.map((p) => <option key={p.id} value={p.id}>{fullName(p)}</option>)}
-            {people.length >= 2 && <option value={JOINT}>Joint: {fullName(people[0])} and {fullName(people[1])}</option>}
+            {people.length >= 2 && !oneOwner && <option value={JOINT}>Joint: {fullName(people[0])} and {fullName(people[1])}</option>}
           </NativeSelect>
         </Field>
       </div>
@@ -141,7 +159,7 @@ export function InvestmentForm({ caseId, clientId, valuationDate, people, record
       <div className="grid gap-4 sm:grid-cols-3">
         {box('investment-value', 'value', 'Value (£)', 'Used as the value at the start of the first tax year.')}
         {box('investment-as-at', 'valueAsAt', 'As at', undefined, 'date')}
-        {box('investment-cost', 'baseCost', 'Base cost (£)', 'What the holdings cost, as the pooled cost on the valuation date: for capital gains tax on sales.')}
+        {!hasNoBaseCost(fields.wrapper) && box('investment-cost', 'baseCost', 'Base cost (£)', 'What the holdings cost, as the pooled cost on the valuation date: for capital gains tax on sales.')}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -150,8 +168,8 @@ export function InvestmentForm({ caseId, clientId, valuationDate, people, record
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        {box('investment-yield', 'yieldRate', 'Yield (% a year, optional)', 'Part of the growth, taxed as dividends.')}
-        <Field id="investment-income" label="Income" error={errors.incomeTreatment} hint="Reinvested income still counts as income, and adds to the base cost.">
+        {box('investment-yield', 'yieldRate', 'Yield (% a year, optional)', isa ? 'Part of the growth; tax-free in an ISA.' : scheme === 'vct' ? 'Part of the growth; VCT dividends are tax-free.' : 'Part of the growth, taxed as dividends.')}
+        <Field id="investment-income" label="Income" error={errors.incomeTreatment} hint={isa ? 'Reinvested income stays in the ISA.' : scheme ? 'Reinvested income stays in the holding.' : 'Reinvested income still counts as income, and adds to the base cost.'}>
           <NativeSelect id="investment-income" value={fields.incomeTreatment} onChange={text('incomeTreatment')}>
             {INCOME_TREATMENTS.map((t) => <option key={t} value={t}>{INCOME_TREATMENT_LABELS[t]}</option>)}
           </NativeSelect>

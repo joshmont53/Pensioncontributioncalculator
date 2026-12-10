@@ -1,0 +1,40 @@
+{
+  "id": "projection-078",
+  "title": "A new £20,000 VCT subscription: 30% relief of £6,000 is capped at the £3,486 of income tax due",
+  "phase": "3j",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [{ "key": "ann", "dateOfBirth": "1970-06-15" }],
+    "incomes": [{ "person": "ann", "type": "employment", "amount": 30000 }],
+    "investments": [
+      { "id": "vct", "wrapper": "vct", "value": 0, "growthRate": 0, "owners": [{ "person": "ann", "share": 1 }] }
+    ],
+    "scenarioChoices": [
+      { "type": "investment_subscription", "investment": "vct", "year": 2026, "params": { "amount": 20000, "endTaxYear": null, "increase": "none", "increaseRate": null, "carryBack": false } }
+    ]
+  },
+  "expected": {
+    "vct.opening": 0,
+    "vct.subscribed": 20000,
+    "vct.closing": 20000,
+    "ann.ventureRelief": 3486,
+    "ann.ventureReliefWithdrawn": 0,
+    "ann.incomeTax": 3486,
+    "ann.nationalInsurance": 1394.4,
+    "ann.totalTax": 1394.4,
+    "ann.netIncome": 28605.6,
+    "ann.cashReserve": 8605.6
+  },
+  "workings": [
+    "Ann subscribes £20,000 for new VCT shares on 6 April 2026. Relief is 30% on up to £200,000 a year: £6,000 due.",
+    "Income tax on her £30,000 salary: (£30,000 − £12,570) × 20% = £3,486. The relief can only reduce it to nil, so £3,486 is given and £2,514 is lost (it can't be carried forward or back for a VCT).",
+    "NI: (£30,000 − £12,570) × 8% = £1,394.40, which the relief doesn't touch. Total tax £1,394.40 (the £3,486 of income tax on the bands, less £3,486 of relief, plus NI); net income £28,605.60.",
+    "The £20,000 comes from her net income: £28,605.60 − £20,000 = £8,605.60 into the cash reserve. The VCT has no growth here, so it closes at £20,000."
+  ],
+  "source": "Hand calculation. VCT relief: 30% of up to £200,000 subscribed in a tax year, a tax reduction no more than the income tax due (ITA 2007 ss261-263, s27). Income tax 2026/27: personal allowance £12,570, basic rate 20%. Class 1 primary: 8% from £12,570. Design agreed with the adviser for FAT-98 (10 Dec 2026).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-10"
+  }
+}

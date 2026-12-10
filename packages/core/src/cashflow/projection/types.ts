@@ -1,4 +1,5 @@
 import type { StudentLoanBalanceYear } from '../studentLoans/balance.js';
+import type { VentureReliefYear, VentureScheme } from '../investments/ventureCapital.js';
 import type { MpaaStatus } from '../dcPension/mpaa.js';
 // The engine's output contract, version 1 (FAT-43, decision A).
 // `project(caseFacts, scenario, config)` (Phase 2) returns a Projection. The
@@ -19,6 +20,8 @@ import type { AllowanceSplit } from '../tax/stacked.js';
 import type { CgtResult, CgtSettings } from '../tax/cgt.js';
 import type { BondGainsTaxResult } from '../tax/bonds.js';
 import type { GiftAidYear } from '../contributions/giftAid.js';
+import type { LisaPayment } from '../contributions/lisa.js';
+import type { LisaWithdrawalReason } from '../schemas/scenarioEvents.js';
 import type { StudentLoanYear } from '../studentLoans/repayment.js';
 import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
@@ -27,6 +30,7 @@ import type { SaleResult } from '../investments/gia.js';
 import type { BondAllowanceYear, BondChargeableEvent, BondEventKind, BondWithdrawalResult } from '../investments/bonds.js';
 import type { BondOwner, BondWrapper } from '../schemas/bonds.js';
 import type { PropertySaleResult } from '../property/sale.js';
+import type { CapitalInflowType } from '../schemas/incomes.js';
 
 export interface PersonYear {
   personId: string;
@@ -47,6 +51,28 @@ export interface PersonYear {
   /** Their share of each sale this year, from an investment (FAT-89) or of a property (FAT-90), with its gain or loss. */
   /** Their share of bond withdrawals this year (FAT-93): capital, paid into their cash reserve. */
   bondWithdrawals?: BondWithdrawalShare[];
+  /** Their share of this year's sales from stocks and shares ISAs (FAT-167) and Lifetime ISAs (FAT-97): capital, tax-free. */
+  isaSales?: IsaSaleShare[];
+  /** What they paid into Lifetime ISAs this year, from their net income, and the government bonus on it (FAT-97). */
+  lisaPayments?: LisaPayment[];
+  /**
+   * The charge on this year's Lifetime ISA withdrawals (FAT-97). Kept apart from `tax`, like capital gains tax: it
+   * isn't income tax, and it's paid from the cash reserve the proceeds went into.
+   */
+  lisaWithdrawalCharge?: number;
+  /** New VCT, EIS and SEIS subscriptions this year (FAT-98), from their net income, at the start of the year. */
+  ventureSubscriptions?: VentureSubscriptionYear[];
+  /**
+   * Gifts, inheritances and protection payouts received this year (FAT-99): capital, not income, so they're kept out of
+   * `grossIncome` and tax, and paid into their cash reserve.
+   */
+  capitalInflows?: CapitalInflowYear[];
+  /** VCT, EIS and SEIS relief claimed this year (FAT-98), on this year's subscriptions or carried back from next year's; also on `taxDetail.ventureCapital`. */
+  ventureRelief?: VentureReliefYear;
+  /** Relief withdrawn on VCT, EIS and SEIS shares sold inside their holding period (FAT-98): income tax, in `tax`. */
+  ventureReliefWithdrawn?: number;
+  /** This year's sales from VCT, EIS and SEIS holdings (FAT-98): what they raised, any relief withdrawn, and whether the gain is exempt. */
+  ventureSales?: VentureSaleYear[];
   /** Their share of this year's investment bond chargeable event gains (FAT-94); taxed as savings income from FAT-95. */
   bondGains?: BondGainShare[];
   capitalGains?: CapitalGainYear[];
@@ -64,6 +90,18 @@ export interface BondWithdrawalShare {
   /** The withdrawal plan. */
   withdrawalId: string;
   amount: number;
+}
+
+/** A person's share of a sale from a stocks and shares ISA (FAT-167): tax-free capital, into their cash reserve. */
+export interface IsaSaleShare {
+  investmentId: string;
+  assetId: string;
+  saleId: string;
+  amount: number;
+  /** A Lifetime ISA's withdrawal charge (FAT-97), paid from the cash reserve the proceeds went into; 0 otherwise. */
+  charge: number;
+  /** A Lifetime ISA withdrawal's reason (FAT-97). */
+  reason?: LisaWithdrawalReason;
 }
 
 /** A person's share of one sale: from an investment (FAT-89) or of a property (FAT-90). */
@@ -159,6 +197,11 @@ export interface PersonTaxDetail {
    * relief, any deficiency relief and the tax treated as paid on onshore gains. `tax` (what the gains add) is in `tax`.
    */
   bondGains?: BondGainsTaxResult;
+  /**
+   * VCT, EIS and SEIS relief (FAT-98): what's due and given on each lot, `applied` (what it took off income tax, which
+   * can be less than the relief where it uses up tax the onshore bond credit would have covered) and any relief withdrawn.
+   */
+  ventureCapital?: VentureReliefYear & { applied: number; withdrawn: number };
   /** Student loan repayments (FAT-86): the basis (self-assessment or PAYE) and why, the income repaid on, and each loan's part. In `tax`. */
   studentLoan?: StudentLoanYear;
 }
@@ -237,12 +280,17 @@ export interface InvestmentAssetDetail {
   /** The section 104 pool's cost at the start and end of the year. */
   openingCost: number;
   closingCost: number;
-  /** This year's sales, in order, each with the cost it took and its gain. */
-  sales: SaleResult[];
+  /** This year's sales, in order, each with the cost it took and its gain; a Lifetime ISA's with its withdrawal charge (FAT-97). */
+  sales: (SaleResult & { charge?: number; withdrawn?: number; exempt?: boolean })[];
   /** The year's income, how much was paid out (the withdrawals above) and how much stayed in (and added to the cost). */
   income: number;
   paidOut: number;
   reinvested: number;
+  /** A Lifetime ISA's (FAT-97): paid in by the owner at the end of the year, and the government bonus on it; 0 otherwise. */
+  paidIn: number;
+  bonus: number;
+  /** A VCT, EIS or SEIS holding's new subscriptions this year (FAT-98), at the start of the year after the sales; 0 otherwise. */
+  subscribed?: number;
   /** Who owns it this year, and their shares (income, sales and gains are split the same way). */
   owners: InvestmentOwner[];
 }
@@ -296,17 +344,23 @@ export interface LiabilityYear {
 
 /** Household cash for the year: where money came from and where it went. */
 export interface HouseholdYear {
-  /** Income not drawn from a modelled asset: earnings, State/DB pensions, annuities, rent, gifts received. */
+  /** Income not drawn from a modelled asset: earnings, State/DB pensions, annuities, rent. */
   externalIncome: number;
+  /** Σ gifts, inheritances and protection payouts received (FAT-99): money in, but not income. */
+  capitalInflows: number;
   /** Σ person tax (income tax, NI and student loan repayments). */
   tax: number;
   /** Σ person capital gains tax (FAT-91), paid from the cash reserves. */
   capitalGainsTax: number;
+  /** Σ person Lifetime ISA withdrawal charges (FAT-97), paid from the cash reserves. */
+  lisaWithdrawalCharge: number;
+  /** Σ new VCT, EIS and SEIS subscriptions (FAT-98), from the clients' net income: part of `assetContributions`. */
+  ventureSubscriptions: number;
   /** Spending incl. loan repayments and premiums (not contributions to assets). */
   outgoings: number;
   /** Σ asset contributions. */
   assetContributions: number;
-  /** Money into assets from outside the household (FAT-82): employer pension contributions (salary sacrifice included) and the provider's relief at source top-up. */
+  /** Money into assets from outside the household (FAT-82): employer pension contributions (salary sacrifice included), the provider's relief at source top-up and the Lifetime ISA bonus (FAT-97). */
   externalContributions: number;
   /** Σ asset withdrawals. */
   assetWithdrawals: number;
@@ -368,3 +422,13 @@ export interface Projection {
   /** About the whole projection: data left out, settings that couldn't be used. */
   warnings: string[];
 }
+
+/** A new VCT, EIS or SEIS subscription in a year (FAT-98). */
+export interface VentureSubscriptionYear { lotId: string; assetId: string; scheme: VentureScheme; amount: number }
+
+/** A gift, inheritance or protection payout received in the year (FAT-99). */
+export interface CapitalInflowYear { incomeId: string; incomeType: CapitalInflowType; description: string | null; amount: number }
+
+
+/** A sale from a VCT, EIS or SEIS holding (FAT-98). */
+export interface VentureSaleYear { assetId: string; saleId: string; proceeds: number; withdrawn: number; exempt: boolean }

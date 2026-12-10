@@ -1,14 +1,16 @@
 import { useState, type FormEvent } from 'react';
 import {
   CONTRIBUTION_ESCALATION_TYPES, ContributionSaveSchema, taxYearLabel,
-  type Contribution, type ContributionEscalationType, type ContributionFrequency, type ContributionSave, type DcPension, type IncomeWithDetails, type Person,
+  type AssumptionOverride, type Contribution, type ContributionEscalationType, type ContributionFrequency, type ContributionSave, type DcPension, type IncomeWithDetails, type Investment, type LisaSettings, type Person,
 } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, Field, InlineForm, Input, NativeSelect } from '../../kit';
 import { fullName } from '../clients';
 import { useRepository } from '../data/RepositoryProvider';
 import { toRepositoryError } from '../data/errors';
 import { invalid } from '../formHelpers';
-import { CONTRIBUTION_METHOD_NOTES, contributionSummary, giftAidFor, pensionContributionsOf } from '../contributions';
+import { CONTRIBUTION_METHOD_NOTES, contributionSummary, giftAidFor, lisaAgeNote, lisaPaymentsOf, pensionContributionsOf } from '../contributions';
+import { lisaTerms } from '../investments';
+import { formatMoney, formatRate } from '../../format';
 import { incomeYearChoices, parseMoney, parsePercent, percentInput } from '../incomes';
 import { ESCALATION_LABELS } from '../labels';
 
@@ -23,16 +25,21 @@ interface Props {
   incomes: IncomeWithDetails[];
   /** Opens a pot in Pensions, where its contributions are edited. */
   onOpenPension?: (id: string) => void;
+  /** Investments, for the Lifetime ISAs payments go into (FAT-97). */
+  investments?: Investment[];
+  /** The settings' overrides and the open scenario, for the Lifetime ISA terms in the note. */
+  overrides?: AssumptionOverride[];
+  scenarioId?: string | null;
   reload: () => void;
 }
 
 /**
  * The Contributions section (FAT-83): each client's pension contributions
- * (edited under their pot in Pensions) and Gift Aid donations (edited here).
- * Case facts, so the same in every scenario. ISA and other contributions join
- * in Phase 4.
+ * (edited under their pot in Pensions), Gift Aid donations and Lifetime ISA
+ * payments (FAT-97; both edited here). Case facts, so the same in every
+ * scenario. ISA and GIA contributions join in Phase 4 (FAT-103).
  */
-export function ContributionsPanel({ caseId, clientId, caseStartTaxYear, people, contributions, dcPensions, incomes, onOpenPension, reload }: Props) {
+export function ContributionsPanel({ caseId, clientId, caseStartTaxYear, people, contributions, dcPensions, incomes, onOpenPension, investments = [], overrides = [], scenarioId = null, reload }: Props) {
   const repo = useRepository();
   const [editing, setEditing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Contribution | null>(null);
@@ -55,8 +62,13 @@ export function ContributionsPanel({ caseId, clientId, caseStartTaxYear, people,
       setError(toRepositoryError(err).message);
     }
   }
+  const lisaS = lisaTerms(caseStartTaxYear, overrides, caseId, scenarioId);
+  const lisasOf = (personId: string) => investments.filter((i) => i.wrapper === 'lisa' && i.owners.some((o) => o.personId === personId));
   const form = (personId: string, c: Contribution | null) => (
     <GiftAidForm caseId={caseId} clientId={clientId} caseStartTaxYear={caseStartTaxYear} personId={personId} clients={clients} contribution={c} onSave={save} onDone={() => setEditing(null)} />
+  );
+  const lisaForm = (personId: string, c: Contribution | null) => (
+    <GiftAidForm caseId={caseId} clientId={clientId} caseStartTaxYear={caseStartTaxYear} personId={personId} clients={clients} contribution={c} onSave={save} onDone={() => setEditing(null)} lisa={{ accounts: lisasOf(personId), terms: lisaS }} />
   );
 
   if (clients.length === 0 && contributions.length === 0) return <p className="text-sm text-ink-muted">Add a client under People first.</p>;
@@ -66,6 +78,8 @@ export function ContributionsPanel({ caseId, clientId, caseStartTaxYear, people,
       {shown.map((p) => {
         const pension = pensionContributionsOf(contributions, p.id);
         const gifts = giftAidFor(contributions, p.id);
+        const lisaPays = lisaPaymentsOf(contributions, p.id);
+        const lisas = lisasOf(p.id);
         const name = fullName(p);
         return (
           <section key={p.id} aria-label={name} className="space-y-3">
@@ -123,36 +137,79 @@ export function ContributionsPanel({ caseId, clientId, caseStartTaxYear, people,
               </ul>
               {editing === `new:${p.id}` && form(p.id, null)}
             </div>
+
+            <div role="group" aria-label={`${name}’s Lifetime ISA payments`} className="space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-ink-muted">Lifetime ISA payments</p>
+                {clients.includes(p) && lisas.length > 0 && editing !== `new-lisa:${p.id}` && (
+                  <Button type="button" size="sm" variant="secondary" onClick={() => setEditing(`new-lisa:${p.id}`)} aria-label={`Add Lifetime ISA payment for ${name}`}>Add Lifetime ISA payment</Button>
+                )}
+              </div>
+              {lisaPays.length === 0 && editing !== `new-lisa:${p.id}` && <p className="text-ink-muted">{lisas.length > 0 ? 'None.' : 'None. Add a Lifetime ISA under Assets first.'}</p>}
+              <ul className="space-y-1">
+                {lisaPays.map((c) => (
+                  <li key={c.id} aria-label={summary(c)}>
+                    {editing === c.id ? lisaForm(p.id, c) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-4 py-2">
+                        <span className="min-w-0">
+                          <span className="block font-medium text-ink">Into {investments.find((i) => i.id === c.assetId)?.name ?? 'a Lifetime ISA'}</span>
+                          <span className="block text-ink-muted">{summary(c)}</span>
+                          <LisaAgeWarning note={lisaAgeNote(c, p, caseStartTaxYear, lisaS)} />
+                        </span>
+                        <span className="flex gap-2">
+                          <Button type="button" size="sm" variant="secondary" onClick={() => setEditing(c.id)} aria-label={`Edit ${summary(c)}`}>Edit</Button>
+                          <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeleting(c)} aria-label={`Delete ${summary(c)}`}>Delete</Button>
+                        </span>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {editing === `new-lisa:${p.id}` && lisaForm(p.id, null)}
+            </div>
           </section>
         );
       })}
       <p className="text-ink-muted">
         Gift Aid donations are paid from the client’s cash reserve. The charity claims basic rate tax on top; the client’s basic and higher rate
         bands are extended by the grossed up amount, which also comes off adjusted net income for the personal allowance taper. If they pay
-        less tax than the charities claim, the difference is charged. ISA and other contributions come in Phase 4.
+        less tax than the charities claim, the difference is charged. Lifetime ISA payments are paid from take-home pay too, with the government
+        bonus added to the account. ISA and other contributions come in Phase 4.
       </p>
       {error && <p role="alert" className="text-danger">{error}</p>}
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
-        title="Delete this Gift Aid donation?"
+        title={deleting?.method === 'personal_no_relief' ? 'Delete this Lifetime ISA payment?' : 'Delete this Gift Aid donation?'}
         description={deleting ? `${summary(deleting)}. It’s removed from every scenario.` : ''}
-        confirmLabel="Delete donation"
+        confirmLabel={deleting?.method === 'personal_no_relief' ? 'Delete payment' : 'Delete donation'}
         onConfirm={() => deleting && remove(deleting)}
       />
     </div>
   );
 }
 
-type Key = 'personId' | 'charityName' | 'employeeValue' | 'frequency' | 'startTaxYear' | 'endTaxYear' | 'escalationType' | 'escalationRate';
+type Key = 'personId' | 'assetId' | 'charityName' | 'employeeValue' | 'frequency' | 'startTaxYear' | 'endTaxYear' | 'escalationType' | 'escalationRate';
 
-function GiftAidForm({ caseId, clientId, caseStartTaxYear, personId, clients, contribution: c, onSave, onDone }: {
+/** Whether a client's Lifetime ISA payments will go in, by their age (FAT-97): a warning when none will, a note when only some will. */
+function LisaAgeWarning({ note }: { note: ReturnType<typeof lisaAgeNote> }) {
+  if (!note) return null;
+  return <span role={note.level === 'none' ? 'alert' : undefined} className={`block ${note.level === 'none' ? 'text-danger' : 'text-ink-muted'}`}>{note.text}</span>;
+}
+
+/**
+ * A Gift Aid donation, or with `lisa` a Lifetime ISA payment (FAT-97): the same amount, frequency, years and increases,
+ * paid from take-home pay; a Lifetime ISA in place of the charity.
+ */
+function GiftAidForm({ caseId, clientId, caseStartTaxYear, personId, clients, contribution: c, onSave, onDone, lisa }: {
   caseId: string; clientId: string; caseStartTaxYear: number; personId: string; clients: Person[]; contribution: Contribution | null;
   onSave: (id: string | null, values: ContributionSave) => Promise<void>; onDone: () => void;
+  lisa?: { accounts: Investment[]; terms: LisaSettings };
 }) {
   const [charity, setCharity] = useState(c?.charityName ?? '');
+  const [account, setAccount] = useState(c?.assetId ?? lisa?.accounts[0]?.id ?? '');
   const [amount, setAmount] = useState(c?.employeeValue != null ? String(c.employeeValue) : '');
-  const [frequency, setFrequency] = useState<ContributionFrequency>(c?.frequency ?? 'monthly');
+  const [frequency, setFrequency] = useState<ContributionFrequency>(c?.frequency ?? (lisa ? 'annual' : 'monthly'));
   const [startYear, setStartYear] = useState(c?.startTaxYear != null ? String(c.startTaxYear) : '');
   const [endYear, setEndYear] = useState(c?.endTaxYear != null ? String(c.endTaxYear) : '');
   const [escalation, setEscalation] = useState<ContributionEscalationType>(c?.escalationType ?? 'none');
@@ -165,8 +222,11 @@ function GiftAidForm({ caseId, clientId, caseStartTaxYear, personId, clients, co
   const who = clients.find((p) => p.id === personId);
 
   const values: ContributionSave = {
-    caseId, clientId, personId, assetId: null, charityName: charity, employmentIncomeId: null, method: 'gift_aid',
-    employeeBasis: 'amount', employeeValue: parseMoney(amount) ?? (undefined as unknown as null), employeeAmountIsNet: true,
+    caseId, clientId, personId, employmentIncomeId: null,
+    ...(lisa
+      ? { assetId: account || null, charityName: null, method: 'personal_no_relief' as const, employeeAmountIsNet: false }
+      : { assetId: null, charityName: charity, method: 'gift_aid' as const, employeeAmountIsNet: true }),
+    employeeBasis: 'amount', employeeValue: parseMoney(amount) ?? (undefined as unknown as null),
     employerBasis: null, employerValue: null,
     frequency,
     startTaxYear: startYear === '' ? null : Number(startYear),
@@ -209,11 +269,21 @@ function GiftAidForm({ caseId, clientId, caseStartTaxYear, personId, clients, co
   const yearOptions = (blank: string): [string, string][] => [['', blank], ...years.map((y) => [String(y), taxYearLabel(y)] as [string, string])];
 
   return (
-    <InlineForm label={`Gift Aid donation${who ? ` by ${fullName(who)}` : ''}`} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={c ? 'Save donation' : 'Add donation'}>
-      <p className="text-sm text-ink-muted">{CONTRIBUTION_METHOD_NOTES.gift_aid}</p>
+    <InlineForm
+      label={`${lisa ? 'Lifetime ISA payment' : 'Gift Aid donation'}${who ? ` by ${fullName(who)}` : ''}`} onSubmit={submit} onCancel={onDone} saving={saving}
+      submitLabel={lisa ? (c ? 'Save payment' : 'Add payment') : (c ? 'Save donation' : 'Add donation')}
+    >
+      <p className="text-sm text-ink-muted">
+        {lisa
+          ? `${CONTRIBUTION_METHOD_NOTES.personal_no_relief} The government adds a ${formatRate(lisa.terms.bonusRate)} bonus, on up to ${formatMoney(lisa.terms.limit)} a year, from ${lisa.terms.minAge} until ${lisa.terms.maxAge}.`
+          : CONTRIBUTION_METHOD_NOTES.gift_aid}
+      </p>
+      {lisa && who && <LisaAgeWarning note={lisaAgeNote({ startTaxYear: startYear ? Number(startYear) : null, endTaxYear: endYear ? Number(endYear) : null }, who, caseStartTaxYear, lisa.terms)} />}
       <div className="grid gap-4 sm:grid-cols-3">
-        {box('gift-aid-charity', 'charityName', 'Charity', charity, setCharity, undefined, false)}
-        {box('gift-aid-amount', 'employeeValue', 'Amount paid (£)', amount, setAmount, 'What the client gives, before the charity claims the tax.')}
+        {lisa
+          ? select('lisa-account', 'assetId', 'Lifetime ISA', account, setAccount, lisa.accounts.map((i) => [i.id, i.name]))
+          : box('gift-aid-charity', 'charityName', 'Charity', charity, setCharity, undefined, false)}
+        {box('gift-aid-amount', 'employeeValue', 'Amount paid (£)', amount, setAmount, lisa ? 'What the client pays in, before the bonus.' : 'What the client gives, before the charity claims the tax.')}
         {select('gift-aid-frequency', 'frequency', 'Paid', frequency, setFrequency, [['monthly', 'A month'], ['annual', 'A year'], ['one_off', 'One-off']])}
       </div>
       <div className="grid gap-4 sm:grid-cols-3">

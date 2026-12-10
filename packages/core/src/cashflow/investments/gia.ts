@@ -23,7 +23,7 @@
 
 import { escalationFactor, type RateLookup } from '../escalation.js';
 import type { Investment, InvestmentOwner } from '../schemas/investments.js';
-import type { InvestmentSaleParams } from '../schemas/scenarioEvents.js';
+import type { InvestmentSaleParams, LisaWithdrawalReason } from '../schemas/scenarioEvents.js';
 
 export type InvestmentFacts = Pick<
   Investment, 'id' | 'name' | 'wrapper' | 'value' | 'valueAsAt' | 'growthRate' | 'annualCharge' | 'baseCost' | 'yieldRate' | 'incomeTreatment' | 'owners'
@@ -36,7 +36,8 @@ export interface InvestmentSaleFacts {
   /** The tax year of the first sale (2026 = 2026/27). */
   firstYear: number;
   sortOrder: number;
-  params: InvestmentSaleParams;
+  /** `reason` (a Lifetime ISA's, FAT-97): left out, it's `other`. */
+  params: Omit<InvestmentSaleParams, 'reason'> & { reason?: LisaWithdrawalReason };
 }
 
 /** The growth rate for a year (a total return): the investment's own, or the investment return setting. */

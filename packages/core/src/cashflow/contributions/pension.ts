@@ -132,7 +132,7 @@ export function pensionContributionsYear(
   const payForTax = new Map<string, number>();
   for (const [id, p] of pay) payForTax.set(id, p.salary + p.bonus);
   const active = contributions
-    .filter((c) => c.method !== 'gift_aid') // Gift Aid donations: giftAid.ts
+    .filter((c) => c.method !== 'gift_aid' && c.method !== 'personal_no_relief') // Gift Aid donations: giftAid.ts; Lifetime ISAs: lisa.ts
     .map((c) => ({ c, a: contributionAmounts(c, year, base, rates, c.employmentIncomeId ? pay.get(c.employmentIncomeId) ?? null : null) }))
     .filter((x): x is { c: ContributionFacts; a: { employee: number; employer: number } } => x.a != null && x.a.employee + x.a.employer > 0);
 
@@ -200,6 +200,7 @@ export function pensionContributionsYear(
       }
       case 'employer_only':
       case 'gift_aid': // filtered out above
+      case 'personal_no_relief':
         return { ...base, employee: 0, employer: a.employer, sacrificed: 0, topUp: 0, clientPays: 0, relieved: 0, unrelieved: 0, total: a.employer };
     }
   });

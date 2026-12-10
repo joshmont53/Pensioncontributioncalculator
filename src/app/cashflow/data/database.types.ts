@@ -800,13 +800,6 @@ export type Database = {
             referencedColumns: ["id", "case_id"]
           },
           {
-            foreignKeyName: "contributions_asset_id_fkey"
-            columns: ["asset_id"]
-            isOneToOne: false
-            referencedRelation: "dc_pension_details"
-            referencedColumns: ["asset_id"]
-          },
-          {
             foreignKeyName: "contributions_case_id_client_id_fkey"
             columns: ["case_id", "client_id"]
             isOneToOne: false
@@ -1903,6 +1896,64 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "people"
             referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
+      subscription_lots: {
+        Row: {
+          amount: number
+          asset_id: string
+          case_id: string
+          claim_tax_year: number | null
+          created_at: string
+          id: string
+          owner_id: string
+          relief_amount: number | null
+          relief_rate: number | null
+          subscription_date: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          asset_id: string
+          case_id: string
+          claim_tax_year?: number | null
+          created_at?: string
+          id?: string
+          owner_id?: string
+          relief_amount?: number | null
+          relief_rate?: number | null
+          subscription_date: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          asset_id?: string
+          case_id?: string
+          claim_tax_year?: number | null
+          created_at?: string
+          id?: string
+          owner_id?: string
+          relief_amount?: number | null
+          relief_rate?: number | null
+          subscription_date?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscription_lots_asset_id_case_id_fkey"
+            columns: ["asset_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "investment_details"
+            referencedColumns: ["asset_id", "case_id"]
+          },
+          {
+            foreignKeyName: "subscription_lots_asset_id_owner_id_fkey"
+            columns: ["asset_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "owner_id"]
           },
         ]
       }

@@ -1,0 +1,179 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { contributionSummary, lisaAgeNote } from '../src/app/cashflow/contributions';
+import { lisaTerms } from '../src/app/cashflow/investments';
+import { investmentSummary, saleSummary } from '../src/app/cashflow/investments';
+import { fakeRepository, makeCase, makeClient, makeContribution, makeIncome, makeInvestment, makePerson, makeProfile, makeScenario, makeScenarioEvent, type FakeData } from './cashflow/fakeRepository';
+import { renderCashFlow } from './cashflow/renderCashFlow';
+
+// FAT-97: Lifetime ISAs on screen: the account in Assets, payments in under Contributions, a sale's reason, and the
+// bonus and charge in the year drill-down.
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+});
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-10T12:00:00Z'));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const household = makeClient({ name: 'Smith household' });
+const ann = makePerson(household.id, { firstName: 'Ann', lastName: 'Smith', isClient: true, dateOfBirth: '1990-06-15', sex: 'female' });
+const bob = makePerson(household.id, { firstName: 'Bob', lastName: 'Smith', isClient: true, dateOfBirth: '1988-02-01', sex: 'male' });
+const model = makeCase(household.id, { name: 'Model 2026', startTaxYear: 2026, valuationDate: '2026-06-01' });
+const base = makeScenario(model.id);
+const profiles = [makeProfile(model, ann.id, { ageAtDeath: 90 }), makeProfile(model, bob.id, { ageAtDeath: 90 })];
+const lisa = makeInvestment(model, ann.id, { name: 'Moneybox', wrapper: 'lisa', value: 10_000, baseCost: 0, growthRate: 0 });
+const data = (over: Partial<FakeData> = {}): FakeData => ({
+  clients: [{ ...household }], people: [{ ...ann }, { ...bob }], cases: [{ ...model }], scenarios: [{ ...base }], profiles, ...over,
+});
+const at = `/cash-flow/cases/${model.id}/scenarios/${base.id}`;
+const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const payIn = (amount: number) => makeContribution(model, { personId: ann.id, assetId: lisa.id, method: 'personal_no_relief', employeeBasis: 'amount', employeeValue: amount });
+const sale = (params: Record<string, unknown>) =>
+  makeScenarioEvent(base, { eventType: 'investment_sale', investmentId: lisa.id, triggerKind: 'tax_year', triggerValue: 2026, params: { sell: 'amount', amount: 10_000, endTaxYear: null, increase: 'none', increaseRate: null, ...params } });
+
+describe('summaries', () => {
+  it('say what a LISA, its payments and its sales are', () => {
+    expect(investmentSummary(lisa, [ann, bob])).toBe('£10,000 (1 June 2026) · tax-free, with a bonus on payments in · growth 0% a year · no yield · Ann Smith');
+    expect(contributionSummary(payIn(4_000), [], 2026)).toBe('Lifetime ISA payment £4,000 a year · every year · no increase');
+    expect(saleSummary(sale({ reason: 'first_home' }))).toBe('Sell £10,000 in 2026/27 (first home)');
+    expect(saleSummary(sale({ reason: 'terminal_illness' }))).toBe('Sell £10,000 in 2026/27 (terminal illness)');
+    expect(saleSummary(sale({}))).toBe('Sell £10,000 in 2026/27');
+  });
+});
+
+describe('the age check on Lifetime ISA payments', () => {
+  const terms = lisaTerms(2026);
+  const note = (dateOfBirth: string | null, startTaxYear: number | null = null, endTaxYear: number | null = null) =>
+    lisaAgeNote({ startTaxYear, endTaxYear }, { firstName: 'Ann', dateOfBirth }, 2026, terms);
+
+  it('none paid in: 50 or over all the way through, or no date of birth', () => {
+    expect(note('1973-03-01', null, 2031)).toEqual({ level: 'none', text: 'None of these payments will be paid in: Ann is 53 on 6 April 2026, and Lifetime ISA payments can only be made from age 18 until 50.' });
+    expect(note(null)).toEqual({ level: 'none', text: 'None of these payments will be paid in: Ann’s date of birth isn’t known, and Lifetime ISA payments can only be made from age 18 until 50.' });
+    expect(note('2012-01-01', 2026, 2028)?.level).toBe('none'); // 14 to 16
+  });
+
+  it('some paid in: says which years', () => {
+    expect(note('1978-06-01')).toEqual({ level: 'some', text: 'Only the payments from 2026/27 to 2028/29 will be paid in: Lifetime ISA payments can only be made from age 18 until 50, taking Ann’s age on 6 April.' });
+    expect(note('2010-01-01', 2026, 2030)).toEqual({ level: 'some', text: 'Only the payments from 2028/29 to 2030/31 will be paid in: Lifetime ISA payments can only be made from age 18 until 50, taking Ann’s age on 6 April.' });
+  });
+
+  it('all paid in: no note', () => {
+    expect(note('1996-04-06', null, 2031)).toBeNull();
+  });
+});
+
+describe('the Assets section', () => {
+  it('adds a Lifetime ISA: no base cost, one owner, a LISA badge', async () => {
+    const fake = fakeRepository(data());
+    renderCashFlow(`${at}/assets`, fake);
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Assets' })).getByRole('button', { name: 'Add investment account' }));
+    set('Account type', 'lisa');
+    expect(screen.queryByLabelText('Base cost (£)')).toBeNull();
+    expect(within(screen.getByLabelText('Owner')).queryByRole('option', { name: /Joint/ })).toBeNull();
+    set('Provider or account name', 'Moneybox');
+    set('Owner', ann.id);
+    set('Value (£)', '10000');
+    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add investment' }));
+    await waitFor(() => expect(fake.db.investments).toHaveLength(1));
+    expect(fake.db.investments[0]).toMatchObject({ wrapper: 'lisa', baseCost: 0, owners: [{ personId: ann.id, share: 1 }] });
+    const row = await screen.findByRole('listitem', { name: 'Moneybox Lifetime ISA' });
+    expect(within(row).getByText('LISA')).toBeTruthy();
+  });
+
+  it('a sale from a LISA has a reason; a GIA’s doesn’t', async () => {
+    const gia = makeInvestment(model, ann.id, { name: 'Shares' });
+    const fake = fakeRepository(data({ investments: [lisa, gia] }));
+    renderCashFlow(`${at}/assets`, fake);
+    const sales = within(await screen.findByRole('group', { name: 'Sales from Moneybox in Base' }));
+    fireEvent.click(sales.getByRole('button', { name: 'Add sale' }));
+    expect(screen.getByText(/No charge from 60, for a first home/)).toBeTruthy();
+    set('Amount (£)', '10000');
+    set('Reason', 'first_home');
+    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add sale' }));
+    await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(1));
+    expect(fake.db.scenarioEvents[0].params).toMatchObject({ amount: 10_000, reason: 'first_home' });
+    expect(await screen.findByText('Sell £10,000 in 2026/27 (first home)')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Sales from Shares in Base' })).getByRole('button', { name: 'Add sale' }));
+    expect(screen.queryByLabelText('Reason')).toBeNull();
+  });
+});
+
+describe('the Contributions section', () => {
+  const payments = async () => within(await screen.findByRole('group', { name: 'Ann Smith’s Lifetime ISA payments' }));
+
+  it('adds a payment into a LISA: £4,000 a year', async () => {
+    const fake = fakeRepository(data({ investments: [lisa] }));
+    renderCashFlow(`${at}/contributions`, fake);
+    const g = await payments();
+    expect(g.getByText('None.')).toBeTruthy();
+    expect(within(await screen.findByRole('group', { name: 'Bob Smith’s Lifetime ISA payments' })).getByText('None. Add a Lifetime ISA under Assets first.')).toBeTruthy();
+    fireEvent.click(g.getByRole('button', { name: 'Add Lifetime ISA payment for Ann Smith' }));
+    expect(screen.getByText('Paid from take-home pay, with no tax relief. The government adds a 25% bonus, on up to £4,000 a year, from 18 until 50.')).toBeTruthy();
+    expect(screen.queryByLabelText(/employer/i)).toBeNull();
+    set('Amount paid (£)', '4000');
+    set('Paid', 'annual');
+    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add payment' }));
+    await waitFor(() => expect(fake.repo.contributions.save).toHaveBeenCalledWith(null, expect.objectContaining({
+      personId: ann.id, method: 'personal_no_relief', assetId: lisa.id, charityName: null, employmentIncomeId: null,
+      employeeBasis: 'amount', employeeValue: 4_000, employeeAmountIsNet: false, frequency: 'annual', employerBasis: null,
+    })));
+    expect(await g.findByText('Lifetime ISA payment £4,000 a year · every year · no increase')).toBeTruthy();
+    expect(g.getByText('Into Moneybox')).toBeTruthy();
+    expect(within(screen.getByRole('group', { name: 'Ann Smith’s pension contributions' })).queryByText(/Lifetime ISA/)).toBeNull();
+  });
+
+  it('warns when the holder is too old for the payments to go in', async () => {
+    const old = { ...ann, dateOfBirth: '1973-03-01' };
+    const fake = fakeRepository(data({ people: [old, { ...bob }], investments: [lisa], contributions: [payIn(4_000)] }));
+    renderCashFlow(`${at}/contributions`, fake);
+    const g = await payments();
+    expect(g.getByText(/None of these payments will be paid in: Ann is 53 on 6 April 2026/)).toBeTruthy();
+    fireEvent.click(g.getByRole('button', { name: 'Add Lifetime ISA payment for Ann Smith' }));
+    expect(within(screen.getByRole('form')).getByText(/None of these payments will be paid in/)).toBeTruthy();
+  });
+});
+
+describe('the year drill-down', () => {
+  const both = () => data({ investments: [lisa], contributions: [payIn(4_000)], scenarioEvents: [sale({})], incomes: [makeIncome(model, ann.id, { amount: 30_000 })] });
+
+  it('the card shows what’s paid in, the bonus and the sale’s charge', async () => {
+    renderCashFlow(`${at}/years/2026`, both());
+    fireEvent.click(await screen.findByRole('tab', { name: /Assets & liabilities/ }));
+    const card = within(await screen.findByRole('region', { name: 'Moneybox (Lifetime ISA)' }));
+    expect(card.getByText('Paid in')).toBeTruthy();
+    expect(card.getByText('+£4,000')).toBeTruthy();
+    expect(card.getByText('Government bonus')).toBeTruthy();
+    expect(card.getByText('+£1,000')).toBeTruthy();
+    expect(card.getByText('start of year; 25% charge £2,500')).toBeTruthy();
+  });
+
+  it('the withdrawal is a capital row with its charge, and the tax card has the charge', async () => {
+    renderCashFlow(`${at}/years/2026`, both());
+    fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
+    const table = within(await screen.findByRole('table', { name: 'Income sources' }));
+    expect(table.getByText('LISA withdrawal')).toBeTruthy();
+    expect(table.getByText('25% charge')).toBeTruthy();
+    expect(table.getByText('Tax-free, but a 25% withdrawal charge of £2,500')).toBeTruthy();
+    const card = within(screen.getByRole('region', { name: 'Total tax liability' }));
+    expect(card.getByText('Lifetime ISA withdrawal charge')).toBeTruthy();
+    expect(card.getByText('Combined Lifetime ISA withdrawal charge')).toBeTruthy();
+  });
+
+  it('the summary shows LISA payments and the charge, not as pension contributions', async () => {
+    renderCashFlow(`${at}/years/2026`, both());
+    const card = within(await screen.findByRole('region', { name: 'Net income vs outflows' }));
+    expect(card.queryByText('Pension contributions paid')).toBeNull();
+    expect(card.getByText('Lifetime ISA payments')).toBeTruthy();
+    expect(card.getByText('-£4,000')).toBeTruthy();
+    expect(card.getByText('Lifetime ISA withdrawal charge')).toBeTruthy();
+    expect(card.getByText('-£2,500')).toBeTruthy();
+    expect(screen.getByText(/less Lifetime ISA payments, less the Lifetime ISA withdrawal charge/)).toBeTruthy();
+  });
+});

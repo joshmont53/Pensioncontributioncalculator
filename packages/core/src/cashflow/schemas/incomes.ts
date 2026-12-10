@@ -6,13 +6,20 @@ import { id, optionalText, taxYear, timestamp } from './common.js';
 
 export const INCOME_TYPES = [
   'employment', 'self_employment', 'partnership', 'company_dividend', 'rental',
-  'other_taxable', 'other_tax_free', 'gift_received', 'inheritance_received',
+  'other_taxable', 'other_tax_free', 'gift_received', 'inheritance_received', 'protection_payout',
 ] as const;
+/**
+ * Capital inflows (FAT-99): money received that isn't income. Never taxed, never in gross or net income; paid into the
+ * receiver's cash reserve and shown apart on the chart.
+ */
+export const CAPITAL_INFLOW_TYPES = ['gift_received', 'inheritance_received', 'protection_payout'] as const;
 export const FREQUENCIES = ['weekly', 'monthly', 'quarterly', 'semi_annual', 'annual', 'one_off'] as const;
 export const ESCALATION_TYPES = ['none', 'cpi', 'rpi', 'earnings', 'salary', 'rental', 'fixed'] as const;
 export const CERTAINTIES = ['confirmed', 'expected', 'possible'] as const;
 
 export type IncomeType = (typeof INCOME_TYPES)[number];
+export type CapitalInflowType = (typeof CAPITAL_INFLOW_TYPES)[number];
+export const isCapitalInflow = (t: IncomeType): t is CapitalInflowType => (CAPITAL_INFLOW_TYPES as readonly string[]).includes(t);
 export type Frequency = (typeof FREQUENCIES)[number];
 export type EscalationType = (typeof ESCALATION_TYPES)[number];
 export type Certainty = (typeof CERTAINTIES)[number];
@@ -48,6 +55,7 @@ export const DEFAULT_ESCALATION: Record<IncomeType, EscalationType> = {
   other_tax_free: 'cpi',
   gift_received: 'none',
   inheritance_received: 'none',
+  protection_payout: 'none',
 };
 
 /** Income types whose recipient pays income tax on them. */

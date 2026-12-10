@@ -63,7 +63,7 @@ export interface DcPlanSchedule {
   crystallises: boolean;
 }
 
-const EVENT_ORDER: Record<DcWithdrawalType, number> = { dc_tfc_only: 0, dc_drawdown: 1, dc_ufpls: 2, dc_small_pot: 3 }; // not-config: sort order
+const EVENT_ORDER: Record<DcWithdrawalType, number> = { dc_tfc_only: 0, dc_drawdown: 1, dc_ufpls: 2, dc_small_pot: 3 }; // not-config(not a tax figure): sort order
 
 /** The first tax year that starts on or after a date (its own year if it is 6 April). */
 const firstYearFrom = (date: string) => {
@@ -133,7 +133,7 @@ export type DcStep =
   | { kind: 'small_pot'; planId: string };
 
 /** A small pot is paid last: it takes whatever is left. */
-const STEP_ORDER: Record<DcStep['kind'], number> = { crystallise: 0, ufpls: 1, drawdown: 2, small_pot: 3 }; // not-config: sort order
+const STEP_ORDER: Record<DcStep['kind'], number> = { crystallise: 0, ufpls: 1, drawdown: 2, small_pot: 3 }; // not-config(not a tax figure): sort order
 
 /** The steps a pot's plans make in a year, in the order they're taken. */
 export function dcStepsForYear(schedules: readonly DcPlanSchedule[], year: number, rates: RateLookup): DcStep[] {

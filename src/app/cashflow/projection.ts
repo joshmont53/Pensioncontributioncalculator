@@ -3,7 +3,7 @@
 
 import {
   cashReserveId, deathTaxYear, project, statePensionAge, taxYearLabel, taxYearOf,
-  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type Bond, type ScenarioEvent, type Contribution, type StudentLoan,
+  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan,
 } from '@calc/core/cashflow';
 
 export interface ProjectionInputs {
@@ -20,6 +20,8 @@ export interface ProjectionInputs {
   properties?: Property[];
   /** General investment accounts (FAT-89); their sales are events. */
   investments?: Investment[];
+  /** Existing VCT, EIS and SEIS subscriptions (FAT-98); new ones are events. */
+  subscriptionLots?: SubscriptionLot[];
   /** Investment bonds (FAT-93); their withdrawals are events. */
   bonds?: Bond[];
   /** Pension contributions (FAT-82). */
@@ -34,7 +36,7 @@ export interface ProjectionInputs {
 /** The scenario's projection. */
 export function scenarioProjection(d: ProjectionInputs): Projection {
   return project(
-    { caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions, dbPensions: d.dbPensions, annuities: d.annuities ?? [], dcPensions: d.dcPensions ?? [], cashAccounts: d.cashAccounts ?? [], properties: d.properties ?? [], investments: d.investments ?? [], bonds: d.bonds ?? [], contributions: d.contributions ?? [], studentLoans: d.studentLoans ?? [] },
+    { caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions, dbPensions: d.dbPensions, annuities: d.annuities ?? [], dcPensions: d.dcPensions ?? [], cashAccounts: d.cashAccounts ?? [], properties: d.properties ?? [], investments: d.investments ?? [], subscriptionLots: d.subscriptionLots ?? [], bonds: d.bonds ?? [], contributions: d.contributions ?? [], studentLoans: d.studentLoans ?? [] },
     { id: d.scenario.id, caseId: d.scenario.caseId, isBase: d.scenario.isBase, events: (d.events ?? []).filter((e) => e.scenarioId === d.scenario.id) },
     { overrides: d.overrides },
   );
@@ -62,7 +64,11 @@ export interface ChartRow {
   withdrawals: number;
   /** Capital gains tax on them (FAT-91), paid from the proceeds: apart from `tax`, which is on income. */
   cgt: number;
-  /** For the bars: the proceeds less the CGT, and tax and NI with the CGT, so a bar is still income plus proceeds. */
+  /** Lifetime ISA withdrawal charges (FAT-97), paid from the proceeds like CGT; not income tax. */
+  lisaCharge: number;
+  /** Gifts, inheritances and protection payouts received (FAT-99): capital, not income, so outside gross and net. */
+  inflows: number;
+  /** For the bars: the proceeds less the CGT and LISA charges, and tax and NI with them, so a bar is still income plus proceeds. */
   salesAfterCgt: number;
   taxWithCgt: number;
 }
@@ -78,8 +84,15 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
       .filter((a) => a.age != null);
     const tax = sum((py) => py.tax);
     const withdrawals = sum((py) => (py.bondWithdrawals ?? []).reduce((t, w) => t + w.amount, 0));
-    const sales = sum((py) => (py.capitalGains ?? []).reduce((t, g) => t + g.proceeds, 0)) + withdrawals;
+    // stocks and shares ISA (FAT-167) and Lifetime ISA (FAT-97) sales make no gain, so aren't in capitalGains
+    const isaSales = sum((py) => (py.isaSales ?? []).reduce((t, x) => t + x.amount, 0));
+    // a VCT, EIS or SEIS sale (FAT-98) counts in full once: its capital gain covers only the chargeable part, if any
+    const venture = (py: Projection['years'][number]['people'][number]) => new Set((py.ventureSales ?? []).map((x) => x.saleId));
+    const ventureSales = sum((py) => (py.ventureSales ?? []).reduce((t, x) => t + x.proceeds, 0));
+    const sales = sum((py) => { const v = venture(py); return (py.capitalGains ?? []).filter((g) => !v.has(g.saleId)).reduce((t, g) => t + g.proceeds, 0); }) + isaSales + ventureSales + withdrawals;
     const cgt = sum((py) => py.capitalGainsTax ?? 0);
+    // the Lifetime ISA withdrawal charge (FAT-97) is paid from the proceeds, as CGT is, so it's stacked with it
+    const lisaCharge = sum((py) => py.lisaWithdrawalCharge ?? 0);
     return {
       year: y.year,
       label: taxYearLabel(y.year),
@@ -91,8 +104,10 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
       sales,
       withdrawals,
       cgt,
-      salesAfterCgt: Math.max(0, sales - cgt),
-      taxWithCgt: tax + cgt,
+      lisaCharge,
+      inflows: y.household.capitalInflows / k,
+      salesAfterCgt: Math.max(0, sales - cgt - lisaCharge),
+      taxWithCgt: tax + cgt + lisaCharge,
     };
   });
 }
@@ -110,8 +125,12 @@ export interface YearSummary {
   sales: number;
   /** The part of it from bond withdrawals (FAT-93). */
   withdrawals: number;
+  /** Gifts, inheritances and protection payouts received (FAT-99): capital, not income. */
+  inflows: number;
   /** Capital gains tax on them (FAT-91). */
   cgt: number;
+  /** Lifetime ISA withdrawal charges (FAT-97). */
+  lisaCharge: number;
   /** Tax and NI as a share of gross income; null with no income. */
   taxRate: number | null;
   /** Saved to the cash reserves this year (Σ contributions). */
@@ -139,7 +158,9 @@ export function yearSummary(y: ProjectionYear, people: Pick<Person, 'id' | 'firs
     net: row.net,
     sales: row.sales,
     withdrawals: row.withdrawals,
+    inflows: row.inflows,
     cgt: row.cgt,
+    lisaCharge: row.lisaCharge,
     taxRate: row.gross > 0 ? row.tax / row.gross : null,
     saved: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.contributions, 0) / k,
     drawn: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.withdrawals, 0) / k,

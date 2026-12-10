@@ -11,6 +11,9 @@ const NET_COLOR = color.seriesNet;
 const TAX_COLOR = color.seriesTax;
 /** Asset sales (investments and property) and bond withdrawals: capital, stacked on net income but outside gross and net (FAT-89). */
 const SALES_COLOR = color.seriesCapital;
+/** Gifts, inheritances and protection payouts: capital too, stacked above the sales (FAT-99). */
+const INFLOW_COLOR = color.seriesInflow;
+const INFLOW_LABEL = 'Gifts, inheritances and payouts';
 const AXIS_TEXT = color.inkMuted;
 const SELECTED_TEXT = color.ink;
 
@@ -59,7 +62,8 @@ function useWidth<T extends HTMLElement>(fallback: number) {
 }
 
 
-function ChartTooltip({ active, payload }: { active?: boolean; payload?: { payload: ChartRow }[] }) {
+/** The hover card for a bar (exported for its tests). */
+export function ChartTooltip({ active, payload }: { active?: boolean; payload?: { payload: ChartRow }[] }) {
   if (!active || !payload?.length) return null;
   const r = payload[0].payload;
   return (
@@ -77,6 +81,12 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: { paylo
             <dd className="text-right tabular-nums">{formatPounds(r.cgt)}</dd>
           </>
         )}
+        {r.lisaCharge > 0 && (
+          <>
+            <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: TAX_COLOR }} />Lifetime ISA charge</dt>
+            <dd className="text-right tabular-nums">{formatPounds(r.lisaCharge)}</dd>
+          </>
+        )}
         <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: NET_COLOR }} />Net income</dt>
         <dd className="text-right tabular-nums">{formatPounds(r.net)}</dd>
         {r.sales > 0 && (
@@ -85,8 +95,15 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: { paylo
             <dd className="text-right tabular-nums">{formatPounds(r.sales)}</dd>
           </>
         )}
+        {r.inflows > 0 && (
+          <>
+            <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: INFLOW_COLOR }} />{INFLOW_LABEL}</dt>
+            <dd className="text-right tabular-nums">{formatPounds(r.inflows)}</dd>
+          </>
+        )}
       </dl>
-      {r.sales > 0 && <p className="text-ink-muted">{r.withdrawals > 0 ? 'Sales and withdrawals are' : 'Sales are'} capital, not income{r.cgt > 0 ? `; ${formatPounds(r.salesAfterCgt)} after CGT` : ''}</p>}
+      {r.sales > 0 && <p className="text-ink-muted">{r.withdrawals > 0 ? 'Sales and withdrawals are' : 'Sales are'} capital, not income{r.cgt + r.lisaCharge > 0 ? `; ${formatPounds(r.salesAfterCgt)} after ${r.cgt > 0 && r.lisaCharge > 0 ? 'CGT and charges' : r.cgt > 0 ? 'CGT' : 'the charge'}` : ''}</p>}
+      {r.inflows > 0 && <p className="text-ink-muted">Gifts, inheritances and payouts are not income: they go into the cash reserve</p>}
       <p className="mt-1 text-ink-muted">Click to show this year below</p>
     </div>
   );
@@ -118,6 +135,8 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
   const anySales = data.some((r) => r.sales > 0);
   const salesLabel = data.some((r) => r.withdrawals > 0) ? 'Asset sales and withdrawals' : 'Asset sales';
   const anyCgt = data.some((r) => r.cgt > 0);
+  const anyLisaCharge = data.some((r) => r.lisaCharge > 0);
+  const anyInflows = data.some((r) => r.inflows > 0);
   const taxLabel = anyCgt ? 'Tax, NI and CGT' : 'Tax and NI';
 
   return (
@@ -127,7 +146,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
           <h2 id="cash-flow-title" className="text-base font-semibold text-ink">Cash flow</h2>
           <p className="text-sm text-ink-muted">
             {basis === 'nominal'
-              ? `Each year’s income, tax and National Insurance${anySales ? `, and ${salesLabel.toLowerCase()}${anyCgt ? ' with their capital gains tax' : ''}` : ''}, in the money of that year.`
+              ? `Each year’s income, tax and National Insurance${anySales ? `, and ${salesLabel.toLowerCase()}${anyCgt ? ' with their capital gains tax' : ''}` : ''}${anyInflows ? ', and gifts, inheritances and payouts received' : ''}, in the money of that year.`
               : `In today’s money: each year’s figures divided by CPI inflation since ${taxYearLabel(firstYear)}.`}
           </p>
         </div>
@@ -137,6 +156,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
       <ul aria-label="Key" className="mb-2 flex flex-wrap gap-4 text-xs text-ink-2">
         <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: NET_COLOR }} />Net income</li>
         {anySales && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: SALES_COLOR }} />{anyCgt ? `${salesLabel} after CGT (capital)` : `${salesLabel} (capital)`}</li>}
+        {anyInflows && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: INFLOW_COLOR }} />{INFLOW_LABEL} (not income)</li>}
         <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: TAX_COLOR }} />{taxLabel}</li>
         <li className="text-ink-muted">Spending (outgoings) is added in Phase 4</li>
       </ul>
@@ -153,6 +173,8 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
             <Bar dataKey="net" name="Net income" stackId="cash" fill={NET_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
             <Bar dataKey="salesAfterCgt" name={salesLabel} stackId="cash" fill={SALES_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
+              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
+            <Bar dataKey="inflows" name={INFLOW_LABEL} stackId="cash" fill={INFLOW_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
             <Bar dataKey="taxWithCgt" name={taxLabel} stackId="cash" fill={TAX_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1} radius={[4, 4, 0, 0]}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
@@ -179,6 +201,8 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
               <Th scope="col" num>Net income</Th>
               {anySales && <Th scope="col" num>{salesLabel}</Th>}
               {anyCgt && <Th scope="col" num>Capital gains tax</Th>}
+              {anyLisaCharge && <Th scope="col" num>Lifetime ISA charges</Th>}
+              {anyInflows && <Th scope="col" num>{INFLOW_LABEL}</Th>}
             </tr>
           </thead>
           <tbody>
@@ -193,6 +217,8 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
                 <Td num className="py-1.5">{formatPounds(r.net)}</Td>
                 {anySales && <Td num className="py-1.5">{r.sales > 0 ? formatPounds(r.sales) : '—'}</Td>}
                 {anyCgt && <Td num className="py-1.5">{r.cgt > 0 ? formatPounds(r.cgt) : '—'}</Td>}
+                {anyLisaCharge && <Td num className="py-1.5">{r.lisaCharge > 0 ? formatPounds(r.lisaCharge) : '—'}</Td>}
+                {anyInflows && <Td num className="py-1.5">{r.inflows > 0 ? formatPounds(r.inflows) : '—'}</Td>}
               </Tr>
             ))}
           </tbody>

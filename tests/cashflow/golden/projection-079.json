@@ -1,0 +1,47 @@
+{
+  "id": "projection-079",
+  "title": "EIS: next year's £20,000 subscription carried back into 2026/27, and an earlier holding sold inside its 3 years",
+  "phase": "3j",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [{ "key": "ann", "dateOfBirth": "1970-06-15" }],
+    "incomes": [{ "person": "ann", "type": "employment", "amount": 60000 }],
+    "investments": [
+      { "id": "old", "wrapper": "eis", "value": 16000, "growthRate": 0, "owners": [{ "person": "ann", "share": 1 }] },
+      { "id": "new", "wrapper": "eis", "value": 0, "growthRate": 0, "owners": [{ "person": "ann", "share": 1 }] }
+    ],
+    "subscriptionLots": [
+      { "investment": "old", "subscriptionDate": "2025-06-01", "amount": 10000, "reliefRate": 0.3, "reliefAmount": 3000, "claimTaxYear": 2024 }
+    ],
+    "scenarioChoices": [
+      { "type": "investment_sale", "investment": "old", "year": 2026, "params": { "sell": "all", "amount": null, "endTaxYear": null, "increase": "none", "increaseRate": null } },
+      { "type": "investment_subscription", "investment": "new", "year": 2027, "params": { "amount": 20000, "endTaxYear": null, "increase": "none", "increaseRate": null, "carryBack": true } }
+    ]
+  },
+  "expected": {
+    "old.sold": 16000,
+    "old.costOfSales": 10000,
+    "old.gain": 6000,
+    "new.subscribed": 0,
+    "ann.ventureRelief": 6000,
+    "ann.ventureReliefWithdrawn": 3000,
+    "ann.incomeTax": 11432,
+    "ann.nationalInsurance": 3210.6,
+    "ann.totalTax": 11642.6,
+    "ann.capitalGains": 6000,
+    "ann.taxableGains": 3000,
+    "ann.capitalGainsTax": 720
+  },
+  "workings": [
+    "Relief: the £20,000 EIS subscription on 6 April 2027 is carried back to 2026/27, at 30%: £6,000 off 2026/27's income tax.",
+    "The old EIS shares (bought 1 June 2025 for £10,000, £3,000 relief given in 2024/25 by carrying back) are sold on 6 April 2026 for £16,000, inside the 3 years: the relief withdrawn is the lesser of the £3,000 given and 30% × £16,000 = £4,800, so £3,000, charged as income tax.",
+    "With no relief left on them, the gain isn't exempt: £16,000 − £10,000 = £6,000; less the £3,000 annual exempt amount, £3,000 taxable at 24% (her income is over the basic rate band) = £720.",
+    "Income tax on £60,000: £37,700 × 20% = £7,540 + £9,730 × 40% = £3,892, so £11,432; less £6,000 relief, plus £3,000 withdrawn = £8,432 (incomeTax is the £11,432 on the bands, before the relief and the withdrawal). NI: £37,700 × 8% = £3,016 + £9,730 × 2% = £194.60, so £3,210.60. Total £11,642.60 (CGT apart)."
+  ],
+  "source": "Hand calculation. EIS relief 30% (ITA 2007 s158), carry-back to the previous year (s158(3)); withdrawal on a disposal within 3 years, up to 30% of the consideration (ss209, 213); CGT exemption only where relief is kept (TCGA 1992 s150A). Income tax and CGT 2026/27 rates; annual exempt amount £3,000, higher rate 24%. Design agreed with the adviser for FAT-98 (10 Dec 2026).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-10"
+  }
+}

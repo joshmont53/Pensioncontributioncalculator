@@ -24,9 +24,11 @@ import { id, timestamp } from './common.js';
 export const PENSION_CHOICE_TYPES = ['defer_state_pension', 'take_db_pension'] as const;
 export const DC_WITHDRAWAL_TYPES = ['dc_drawdown', 'dc_ufpls', 'dc_tfc_only', 'dc_small_pot'] as const;
 export const INVESTMENT_SALE_TYPES = ['investment_sale'] as const;
+/** A new VCT, EIS or SEIS subscription (FAT-98). */
+export const INVESTMENT_SUBSCRIPTION_TYPES = ['investment_subscription'] as const;
 export const PROPERTY_SALE_TYPES = ['property_sale'] as const;
 export const BOND_WITHDRAWAL_TYPES = ['bond_withdrawal'] as const;
-export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES] as const;
+export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES] as const;
 export type PensionChoiceType = (typeof PENSION_CHOICE_TYPES)[number];
 export type DcWithdrawalType = (typeof DC_WITHDRAWAL_TYPES)[number];
 export const EVENT_TRIGGER_KINDS = ['age', 'tax_year'] as const;
@@ -160,9 +162,15 @@ const saleYear = (what: string) =>
     .min(SALE_YEAR_MIN, `The ${what} must be ${SALE_YEAR_MIN}/${String(SALE_YEAR_MIN + 1).slice(2)} or later`)
     .max(SALE_YEAR_MAX, `The ${what} must be ${SALE_YEAR_MAX}/${String(SALE_YEAR_MAX + 1).slice(2)} or earlier`);
 
+/** Why money comes out of a Lifetime ISA (FAT-97): a first home or terminal illness is free of the withdrawal charge. */
+export const LISA_WITHDRAWAL_REASONS = ['first_home', 'terminal_illness', 'other'] as const;
+export type LisaWithdrawalReason = (typeof LISA_WITHDRAWAL_REASONS)[number];
+export const LISA_WITHDRAWAL_REASON_LABELS: Record<LisaWithdrawalReason, string> = { first_home: 'First home', terminal_illness: 'Terminal illness', other: 'Other' };
+
 /**
  * Sell from an investment (FAT-89), at the start of the tax year: an amount, in that year only (no end year) or each
  * year to the end year, rising as chosen; or everything, once. Proceeds go to the owners' cash reserves by their shares.
+ * `reason` is for a Lifetime ISA (FAT-97) and ignored for other accounts.
  */
 export const InvestmentSaleParamsSchema = z
   .strictObject({
@@ -170,6 +178,7 @@ export const InvestmentSaleParamsSchema = z
     amount: planMoney('the amount to sell').nullable(),
     endTaxYear: saleYear('last year').nullable(),
     ...increase,
+    reason: z.enum(LISA_WITHDRAWAL_REASONS).default('other'),
   })
   .superRefine((v, ctx) => {
     checkIncrease(v, ctx);
@@ -179,6 +188,21 @@ export const InvestmentSaleParamsSchema = z
     if (v.sell === 'all' && v.increase !== 'none') ctx.addIssue({ code: 'custom', path: ['increase'], message: 'Selling everything has no increase' });
   });
 export type InvestmentSaleParams = z.infer<typeof InvestmentSaleParamsSchema>;
+
+/**
+ * Subscribe to a VCT, EIS or SEIS holding (FAT-98), at the start of the tax year, after any sales: an amount, in that
+ * year only (no end year) or each year to the end year, rising as chosen. `carryBack` claims an EIS or SEIS
+ * subscription's relief in the year before (ignored for a VCT, which can't be carried back).
+ */
+export const InvestmentSubscriptionParamsSchema = z
+  .strictObject({
+    amount: planMoney('the amount to subscribe'),
+    endTaxYear: saleYear('last year').nullable(),
+    ...increase,
+    carryBack: z.boolean().default(false),
+  })
+  .superRefine((v, ctx) => checkIncrease(v, ctx));
+export type InvestmentSubscriptionParams = z.infer<typeof InvestmentSubscriptionParamsSchema>;
 
 /**
  * Sell a property (FAT-90), all of it, at the start of the tax year: at its projected value then (price null) or at
@@ -298,6 +322,7 @@ export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...sale, eventType: z.literal('investment_sale'), params: InvestmentSaleParamsSchema }).superRefine(lastAfterFirst),
   z.object({ ...propertySale, eventType: z.literal('property_sale'), params: PropertySaleParamsSchema }),
   z.object({ ...bondWithdrawal, eventType: z.literal('bond_withdrawal'), params: BondWithdrawalParamsSchema }).superRefine(lastAfterFirst),
+  z.object({ ...sale, eventType: z.literal('investment_subscription'), params: InvestmentSubscriptionParamsSchema }).superRefine(lastAfterFirst),
 ]);
 export type ScenarioEventSave = z.input<typeof ScenarioEventSaveSchema>;
 
@@ -311,7 +336,8 @@ export type EventParams =
   | { ok: true; eventType: 'dc_small_pot'; params: DcSmallPotParams }
   | { ok: true; eventType: 'investment_sale'; params: InvestmentSaleParams }
   | { ok: true; eventType: 'property_sale'; params: PropertySaleParams }
-  | { ok: true; eventType: 'bond_withdrawal'; params: BondWithdrawalParams };
+  | { ok: true; eventType: 'bond_withdrawal'; params: BondWithdrawalParams }
+  | { ok: true; eventType: 'investment_subscription'; params: InvestmentSubscriptionParams };
 
 const PARAMS_SCHEMAS = {
   defer_state_pension: DeferStatePensionParamsSchema,
@@ -323,6 +349,7 @@ const PARAMS_SCHEMAS = {
   investment_sale: InvestmentSaleParamsSchema,
   property_sale: PropertySaleParamsSchema,
   bond_withdrawal: BondWithdrawalParamsSchema,
+  investment_subscription: InvestmentSubscriptionParamsSchema,
 } as const satisfies Record<ScenarioEventType, z.ZodType>;
 
 /** A stored event's params, checked for its type; null (with the reason) if they don't fit. */
@@ -334,6 +361,7 @@ export function eventParams(e: Pick<ScenarioEvent, 'eventType' | 'params'>): Eve
 
 export const isPensionChoice = (t: ScenarioEventType): t is PensionChoiceType => (PENSION_CHOICE_TYPES as readonly string[]).includes(t);
 export const isDcWithdrawal = (t: ScenarioEventType): t is DcWithdrawalType => (DC_WITHDRAWAL_TYPES as readonly string[]).includes(t);
+export const isInvestmentSubscription = (t: ScenarioEventType): t is (typeof INVESTMENT_SUBSCRIPTION_TYPES)[number] => (INVESTMENT_SUBSCRIPTION_TYPES as readonly string[]).includes(t);
 export const isInvestmentSale = (t: ScenarioEventType): t is (typeof INVESTMENT_SALE_TYPES)[number] => (INVESTMENT_SALE_TYPES as readonly string[]).includes(t);
 export const isPropertySale = (t: ScenarioEventType): t is (typeof PROPERTY_SALE_TYPES)[number] => (PROPERTY_SALE_TYPES as readonly string[]).includes(t);
 export const isBondWithdrawal = (t: ScenarioEventType): t is (typeof BOND_WITHDRAWAL_TYPES)[number] => (BOND_WITHDRAWAL_TYPES as readonly string[]).includes(t);

@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { project } from '@calc/core/cashflow';
-import { escalationText, incomeSourceRows, nonSavingsText } from '../src/app/cashflow/drilldown';
+import { escalationText, incomeSourceRows, inflowRows, nonSavingsText } from '../src/app/cashflow/drilldown';
 import { formatPounds } from '../src/app/format';
 import { makeCase, makeClient, makeIncome, makePerson, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
 import { currentPath, currentSearch, renderCashFlow } from './cashflow/renderCashFlow';
@@ -45,15 +45,16 @@ describe('what the drill-down shows, from the engine', () => {
   const p = engine();
   const y = p.years[0];
 
-  it('a row per income line, with its type, treatment and escalation', () => {
+  it('a row per income line, with its type, treatment and escalation; the gift apart, as it isn’t income (FAT-99)', () => {
     const rows = incomeSourceRows(y, [salary, trade, gift]);
     expect(rows.map((r) => [r.category, r.description, r.amount, r.treatment.label, r.escalation])).toEqual([
       ['Employment (PAYE)', 'Acme Ltd salary', 60_000, 'Income tax · earned', 'Salary growth 3.5%'],
       ['Self-employment', 'Joinery', 20_000, 'Income tax · trading', 'Average earnings 3.5%'],
-      ['Gift received', '—', 5_000, 'Tax-free', '—'],
     ]);
+    const inflows = inflowRows(y, [salary, trade, gift]);
+    expect(inflows.map((r) => [r.category, r.description, r.amount, r.treatment.label])).toEqual([['Gift received', '—', 5_000, 'Tax-free']]);
     // each row is an audit line
-    for (const r of rows) expect(y.lines.find((l) => l.id === r.lineId)!.amount).toBe(r.amount);
+    for (const r of [...rows, ...inflows]) expect(y.lines.find((l) => l.id === r.lineId)!.amount).toBe(r.amount);
   });
 
   it('describes escalation with the year’s rate, or the fixed rate', () => {
@@ -111,12 +112,16 @@ describe('the drill-down screen', () => {
     await open();
     const h = engine().years[0].household;
     expect(values('Net income vs outflows')).toEqual([
-      formatPounds(h.externalIncome), `-${formatPounds(h.tax)}`, formatPounds(h.externalIncome - h.tax), '-£0',
+      formatPounds(h.externalIncome), `-${formatPounds(h.tax)}`, formatPounds(h.externalIncome - h.tax), `+${formatPounds(h.capitalInflows)}`, '-£0',
       `+${formatPounds(h.assetContributions)}`, formatPounds(h.assetContributions),
     ]);
-    // £85,000 gross; tax £11,432 + £3,210.60 + £1,286 + £385.80 = £16,314.40
-    expect(values('Net income vs outflows').slice(0, 3)).toEqual(['£85,000', '-£16,314', '£68,686']);
+    // £80,000 gross (Bob's £5,000 gift isn't income, FAT-99); tax £11,432 + £3,210.60 + £1,286 + £385.80 = £16,314.40
+    expect(values('Net income vs outflows').slice(0, 3)).toEqual(['£80,000', '-£16,314', '£63,686']);
+    // Bob's gift is paid into the reserve, so the surplus is £63,686 + £5,000 (FAT-99)
+    expect(values('Net income vs outflows')[3]).toBe('+£5,000');
+    expect(card('Net income vs outflows').getByText('Gifts, inheritances and payouts')).toBeTruthy();
     expect(card('Surplus / shortfall').getByText('+£68,686')).toBeTruthy();
+    expect(card('Surplus / shortfall').getByText(/plus gifts, inheritances and payouts/)).toBeTruthy();
     expect(card('At a glance').getAllByRole('listitem').map((l) => l.textContent)).toContain('Bob: Trading allowance £1,000. Taken off self-employment receipts marked “no expenses claimed”, leaving taxable profit of £19,000.00.');
     expect(card('At a glance').getAllByRole('listitem').map((l) => l.textContent)).toContain('Ann: Employee National Insurance is worked out on the year’s earnings as a whole. Payroll works it out each pay period, so a year with uneven pay (a large bonus month, or a job starting part-way through the year) can come out differently.');
   });
@@ -129,8 +134,10 @@ describe('the drill-down screen', () => {
     expect(bodyRows.map((r) => within(r).getAllByRole('cell').map((c) => c.textContent))).toEqual([
       ['AAnn', 'Employment (PAYE)', 'Acme Ltd salary', '£60,000', 'Income tax · earned', 'Salary growth 3.5%'],
       ['BBob', 'Self-employment', 'Joinery', '£20,000', 'Income tax · trading', 'Average earnings 3.5%'],
-      ['BBob', 'Gift received', '—', '£5,000', 'Tax-free', '—'],
-      ['Total gross income', '£85,000', '', ''],
+      ['Total gross income', '£80,000', '', ''],
+      ['Inflows · not income'],
+      ['BBob', 'Gift received', '—', '£5,000', 'Tax-free', 'Into the cash reserve'],
+      ['Total inflows', '£5,000', '', ''],
     ]);
   });
 
@@ -144,7 +151,7 @@ describe('the drill-down screen', () => {
     expect(basic).toEqual(['Basic rate (20%)on £37,700£7,540', 'Basic rate (20%)on £6,430£1,286']);
     expect(tax.getByText('Higher rate (40%)').parentElement!.textContent).toBe('Higher rate (40%)on £9,730£3,892');
     expect(tax.getByText('Class 1 (8% / 2%)').parentElement!.textContent).toBe('Class 1 (8% / 2%)employee, on earnings £60,000£3,211');
-    expect(tax.getByText('Bob — gross £25,000')).toBeTruthy();
+    expect(tax.getByText('Bob — gross £20,000')).toBeTruthy();
     expect(tax.getByText('Trading profit £19,000 = £19,000 non-savings income')).toBeTruthy();
     expect(tax.getByText('Class 4 (6% / 2%)').parentElement!.textContent).toBe('Class 4 (6% / 2%)self-employed, on profits £19,000£386');
     expect(tax.getByText('Combined tax liability').parentElement!.textContent).toBe('Combined tax liability£16,314');

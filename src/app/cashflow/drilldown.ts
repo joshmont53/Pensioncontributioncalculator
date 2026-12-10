@@ -65,6 +65,19 @@ export function dbIncreaseText(d: Pick<DbPension | Annuity, 'increaseType' | 'in
 export function incomeSourceRows(
   year: ProjectionYear, incomes: IncomeWithDetails[], people: Pick<Person, 'id' | 'dateOfBirth' | 'sex'>[] = [], dbPensions: DbPension[] = [], annuities: Annuity[] = [],
 ): IncomeSourceRow[] {
+  return lineRows(year, incomes, people, dbPensions, annuities).filter((r) => !isInflowLine(r.lineId));
+}
+
+/** Gifts, inheritances and protection payouts received this year (FAT-99): not income, so listed apart, one row per audit line. */
+export function inflowRows(year: ProjectionYear, incomes: IncomeWithDetails[]): IncomeSourceRow[] {
+  return lineRows(year, incomes).filter((r) => isInflowLine(r.lineId));
+}
+
+const isInflowLine = (lineId: string) => lineId.includes(':inflow:');
+
+function lineRows(
+  year: ProjectionYear, incomes: IncomeWithDetails[], people: Pick<Person, 'id' | 'dateOfBirth' | 'sex'>[] = [], dbPensions: DbPension[] = [], annuities: Annuity[] = [],
+): IncomeSourceRow[] {
   const order = new Map(year.people.map((p, i) => [p.personId, i]));
   return year.lines
     .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId || l.dcPensionId || l.cashAccountId || l.investmentId) && l.personId)
@@ -82,13 +95,15 @@ export function incomeSourceRows(
         };
       }
       if (l.investmentId) {
-        // the engine names the account in the line: "Dividends: Share portfolio"
+        // the engine names the account in the line: "Dividends: Share portfolio", "ISA income: Vanguard ISA" (FAT-167)
         const inv = year.assets.find((a) => a.investment?.investmentId === l.investmentId)?.investment;
         const share = inv && inv.owners.length > 1 ? inv.owners.find((o) => o.personId === l.personId)?.share : undefined;
+        const isa = l.id.includes(':isa-income:');
+        const kind = isa ? 'isa_income' : 'investment_dividends';
         return {
-          lineId: l.id, personId: l.personId!, incomeType: 'investment_dividends', category: 'Dividends (investments)',
+          lineId: l.id, personId: l.personId!, incomeType: kind, category: isa ? 'ISA income' : 'Dividends (investments)',
           description: `${l.label.replace(/^[^:]*: /, '')}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`, amount: l.amount,
-          treatment: TAX_TREATMENT.investment_dividends,
+          treatment: TAX_TREATMENT[kind],
           escalation: inv ? `Yield ${formatRate(inv.yieldRate)}, ${inv.incomeTreatment === 'reinvest' ? 'reinvested' : 'paid out'}` : '—', investmentId: l.investmentId,
         };
       }
@@ -182,11 +197,17 @@ export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], pe
   return `${used.map(([label, v]) => `${label} ${formatPounds(v / k)}`).join(' + ')} = ${formatPounds(total / k)} non-savings income`;
 }
 
-/** One owner's share of one investment (FAT-89) or property (FAT-90) sale, for the "Asset sales" rows under the income sources. */
+/** One owner's share of one investment (FAT-89), ISA (FAT-167) or property (FAT-90) sale, for the "Asset sales" rows under the income sources. */
 export interface CapitalSourceRow {
   id: string;
   personId: string;
-  kind: 'investment' | 'property';
+  /** An ISA or Lifetime ISA sale is tax-free: no cost and no gain; a Lifetime ISA's may have a withdrawal charge (FAT-97). */
+  kind: 'investment' | 'isa' | 'lisa' | 'property' | 'venture';
+  /** A Lifetime ISA withdrawal's charge (FAT-97). */
+  charge?: number;
+  /** The exempt part of a VCT, EIS or SEIS sale (FAT-98; a chargeable part is an `investment` row): its scheme and any relief withdrawn on the sale. */
+  scheme?: 'vct' | 'eis' | 'seis';
+  withdrawn?: number;
   /** The investment or property sold. */
   sourceId: string;
   /** "Share portfolio (joint, 50% share)" */
@@ -211,7 +232,7 @@ export interface CapitalSourceRow {
  * shown apart from the income rows and never counted in gross income. Capital gains tax on the gains comes with FAT-91.
  */
 export function capitalSourceRows(year: ProjectionYear): CapitalSourceRow[] {
-  return year.people.flatMap((py) => (py.capitalGains ?? []).map((g, i): CapitalSourceRow => {
+  return year.people.flatMap((py) => [...(py.capitalGains ?? []).map((g, i): CapitalSourceRow => {
     const d = py.taxDetail?.capitalGainsTax?.disposals[i];
     const asset = year.assets.find((a) => a.assetId === g.assetId);
     const owners: { personId: string; share: number }[] = asset?.investment?.owners ?? asset?.property?.owners ?? [];
@@ -226,7 +247,26 @@ export function capitalSourceRows(year: ProjectionYear): CapitalSourceRow[] {
       ...(property ? { gainBeforeRelief: g.gainBeforeRelief, relief: g.relief, reliefFraction: asset?.property?.sale?.prr.fraction } : {}),
       ...(d && !g.costUnknown ? { exemptUsed: d.exemptUsed, cgt: d.tax } : {}),
     };
-  }));
+  }), ...(py.isaSales ?? []).map((s): CapitalSourceRow => {
+    // only a Lifetime ISA's sale has a reason (FAT-97)
+    const lisa = s.reason !== undefined;
+    return {
+      id: `${s.saleId}:${py.personId}`, personId: py.personId, kind: lisa ? 'lisa' : 'isa', sourceId: s.investmentId,
+      description: year.assets.find((a) => a.assetId === s.assetId)?.label ?? 'ISA', proceeds: s.amount, cost: null, gain: 0,
+      ...(lisa ? { charge: s.charge } : {}),
+    };
+  }), ...(py.ventureSales ?? []).flatMap((s): CapitalSourceRow[] => {
+    // the part of a VCT, EIS or SEIS sale with no chargeable gain (FAT-98); the chargeable part is in capitalGains above
+    const charged = (py.capitalGains ?? []).filter((g) => g.saleId === s.saleId).reduce((t, g) => t + g.proceeds, 0);
+    const exempt = s.proceeds - charged;
+    const asset = year.assets.find((a) => a.assetId === s.assetId);
+    const w = asset?.investment?.wrapper;
+    if (exempt <= 0.005 || (w !== 'vct' && w !== 'eis' && w !== 'seis')) return []; // not-config: half a penny, a rounding tolerance
+    return [{
+      id: `${s.saleId}:${py.personId}:exempt`, personId: py.personId, kind: 'venture', scheme: w, withdrawn: s.withdrawn,
+      sourceId: asset?.investment?.investmentId ?? s.assetId, description: asset?.label ?? 'Investment', proceeds: exempt, cost: null, gain: 0,
+    }];
+  })]);
 }
 
 /** One owner's share of an investment bond withdrawal (FAT-93), or of a payout after the last owner's death. */
@@ -274,6 +314,15 @@ export function capitalSourceNote(r: CapitalSourceRow, money: (v: number) => str
 }
 
 function gainNote(r: CapitalSourceRow, money: (v: number) => string): string {
+  if (r.kind === 'isa') return 'Tax-free: no capital gain in an ISA';
+  if (r.kind === 'venture') {
+    const why = r.scheme === 'vct' ? 'no capital gains tax on a VCT' : 'held for the holding period with the relief kept';
+    return `Exempt: ${why}; ${(r.withdrawn ?? 0) > 0 ? `relief withdrawn ${money(r.withdrawn!)}` : 'no relief withdrawn'}`;
+  }
+  if (r.kind === 'lisa') {
+    const charge = r.charge ?? 0;
+    return charge > 0 ? `Tax-free, but a ${formatRate(Number((charge / r.proceeds).toFixed(6)))} withdrawal charge of ${money(charge)}` : 'Tax-free, with no withdrawal charge';
+  }
   if (r.cost == null) return 'No purchase price, so the gain isn’t known';
   const gainOrLoss = (v: number) => (v >= 0 ? `Gain ${money(v)}` : `Loss ${money(-v)}`);
   const cost = ` (cost ${money(r.cost)})`;
@@ -290,16 +339,25 @@ function gainNote(r: CapitalSourceRow, money: (v: number) => string): string {
  * household external income leaves them out, as they come from an asset);
  * `kept` is the interest that stays in the cash accounts (FAT-73), so isn't
  * cash to spend or save; what was saved or drawn is the cash reserves' only.
+ * `paidIn` is pension contributions; Lifetime ISA payments (`lisaPaid`) and
+ * withdrawal charges (`lisaCharge`) are apart (FAT-97), and so are new VCT, EIS and SEIS subscriptions (`subscribed`, FAT-98).
+ * `inflows` is gifts, inheritances and protection payouts received (FAT-99): not income, but paid into the reserves.
  */
-export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; paidIn: number; saved: number; drawn: number } {
+export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; paidIn: number; lisaPaid: number; lisaCharge: number; subscribed: number; inflows: number; saved: number; drawn: number } {
   const gross = year.people.reduce((t, p) => t + p.grossIncome, 0);
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
   const kept = year.lines.filter((l) => l.category === 'income' && l.cashAccountId).reduce((t, l) => t + l.amount, 0);
   const saved = reserves.reduce((t, a) => t + a.contributions, 0);
+  const lisaPaid = year.people.reduce((t, p) => t + (p.lisaPayments ?? []).reduce((u, x) => u + x.paid, 0), 0);
   return {
     gross, tax: year.household.tax, net: gross - year.household.tax, kept,
-    // paid into pensions (and from Phase 4 other savings) from take-home pay: what goes into assets other than the reserves, less what employers and providers add (FAT-82)
-    paidIn: Math.max(0, year.household.assetContributions - saved - year.household.externalContributions),
+    // paid into pensions (and from Phase 4 other savings) from take-home pay: what goes into assets other than the reserves, less what employers, providers
+    // and the LISA bonus add (FAT-82), less the Lifetime ISA payments, which are shown apart (FAT-97)
+    paidIn: Math.max(0, year.household.assetContributions - saved - year.household.externalContributions - lisaPaid - year.household.ventureSubscriptions),
+    lisaPaid,
+    subscribed: year.household.ventureSubscriptions,
+    inflows: year.household.capitalInflows,
+    lisaCharge: year.household.lisaWithdrawalCharge,
     saved,
     drawn: reserves.reduce((t, a) => t + a.withdrawals, 0),
   };

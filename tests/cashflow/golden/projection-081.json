@@ -1,0 +1,33 @@
+{
+  "id": "projection-081",
+  "title": "£5,000 of other taxable income on a £30,000 salary pays income tax but no NI",
+  "phase": "3j",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [{ "key": "ann", "dateOfBirth": "1970-06-15" }],
+    "incomes": [
+      { "person": "ann", "type": "employment", "amount": 30000 },
+      { "person": "ann", "type": "other_taxable", "amount": 5000 }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 35000,
+    "ann.incomeTax": 4486,
+    "ann.nationalInsurance": 1394.4,
+    "ann.totalTax": 5880.4,
+    "ann.netIncome": 29119.6,
+    "ann.capitalInflows": 0,
+    "ann.cashReserve": 29119.6
+  },
+  "workings": [
+    "Ann earns £30,000 and has £5,000 of other income the adviser has marked taxable (for example, group income protection paid through payroll).",
+    "Income tax: (£35,000 − £12,570) × 20% = £4,486, all in the basic rate band.",
+    "NI is on earnings only: (£30,000 − £12,570) × 8% = £1,394.40. Total £5,880.40; net income £29,119.60, all into the cash reserve."
+  ],
+  "source": "Hand calculation. Other taxable income is non-savings income for income tax (ITA 2007 s10), not earnings for Class 1 NI (SSCBA 1992 s3). Income tax 2026/27: personal allowance £12,570, basic rate 20%. Class 1 primary: 8% from £12,570. Design agreed with the adviser for FAT-99 (10 Dec 2026).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-10"
+  }
+}

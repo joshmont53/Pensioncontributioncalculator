@@ -130,6 +130,8 @@ export interface BondGainsTaxInput {
   forRelief: (gainsInIncome: number) => { stacked: StackedIncomeTaxResult; settings: IncomeTaxSettings };
   savings: SavingsTaxSettings;
   dividends: DividendTaxSettings;
+  /** Other Step 6 reductions this year (FAT-98: VCT, EIS and SEIS relief), after top-slicing and deficiency relief and before the tax treated as paid. */
+  otherReductions?: number;
 }
 
 export interface BondGainsTaxResult {
@@ -144,6 +146,8 @@ export interface BondGainsTaxResult {
   /** Income tax on other income before (the actual figure) and the total after the gains, all reliefs and the tax treated as paid. */
   otherIncomeTax: number;
   totalIncomeTax: number;
+  /** The liability after top-slicing and deficiency relief, before any other reduction and the tax treated as paid: what other Step 6 reliefs can reduce. */
+  afterBondReliefs: number;
   /** What the gains add to the year's income tax: total − other (can be below 0 where the tax treated as paid covers tax on other income). */
   tax: number;
 }
@@ -201,13 +205,14 @@ export function bondGainsTax(input: BondGainsTaxInput): BondGainsTaxResult {
   const deficiency = input.deficiency > 0 ? deficiencyRelief(input.deficiency, actual.stacked, slice, actual.settings, actual.property, ss, input.dividends) : null;
   // Step 6 reductions, then the tax treated as paid, never below nil
   const liability = actual.charged + slice.tax;
-  const afterReliefs = Math.max(0, liability - topSlicing.relief - (deficiency?.relief ?? 0));
+  const afterBondReliefs = Math.max(0, liability - topSlicing.relief - (deficiency?.relief ?? 0));
+  const afterReliefs = Math.max(0, afterBondReliefs - (input.otherReductions ?? 0));
   const treated = ss.basicRate * onshoreGains;
   const used = Math.min(treated, afterReliefs);
   const totalIncomeTax = afterReliefs - used;
   return {
     gains, onshoreGains, slice, topSlicing, deficiency,
     taxTreatedAsPaid: { rate: ss.basicRate, amount: treated, used },
-    otherIncomeTax: actual.charged, totalIncomeTax, tax: totalIncomeTax - actual.charged,
+    otherIncomeTax: actual.charged, totalIncomeTax, afterBondReliefs, tax: totalIncomeTax - actual.charged,
   };
 }

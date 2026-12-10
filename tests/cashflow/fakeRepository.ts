@@ -20,6 +20,7 @@ import {
   DbPensionSaveSchema, type DbPension, type DbPensionSave,
   AnnuitySaveSchema, type Annuity, type AnnuitySave,
   ContributionSaveSchema, type Contribution, type ContributionSave,
+  SubscriptionLotSaveSchema, type SubscriptionLot, type SubscriptionLotSave,
   StudentLoanSaveSchema, type StudentLoan, type StudentLoanSave,
   DcPensionSaveSchema, type DcPension, type DcPensionSave,
   CashAccountSaveSchema, type CashAccount, type CashAccountSave,
@@ -257,6 +258,7 @@ export interface FakeData {
   dbPensions?: DbPension[];
   annuities?: Annuity[];
   contributions?: Contribution[];
+  subscriptionLots?: SubscriptionLot[];
   studentLoans?: StudentLoan[];
   dcPensions?: DcPension[];
   cashAccounts?: CashAccount[];
@@ -271,6 +273,11 @@ function check<T>(schema: { safeParse: (v: unknown) => { success: true; data: T 
   const r = schema.safeParse(v);
   if (!r.success) throw toRepositoryError(r.error);
   return r.data;
+}
+
+export function makeSubscriptionLot(c: { id: string }, over: Partial<SubscriptionLot> & Pick<SubscriptionLot, 'assetId' | 'subscriptionDate' | 'amount'>): SubscriptionLot {
+  const t = new Date().toISOString();
+  return { id: newId(), ownerId: OWNER, caseId: c.id, reliefRate: null, reliefAmount: null, claimTaxYear: null, createdAt: t, updatedAt: t, ...over };
 }
 
 export function makeContribution(c: { id: string; clientId: string }, over: Partial<Contribution> & Pick<Contribution, 'personId' | 'method'>): Contribution {
@@ -304,6 +311,7 @@ export function fakeRepository(initial: FakeData = {}) {
     dbPensions: [...(initial.dbPensions ?? [])],
     annuities: [...(initial.annuities ?? [])],
     contributions: [...(initial.contributions ?? [])],
+    subscriptionLots: [...(initial.subscriptionLots ?? [])],
     studentLoans: [...(initial.studentLoans ?? [])],
     dcPensions: [...(initial.dcPensions ?? [])],
     cashAccounts: [...(initial.cashAccounts ?? [])],
@@ -692,6 +700,23 @@ export function fakeRepository(initial: FakeData = {}) {
         db.contributions.splice(i, 1);
       }),
     },
+    subscriptionLots: {
+      listAll: vi.fn(async () => db.subscriptionLots.map((x) => ({ ...x }))),
+      listByCase: vi.fn(async (caseId: string) => db.subscriptionLots.filter((x) => x.caseId === caseId).map((x) => ({ ...x }))),
+      /** Like the real one: every field is replaced. */
+      save: vi.fn(async (id: string | null, input: SubscriptionLotSave) => {
+        const v = check(SubscriptionLotSaveSchema, input);
+        if (id) return patch(db.subscriptionLots, id, v);
+        const row = makeSubscriptionLot({ id: v.caseId }, v);
+        db.subscriptionLots.push(row);
+        return { ...row };
+      }),
+      delete: vi.fn(async (id: string) => {
+        const i = db.subscriptionLots.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.subscriptionLots.splice(i, 1);
+      }),
+    },
     studentLoans: {
       listAll: vi.fn(async () => db.studentLoans.map((x) => ({ ...x }))),
       listByCase: vi.fn(async (caseId: string) => db.studentLoans.filter((x) => x.caseId === caseId).map((x) => ({ ...x }))),
@@ -765,6 +790,8 @@ export function fakeRepository(initial: FakeData = {}) {
         const i = db.investments.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.investments.splice(i, 1);
+        // the database cascades to its subscription lots (FAT-98)
+        for (let j = db.subscriptionLots.length - 1; j >= 0; j--) if (db.subscriptionLots[j].assetId === id) db.subscriptionLots.splice(j, 1);
         db.scenarioEvents = db.scenarioEvents.filter((x) => x.investmentId !== id);
       }),
     },

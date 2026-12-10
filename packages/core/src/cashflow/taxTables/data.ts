@@ -487,6 +487,18 @@ export const TAX_TABLE = {
     group: 'ISAs', label: 'Lifetime ISA withdrawal charge (unauthorised)', unit: 'rate', knownTo: 2026, projection: flat,
     segments: [seg(2026, 0.25, L, 'lifetimeIsa', 'No charge from 60, for a first home, terminal illness or on death')],
   },
+  'isa.lifetimeMinContributionAge': {
+    group: 'ISAs', label: 'Lifetime ISA: youngest age to pay in', unit: 'age', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 18, L, 'lifetimeIsa', 'Age on 6 April in the projection')],
+  },
+  'isa.lifetimeMaxContributionAge': {
+    group: 'ISAs', label: 'Lifetime ISA: no payments in from age', unit: 'age', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 50, L, 'lifetimeIsa', 'Age on 6 April in the projection')],
+  },
+  'isa.lifetimeChargeFreeAge': {
+    group: 'ISAs', label: 'Lifetime ISA: withdrawals free of the charge from age', unit: 'age', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 60, L, 'lifetimeIsa', 'Age on 6 April in the projection')],
+  },
 
   // ---------------------------------------------------------------- venture capital
   'ventureCapital.eisRate': {
@@ -516,6 +528,18 @@ export const TAX_TABLE = {
   'ventureCapital.vctLimit': {
     group: 'Venture capital schemes', label: 'VCT annual limit', unit: 'gbp', knownTo: 2026, projection: flat,
     segments: [seg(2026, 200000, L, 'ventureCapital')],
+  },
+  'ventureCapital.vctHoldingYears': {
+    group: 'Venture capital schemes', label: 'VCT minimum holding period', unit: 'years', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 5, L, 'ventureCapital', 'Relief is withdrawn on shares sold sooner')],
+  },
+  'ventureCapital.eisHoldingYears': {
+    group: 'Venture capital schemes', label: 'EIS minimum holding period', unit: 'years', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 3, L, 'ventureCapital', 'Relief is withdrawn on shares sold sooner, and the gain is chargeable')],
+  },
+  'ventureCapital.seisHoldingYears': {
+    group: 'Venture capital schemes', label: 'SEIS minimum holding period', unit: 'years', knownTo: 2026, projection: flat,
+    segments: [seg(2026, 3, L, 'ventureCapital', 'Relief is withdrawn on shares sold sooner, and the gain is chargeable')],
   },
 
   // ---------------------------------------------------------------- investment bonds (FAT-93)
