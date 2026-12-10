@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ContributionSaveSchema, InvestmentSaleParamsSchema, InvestmentSaveSchema, resolveYearConfig, settingNumber,
+  ContributionSaveSchema, InvestmentSaleParamsSchema, InvestmentSaveSchema, lisaContributionsYear, lisaSettings, lisaWithdrawalCharge,
+  resolveYearConfig, settingNumber, type ContributionFacts, type RateLookup,
 } from '@calc/core/cashflow';
 
 // FAT-97: Lifetime ISAs. Paid into through contributions (personal, no tax relief) with a 25% government bonus on up
@@ -52,5 +53,73 @@ describe('Lifetime ISA data', () => {
     expect(settingNumber(y, 'isa.lifetimeMinContributionAge')).toBe(18);
     expect(settingNumber(y, 'isa.lifetimeMaxContributionAge')).toBe(50);
     expect(settingNumber(y, 'isa.lifetimeChargeFreeAge')).toBe(60);
+  });
+});
+
+describe('Lifetime ISA payments, bonus and charge', () => {
+  const S = { limit: 4_000, bonusRate: 0.25, chargeRate: 0.25, minAge: 18, maxAge: 50, chargeFreeAge: 60 };
+  const noRates: RateLookup = () => 0;
+  const payIn = (id: string, amount: number, over: Partial<ContributionFacts> = {}): ContributionFacts => ({
+    id, personId: P1, assetId: LISA, employmentIncomeId: null, method: 'personal_no_relief', employeeBasis: 'amount', employeeValue: amount,
+    employeeAmountIsNet: false, employerBasis: null, employerValue: null, frequency: 'annual', startTaxYear: null, endTaxYear: null,
+    escalationType: 'none', escalationRate: null, ...over,
+  });
+  const year = (cs: ContributionFacts[], age: number | null, y = 2026) => lisaContributionsYear(cs, y, 2026, noRates, age, S);
+
+  it('reads its settings', () => {
+    expect(lisaSettings(resolveYearConfig(2026, { overrides: [], caseId: CASE, scenarioId: null }))).toEqual(S);
+  });
+
+  it('pays in and adds the bonus', () => {
+    const r = year([payIn('a', 3_000)], 30);
+    expect(r).toMatchObject({ paid: 3_000, bonus: 750, warnings: [] });
+    expect(r.payments).toEqual([{ contributionId: 'a', assetId: LISA, requested: 3_000, paid: 3_000, bonus: 750 }]);
+  });
+
+  it('pays monthly amounts for the year', () => {
+    expect(year([payIn('a', 250, { frequency: 'monthly' })], 30)).toMatchObject({ paid: 3_000, bonus: 750 });
+  });
+
+  it('caps at the limit', () => {
+    const r = year([payIn('a', 5_000)], 30);
+    expect(r).toMatchObject({ paid: 4_000, bonus: 1_000 });
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toContain('£1,000');
+  });
+
+  it('caps escalating payments', () => {
+    const c = payIn('a', 3_900, { escalationType: 'fixed', escalationRate: 0.05 });
+    expect(year([c], 30, 2026)).toMatchObject({ paid: 3_900, bonus: 975, warnings: [] });
+    const r = year([c], 31, 2027);
+    expect(r.payments[0]).toMatchObject({ requested: 4_095, paid: 4_000, bonus: 1_000 });
+  });
+
+  it('shares the limit across contributions', () => {
+    const r = year([payIn('a', 3_000), payIn('b', 2_000)], 30);
+    expect(r.payments.map((x) => x.paid)).toEqual([3_000, 1_000]);
+    expect(r.bonus).toBe(1_000);
+  });
+
+  it('pays in only from 18 and before 50 (ages on 6 April)', () => {
+    for (const [age, paid] of [[17, 0], [18, 1_000], [49, 1_000], [50, 0]] as const) {
+      const r = year([payIn('a', 1_000)], age);
+      expect(r.paid).toBe(paid);
+      expect(r.warnings).toHaveLength(paid === 0 ? 1 : 0);
+    }
+    expect(year([payIn('a', 1_000)], null).paid).toBe(0);
+  });
+
+  it('nothing outside the contribution’s years', () => {
+    expect(year([payIn('a', 1_000, { startTaxYear: 2028 })], 30)).toEqual({ payments: [], paid: 0, bonus: 0, warnings: [] });
+  });
+
+  it('charges 25% on a withdrawal for another reason before 60', () => {
+    expect(lisaWithdrawalCharge(10_000, { age: 45, reason: 'other', dying: false }, S)).toBe(2_500);
+    expect(lisaWithdrawalCharge(10_000, { age: 45, reason: 'first_home', dying: false }, S)).toBe(0);
+    expect(lisaWithdrawalCharge(10_000, { age: 45, reason: 'terminal_illness', dying: false }, S)).toBe(0);
+    expect(lisaWithdrawalCharge(10_000, { age: 59, reason: 'other', dying: false }, S)).toBe(2_500);
+    expect(lisaWithdrawalCharge(10_000, { age: 60, reason: 'other', dying: false }, S)).toBe(0);
+    expect(lisaWithdrawalCharge(10_000, { age: 45, reason: 'other', dying: true }, S)).toBe(0);
+    expect(lisaWithdrawalCharge(10_000, { age: null, reason: 'other', dying: false }, S)).toBe(2_500);
   });
 });

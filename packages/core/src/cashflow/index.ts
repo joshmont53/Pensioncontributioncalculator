@@ -41,6 +41,7 @@ export * from './annuity/income.js';
 export * from './dcPension/fund.js';
 export * from './contributions/pension.js';
 export * from './contributions/giftAid.js';
+export * from './contributions/lisa.js';
 export * from './studentLoans/repayment.js';
 export * from './studentLoans/balance.js';
 export * from './dcPension/rules.js';

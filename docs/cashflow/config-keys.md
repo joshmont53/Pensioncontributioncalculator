@@ -166,12 +166,12 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | `isa.annualLimit` | ISA subscription limit | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `isa.cashLimitUnder65` | Cash ISA limit (under 65) | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `isa.juniorLimit` | Junior ISA limit | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
-| `isa.lifetimeLimit` | Lifetime ISA limit (part of the ISA limit) | £ a year | £0 to £100,000,000 | yes | Phase 3j: LISA; Phase 4: contribution checks |
-| `isa.lifetimeBonusRate` | Lifetime ISA government bonus | rate | 0% to 100% |  | Phase 3j: LISA |
-| `isa.lifetimeWithdrawalCharge` | Lifetime ISA withdrawal charge (unauthorised) | rate | 0% to 100% |  | Phase 3j: LISA |
-| `isa.lifetimeMinContributionAge` | Lifetime ISA: youngest age to pay in | age | 16 to 100, whole |  | Phase 3j: LISA |
-| `isa.lifetimeMaxContributionAge` | Lifetime ISA: no payments in from age | age | 16 to 100, whole |  | Phase 3j: LISA |
-| `isa.lifetimeChargeFreeAge` | Lifetime ISA: withdrawals free of the charge from age | age | 16 to 100, whole |  | Phase 3j: LISA |
+| `isa.lifetimeLimit` | Lifetime ISA limit (part of the ISA limit) | £ a year | £0 to £100,000,000 | yes | Lifetime ISAs; planned: Phase 4: contribution checks |
+| `isa.lifetimeBonusRate` | Lifetime ISA government bonus | rate | 0% to 100% |  | Lifetime ISAs |
+| `isa.lifetimeWithdrawalCharge` | Lifetime ISA withdrawal charge (unauthorised) | rate | 0% to 100% |  | Lifetime ISAs |
+| `isa.lifetimeMinContributionAge` | Lifetime ISA: youngest age to pay in | age | 16 to 100, whole |  | Lifetime ISAs |
+| `isa.lifetimeMaxContributionAge` | Lifetime ISA: no payments in from age | age | 16 to 100, whole |  | Lifetime ISAs |
+| `isa.lifetimeChargeFreeAge` | Lifetime ISA: withdrawals free of the charge from age | age | 16 to 100, whole |  | Lifetime ISAs |
 
 ### Venture capital schemes
 

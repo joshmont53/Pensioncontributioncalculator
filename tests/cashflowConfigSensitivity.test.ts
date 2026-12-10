@@ -5,7 +5,7 @@ import {
   incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
   dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
-  propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
+  propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, lisaContributionsYear, lisaSettings, lisaWithdrawalCharge, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
   capitalGainsTax, cgtSettings, bondGainsTax, mainRatesAsPropertyRates,
 } from '@calc/core/cashflow';
@@ -456,6 +456,20 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
       id: 'g', personId: 'p', assetId: null, employmentIncomeId: null, method: 'gift_aid', employeeBasis: 'amount', employeeValue: 800, employeeAmountIsNet: true,
       employerBasis: null, employerValue: null, frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'none', escalationRate: null,
     }], y.year, y.year, () => 0, settingNumber(y, 'incomeTax.basicRate')).gross),
+  // Lifetime ISAs (FAT-97): £5,000 a year asked to be paid in at 18 and at 50 (over the limit, at each age edge), and
+  // £10,000 withdrawn for another reason at 45 and at 60, every year
+  lisa: (overrides) =>
+    resolve(overrides, LAST).years.flatMap((y) => {
+      const s = lisaSettings(y);
+      const c: ContributionFacts = {
+        id: 'l', personId: 'p', assetId: 'a', employmentIncomeId: null, method: 'personal_no_relief', employeeBasis: 'amount', employeeValue: 5_000, employeeAmountIsNet: false,
+        employerBasis: null, employerValue: null, frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'none', escalationRate: null,
+      };
+      return [
+        ...[18, 50].flatMap((age) => { const r = lisaContributionsYear([c], y.year, y.year, () => 0, age, s); return [r.paid, r.bonus]; }),
+        ...[45, 60].map((age) => lisaWithdrawalCharge(10_000, { age, reason: 'other', dying: false }, s)),
+      ];
+    }),
   // Three people's loans run through every year, the balances carried on (FAT-86, FAT-87):
   //  - a loan on every plan, through self-assessment on £150,000 earned and £2,100 unearned (just over the
   //    unearned income threshold), each written off by its term during the run (first due 2035 less the term),
