@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { computeTax, DEFAULT_CONFIG } from '@calc/core';
 import {
-  bondAssetId, bondGainsTax, BOND_WRAPPERS, INVESTMENT_WRAPPERS, mainRatesAsPropertyRates, stackedIncomeTax, CASH_ACCOUNT_TYPES, cashAccountAssetId, investmentAssetId, propertyAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES, STUDENT_LOAN_PLANS,
+  bondAssetId, bondGainsTax, BOND_WRAPPERS, INVESTMENT_WRAPPERS, isOneOwnerWrapper, isVentureWrapper, mainRatesAsPropertyRates, stackedIncomeTax, CASH_ACCOUNT_TYPES, cashAccountAssetId, investmentAssetId, propertyAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES, STUDENT_LOAN_PLANS,
   TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, type ScenarioChoice,
 } from '@calc/core/cashflow';
 import type { GoldenCalculator } from './harness';
@@ -118,6 +118,11 @@ const ProjectionYearInput = z.object({
     yieldRate: z.number().min(0).default(0),
     incomeTreatment: z.enum(['reinvest', 'distribute']).default('reinvest'),
     owners: z.array(z.object({ person: z.string(), share: z.number().gt(0).max(1) })).min(1),
+  })).default([]),
+  /** Existing VCT, EIS and SEIS subscriptions (FAT-98), on an investment of that wrapper. */
+  subscriptionLots: z.array(z.object({
+    investment: z.string(), subscriptionDate: z.iso.date(), amount: z.number().gt(0), reliefRate: z.number().nullable().default(null),
+    reliefAmount: z.number().nullable().default(null), claimTaxYear: z.number().int().nullable().default(null),
   })).default([]),
   /** Investment bonds (FAT-93 to FAT-95); `id` names the bond for withdrawals and output lines ("<id>.gain"). */
   bonds: z.array(z.object({
@@ -245,6 +250,8 @@ const ProjectionYearInput = z.object({
     ...DC_WITHDRAWAL_TYPES.map((t) => z.object({ type: z.literal(t), dcPension: z.string(), age: z.number().int(), params: z.record(z.string(), z.unknown()).default({}) })),
     // a sale from an investment (FAT-89) from a tax year; params as InvestmentSaleParamsSchema
     z.object({ type: z.literal('investment_sale'), investment: z.string(), year: z.number().int(), params: z.record(z.string(), z.unknown()) }),
+    // a new VCT, EIS or SEIS subscription (FAT-98) from a tax year; params as InvestmentSubscriptionParamsSchema
+    z.object({ type: z.literal('investment_subscription'), investment: z.string(), year: z.number().int(), params: z.record(z.string(), z.unknown()) }),
     // a bond withdrawal plan (FAT-93, FAT-94) from a tax year; params as BondWithdrawalParamsSchema
     z.object({ type: z.literal('bond_withdrawal'), bond: z.string(), year: z.number().int(), params: z.record(z.string(), z.unknown()) }),
     // a property's sale (FAT-90) in a tax year
@@ -312,7 +319,7 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
     });
     const investments = v.investments.map(({ owners, ...i }) => {
       if (i.wrapper === 'gia' && i.baseCost === null) throw new Error(`Investment ${i.id}: a GIA needs a baseCost`);
-      if (i.wrapper === 'isa' && owners.length !== 1) throw new Error(`Investment ${i.id}: an ISA has one owner`);
+      if (isOneOwnerWrapper(i.wrapper) && owners.length !== 1) throw new Error(`Investment ${i.id}: an ISA, VCT, EIS or SEIS holding has one owner`);
       return {
         ...i, name: i.id, baseCost: i.baseCost ?? 0, valueAsAt: i.valueAsAt ?? `${start}-06-01`,
         owners: owners.map((o) => ({ personId: known(`Investment ${i.id}`, o.person), share: o.share })),
@@ -323,8 +330,13 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       owners: owners.map((o) => ({ personId: known(`Bond ${b.id}`, o.person), share: o.share })),
     }));
     const studentLoans = v.studentLoans.map(({ person, ...l }) => ({ ...l, personId: known(`Student loan ${l.id}`, person), balanceAsAt: `${start}-04-05` }));
+    const subscriptionLots = v.subscriptionLots.map((l, n) => {
+      if (!investments.some((i) => i.id === l.investment && isVentureWrapper(i.wrapper))) throw new Error(`Subscription ${n + 1}: no VCT, EIS or SEIS holding "${l.investment}"`);
+      const { investment, ...rest } = l;
+      return { id: `lot-${n + 1}`, assetId: investment, ...rest };
+    });
     const events: ScenarioChoice[] = v.scenarioChoices.map((c, n) => {
-      if (c.type === 'investment_sale') {
+      if (c.type === 'investment_sale' || c.type === 'investment_subscription') {
         if (!investments.some((i) => i.id === c.investment)) throw new Error(`Choice ${n + 1}: no investment "${c.investment}"`);
         return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, investmentId: c.investment, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
       }
@@ -357,7 +369,7 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
           personId: p.key, ageAtDeath: p.ageAtDeath, lsaUsed: p.lsaUsed, lsdbaUsed: p.lsdbaUsed, mpaaTriggeredOn: p.mpaaTriggeredOn, smallPotsTaken: p.smallPotsTaken,
           section24FinanceCostsBf: p.section24FinanceCostsBf, capitalLossesBf: p.capitalLossesBf,
         })), incomes,
-        statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, bonds, contributions, studentLoans,
+        statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans,
       },
       { id: 'scenario', caseId: 'case', isBase: events.length === 0, events },
       { overrides: [] },
@@ -486,6 +498,9 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         [`${k}.lisaPaid`]: (p.lisaPayments ?? []).reduce((t, x) => t + x.paid, 0),
         [`${k}.lisaBonus`]: (p.lisaPayments ?? []).reduce((t, x) => t + x.bonus, 0),
         [`${k}.lisaWithdrawalCharge`]: p.lisaWithdrawalCharge ?? 0,
+        /** VCT, EIS and SEIS (FAT-98): the relief this year took off income tax, and the relief withdrawn on early sales (in income tax). */
+        [`${k}.ventureRelief`]: p.taxDetail?.ventureCapital?.applied ?? 0,
+        [`${k}.ventureReliefWithdrawn`]: p.ventureReliefWithdrawn ?? 0,
         [`${k}.capitalGains`]: cgt?.gains ?? 0,
         [`${k}.capitalLosses`]: cgt?.losses ?? 0,
         [`${k}.capitalLossesBroughtForwardUsed`]: cgt?.broughtForwardUsed ?? 0,
@@ -580,6 +595,8 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         /** A Lifetime ISA's (FAT-97): paid in at the end of the year, and the bonus on it. */
         [`${i.id}.paidIn`]: a?.investment?.paidIn ?? 0,
         [`${i.id}.bonus`]: a?.investment?.bonus ?? 0,
+        /** A VCT, EIS or SEIS holding's new subscriptions this year (FAT-98). */
+        [`${i.id}.subscribed`]: a?.investment?.subscribed ?? 0,
       });
     }
     for (const pr of properties) {

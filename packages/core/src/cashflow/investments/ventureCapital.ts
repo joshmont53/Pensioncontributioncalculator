@@ -22,7 +22,6 @@
 
 import { escalationFactor, type RateLookup } from '../escalation.js';
 import { formatMoney as money } from '../money.js';
-import type { YearConfig } from '../config/resolve.js';
 import type { VentureWrapper } from '../schemas/investments.js';
 import type { InvestmentSubscriptionParams } from '../schemas/scenarioEvents.js';
 import { settingNumber } from '../tax/settings.js';
@@ -43,7 +42,7 @@ export interface VentureSettings {
   holdingYears: Record<VentureScheme, number>;
 }
 
-export function ventureSettings(cfg: YearConfig): VentureSettings {
+export function ventureSettings(cfg: Parameters<typeof settingNumber>[0]): VentureSettings {
   const n = (k: Parameters<typeof settingNumber>[1]) => settingNumber(cfg, k);
   return {
     rate: { vct: n('ventureCapital.vctRate'), eis: n('ventureCapital.eisRate'), seis: n('ventureCapital.seisRate') },
@@ -75,6 +74,11 @@ export interface VentureLot {
   reliefGiven: number | null;
   /** Made in the projection (a scenario choice), so the yearly limit is checked. */
   newInProjection: boolean;
+  /**
+   * The holding's value with no subscriptions recorded (FAT-98): it takes its share of the value by `cost` (the value
+   * then), but its cost for capital gains tax isn't known, so it's taken as nil.
+   */
+  costUnknown?: boolean;
 }
 
 /** A scenario's new subscriptions into a holding (an investment_subscription event). */
@@ -201,7 +205,7 @@ export function sellFromLots(
     const lotValue = value * (l.cost * l.held) / weight;
     const proceeds = Math.min(left, lotValue);
     const fraction = lotValue > 0 ? proceeds / lotValue : 0; // of what's held
-    const cost = l.cost * l.held * fraction;
+    const cost = l.costUnknown ? 0 : l.cost * l.held * fraction;
     const relief = (l.reliefGiven ?? 0) * l.held * fraction; // the relief on the part sold
     const inPeriod = saleDate < addYears(l.date, s.holdingYears[l.scheme]);
     const withdrawn = inPeriod ? Math.min(relief, (l.rate ?? 0) * proceeds) : 0;
@@ -227,5 +231,5 @@ export function rebaseLotsOnDeath(lots: readonly VentureLot[], value: number): V
   const weight = lots.reduce((t, l) => t + l.cost * l.held, 0);
   return lots
     .filter((l) => l.held > 0)
-    .map((l) => ({ ...l, cost: weight > 0 ? value * (l.cost * l.held) / weight : 0, held: 1, rate: null, reliefDue: 0, reliefGiven: 0 }));
+    .map((l) => ({ ...l, cost: weight > 0 ? value * (l.cost * l.held) / weight : 0, held: 1, rate: null, reliefDue: 0, reliefGiven: 0, costUnknown: false }));
 }

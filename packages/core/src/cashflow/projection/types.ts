@@ -1,4 +1,5 @@
 import type { StudentLoanBalanceYear } from '../studentLoans/balance.js';
+import type { VentureReliefYear, VentureScheme } from '../investments/ventureCapital.js';
 import type { MpaaStatus } from '../dcPension/mpaa.js';
 // The engine's output contract, version 1 (FAT-43, decision A).
 // `project(caseFacts, scenario, config)` (Phase 2) returns a Projection. The
@@ -58,6 +59,14 @@ export interface PersonYear {
    * isn't income tax, and it's paid from the cash reserve the proceeds went into.
    */
   lisaWithdrawalCharge?: number;
+  /** New VCT, EIS and SEIS subscriptions this year (FAT-98), from their net income, at the start of the year. */
+  ventureSubscriptions?: VentureSubscriptionYear[];
+  /** VCT, EIS and SEIS relief claimed this year (FAT-98), on this year's subscriptions or carried back from next year's; also on `taxDetail.ventureCapital`. */
+  ventureRelief?: VentureReliefYear;
+  /** Relief withdrawn on VCT, EIS and SEIS shares sold inside their holding period (FAT-98): income tax, in `tax`. */
+  ventureReliefWithdrawn?: number;
+  /** This year's sales from VCT, EIS and SEIS holdings (FAT-98): what they raised, any relief withdrawn, and whether the gain is exempt. */
+  ventureSales?: VentureSaleYear[];
   /** Their share of this year's investment bond chargeable event gains (FAT-94); taxed as savings income from FAT-95. */
   bondGains?: BondGainShare[];
   capitalGains?: CapitalGainYear[];
@@ -182,6 +191,11 @@ export interface PersonTaxDetail {
    * relief, any deficiency relief and the tax treated as paid on onshore gains. `tax` (what the gains add) is in `tax`.
    */
   bondGains?: BondGainsTaxResult;
+  /**
+   * VCT, EIS and SEIS relief (FAT-98): what's due and given on each lot, `applied` (what it took off income tax, which
+   * can be less than the relief where it uses up tax the onshore bond credit would have covered) and any relief withdrawn.
+   */
+  ventureCapital?: VentureReliefYear & { applied: number; withdrawn: number };
   /** Student loan repayments (FAT-86): the basis (self-assessment or PAYE) and why, the income repaid on, and each loan's part. In `tax`. */
   studentLoan?: StudentLoanYear;
 }
@@ -261,7 +275,7 @@ export interface InvestmentAssetDetail {
   openingCost: number;
   closingCost: number;
   /** This year's sales, in order, each with the cost it took and its gain; a Lifetime ISA's with its withdrawal charge (FAT-97). */
-  sales: (SaleResult & { charge?: number })[];
+  sales: (SaleResult & { charge?: number; withdrawn?: number; exempt?: boolean })[];
   /** The year's income, how much was paid out (the withdrawals above) and how much stayed in (and added to the cost). */
   income: number;
   paidOut: number;
@@ -269,6 +283,8 @@ export interface InvestmentAssetDetail {
   /** A Lifetime ISA's (FAT-97): paid in by the owner at the end of the year, and the government bonus on it; 0 otherwise. */
   paidIn: number;
   bonus: number;
+  /** A VCT, EIS or SEIS holding's new subscriptions this year (FAT-98), at the start of the year after the sales; 0 otherwise. */
+  subscribed?: number;
   /** Who owns it this year, and their shares (income, sales and gains are split the same way). */
   owners: InvestmentOwner[];
 }
@@ -330,6 +346,8 @@ export interface HouseholdYear {
   capitalGainsTax: number;
   /** Σ person Lifetime ISA withdrawal charges (FAT-97), paid from the cash reserves. */
   lisaWithdrawalCharge: number;
+  /** Σ new VCT, EIS and SEIS subscriptions (FAT-98), from the clients' net income: part of `assetContributions`. */
+  ventureSubscriptions: number;
   /** Spending incl. loan repayments and premiums (not contributions to assets). */
   outgoings: number;
   /** Σ asset contributions. */
@@ -396,3 +414,9 @@ export interface Projection {
   /** About the whole projection: data left out, settings that couldn't be used. */
   warnings: string[];
 }
+
+/** A new VCT, EIS or SEIS subscription in a year (FAT-98). */
+export interface VentureSubscriptionYear { lotId: string; assetId: string; scheme: VentureScheme; amount: number }
+
+/** A sale from a VCT, EIS or SEIS holding (FAT-98). */
+export interface VentureSaleYear { assetId: string; saleId: string; proceeds: number; withdrawn: number; exempt: boolean }

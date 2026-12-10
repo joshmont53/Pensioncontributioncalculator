@@ -76,7 +76,7 @@ import { dcStepsForYear, isOccupationalPot, scheduleDcPlan, smallPotBlock, withd
 import {
   DC_PCLS_FRACTION, NON_OCCUPATIONAL_SMALL_POTS, SMALL_POT_TAX_FREE_FRACTION, UFPLS_TAX_FREE_FRACTION,
 } from '../dcPension/rules.js';
-import { eventParams, isBondWithdrawal, isDcWithdrawal, isInvestmentSale, isPropertySale, type BondWithdrawalParams, type InvestmentSaleParams, type PropertySaleParams } from '../schemas/scenarioEvents.js';
+import { eventParams, isBondWithdrawal, isDcWithdrawal, isInvestmentSale, isInvestmentSubscription, isPropertySale, type BondWithdrawalParams, type InvestmentSaleParams, type InvestmentSubscriptionParams, type PropertySaleParams } from '../schemas/scenarioEvents.js';
 import { disposalDate, privateResidenceRelief, propertyBaseCost, propertySale, type PropertySaleFacts } from '../property/sale.js';
 import { applyScenarioChoices, type ScenarioChoice } from './choices.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
@@ -94,7 +94,9 @@ import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
 import { section24Relief, type Section24Result } from '../property/section24.js';
 import type { CashOwner } from '../schemas/cashAccounts.js';
 import { investmentGrowthRate, investmentYear, rebaseOnDeath, salesDue, type InvestmentFacts, type InvestmentSaleFacts } from '../investments/gia.js';
-import { isTaxFreeWrapper, type InvestmentOwner } from '../schemas/investments.js';
+import { isTaxFreeWrapper, isVentureWrapper, type InvestmentOwner } from '../schemas/investments.js';
+import type { SubscriptionLot } from '../schemas/subscriptionLots.js';
+import { VENTURE_SCHEMES, newSubscriptionLots, rebaseLotsOnDeath, reliefForYear, sellFromLots, ventureSettings, type InvestmentSubscriptionFacts, type VentureLot, type VentureReliefYear, type VentureSalePart, type VentureSettings } from '../investments/ventureCapital.js';
 import { bondStart, bondWithdrawalsDue, bondYear, initialAllowance, surrenderGain, topSlicingYears, BOND_WRAPPER_NAMES, type BondAllowanceState, type BondChargeableEvent, type BondFacts, type BondSegmentState, type BondWithdrawalFacts } from '../investments/bonds.js';
 import type { BondOwner } from '../schemas/bonds.js';
 import { nationalInsurance, nationalInsuranceSettings } from '../tax/nationalInsurance.js';
@@ -102,7 +104,7 @@ import { settingFlag, settingNumber, settingNumberOrNull } from '../tax/settings
 import { tradingProfit } from '../tax/tradingAllowance.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 import { buildTimeline, type Timeline } from '../timeline.js';
-import type { AssetYear, AuditLine, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear } from './types.js';
+import type { AssetYear, AuditLine, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
 
 export type ProjectPerson = Pick<Person, 'id' | 'firstName' | 'lastName' | 'dateOfBirth' | 'sex' | 'taxResidency' | 'isClient' | 'dateOfDeath' | 'archivedAt'>;
 
@@ -115,6 +117,9 @@ export type ProjectIncome = Pick<
   /** A rental income's property, void months and expenses (FAT-78). */
   rental?: (Pick<RentalDetails, 'propertyAssetId' | 'voidMonths' | 'annualExpenses'> & Partial<Pick<RentalDetails, 'rentARoom' | 'grossYield'>>) | null;
 };
+
+/** An existing VCT, EIS or SEIS subscription (FAT-98); `assetId` is the investment's id. */
+export type SubscriptionLotFacts = Pick<SubscriptionLot, 'id' | 'assetId' | 'subscriptionDate' | 'amount' | 'reliefRate' | 'reliefAmount' | 'claimTaxYear'>;
 
 /** The case's facts, as the repository loads them. */
 export interface CaseFacts {
@@ -137,6 +142,8 @@ export interface CaseFacts {
   properties?: readonly PropertyFacts[];
   /** Investments (FAT-89: general investment accounts); none if left out. Their sales are scenario events. */
   investments?: readonly InvestmentFacts[];
+  /** Existing VCT, EIS and SEIS subscriptions (FAT-98), each with its own holding clock; none if left out. New ones are scenario events. */
+  subscriptionLots?: readonly SubscriptionLotFacts[];
   /** Investment bonds (FAT-93); none if left out. Their withdrawals are scenario events. */
   bonds?: readonly BondFacts[];
   /** Pension contributions into DC pensions (FAT-82) and Gift Aid donations (FAT-83); none if left out. */
@@ -181,6 +188,23 @@ function bondEventText(e: BondChargeableEvent, wrapperName: string): string {
 }
 /** The id of a DC pension in the projection's assets; an inherited one adds who inherited it. */
 export const dcPensionAssetId = (dcPensionId: string, inheritedBy?: string) => `dc-pension:${dcPensionId}${inheritedBy ? `:inherited-by:${inheritedBy}` : ''}`;
+
+/** How a sale from a VCT, EIS or SEIS holding was worked out, lot by lot (FAT-98). */
+function ventureSaleText(parts: readonly VentureSalePart[], scheme: keyof typeof VENTURE_NAMES): string {
+  const name = VENTURE_NAMES[scheme];
+  const early = parts.filter((q) => q.inPeriod);
+  const withdrawn = parts.reduce((t, q) => t + q.withdrawn, 0);
+  const cost = parts.reduce((t, q) => t + q.cost, 0);
+  const gainText = scheme === 'vct' ? 'A VCT’s gains and losses are exempt (TCGA 1992 s151A).'
+    : parts.every((q) => !q.chargeable) ? `The gain is exempt: held for the holding period with the relief kept (TCGA 1992 ${scheme === 'seis' ? 's150E' : 's150A'}).`
+      : 'The gain is chargeable to capital gains tax.';
+  return `Sold from the oldest subscriptions first (${parts.length} of them), which cost ${formatMoney(cost)}. `
+    + (early.length > 0 ? `${early.length === parts.length ? 'All' : `${early.length}`} sold inside the ${name} holding period: ${formatMoney(withdrawn)} of relief withdrawn. ` : '')
+    + `${gainText} `;
+}
+
+/** What a VCT, EIS or SEIS holding's lots cost (FAT-98), for its base cost; a lot of unknown cost counts as none. */
+const lotsCost = (lots: readonly VentureLot[]) => lots.reduce((t, l) => t + (l.costUnknown ? 0 : l.cost * l.held), 0);
 
 /** 0.045 → "4.5%". */
 const percent = (rate: number) => `${Number((rate * 100).toFixed(2))}%`; // not-config: rate as a percentage, to 2 decimal places
@@ -244,6 +268,9 @@ interface InvestmentState {
   cost: number;
   owners: InvestmentOwner[];
   sales: InvestmentSaleFacts[];
+  /** A VCT, EIS or SEIS holding's lots (FAT-98): those subscribed so far, and the new subscriptions still to come. */
+  lots: VentureLot[];
+  pending: VentureLot[];
 }
 
 /** An investment bond as the projection runs (FAT-93): its value, owners and allowance at the end of last year, and its withdrawals. */
@@ -667,7 +694,26 @@ function personYear(
       savings: stSettings, dividends: dtSettings,
     })
     : null;
-  const incomeTaxCharged = actual.charged + (bond?.tax ?? 0);
+  // VCT, EIS and SEIS relief (FAT-98): a Step 6 reduction, after top-slicing and deficiency relief and before the
+  // tax treated as paid on onshore bond gains (ITA 2007 s27), never more than the tax; and relief withdrawn on early sales
+  const vc = capital.venture;
+  let venture: VentureReliefYear | null = null;
+  let ventureApplied = 0;
+  if (vc && vc.claims.length > 0) {
+    venture = reliefForYear(vc.claims, bond ? bond.afterBondReliefs : actual.charged, vc.settings);
+    if (bond && venture.reduction > 0) {
+      const after = bondGainsTax({
+        gains: bondGains.map((g) => ({ gain: g.gain, years: g.years, onshore: g.wrapper === 'onshore_bond' })),
+        deficiency: bondGains.reduce((t, g) => t + g.deficiency, 0),
+        actual: { stacked, settings: itSettings, property: ptSettings, charged: actual.charged },
+        forRelief: (g) => { const x = incomeTaxFor(nonSavingsIncome, bandExtension.reliefAtSource, g); return { stacked: x.stacked, settings: x.settings }; },
+        savings: stSettings, dividends: dtSettings, otherReductions: venture.reduction,
+      });
+      ventureApplied = bond.totalIncomeTax - after.totalIncomeTax;
+    } else ventureApplied = venture.reduction;
+  }
+  const ventureWithdrawn = vc?.withdrawn ?? 0;
+  const incomeTaxCharged = actual.charged + (bond?.tax ?? 0) - ventureApplied + ventureWithdrawn;
   // capital gains tax (FAT-91): gains use the basic rate band left after all taxable income (the allowance isn't set
   // against gains; income in the 0% savings, savings allowance and dividend allowance bands still uses up the band)
   const split = stacked.personalAllowance;
@@ -737,6 +783,23 @@ function personYear(
   if (dt) lines.push({ id: `${year}:tax:${personId}:dividend-tax`, category: 'tax', personId, amount: dt.tax, label: 'Income tax on dividends', explanation: dividendText(dt) });
   if (s24) lines.push({ id: `${year}:tax:${personId}:finance-cost-relief`, category: 'tax', personId, amount: -s24Applied, label: 'Finance cost relief (Section 24)', explanation: section24Text(s24, s24Applied) });
   if (bond) lines.push({ id: `${year}:tax:${personId}:bond-gains-tax`, category: 'tax', personId, amount: bond.tax, label: 'Income tax on bond gains', explanation: bondGainsTaxText(bond) });
+  if (venture && venture.byLot.length > 0) {
+    const schemes = VENTURE_SCHEMES.filter((k) => vc!.claims.some((c) => c.scheme === k));
+    const text = schemes.map((k) => `${VENTURE_NAMES[k]}: ${formatMoney(venture!.byScheme[k].due)} due, ${formatMoney(venture!.byScheme[k].given)} given`).join('; ');
+    const lost = venture.byLot.reduce((t, l) => t + l.due - l.given, 0);
+    lines.push({
+      id: `${year}:tax:${personId}:venture-relief`, category: 'tax', personId, amount: -ventureApplied, label: 'Venture capital relief',
+      explanation: `${text}, at each subscription’s rate on up to the yearly limit (ITA 2007 ss158, 261, 257AB). It comes off income tax and can’t make it less than nil`
+        + `${lost > 0.005 ? `, so ${formatMoney(lost)} is lost (it isn’t carried forward)` : ''}${bond && ventureApplied < venture.reduction - 0.005 ? `; it uses up tax the bond gains’ tax treated as paid would have covered, so it takes ${formatMoney(ventureApplied)} off` : ''}.`, // not-config: half a penny, a rounding tolerance
+    });
+    venture.warnings.forEach((w, k) => lines.push({ id: `${year}:note:${personId}:venture-relief:${k}`, category: 'note', personId, amount: 0, label: 'Venture capital relief', explanation: w }));
+  }
+  if (ventureWithdrawn > 0) {
+    lines.push({
+      id: `${year}:tax:${personId}:venture-relief-withdrawn`, category: 'tax', personId, amount: ventureWithdrawn, label: 'Venture capital relief withdrawn',
+      explanation: `Shares sold inside their holding period: the relief given on them is withdrawn, up to the relief rate × what they were sold for (ITA 2007 ss209, 266, 257FA). Charged as income tax; HMRC assesses it for the year the relief was given, but it’s shown here, when the shares are sold.`,
+    });
+  }
   if (cgt) lines.push({ id: `${year}:tax:${personId}:capital-gains-tax`, category: 'tax', personId, amount: cgt.tax, label: 'Capital gains tax', explanation: cgtText(cgt) });
   if (giftAidChargeAmount > 0) {
     lines.push({
@@ -791,8 +854,11 @@ function personYear(
         ...(giftAid.donations.length > 0 ? { giftAid: { ...giftAid, charge: giftAidChargeAmount } } : {}),
         ...(relief ? { relief } : {}),
         ...(bond ? { bondGains: bond } : {}),
+        ...(venture || ventureWithdrawn > 0 ? { ventureCapital: { ...(venture ?? noVentureRelief()), applied: ventureApplied, withdrawn: ventureWithdrawn } } : {}),
         ...(studentLoan ? { studentLoan } : {}),
       },
+      ...(venture ? { ventureRelief: venture } : {}),
+      ...(ventureWithdrawn > 0 ? { ventureReliefWithdrawn: ventureWithdrawn } : {}),
     }, sl),
     // earnings for State Pension qualifying years: what NI is charged on
     earnings: { employment: employmentForNi.reduce((t, e) => t + e, 0), selfEmployedProfits: trading.profit + partnership },
@@ -805,7 +871,13 @@ function personYear(
 }
 
 /** A person's capital gains going into personYear (FAT-91): their share of each sale this year, and losses brought forward. */
-interface CapitalContext { gains: readonly CapitalGainYear[]; lossesBroughtForward: number; bondGains?: readonly BondGainShare[] }
+interface CapitalContext {
+  gains: readonly CapitalGainYear[]; lossesBroughtForward: number; bondGains?: readonly BondGainShare[];
+  /** VCT, EIS and SEIS (FAT-98): the lots claimed this year, the relief withdrawn on this year's sales, and the settings. */
+  venture?: { claims: readonly VentureLot[]; withdrawn: number; settings: VentureSettings };
+}
+const VENTURE_NAMES = { vct: 'VCT', eis: 'EIS', seis: 'SEIS' } as const;
+const noVentureRelief = (): VentureReliefYear => ({ reduction: 0, byLot: [], byScheme: { vct: { due: 0, given: 0 }, eis: { due: 0, given: 0 }, seis: { due: 0, given: 0 } }, warnings: [] });
 const NO_CAPITAL: CapitalContext = { gains: [], lossesBroughtForward: 0 };
 
 /**
@@ -1223,6 +1295,18 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     }
     saleFacts.push({ id: e.id, investmentId: e.investmentId, firstYear: e.triggerValue, sortOrder: e.sortOrder ?? 0, params: r.params as InvestmentSaleParams });
   }
+  // new VCT, EIS and SEIS subscriptions (FAT-98)
+  const subscriptionFacts: InvestmentSubscriptionFacts[] = [];
+  for (const e of scenario.events ?? []) {
+    if (!isInvestmentSubscription(e.eventType)) continue;
+    const r = eventParams(e);
+    if (!r.ok || !e.investmentId || e.triggerValue == null) {
+      warnings.push(`A new subscription couldn’t be read (${r.ok ? 'it has no holding or first year' : r.reason}), so it isn’t used.`);
+      continue;
+    }
+    subscriptionFacts.push({ id: e.id, investmentId: e.investmentId, firstYear: e.triggerValue, sortOrder: e.sortOrder ?? 0, params: r.params as InvestmentSubscriptionParams });
+  }
+  const ventureSettingsFor = (y: number) => ventureSettings(settingsFor(y));
   const investments: InvestmentState[] = (choices.facts.investments ?? []).map((f) => {
     let nonClient = false;
     for (const o of f.owners) {
@@ -1249,10 +1333,56 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         sales.push(sale);
       }
     }
-    return { facts: f, holder: f.wrapper === 'lisa' ? f.owners[0]?.personId ?? null : null, assetId: investmentAssetId(f.id), value: f.value, cost: f.baseCost, owners: f.owners.map((o) => ({ ...o })), sales };
+    const venture = ventureLots(f, nonClient);
+    return {
+      facts: f, holder: f.wrapper === 'lisa' ? f.owners[0]?.personId ?? null : null, assetId: investmentAssetId(f.id), value: f.value,
+      cost: venture ? lotsCost(venture.lots) : f.baseCost, owners: f.owners.map((o) => ({ ...o })), sales, lots: venture?.lots ?? [], pending: venture?.pending ?? [],
+    };
   });
+  /** A VCT, EIS or SEIS holding's lots (FAT-98): its existing subscriptions, and the new ones this scenario makes. */
+  function ventureLots(f: InvestmentFacts, nonClient: boolean): { lots: VentureLot[]; pending: VentureLot[] } | null {
+    if (!isVentureWrapper(f.wrapper)) {
+      if (subscriptionFacts.some((x) => x.investmentId === f.id)) warnings.push(`A new subscription to ${f.name} isn’t used: only a VCT, EIS or SEIS holding takes subscriptions.`);
+      return null;
+    }
+    const scheme = f.wrapper;
+    const personId = f.owners[0]?.personId ?? '';
+    const lots: VentureLot[] = (choices.facts.subscriptionLots ?? []).filter((l) => l.assetId === f.id).map((l) => {
+      const reliefDue = l.reliefAmount ?? (l.reliefRate ?? 0) * l.amount;
+      return {
+        id: l.id, assetId: f.id, personId, scheme, date: l.subscriptionDate, cost: l.amount, held: 1, rate: l.reliefRate, claimYear: l.claimTaxYear, reliefDue,
+        // relief claimed before the case's first year was given then; relief claimed in a projected year is worked out then
+        reliefGiven: l.claimTaxYear == null || l.reliefRate == null ? 0 : l.claimTaxYear < base ? reliefDue : null, newInProjection: false,
+      };
+    });
+    if (lots.length === 0 && f.value > 0) {
+      warnings.push(`${f.name} has no subscriptions recorded, so its relief and holding period aren’t known: a sale is treated as having no cost and no relief to withdraw. Add its subscriptions.`);
+      lots.push({
+        id: `${f.id}:unknown`, assetId: f.id, personId, scheme, date: f.valueAsAt, cost: f.value, held: 1, rate: null, claimYear: null, reliefDue: 0, reliefGiven: 0,
+        newInProjection: false, costUnknown: true,
+      });
+    }
+    const pending: VentureLot[] = [];
+    for (const sub of subscriptionFacts.filter((x) => x.investmentId === f.id).sort((a, b) => a.sortOrder - b.sortOrder)) {
+      const last = sub.params.endTaxYear ?? sub.firstYear;
+      if (nonClient || !personId) {
+        warnings.push(`A new subscription to ${f.name} isn’t used: its owner isn’t a client.`);
+      } else if (last < base) {
+        warnings.push(`A new subscription to ${f.name} in ${taxYearLabel(last)} is before ${taxYearLabel(base)}, the case’s first year, so it isn’t used. Add it as an existing subscription instead.`);
+      } else {
+        if (sub.firstYear < base) warnings.push(`A new subscription to ${f.name} starts in ${taxYearLabel(sub.firstYear)}, before the case’s first year: it’s used from ${taxYearLabel(base)}, at the amount entered.`);
+        const made = newSubscriptionLots({ ...sub, firstYear: Math.max(base, sub.firstYear) }, scheme, personId, base, rates, ventureSettingsFor);
+        pending.push(...made.lots);
+        warnings.push(...made.warnings);
+      }
+    }
+    return { lots, pending };
+  }
   for (const sale of saleFacts) {
     if (!investments.some((x) => x.facts.id === sale.investmentId)) warnings.push('An investment sale names an investment that isn’t in the case, so it isn’t used.');
+  }
+  for (const sub of subscriptionFacts) {
+    if (!investments.some((x) => x.facts.id === sub.investmentId)) warnings.push('A new subscription names a holding that isn’t in the case, so it isn’t used.');
   }
   // investment bonds and their withdrawals (FAT-93): value, owners and the 5% allowance at the end of last year
   const withdrawalFacts: BondWithdrawalFacts[] = [];
@@ -1515,6 +1645,10 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const isaSales = new Map<string, IsaSaleShare[]>();
     /** Each person's Lifetime ISA withdrawal charges this year (FAT-97), paid from their cash reserve. */
     const lisaCharges = new Map<string, number>();
+    /** VCT, EIS and SEIS (FAT-98): each person's new subscriptions, relief withdrawn and sales this year. */
+    const ventureSubs = new Map<string, VentureSubscriptionYear[]>();
+    const ventureWithdrawn = new Map<string, number>();
+    const ventureSales = new Map<string, VentureSaleYear[]>();
     /** Each living client's Lifetime ISA payments this year (FAT-97): from their net income, at the end of the year. */
     const lisaYears = new Map<string, LisaYear>();
     const lisaS = lisaSettings(cfg);
@@ -1547,14 +1681,51 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const isa = isTaxFreeWrapper(f.wrapper);
       const lisa = f.wrapper === 'lisa';
       const wrapperName = lisa ? 'Lifetime ISA' : 'stocks and shares ISA';
-      const r = investmentYear({ value: inv.value, cost: inv.cost }, due, { growth: rate, charge, yield: f.yieldRate }, reinvest ? 0 : livingShare);
+      // a VCT, EIS or SEIS holding (FAT-98): sold lot by lot, oldest first, then this year's new subscriptions go in
+      const venture = isVentureWrapper(f.wrapper) ? f.wrapper : null;
+      const ventureParts = new Map<string, VentureSalePart[]>();
+      let subscribed = 0;
+      let fresh: VentureLot[] = [];
+      let r: ReturnType<typeof investmentYear>;
+      if (venture) {
+        const vs = ventureSettings(cfg);
+        const pre = investmentYear({ value: inv.value, cost: 0 }, due, { growth: 0, charge: 0, yield: 0 }, 0);
+        const openingCost = lotsCost(inv.lots);
+        // relief on a lot claimed this year isn't worked out until the tax is: what's due is taken as given
+        let lots: VentureLot[] = inv.lots.map((l) => ({ ...l, reliefGiven: l.reliefGiven ?? (l.claimYear != null && l.claimYear >= year ? l.reliefDue : 0) }));
+        let left = inv.value;
+        for (const x of pre.sales) {
+          if (x.sold <= 0) continue;
+          const res = sellFromLots(lots, left, x.sold, `${year}-04-06`, vs); // not-config: 6 April, the start of the tax year
+          lots = res.lots;
+          left -= x.sold;
+          ventureParts.set(x.saleId, res.parts);
+        }
+        const costLeft = lotsCost(lots);
+        fresh = inv.pending.filter((l) => Number(l.date.slice(0, 4)) === year && living(l.personId)); // not-config: the year in an ISO date
+        subscribed = fresh.reduce((t, l) => t + l.cost, 0);
+        for (const l of fresh) ventureSubs.set(l.personId, [...(ventureSubs.get(l.personId) ?? []), { lotId: l.id, assetId: inv.assetId, scheme: l.scheme, amount: l.cost }]);
+        inv.lots = [...lots, ...fresh];
+        inv.pending = inv.pending.filter((l) => Number(l.date.slice(0, 4)) > year); // not-config: the year in an ISO date
+        const after = investmentYear({ value: left + subscribed, cost: costLeft + subscribed }, [], { growth: rate, charge, yield: f.yieldRate }, reinvest ? 0 : livingShare);
+        const sales = pre.sales.map((x) => {
+          const cost = (ventureParts.get(x.saleId) ?? []).reduce((t, q) => t + q.cost, 0);
+          return { ...x, cost, gain: x.sold - cost };
+        });
+        r = { ...after, opening: inv.value, openingCost, sales };
+      } else {
+        r = investmentYear({ value: inv.value, cost: inv.cost }, due, { growth: rate, charge, yield: f.yieldRate }, reinvest ? 0 : livingShare);
+      }
+      /** Each venture sale's relief withdrawn and whether its gain is exempt, for the year record. */
+      const ventureSaleInfo = new Map<string, { withdrawn: number; exempt: boolean }>();
       const sold = r.sales.reduce((t, x) => t + x.sold, 0);
       const joint = inv.owners.length > 1;
       const ownerNames = inv.owners.map((o) => fullName(clientsById.get(o.personId)?.person ?? { firstName: 'Someone', lastName: null } as ProjectPerson));
       if (year === base) {
         lines.push({
           id: `${year}:note:investment-value:${f.id}`, category: 'note', investmentId: f.id, assetId: inv.assetId, amount: 0, label: `Investment: ${f.name}`,
-          explanation: `The value of ${formatMoney(f.value)} (${longDate(f.valueAsAt)}) is taken as the value on 6 April ${base}${isa ? `. A ${wrapperName}: its income and sales are tax-free, so there’s no base cost.` : `, with a base cost of ${formatMoney(f.baseCost)}.`}`,
+          explanation: `The value of ${formatMoney(f.value)} (${longDate(f.valueAsAt)}) is taken as the value on 6 April ${base}${isa ? `. A ${wrapperName}: its income and sales are tax-free, so there’s no base cost.`
+            : venture ? `. A ${VENTURE_NAMES[venture]} holding: its cost is what its ${inv.lots.length} subscription${inv.lots.length === 1 ? '' : 's'} cost, ${formatMoney(r.openingCost)}, and each has its own holding period.` : `, with a base cost of ${formatMoney(f.baseCost)}.`}`,
         });
       }
       // sales, each taking its share of the pool's cost
@@ -1571,7 +1742,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           lines.push({
             id: `${year}:asset:${inv.assetId}:sale:${x.saleId}`, category: 'asset', investmentId: f.id, assetId: inv.assetId, amount: x.sold, label: `Sale: ${f.name}`,
             explanation: `${formatMoney(x.sold)} sold at the start of the year${x.capped ? ` (${formatMoney(x.requested)} was asked for, but that’s all there was)` : ''}, out of ${formatMoney(valueBefore)}. `
-              + (isa ? `Tax-free (${wrapperName}): no capital gain. ` : `Its cost is ${formatMoney(x.cost)}: the ${formatMoney(costBefore)} base cost × ${formatMoney(x.sold)} ÷ ${formatMoney(valueBefore)} (TCGA 1992 s42), a ${x.gain >= 0 ? 'gain' : 'loss'} of ${formatMoney(Math.abs(x.gain))}. `)
+              + (isa ? `Tax-free (${wrapperName}): no capital gain. ` : venture ? ventureSaleText(ventureParts.get(x.saleId) ?? [], venture) : `Its cost is ${formatMoney(x.cost)}: the ${formatMoney(costBefore)} base cost × ${formatMoney(x.sold)} ÷ ${formatMoney(valueBefore)} (TCGA 1992 s42), a ${x.gain >= 0 ? 'gain' : 'loss'} of ${formatMoney(Math.abs(x.gain))}. `)
               + `The proceeds go to ${joint ? `the owners’ cash reserves by their shares (${inv.owners.map((o, k) => `${ownerNames[k]} ${percent(o.share)}`).join(', ')})` : `${ownerNames[0]}’s cash reserve`}.`,
           });
         }
@@ -1614,6 +1785,30 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           }
           continue;
         }
+        if (venture) {
+          // one owner: the proceeds, any relief withdrawn, and the gain on the lots it's chargeable on
+          const o = inv.owners[0];
+          const parts = ventureParts.get(x.saleId) ?? [];
+          saleProceeds.set(o.personId, (saleProceeds.get(o.personId) ?? 0) + x.sold);
+          const withdrawn = parts.reduce((t, q) => t + q.withdrawn, 0);
+          if (withdrawn > 0) ventureWithdrawn.set(o.personId, (ventureWithdrawn.get(o.personId) ?? 0) + withdrawn);
+          const charged = parts.filter((q) => q.chargeable);
+          const exempt = charged.length === 0;
+          ventureSaleInfo.set(x.saleId, { withdrawn, exempt });
+          ventureSales.set(o.personId, [...(ventureSales.get(o.personId) ?? []), { assetId: inv.assetId, saleId: x.saleId, proceeds: x.sold, withdrawn, exempt }]);
+          if (!exempt) {
+            const proceeds = charged.reduce((t, q) => t + q.proceeds, 0);
+            const gain = charged.reduce((t, q) => t + (q.gain >= 0 ? q.gain : q.allowableLoss), 0);
+            const g: CapitalGainYear = { investmentId: f.id, assetId: inv.assetId, saleId: x.saleId, proceeds, cost: proceeds - gain, gain };
+            capitalGains.set(o.personId, [...(capitalGains.get(o.personId) ?? []), g]);
+            lines.push({
+              id: `${year}:note:${o.personId}:capital-gain:${x.saleId}`, category: 'note', personId: o.personId, investmentId: f.id, assetId: inv.assetId, amount: gain,
+              label: `Capital ${gain >= 0 ? 'gain' : 'loss'}: ${f.name}`,
+              explanation: `Proceeds of ${formatMoney(proceeds)} less ${formatMoney(proceeds - gain)} of cost${charged.length < parts.length ? ', on the shares whose gain isn’t exempt' : ''}${charged.some((q) => q.gain < 0) ? ' (a loss is on the cost less any relief kept, TCGA 1992 s150A(2))' : ''}.`,
+            });
+          }
+          continue;
+        }
         for (const [k, o] of inv.owners.entries()) {
           saleProceeds.set(o.personId, (saleProceeds.get(o.personId) ?? 0) + x.sold * o.share);
           const g: CapitalGainYear = { investmentId: f.id, assetId: inv.assetId, saleId: x.saleId, proceeds: x.sold * o.share, cost: x.cost * o.share, gain: x.gain * o.share };
@@ -1632,15 +1827,17 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           const amount = r.income * o.share;
           const inc = savingsIncome.get(o.personId) ?? { taxable: 0, taxFree: 0, lines: [] };
           savingsIncome.set(o.personId, inc);
-          if (isa) inc.isaIncome = (inc.isaIncome ?? 0) + amount;
+          // VCT dividends are tax-free too (ITTOIA 2005 s709); EIS and SEIS dividends are taxed
+          if (isa || venture === 'vct') inc.isaIncome = (inc.isaIncome ?? 0) + amount;
           else inc.dividends = (inc.dividends ?? 0) + amount;
           if (reinvest) reinvestedIncome.set(o.personId, (reinvestedIncome.get(o.personId) ?? 0) + amount);
           inc.lines.push({
             id: `${year}:income:${isa ? 'isa-income' : 'investment-income'}:${f.id}:${o.personId}`, category: 'income', personId: o.personId, investmentId: f.id, assetId: inv.assetId,
-            amount, label: `${isa ? 'ISA income' : 'Dividends'}: ${f.name}`,
+            amount, label: `${isa ? 'ISA income' : venture === 'vct' ? 'Tax-free dividends' : 'Dividends'}: ${f.name}`,
             explanation: `${percent(f.yieldRate)} yield on ${formatMoney(r.invested)}, the value on 6 April${sold > 0 ? ' after the sales' : ''}${joint ? `: ${ownerNames[k]}’s ${percent(o.share)} share of ${formatMoney(r.income)}` : ''}. `
               + (isa
                 ? `${reinvest ? 'Reinvested: it stays in the account.' : 'Paid out of the account.'} Tax-free (${wrapperName}).`
+                : venture === 'vct' ? `${reinvest ? 'Reinvested: it stays in the holding.' : 'Paid out of the holding.'} Tax-free (VCT dividends, ITTOIA 2005 s709).`
                 : `${reinvest ? 'Reinvested: it stays in the account and adds to the base cost (HMRC CG57707).' : 'Paid out of the account.'} Taxed as dividends.`),
           });
         }
@@ -1677,15 +1874,23 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           explanation: `${percent(lisaS.bonusRate)} of the ${formatMoney(paidIn)} paid in (on up to ${formatMoney(lisaS.limit)} a year). Added to the account; not income.`,
         });
       }
+      for (const l of fresh) {
+        const who = clientsById.get(l.personId)?.person;
+        lines.push({
+          id: `${year}:asset:${inv.assetId}:subscription:${l.id}`, category: 'asset', personId: l.personId, investmentId: f.id, assetId: inv.assetId, amount: l.cost, label: `Subscribed: ${f.name}`,
+          explanation: `A new ${VENTURE_NAMES[l.scheme]} subscription by ${who ? fullName(who) : 'the holder'} on 6 April${sold > 0 ? ', after the sales' : ''}, paid from their income. Relief at ${percent(l.rate ?? 0)}, claimed in ${l.claimYear == null ? 'no year' : taxYearLabel(l.claimYear)}; held for ${ventureSettings(cfg).holdingYears[l.scheme]} years to keep it.`,
+        });
+      }
       investmentYears.push({
-        assetId: inv.assetId, liquid: true, opening: r.opening, growth: r.growth, charges: r.charges, contributions: paidIn + bonus, withdrawals: r.paidOut, transfersIn: 0, transfersOut: sold,
+        assetId: inv.assetId, liquid: true, opening: r.opening, growth: r.growth, charges: r.charges, contributions: paidIn + bonus + subscribed, withdrawals: r.paidOut, transfersIn: 0, transfersOut: sold,
         closing: r.closing + paidIn + bonus, personId: joint ? undefined : inv.owners[0]?.personId, label: f.name,
         investment: {
           investmentId: f.id, wrapper: f.wrapper, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', chargeRate: charge, yieldRate: f.yieldRate,
           // an ISA has no base cost and its sales no gain (FAT-167): the pool arithmetic doesn't apply to it
           incomeTreatment: f.incomeTreatment, openingCost: isa ? 0 : r.openingCost, closingCost: isa ? 0 : r.closingCost,
-          sales: isa ? r.sales.map((x) => ({ ...x, cost: 0, gain: 0, ...(lisa ? { charge: saleCharges.get(x.saleId) ?? 0 } : {}) })) : r.sales, income: r.income, paidOut: r.paidOut,
-          reinvested: r.reinvested, paidIn, bonus, owners: inv.owners.map((o) => ({ ...o })),
+          sales: isa ? r.sales.map((x) => ({ ...x, cost: 0, gain: 0, ...(lisa ? { charge: saleCharges.get(x.saleId) ?? 0 } : {}) }))
+            : venture ? r.sales.map((x) => ({ ...x, ...(ventureSaleInfo.get(x.saleId) ?? { withdrawn: 0, exempt: false }) })) : r.sales,
+          income: r.income, paidOut: r.paidOut, reinvested: r.reinvested, paidIn, bonus, ...(venture ? { subscribed } : {}), owners: inv.owners.map((o) => ({ ...o })),
         },
       });
     }
@@ -2029,7 +2234,14 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       };
       const id = p.person.id;
       const options = rentalOptions.get(id);
-      const capital = { gains: capitalGains.get(id) ?? [], lossesBroughtForward: capitalLossesBf.get(id) ?? 0, bondGains: bondGainShares.get(id) ?? [] };
+      // VCT, EIS and SEIS lots claimed this year (FAT-98): a new one only if its subscriber is alive in its year
+      const claims = investments.flatMap((x) => [...x.lots, ...x.pending]).filter((l) => l.personId === id && l.claimYear === year
+        && (!l.newInProjection || isAlive(p, Number(l.date.slice(0, 4))))); // not-config: the year in an ISO date
+      const withdrawnNow = ventureWithdrawn.get(id) ?? 0;
+      const capital: CapitalContext = {
+        gains: capitalGains.get(id) ?? [], lossesBroughtForward: capitalLossesBf.get(id) ?? 0, bondGains: bondGainShares.get(id) ?? [],
+        ...(claims.length > 0 || withdrawnNow > 0 ? { venture: { claims, withdrawn: withdrawnNow, settings: ventureSettings(cfg) } } : {}),
+      };
       let chosen: { r: RentalIncome; res: ReturnType<typeof personYear>; out: AuditLine[] } | null = null;
       for (const r of options ?? [NO_RENTAL]) {
         const out: AuditLine[] = [];
@@ -2051,6 +2263,15 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       section24Bf.set(id, chosen!.res.section24CarriedForward);
       studentLoanStates.set(id, chosen!.res.studentLoanStates);
       capitalLossesBf.set(id, chosen!.res.capitalLossesCarriedForward);
+      // the relief given on each lot, for any clawback when it's sold
+      const given = new Map((chosen!.res.py.ventureRelief?.byLot ?? []).map((b) => [b.lotId, b.given]));
+      if (given.size > 0) {
+        for (const x of investments) {
+          const set = (l: VentureLot) => (given.has(l.id) ? { ...l, reliefGiven: given.get(l.id)! } : l);
+          x.lots = x.lots.map(set);
+          x.pending = x.pending.map(set);
+        }
+      }
       const { py, earnings, contributions: cy, giftAid: ga } = chosen!.res;
       if (ga.paid > 0) giftAidByPerson.set(id, ga);
       if (cy.contributions.length > 0) {
@@ -2071,7 +2292,10 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const ly = lisaYears.get(id);
       const lisaCharge = lisaCharges.get(id) ?? 0;
       const withIsa = { ...withIsa0, ...(ly ? { lisaPayments: ly.payments } : {}), ...(lisaCharge > 0 ? { lisaWithdrawalCharge: lisaCharge } : {}) };
-      const withShares = shares.length > 0 ? { ...withIsa, bondWithdrawals: shares } : withIsa;
+      const subs = ventureSubs.get(id) ?? [];
+      const vSales = ventureSales.get(id) ?? [];
+      const withVenture = { ...withIsa, ...(subs.length > 0 ? { ventureSubscriptions: subs } : {}), ...(vSales.length > 0 ? { ventureSales: vSales } : {}) };
+      const withShares = shares.length > 0 ? { ...withVenture, bondWithdrawals: shares } : withVenture;
       const withGains = bondGains.length > 0 ? { ...withShares, bondGains } : withShares;
       return m && taxYearOf(m.triggeredOn) <= year ? { ...withGains, mpaa: m } : withGains;
     });
@@ -2115,14 +2339,15 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       // Lifetime ISA payments (FAT-97) come out of take-home pay; the withdrawal charge out of the reserve, as CGT does
       const lisaPaid = lisaYears.get(p.person.id)?.paid ?? 0;
       const lisaCharge = py.lisaWithdrawalCharge ?? 0;
-      const net = py.netIncome - kept - outgoings - paid - cgt - lisaPaid - lisaCharge;
+      const subscribed = (py.ventureSubscriptions ?? []).reduce((t, x) => t + x.amount, 0);
+      const net = py.netIncome - kept - outgoings - paid - cgt - lisaPaid - lisaCharge - subscribed;
       const contributions = Math.max(0, net);
       const withdrawals = Math.min(opening + proceeds, Math.max(0, -net));
       unfundedShortfall += Math.max(0, -net) - withdrawals;
       assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: proceeds, transfersOut: 0, closing: opening + proceeds + contributions - withdrawals });
       if (proceeds > 0) lines.push({ id: `${year}:asset:${assetId}:sale-proceeds`, category: 'asset', personId: p.person.id, assetId, amount: proceeds, label: 'Sale proceeds', explanation: 'From the sales of investments and property, and bond withdrawals, at the start of the year (see each one).' });
       const keptText = [interestKept > 0 ? `${formatMoney(interestKept)} of interest left in cash accounts` : '', incomeKept > 0 ? `${formatMoney(incomeKept)} of investment income reinvested` : ''].filter(Boolean).join(' and ');
-      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${outgoings > 0 ? ` and after ${formatMoney(outgoings)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''}${lisaPaid > 0 ? ` and after ${formatMoney(lisaPaid)} paid into Lifetime ISAs,` : ''}${lisaCharge > 0 ? ` and after the ${formatMoney(lisaCharge)} Lifetime ISA withdrawal charge,` : ''} saved in the cash reserve.` });
+      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${outgoings > 0 ? ` and after ${formatMoney(outgoings)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''}${lisaPaid > 0 ? ` and after ${formatMoney(lisaPaid)} paid into Lifetime ISAs,` : ''}${lisaCharge > 0 ? ` and after the ${formatMoney(lisaCharge)} Lifetime ISA withdrawal charge,` : ''}${subscribed > 0 ? ` and after ${formatMoney(subscribed)} of VCT, EIS and SEIS subscriptions,` : ''} saved in the cash reserve.` });
       if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
     }
 
@@ -2257,7 +2482,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     for (const inv of investments) {
       const y = investmentYears.find((a) => a.assetId === inv.assetId)!;
       inv.value = y.closing;
-      inv.cost = y.investment!.closingCost;
+      inv.cost = isVentureWrapper(inv.facts.wrapper) ? lotsCost(inv.lots) : y.investment!.closingCost;
       for (const o of [...inv.owners]) {
         const p = clientsById.get(o.personId);
         if (!p || timeline.finalYear[p.person.id] !== year || year === end) continue;
@@ -2266,13 +2491,22 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         if (!next) continue;
         const to = next.filter((x) => (inv.owners.find((z) => z.personId === x.personId)?.share ?? 0) < x.share).map((x) => fullName(clientsById.get(x.personId)!.person));
         const costBefore = inv.cost;
-        inv.cost = rebaseOnDeath(inv.cost, inv.value, o.share);
+        const venture = isVentureWrapper(inv.facts.wrapper);
+        if (venture) {
+          // a VCT, EIS or SEIS holding (FAT-98): no relief withdrawn on death; whoever inherits takes it at its value, with no relief
+          // and no holding period, and its new subscriptions stop
+          inv.lots = rebaseLotsOnDeath(inv.lots, inv.value).map((l) => ({ ...l, personId: next[0]?.personId ?? l.personId }));
+          inv.pending = [];
+          inv.cost = lotsCost(inv.lots);
+        } else inv.cost = rebaseOnDeath(inv.cost, inv.value, o.share);
         inv.owners = next;
         lines.push({
           id: `${year}:asset:${inv.assetId}:share-passes:${p.person.id}`, category: 'asset', personId: p.person.id, investmentId: inv.facts.id, assetId: inv.assetId,
           amount: inv.value * o.share,
           label: `${fullName(p.person)}’s share of ${inv.facts.name} passes to ${to.join(' and ')}`,
-          explanation: isTaxFreeWrapper(inv.facts.wrapper)
+          explanation: venture
+            ? `On death the ${VENTURE_NAMES[inv.facts.wrapper as keyof typeof VENTURE_NAMES]} holding passes to ${to.join(' and ')}. No relief is withdrawn on a death, and there’s no capital gains tax: it’s taken on at its value then, ${formatMoney(inv.value)} (TCGA 1992 s62), with no relief and no holding period. Estate rules and inheritance tax (including business relief) come in Phase 8.`
+            : isTaxFreeWrapper(inv.facts.wrapper)
             ? `On death the ISA passes to ${to.join(' and ')} and stays tax-free here. The spouse’s additional permitted subscription and estate rules come in Phase 8.`
             : `On death their ${percent(o.share)} share passes to ${to.join(' and ')}. There’s no capital gains tax on death, and the share is taken on at its value then, ${formatMoney(inv.value * o.share)} (TCGA 1992 s62): `
               + `the base cost goes from ${formatMoney(costBefore)} to ${formatMoney(inv.cost)}. Estate rules and inheritance tax come in Phase 8.`,
@@ -2372,6 +2606,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         tax: sum(people, (p) => p.tax),
         capitalGainsTax: sum(people, (p) => p.capitalGainsTax ?? 0),
         lisaWithdrawalCharge: sum(people, (p) => p.lisaWithdrawalCharge ?? 0),
+        ventureSubscriptions: sum(people, (p) => (p.ventureSubscriptions ?? []).reduce((t, x) => t + x.amount, 0)),
         outgoings: sum([...giftAidByPerson.values()], (g) => g.paid),
         assetContributions: sum(assets, (a) => a.contributions),
         // employer and relief at source top-ups (FAT-82) and the Lifetime ISA bonus (FAT-97)

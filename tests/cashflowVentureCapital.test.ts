@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cashReserveId, checkInvariants, formatViolations, investmentAssetId, project, type CaseFacts, type InvestmentFacts, type ProjectPerson, type Projection, type ScenarioChoice,
   newSubscriptionLots, rebaseLotsOnDeath, reliefForYear, sellFromLots, ventureSettings, type InvestmentSubscriptionFacts, type RateLookup, type VentureLot,
   InvestmentSaveSchema, InvestmentSubscriptionParamsSchema, isOneOwnerWrapper, isTaxFreeWrapper, isVentureWrapper, resolveYearConfig, ScenarioEventSaveSchema,
   settingNumber, SubscriptionLotSaveSchema,
@@ -179,5 +180,135 @@ describe('venture capital relief, matching and clawback', () => {
   it('rebases on death: cost the value then, no relief and no clock', () => {
     const r = rebaseLotsOnDeath([lot('a', 'eis', '2024-04-06', 10_000, { reliefGiven: 3_000 }), lot('b', 'eis', '2025-04-06', 30_000, { reliefGiven: 9_000, held: 0.5 })], 50_000);
     expect(r.map((l) => [l.id, l.cost, l.held, l.reliefGiven, l.rate])).toEqual([['a', 20_000, 1, 0, null], ['b', 30_000, 1, 0, null]]);
+  });
+});
+
+describe('VCT, EIS and SEIS in the projection', () => {
+  const person = (id: string, firstName: string, dateOfBirth: string): ProjectPerson => ({
+    id, firstName, lastName: 'Smith', dateOfBirth, sex: 'female', taxResidency: 'ruk', isClient: true, dateOfDeath: null, archivedAt: null,
+  });
+  const ann = person('p1', 'Ann', '1970-06-15');
+  const bob = person('p2', 'Bob', '1968-01-01');
+  const salary = (amount: number) => ({
+    id: 'job', personId: 'p1', incomeType: 'employment' as const, description: null, amount, frequency: 'annual' as const, startTaxYear: null, endTaxYear: null,
+    escalationType: 'none' as const, escalationRate: null, employment: { bonusAmount: 0 }, selfEmployment: null,
+  });
+  const holding = (wrapper: InvestmentFacts['wrapper'], over: Partial<InvestmentFacts> = {}): InvestmentFacts => ({
+    id: 'h', name: 'Octopus', wrapper, value: 0, valueAsAt: '2026-06-01', growthRate: 0, annualCharge: null, baseCost: 0, yieldRate: 0,
+    incomeTreatment: 'reinvest', owners: [{ personId: 'p1', share: 1 }], ...over,
+  });
+  const subscribe = (year: number, amount: number, over: Record<string, unknown> = {}): ScenarioChoice => ({
+    id: `sub-${year}`, eventType: 'investment_subscription', statePensionId: null, dbPensionId: null, investmentId: 'h', triggerKind: 'tax_year', triggerValue: year,
+    params: { amount, endTaxYear: null, increase: 'none', increaseRate: null, carryBack: false, ...over },
+  });
+  const sell = (year: number): ScenarioChoice => ({
+    id: `sale-${year}`, eventType: 'investment_sale', statePensionId: null, dbPensionId: null, investmentId: 'h', triggerKind: 'tax_year', triggerValue: year,
+    params: { sell: 'all', amount: null, endTaxYear: null, increase: 'none', increaseRate: null },
+  });
+  const run = (over: Partial<CaseFacts>, events: ScenarioChoice[] = [], people: ProjectPerson[] = [ann], ageAtDeath: Record<string, number> = {}): Projection => {
+    const f: CaseFacts = {
+      caseRecord: { id: CASE, startTaxYear: 2026, valuationDate: '2026-06-01' }, people,
+      profiles: people.map((x) => ({ personId: x.id, ageAtDeath: ageAtDeath[x.id] ?? 90 })), incomes: [salary(60_000)], ...over,
+    };
+    const p = project(f, { id: '00000000-0000-4000-8000-0000000000d1', caseId: CASE, isBase: true, events }, { overrides: [] });
+    const v = checkInvariants(p);
+    if (v.length) throw new Error(formatViolations(v));
+    return p;
+  };
+  const yr = (p: Projection, y: number) => p.years.find((x) => x.year === y)!;
+  const tax = (p: Projection, y: number, k = 0) => yr(p, y).people[k].tax;
+  const asset = (p: Projection, y: number) => yr(p, y).assets.find((a) => a.assetId === investmentAssetId('h'))!;
+  const reserve = (p: Projection, y: number) => yr(p, y).assets.find((a) => a.assetId === cashReserveId('p1'))!.contributions;
+
+  it('a new VCT subscription goes in and gets relief', () => {
+    const without = run({ investments: [holding('vct')] });
+    const p = run({ investments: [holding('vct')] }, [subscribe(2026, 20_000, { endTaxYear: 2030 })]);
+    expect(asset(p, 2026)).toMatchObject({ opening: 0, contributions: 20_000, closing: 20_000 });
+    expect(asset(p, 2026).investment).toMatchObject({ subscribed: 20_000 });
+    expect(tax(p, 2026)).toBeCloseTo(tax(without, 2026) - 4_000, 6);
+    expect(reserve(p, 2026)).toBeCloseTo(reserve(without, 2026) - 16_000, 6);
+    expect(yr(p, 2026).people[0].ventureRelief).toMatchObject({ reduction: 4_000 });
+    expect(yr(p, 2026).people[0].ventureSubscriptions).toEqual([{ lotId: 'sub-2026:2026', assetId: investmentAssetId('h'), scheme: 'vct', amount: 20_000 }]);
+    expect(yr(p, 2026).household.ventureSubscriptions).toBe(20_000);
+    expect(yr(p, 2026).lines.find((l) => l.id === `2026:tax:p1:venture-relief`)?.amount).toBeCloseTo(-4_000, 6);
+  });
+
+  it('relief is capped at the tax due, and the rest is lost', () => {
+    const lowPay = { incomes: [salary(20_000)] };
+    const without = run({ ...lowPay, investments: [holding('vct')] });
+    const p = run({ ...lowPay, investments: [holding('vct')] }, [subscribe(2026, 50_000)]);
+    expect(tax(without, 2026)).toBeGreaterThan(1_000);
+    // only income tax is reduced; National Insurance stays
+    const ni = yr(p, 2026).people[0].taxDetail!.nationalInsurance.total;
+    expect(tax(p, 2026)).toBeCloseTo(ni, 6);
+    expect(yr(p, 2026).people[0].ventureRelief!.byScheme.vct.due).toBe(10_000);
+    expect(tax(p, 2027)).toBeCloseTo(tax(without, 2027), 6);
+  });
+
+  it('an existing lot claimed in a projected year gets relief then', () => {
+    const lots = [{ id: 'lot1', assetId: 'h', subscriptionDate: '2026-05-01', amount: 10_000, reliefRate: 0.3, reliefAmount: null, claimTaxYear: 2026 }];
+    const without = run({ investments: [holding('eis', { value: 10_000 })] });
+    const p = run({ investments: [holding('eis', { value: 10_000 })], subscriptionLots: lots });
+    expect(tax(p, 2026)).toBeCloseTo(tax(without, 2026) - 3_000, 6);
+  });
+
+  it('carry-back before the projection: claimed in the subscription year, with a warning', () => {
+    const without = run({ investments: [holding('eis')] });
+    const p = run({ investments: [holding('eis')] }, [subscribe(2026, 10_000, { carryBack: true })]);
+    expect(tax(p, 2026)).toBeCloseTo(tax(without, 2026) - 3_000, 6);
+    expect(p.warnings.join(' ')).toMatch(/can’t be carried back to 2025\/26/);
+  });
+
+  it('carry-back into a projected year reduces that year’s tax', () => {
+    const without = run({ investments: [holding('eis')] });
+    const p = run({ investments: [holding('eis')] }, [subscribe(2027, 10_000, { carryBack: true })]);
+    expect(tax(p, 2026)).toBeCloseTo(tax(without, 2026) - 3_000, 6);
+    expect(tax(p, 2027)).toBeCloseTo(tax(without, 2027), 6);
+    expect(asset(p, 2027).contributions).toBe(10_000);
+  });
+
+  it('VCT dividends are tax-free; EIS dividends are taxed', () => {
+    const none = run({});
+    const vct = run({ investments: [holding('vct', { value: 100_000, yieldRate: 0.05, incomeTreatment: 'distribute' })] });
+    const eis = run({ investments: [holding('eis', { value: 100_000, yieldRate: 0.05, incomeTreatment: 'distribute' })] });
+    expect(tax(vct, 2026)).toBeCloseTo(tax(none, 2026), 6);
+    expect(tax(eis, 2026)).toBeGreaterThan(tax(none, 2026) + 100);
+  });
+
+  it('an early EIS sale: relief withdrawn and the gain chargeable', () => {
+    const facts = { investments: [holding('eis', { growthRate: 0.1 })] };
+    const kept = run(facts, [subscribe(2026, 10_000)]);
+    const p = run(facts, [subscribe(2026, 10_000), sell(2027)]);
+    const py = yr(p, 2027).people[0];
+    expect(py.ventureReliefWithdrawn).toBeCloseTo(3_000, 6);
+    expect(py.tax).toBeCloseTo(tax(kept, 2027) + 3_000, 6);
+    expect(py.ventureSales).toEqual([expect.objectContaining({ proceeds: expect.closeTo(11_000, 6), withdrawn: expect.closeTo(3_000, 6), exempt: false })]);
+    expect(yr(p, 2027).lines.find((l) => l.id === '2027:note:p1:capital-gain:sale-2027')?.amount).toBeCloseTo(1_000, 6);
+    expect(yr(p, 2027).lines.find((l) => l.id === '2027:tax:p1:venture-relief-withdrawn')?.amount).toBeCloseTo(3_000, 6);
+  });
+
+  it('a VCT sold after 5 years: no clawback, no gain', () => {
+    const p = run({ investments: [holding('vct', { growthRate: 0.1 })] }, [subscribe(2026, 10_000), sell(2031)]);
+    const py = yr(p, 2031).people[0];
+    expect(py.ventureReliefWithdrawn ?? 0).toBe(0);
+    expect(py.ventureSales).toEqual([expect.objectContaining({ withdrawn: 0, exempt: true })]);
+    expect(yr(p, 2031).lines.some((l) => l.id.includes('capital-gain'))).toBe(false);
+  });
+
+  it('no clawback on death: the holding passes on, rebased', () => {
+    const facts = { investments: [holding('eis', { growthRate: 0.1 })], incomes: [salary(60_000)] };
+    // Ann (born 1970) dies at 57, in 2027/28
+    const p = run(facts, [subscribe(2026, 10_000), sell(2029)], [ann, bob], { p1: 57 });
+    expect(yr(p, 2027).lines.some((l) => l.id.startsWith(`2027:asset:${investmentAssetId('h')}:share-passes`))).toBe(true);
+    const bobYear = yr(p, 2029).people.find((x) => x.personId === 'p2')!;
+    expect(bobYear.ventureReliefWithdrawn ?? 0).toBe(0);
+    // taken on at its value at death (12,100), sold at the start of 2029/30 for 13,310: a chargeable gain of 1,210
+    expect(yr(p, 2029).lines.find((l) => l.id === '2029:note:p2:capital-gain:sale-2029')?.amount).toBeCloseTo(1_210, 6);
+  });
+
+  it('a holding with no lots: a warning, and its sales have no cost', () => {
+    const p = run({ investments: [holding('eis', { value: 10_000 })] }, [sell(2026)]);
+    expect(p.warnings.join(' ')).toMatch(/Octopus has no subscriptions recorded/);
+    expect(yr(p, 2026).lines.find((l) => l.id === '2026:note:p1:capital-gain:sale-2026')?.amount).toBeCloseTo(10_000, 6);
   });
 });
