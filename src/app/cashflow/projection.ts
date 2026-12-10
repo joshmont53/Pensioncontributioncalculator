@@ -66,6 +66,8 @@ export interface ChartRow {
   cgt: number;
   /** Lifetime ISA withdrawal charges (FAT-97), paid from the proceeds like CGT; not income tax. */
   lisaCharge: number;
+  /** Gifts, inheritances and protection payouts received (FAT-99): capital, not income, so outside gross and net. */
+  inflows: number;
   /** For the bars: the proceeds less the CGT and LISA charges, and tax and NI with them, so a bar is still income plus proceeds. */
   salesAfterCgt: number;
   taxWithCgt: number;
@@ -103,6 +105,7 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
       withdrawals,
       cgt,
       lisaCharge,
+      inflows: y.household.capitalInflows / k,
       salesAfterCgt: Math.max(0, sales - cgt - lisaCharge),
       taxWithCgt: tax + cgt + lisaCharge,
     };
@@ -122,6 +125,8 @@ export interface YearSummary {
   sales: number;
   /** The part of it from bond withdrawals (FAT-93). */
   withdrawals: number;
+  /** Gifts, inheritances and protection payouts received (FAT-99): capital, not income. */
+  inflows: number;
   /** Capital gains tax on them (FAT-91). */
   cgt: number;
   /** Lifetime ISA withdrawal charges (FAT-97). */
@@ -153,6 +158,7 @@ export function yearSummary(y: ProjectionYear, people: Pick<Person, 'id' | 'firs
     net: row.net,
     sales: row.sales,
     withdrawals: row.withdrawals,
+    inflows: row.inflows,
     cgt: row.cgt,
     lisaCharge: row.lisaCharge,
     taxRate: row.gross > 0 ? row.tax / row.gross : null,

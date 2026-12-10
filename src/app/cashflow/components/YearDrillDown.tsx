@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent, type BondGainsTaxResult, INVESTMENT_WRAPPER_LABELS, isTaxFreeWrapper, isVentureWrapper, VENTURE_SCHEMES } from '@calc/core/cashflow';
-import { agesText, assetActiveInYear, bondWithdrawalRows, capitalSourceNote, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type BondWithdrawalRow, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
+import { agesText, assetActiveInYear, bondWithdrawalRows, capitalSourceNote, capitalSourceRows, incomeSourceRows, inflowRows, nonSavingsText, yearCash, type BondWithdrawalRow, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
 import { BOND_WRAPPER_LABELS, bondAllowanceTracker, bondEncashmentRows } from '../bonds';
 import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
@@ -118,6 +118,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
   const name = (id: string) => people.find((p) => p.id === id)?.firstName ?? 'Unknown';
   const avatarIndex = (id: string) => Math.max(0, clients.findIndex((c) => c.id === id));
   const rows = incomeSourceRows(year, incomes, people, dbPensions, annuities);
+  const inflows = inflowRows(year, incomes);
   const sales = capitalSourceRows(year);
   const bondRows = bondWithdrawalRows(year, money);
   // each person's capital gains tax for the year (FAT-91)
@@ -249,7 +250,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
       {tab === 'income' && (
         <div role="tabpanel" aria-label="Income detail" className="space-y-3.5">
           <Card title="Income sources this tax year">
-            <IncomeSources rows={rows} sales={sales} bondRows={bondRows} cgtByPerson={cgtByPerson} basis={basis} firstYear={firstYear} money={money} name={name} avatarIndex={avatarIndex} />
+            <IncomeSources rows={rows} inflows={inflows} sales={sales} bondRows={bondRows} cgtByPerson={cgtByPerson} basis={basis} firstYear={firstYear} money={money} name={name} avatarIndex={avatarIndex} />
           </Card>
           <Card title="Income and tax bands">
             <TaxBandChart year={year} rows={rows} clients={clients} k={k} avatar={(id) => <Avatar name={name(id)} index={avatarIndex(id)} />} />
@@ -764,10 +765,10 @@ function AtAGlance({ year, name, money }: { year: ProjectionYear; name: (id: str
   );
 }
 
-function IncomeSources({ rows, sales, bondRows, cgtByPerson, basis, firstYear, money, name, avatarIndex }: {
-  rows: IncomeSourceRow[]; sales: CapitalSourceRow[]; bondRows: BondWithdrawalRow[]; cgtByPerson: { personId: string; c: CgtResult }[]; basis: Basis; firstYear: number; money: (v: number) => string; name: (id: string) => string; avatarIndex: (id: string) => number;
+function IncomeSources({ rows, inflows, sales, bondRows, cgtByPerson, basis, firstYear, money, name, avatarIndex }: {
+  rows: IncomeSourceRow[]; inflows: IncomeSourceRow[]; sales: CapitalSourceRow[]; bondRows: BondWithdrawalRow[]; cgtByPerson: { personId: string; c: CgtResult }[]; basis: Basis; firstYear: number; money: (v: number) => string; name: (id: string) => string; avatarIndex: (id: string) => number;
 }) {
-  if (rows.length === 0 && sales.length === 0 && bondRows.length === 0) return <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No active income records for this tax year.</p>;
+  if (rows.length === 0 && inflows.length === 0 && sales.length === 0 && bondRows.length === 0) return <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No active income records for this tax year.</p>;
   const th = 'px-2 py-1.5 text-left text-[11px] font-medium';
   const td = 'px-2 py-[7px] border-b-[0.5px] border-black/6';
   return (
@@ -796,6 +797,28 @@ function IncomeSources({ rows, sales, bondRows, cgtByPerson, basis, firstYear, m
             <td className="px-2 pt-2 text-right tabular-nums">{money(rows.reduce((t, r) => t + r.amount, 0))}</td>
             <td /><td />
           </tr>
+          {inflows.length > 0 && (
+            <>
+              <tr>
+                <td className="px-2 pt-4 pb-1 text-[11px] font-medium uppercase tracking-[.05em]" style={{ color: TX.hint }} colSpan={6}>Inflows · not income</td>
+              </tr>
+              {inflows.map((r) => (
+                <tr key={r.lineId}>
+                  <td className={td}><span className="inline-flex items-center gap-1.5"><Avatar name={name(r.personId)} index={avatarIndex(r.personId)} />{name(r.personId)}</span></td>
+                  <td className={td}>{r.category}</td>
+                  <td className={td}>{r.description}</td>
+                  <td className={`${td} text-right tabular-nums`}>{money(r.amount)}</td>
+                  <td className={td}><span className={`inline-block whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[10px] ${PILLS[r.treatment.tone]}`}>{r.treatment.label}</span></td>
+                  <td className={`${td} text-[11px]`} style={{ color: TX.hint }}>Into the cash reserve</td>
+                </tr>
+              ))}
+              <tr className="font-semibold">
+                <td className="px-2 pt-2" colSpan={3}>Total inflows</td>
+                <td className="px-2 pt-2 text-right tabular-nums">{money(inflows.reduce((t, r) => t + r.amount, 0))}</td>
+                <td /><td />
+              </tr>
+            </>
+          )}
           {(sales.length > 0 || bondRows.length > 0) && (
             <>
               <tr>

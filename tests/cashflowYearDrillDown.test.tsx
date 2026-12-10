@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { project } from '@calc/core/cashflow';
-import { escalationText, incomeSourceRows, nonSavingsText } from '../src/app/cashflow/drilldown';
+import { escalationText, incomeSourceRows, inflowRows, nonSavingsText } from '../src/app/cashflow/drilldown';
 import { formatPounds } from '../src/app/format';
 import { makeCase, makeClient, makeIncome, makePerson, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
 import { currentPath, currentSearch, renderCashFlow } from './cashflow/renderCashFlow';
@@ -45,15 +45,16 @@ describe('what the drill-down shows, from the engine', () => {
   const p = engine();
   const y = p.years[0];
 
-  it('a row per income line, with its type, treatment and escalation', () => {
+  it('a row per income line, with its type, treatment and escalation; the gift apart, as it isn’t income (FAT-99)', () => {
     const rows = incomeSourceRows(y, [salary, trade, gift]);
     expect(rows.map((r) => [r.category, r.description, r.amount, r.treatment.label, r.escalation])).toEqual([
       ['Employment (PAYE)', 'Acme Ltd salary', 60_000, 'Income tax · earned', 'Salary growth 3.5%'],
       ['Self-employment', 'Joinery', 20_000, 'Income tax · trading', 'Average earnings 3.5%'],
-      ['Gift received', '—', 5_000, 'Tax-free', '—'],
     ]);
+    const inflows = inflowRows(y, [salary, trade, gift]);
+    expect(inflows.map((r) => [r.category, r.description, r.amount, r.treatment.label])).toEqual([['Gift received', '—', 5_000, 'Tax-free']]);
     // each row is an audit line
-    for (const r of rows) expect(y.lines.find((l) => l.id === r.lineId)!.amount).toBe(r.amount);
+    for (const r of [...rows, ...inflows]) expect(y.lines.find((l) => l.id === r.lineId)!.amount).toBe(r.amount);
   });
 
   it('describes escalation with the year’s rate, or the fixed rate', () => {
@@ -133,8 +134,10 @@ describe('the drill-down screen', () => {
     expect(bodyRows.map((r) => within(r).getAllByRole('cell').map((c) => c.textContent))).toEqual([
       ['AAnn', 'Employment (PAYE)', 'Acme Ltd salary', '£60,000', 'Income tax · earned', 'Salary growth 3.5%'],
       ['BBob', 'Self-employment', 'Joinery', '£20,000', 'Income tax · trading', 'Average earnings 3.5%'],
-      ['BBob', 'Gift received', '—', '£5,000', 'Tax-free', '—'],
-      ['Total gross income', '£85,000', '', ''],
+      ['Total gross income', '£80,000', '', ''],
+      ['Inflows · not income'],
+      ['BBob', 'Gift received', '—', '£5,000', 'Tax-free', 'Into the cash reserve'],
+      ['Total inflows', '£5,000', '', ''],
     ]);
   });
 

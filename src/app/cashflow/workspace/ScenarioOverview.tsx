@@ -82,13 +82,22 @@ export function YearPanel({ year: y, hasPrevious, hasNext, onStep, onOpen }: Yea
         </div>
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Figure label="Money in" value={formatPounds(y.gross)} detail={y.sales > 0 ? `Gross income, plus ${formatPounds(y.sales)} from asset sales${y.withdrawals > 0 ? ' and withdrawals' : ''}` : 'Gross income'} />
+        <Figure label="Money in" value={formatPounds(y.gross)} detail={moneyInText(y)} />
         <Figure label="Tax and NI" value={formatPounds(y.tax)} detail={[y.taxRate != null ? `${percent(y.taxRate)} of income` : 'No income', y.cgt > 0 ? `plus ${formatPounds(y.cgt)} capital gains tax` : '', y.lisaCharge > 0 ? `plus ${formatPounds(y.lisaCharge)} Lifetime ISA withdrawal charge` : ''].filter(Boolean).join('; ')} />
         <Figure label="Money out" value={<span className="text-ink-muted">Not yet</span>} detail="Spending from Phase 4" />
         <Figure label="Cash reserves at year end" value={formatPounds(y.reserves)} detail={y.saved > 0 ? `${formatPounds(y.saved)} saved this year` : y.drawn > 0 ? `${formatPounds(y.drawn)} drawn this year` : undefined} />
       </dl>
     </section>
   );
+}
+
+/** What came in besides gross income: asset sales and withdrawals, and gifts, inheritances and payouts (FAT-99). */
+function moneyInText(y: YearSummary): string {
+  const extra = [
+    y.sales > 0 ? `${formatPounds(y.sales)} from asset sales${y.withdrawals > 0 ? ' and withdrawals' : ''}` : '',
+    y.inflows > 0 ? `${formatPounds(y.inflows)} of gifts, inheritances and payouts` : '',
+  ].filter(Boolean);
+  return extra.length > 0 ? `Gross income, plus ${extra.join(' and ')}` : 'Gross income';
 }
 
 function Figure({ label, value, detail }: { label: string; value: ReactNode; detail?: string }) {

@@ -65,6 +65,19 @@ export function dbIncreaseText(d: Pick<DbPension | Annuity, 'increaseType' | 'in
 export function incomeSourceRows(
   year: ProjectionYear, incomes: IncomeWithDetails[], people: Pick<Person, 'id' | 'dateOfBirth' | 'sex'>[] = [], dbPensions: DbPension[] = [], annuities: Annuity[] = [],
 ): IncomeSourceRow[] {
+  return lineRows(year, incomes, people, dbPensions, annuities).filter((r) => !isInflowLine(r.lineId));
+}
+
+/** Gifts, inheritances and protection payouts received this year (FAT-99): not income, so listed apart, one row per audit line. */
+export function inflowRows(year: ProjectionYear, incomes: IncomeWithDetails[]): IncomeSourceRow[] {
+  return lineRows(year, incomes).filter((r) => isInflowLine(r.lineId));
+}
+
+const isInflowLine = (lineId: string) => lineId.includes(':inflow:');
+
+function lineRows(
+  year: ProjectionYear, incomes: IncomeWithDetails[], people: Pick<Person, 'id' | 'dateOfBirth' | 'sex'>[] = [], dbPensions: DbPension[] = [], annuities: Annuity[] = [],
+): IncomeSourceRow[] {
   const order = new Map(year.people.map((p, i) => [p.personId, i]));
   return year.lines
     .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId || l.dcPensionId || l.cashAccountId || l.investmentId) && l.personId)
