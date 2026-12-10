@@ -48,14 +48,14 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `savings.startingRateBand` | Starting rate for savings band | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
-| `savings.startingRate` | Starting rate for savings | rate | 0% to 100% |  | Income tax on savings income |
-| `savings.basicRate` | Savings basic rate | rate | 0% to 100% |  | Income tax on savings income |
-| `savings.higherRate` | Savings higher rate | rate | 0% to 100% |  | Income tax on savings income |
-| `savings.additionalRate` | Savings additional rate | rate | 0% to 100% |  | Income tax on savings income |
-| `savings.personalSavingsAllowanceBasic` | Personal savings allowance: basic rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
-| `savings.personalSavingsAllowanceHigher` | Personal savings allowance: higher rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
-| `savings.personalSavingsAllowanceAdditional` | Personal savings allowance: additional rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income |
+| `savings.startingRateBand` | Starting rate for savings band | £ a year | £0 to £100,000,000 | yes | Income tax on savings income; Income tax on investment bond gains |
+| `savings.startingRate` | Starting rate for savings | rate | 0% to 100% |  | Income tax on savings income; Income tax on investment bond gains |
+| `savings.basicRate` | Savings basic rate | rate | 0% to 100% |  | Income tax on savings income; Income tax on investment bond gains |
+| `savings.higherRate` | Savings higher rate | rate | 0% to 100% |  | Income tax on savings income; Income tax on investment bond gains |
+| `savings.additionalRate` | Savings additional rate | rate | 0% to 100% |  | Income tax on savings income; Income tax on investment bond gains |
+| `savings.personalSavingsAllowanceBasic` | Personal savings allowance: basic rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income; Income tax on investment bond gains |
+| `savings.personalSavingsAllowanceHigher` | Personal savings allowance: higher rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income; Income tax on investment bond gains |
+| `savings.personalSavingsAllowanceAdditional` | Personal savings allowance: additional rate taxpayer | £ a year | £0 to £100,000,000 | yes | Income tax on savings income; Income tax on investment bond gains |
 
 ### Dividends
 

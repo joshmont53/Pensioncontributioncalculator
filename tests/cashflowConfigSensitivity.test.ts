@@ -7,7 +7,7 @@ import {
   dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
   propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
-  capitalGainsTax, cgtSettings,
+  capitalGainsTax, cgtSettings, bondGainsTax, mainRatesAsPropertyRates,
 } from '@calc/core/cashflow';
 
 // FAT-53: no hard-coded values. Every setting, changed at every level, must
@@ -379,6 +379,26 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     return years.map((y) => investmentGrowthRate({ growthRate: null }, y.year, rates));
   },
   // a £100,000 bond from 6 April 2020, no rate of its own: each year's allowance added and growth on £100,000 (FAT-93)
+  // bond gains on top of pay and interest, onshore and offshore, 1 or 10 years, either side of every savings threshold, every year
+  bondGainsTax: (overrides) =>
+    resolve(overrides, LAST).years.map((y) => {
+      const s = incomeTaxSettings(y);
+      const ss = savingsTaxSettings(y);
+      const ds = dividendTaxSettings(y);
+      const stack = (pay: number, interest: number, gains: number) => stackedIncomeTax(
+        { nonSavingsIncome: pay, savingsIncome: interest, dividendIncome: 0, adjustedNetIncome: pay + interest + gains, incomeAbove: gains }, s, ss, ds,
+        { allowancesAgainstOtherIncomeFirst: true },
+      );
+      return [[0, 0, 15_000, 1, true], [14_000, 0, 6_000, 1, false], [20_000, 0, 10_000, 10, true], [45_000, 400, 30_000, 5, false], [60_000, 0, 1_000, 1, true], [130_000, 0, 50_000, 3, true]]
+        .map(([pay, interest, gain, years, onshore]) => {
+          const actual = stack(pay as number, interest as number, gain as number);
+          return bondGainsTax({
+            gains: [{ gain: gain as number, years: years as number, onshore: onshore as boolean }], deficiency: 0,
+            actual: { stacked: actual, settings: s, property: mainRatesAsPropertyRates(s), charged: actual.tax },
+            forRelief: (g) => ({ stacked: stack(pay as number, interest as number, g), settings: s }), savings: ss, dividends: ds,
+          }).totalIncomeTax;
+        });
+    }),
   investmentBonds: (overrides) => {
     const years = resolve(overrides, LAST).years;
     const rates = ratesFromConfig(years);

@@ -411,7 +411,7 @@ export function AssetsPanel({
         Each general investment account grows at its own total return or the investment return setting, less its charges. Its yield is each owner’s dividend income, reinvested or paid out; reinvested income adds to the base cost. Sales belong to the scenario: each takes its share of the base cost, and each owner pays capital gains tax on their gains for the year, from their cash reserve. ISAs and other investments come in Phase 5.
       </p>
       <p className="text-sm text-ink-muted">
-        Each investment bond grows at its own rate or the investment return setting, less its charges, with no income to tax. Withdrawals belong to the scenario and are taken on 6 April: each premium builds up a {allowance.rateText} allowance a policy year for {allowance.years} years (the settings), and what isn’t used carries forward. Withdrawals over it are chargeable gains (taxed from FAT-95). The owners are the lives assured: the bond ends on the last one’s death.
+        Each investment bond grows at its own rate or the investment return setting, less its charges, with no income to tax. Withdrawals belong to the scenario and are taken on 6 April: each premium builds up a {allowance.rateText} allowance a policy year for {allowance.years} years (the settings), and what isn’t used carries forward. Withdrawals over it, and surrenders, give chargeable event gains, taxed as the owners’ income with top-slicing relief. The owners are the lives assured: the bond ends on the last one’s death.
       </p>
 
       <ConfirmDialog

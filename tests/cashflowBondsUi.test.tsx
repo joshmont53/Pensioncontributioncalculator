@@ -232,7 +232,19 @@ describe('the year drill-down', () => {
     expect(card.queryByText(/allowance brought forward/)).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: /Income detail/ }));
     const table = within(await screen.findByRole('table', { name: 'Income sources' }));
-    expect(table.getByText(/^The bond surrendered: a chargeable event gain of £[\d,]+ for them \(taxed from FAT-95\)$/)).toBeTruthy();
+    expect(table.getByText(/^The bond surrendered: a chargeable event gain of £[\d,]+ for them, taxed as income \(see Total tax liability\)$/)).toBeTruthy();
+  });
+
+  it('a surrender: the tax card shows the gain taxed as the top slice, top-slicing relief and the tax treated as paid (FAT-95)', async () => {
+    const solo = makeBond(model, ann.id, { name: 'Growth bond', value: 150_000, withdrawalsToDate: 20_000 });
+    renderCashFlow(`${at}/years/2027`, data({ bonds: [solo], scenarioEvents: [withdrawal({ basis: 'all' }, 2027, solo.id)] }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
+    expect(await screen.findByText('Investment bond gains')).toBeTruthy();
+    expect(screen.getByText('Tax on the gains')).toBeTruthy();
+    expect(screen.getByText('Top-slicing relief')).toBeTruthy();
+    expect(screen.getByText('Tax treated as paid (24%)')).toBeTruthy();
+    expect(screen.getByText('Income tax from the gains')).toBeTruthy();
+    expect(screen.getAllByText('Total income tax').length).toBeGreaterThan(0);
   });
 
   function run(evs: typeof events) {

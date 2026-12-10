@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent } from '@calc/core/cashflow';
+import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent, type BondGainsTaxResult } from '@calc/core/cashflow';
 import { agesText, assetActiveInYear, bondWithdrawalRows, capitalSourceNote, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type BondWithdrawalRow, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
 import { BOND_WRAPPER_LABELS } from '../bonds';
 import { PROPERTY_USE_LABELS } from '../properties';
@@ -742,7 +742,7 @@ function IncomeSources({ rows, sales, bondRows, cgtByPerson, basis, firstYear, m
       )}
       {bondRows.length > 0 && (
         <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
-          Bond withdrawals go to the owners’ cash reserves on 6 April. Within the allowance they aren’t taxed when taken; a withdrawal over it is a chargeable event gain at the end of the policy year, which is taxed as income (from FAT-95), not capital gains tax.
+          Bond withdrawals go to the owners’ cash reserves on 6 April. Within the allowance they aren’t taxed when taken; a withdrawal over it is a chargeable event gain at the end of the policy year, which is taxed as the owners’ income with top-slicing relief (shown under Total tax liability), not capital gains tax.
         </p>
       )}
       {basis === 'real' && (
@@ -766,6 +766,7 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
   const s24 = d.section24;
   // Gift Aid (FAT-83): any charge where too little tax is paid; the bands extended by relief at source and Gift Aid
   const gaCharge = d.giftAid?.charge ?? 0;
+  const bg = d.bondGains;
   const ext = d.bandExtension;
   const ownRates = Boolean(pt && ps && (ps.basicRate !== d.incomeTaxSettings.basicRate || ps.higherRate !== d.incomeTaxSettings.higherRate || ps.additionalRate !== d.incomeTaxSettings.additionalRate));
   const split = d.personalAllowanceSplit;
@@ -867,13 +868,14 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
           <Row label="Tax on dividends" kind="total" value={money(dt.tax)} />
         </>
       )}
+      {bg && <BondGainsSection b={bg} money={money} />}
       {gaCharge > 0 && (
         <>
           <SectionLabel>Gift Aid</SectionLabel>
           <Row label="Gift Aid tax charge" note={`the charities claim ${money(d.giftAid!.taxTreatedAsDeducted)}; ITA 2007 ss423, 424`} value={money(gaCharge)} />
         </>
       )}
-      {(pt || st || dt || s24 || gaCharge > 0) && <Row label="Total income tax" kind="total" value={money(it.tax + (pt?.tax ?? 0) + (st?.tax ?? 0) + (dt?.tax ?? 0) - (s24?.applied ?? 0) + gaCharge)} />}
+      {(pt || st || dt || s24 || bg || gaCharge > 0) && <Row label="Total income tax" kind="total" value={money(it.tax + (pt?.tax ?? 0) + (st?.tax ?? 0) + (dt?.tax ?? 0) - (s24?.applied ?? 0) + (bg?.tax ?? 0) + gaCharge)} />}
 
       <ReliefSections d={d} money={money} />
 
@@ -916,6 +918,40 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
       )}
       {d.capitalGainsTax && <CgtSection c={d.capitalGainsTax} money={money} />}
     </div>
+  );
+}
+
+/**
+ * Income tax on bond gains (FAT-95): the gains taxed as the highest part of income, then top-slicing relief, any
+ * deficiency relief and the tax treated as paid on onshore gains. The last row is what the gains add to income tax.
+ */
+function BondGainsSection({ b, money }: { b: BondGainsTaxResult; money: (v: number) => string }) {
+  const s = b.slice;
+  const t = b.topSlicing;
+  const psa = s.personalSavingsAllowance;
+  const minus = (v: number) => `-${money(v)}`;
+  return (
+    <>
+      <SectionLabel>Investment bond gains</SectionLabel>
+      <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>{money(b.gains)} of chargeable event gains, savings income taxed as the top slice of income</div>
+      {s.personalAllowanceUsed > 0 && <Row label="Personal allowance (0%)" note={`on ${money(s.personalAllowanceUsed)}, the allowance left`} dim value="—" />}
+      {s.startingRate.amount > 0 && <Row label={`Starting rate for savings (${formatRate(s.startingRate.rate)})`} note={`on ${money(s.startingRate.amount)}`} dim={s.startingRate.tax === 0} value={s.startingRate.tax > 0 ? money(s.startingRate.tax) : '—'} />}
+      {psa.amount > 0 && <Row label="Personal savings allowance (0%)" note={`on ${money(psa.amount)}, what the interest left of ${money(psa.allowance)}`} dim value="—" />}
+      {s.bands.filter((x) => x.amount > 0).map((x) => (
+        <Row key={x.band} label={`Savings ${x.band} rate (${formatRate(x.rate)})`} note={`on ${money(x.amount)}`} value={money(x.tax)} />
+      ))}
+      <Row label="Tax on the gains" kind="total" value={money(s.tax)} />
+      <Row
+        label="Top-slicing relief"
+        note={t.relief > 0 ? `annual equivalent ${money(t.annualEquivalent)} (each gain over its complete years); ITTOIA 2005 ss535-537` : 'none: the slice is taxed no lower than the whole'}
+        dim={t.relief === 0} value={t.relief > 0 ? minus(t.relief) : '—'}
+      />
+      {b.deficiency && b.deficiency.relief > 0 && <Row label="Deficiency relief" note={`${money(b.deficiency.deficiency)} loss on a surrender; s539`} value={minus(b.deficiency.relief)} />}
+      {b.taxTreatedAsPaid.amount > 0
+        ? <Row label={`Tax treated as paid (${formatRate(b.taxTreatedAsPaid.rate)})`} note={`onshore gains ${money(b.onshoreGains)}${b.taxTreatedAsPaid.used < b.taxTreatedAsPaid.amount - 0.005 ? `; ${money(b.taxTreatedAsPaid.used)} used, the rest isn’t repayable` : ''}; s530`} value={minus(b.taxTreatedAsPaid.used)} /> /* not-config(not a tax figure): half a penny */
+        : <Row label="No tax treated as paid" note="offshore bond" dim value="—" />}
+      <Row label="Income tax from the gains" kind="total" note={b.tax < 0 ? 'the reliefs reach the tax on other income too' : undefined} value={b.tax < 0 ? minus(-b.tax) : money(b.tax)} />
+    </>
   );
 }
 

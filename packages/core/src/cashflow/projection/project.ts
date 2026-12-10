@@ -84,6 +84,7 @@ import { savingsTaxSettings, type SavingsTaxResult } from '../tax/savings.js';
 import { dividendTaxSettings, type DividendTaxResult } from '../tax/dividends.js';
 import { stackedIncomeTax, type AllowanceSplit } from '../tax/stacked.js';
 import { capitalGainsTax, cgtSettings, type CgtResult } from '../tax/cgt.js';
+import { bondGainsTax, type BondGainsTaxResult } from '../tax/bonds.js';
 import { mainRatesAsPropertyRates, propertyTaxSettings, type PropertyTaxResult } from '../tax/property.js';
 import { propertyReliefs, type PropertyReliefResult } from '../property/reliefs.js';
 import { cashInterest, cashInterestRate, passShare, type CashAccountFacts } from '../cash/accounts.js';
@@ -93,7 +94,7 @@ import { section24Relief, type Section24Result } from '../property/section24.js'
 import type { CashOwner } from '../schemas/cashAccounts.js';
 import { investmentGrowthRate, investmentYear, rebaseOnDeath, salesDue, type InvestmentFacts, type InvestmentSaleFacts } from '../investments/gia.js';
 import type { InvestmentOwner } from '../schemas/investments.js';
-import { bondStart, bondWithdrawalsDue, bondYear, initialAllowance, surrenderGain, BOND_WRAPPER_NAMES, type BondAllowanceState, type BondChargeableEvent, type BondFacts, type BondSegmentState, type BondWithdrawalFacts } from '../investments/bonds.js';
+import { bondStart, bondWithdrawalsDue, bondYear, initialAllowance, surrenderGain, topSlicingYears, BOND_WRAPPER_NAMES, type BondAllowanceState, type BondChargeableEvent, type BondFacts, type BondSegmentState, type BondWithdrawalFacts } from '../investments/bonds.js';
 import type { BondOwner } from '../schemas/bonds.js';
 import { nationalInsurance, nationalInsuranceSettings } from '../tax/nationalInsurance.js';
 import { settingFlag, settingNumber, settingNumberOrNull } from '../tax/settings.js';
@@ -175,7 +176,7 @@ function bondEventText(e: BondChargeableEvent, wrapperName: string): string {
     : e.kind === 'surrender' ? `Surrendering the ${wrapperName} on ${longDate(e.date)}`
       : `Cashing in ${e.segments} of ${e.segmentsOf} segments on ${longDate(e.date)} (each an equal share of the bond)`;
   const working = `${formatMoney(e.proceeds)} paid out + ${formatMoney(e.withdrawalsBefore)} withdrawn before − ${formatMoney(e.premiums)} premiums − ${formatMoney(e.gainsBefore)} earlier gains`;
-  return `${what} gives a gain of ${formatMoney(e.gain)}: ${working} (s491)${e.deficiency > 0 ? `; a loss, with ${formatMoney(e.deficiency)} of it up to the earlier gains (deficiency relief, s539, comes with FAT-95)` : ''}.`; // not-config: a ticket number in the wording
+  return `${what} gives a gain of ${formatMoney(e.gain)}: ${working} (s491)${e.deficiency > 0 ? `; a loss, with ${formatMoney(e.deficiency)} of it up to the earlier gains (deficiency relief, s539)` : ''}.`;
 }
 /** The id of a DC pension in the projection's assets; an inherited one adds who inherited it. */
 export const dcPensionAssetId = (dcPensionId: string, inheritedBy?: string) => `dc-pension:${dcPensionId}${inheritedBy ? `:inherited-by:${inheritedBy}` : ''}`;
@@ -556,7 +557,7 @@ function personYear(
   // Gift Aid donations (FAT-83)
   const giftAid = giftAidYear(p.giftAid, year, base, rates, settingNumber(cfg, 'incomeTax.basicRate'));
   const sacrificed = (incomeId: string) => contrib.contributions.filter((c) => c.employmentIncomeId === incomeId).reduce((t, c) => t + c.sacrificed, 0);
-  if (amounts.length === 0 && contrib.contributions.length === 0 && pensions.taxable <= 0 && pensions.taxFree <= 0 && savings.taxable <= 0 && savings.taxFree <= 0 && (savings.dividends ?? 0) <= 0 && rental.profit <= 0 && giftAid.paid <= 0 && capital.gains.length === 0) {
+  if (amounts.length === 0 && contrib.contributions.length === 0 && pensions.taxable <= 0 && pensions.taxFree <= 0 && savings.taxable <= 0 && savings.taxFree <= 0 && (savings.dividends ?? 0) <= 0 && rental.profit <= 0 && giftAid.paid <= 0 && capital.gains.length === 0 && (capital.bondGains ?? []).length === 0) {
     lines.push(...pensions.lines, ...savings.lines, ...rental.lines);
     // no income, so nothing is repaid, but interest is still added
     const sl = loansFor({ jobs: [], earned: 0, unearned: 0, reliefAtSourceGross: 0, hasTradingOrPropertyIncome: { trading: false, property: false }, higherRateReliefToClaim: false });
@@ -605,7 +606,10 @@ function personYear(
    * (which also comes off adjusted net income), after any Section 24 reduction. The year's figures use the actual
    * income and extension; the relief figures (FAT-84) compare them with the tax without each contribution.
    */
-  const incomeTaxFor = (nonSavings: number, extension: number) => {
+  // bond chargeable event gains (FAT-95): savings income, the highest part, counted in adjusted net income in full
+  const bondGains = capital.bondGains ?? [];
+  const totalBondGains = bondGains.reduce((t, g) => t + g.gain, 0);
+  const incomeTaxFor = (nonSavings: number, extension: number, gainsInIncome = totalBondGains) => {
     const settings = extension > 0
       ? { ...usualSettings, basicRateLimit: usualSettings.basicRateLimit + extension, additionalRateThreshold: usualSettings.additionalRateThreshold + extension }
       : usualSettings;
@@ -613,9 +617,9 @@ function personYear(
     const property = p.person.taxResidency === 'scotland' ? mainRatesAsPropertyRates(settings) : propertyTaxSettings(cfg);
     // all four kinds of income together (FAT-75, FAT-79): property above other non-savings income, savings above that,
     // dividends on top, the allowance set against them as the law asks; adjusted net income (for the taper) counts them all
-    const ani = nonSavings + rental.taxable + savings.taxable + dividends - extension;
+    const ani = nonSavings + rental.taxable + savings.taxable + dividends + gainsInIncome - extension;
     const stacked = stackedIncomeTax(
-      { nonSavingsIncome: nonSavings, propertyIncome: rental.taxable, savingsIncome: savings.taxable, dividendIncome: dividends, adjustedNetIncome: ani, taxResidency: p.person.taxResidency },
+      { nonSavingsIncome: nonSavings, propertyIncome: rental.taxable, savingsIncome: savings.taxable, dividendIncome: dividends, adjustedNetIncome: ani, taxResidency: p.person.taxResidency, incomeAbove: gainsInIncome },
       settings, stSettings, dtSettings, rules, property,
     );
     // Section 24 (FAT-80): a tax reduction on residential finance costs, at the basic rate (the property basic rate from
@@ -642,11 +646,21 @@ function personYear(
   const dt = stacked.dividendTax;
   const niSettings = nationalInsuranceSettings(cfg);
   const ni = nationalInsurance({ taxYear: year, employmentEarnings: employmentForNi, class4Profits: trading.profit + partnership, statePensionAge: p.spa }, niSettings);
-  const incomeTaxCharged = actual.charged;
+  // income tax on the bond gains on top (FAT-95): top-slicing relief ignores Gift Aid (ITTOIA 2005 s535(7))
+  const bond: BondGainsTaxResult | null = bondGains.length > 0
+    ? bondGainsTax({
+      gains: bondGains.map((g) => ({ gain: g.gain, years: g.years, onshore: g.wrapper === 'onshore_bond' })),
+      deficiency: bondGains.reduce((t, g) => t + g.deficiency, 0),
+      actual: { stacked, settings: itSettings, property: ptSettings, charged: actual.charged },
+      forRelief: (g) => { const x = incomeTaxFor(nonSavingsIncome, bandExtension.reliefAtSource, g); return { stacked: x.stacked, settings: x.settings }; },
+      savings: stSettings, dividends: dtSettings,
+    })
+    : null;
+  const incomeTaxCharged = actual.charged + (bond?.tax ?? 0);
   // capital gains tax (FAT-91): gains use the basic rate band left after all taxable income (the allowance isn't set
   // against gains; income in the 0% savings, savings allowance and dividend allowance bands still uses up the band)
   const split = stacked.personalAllowance;
-  const taxableIncome = Math.max(0, nonSavingsIncome + rental.taxable + savings.taxable + dividends - (split.nonSavings + split.property + split.savings + split.dividends));
+  const taxableIncome = Math.max(0, nonSavingsIncome + rental.taxable + savings.taxable + dividends - (split.nonSavings + split.property + split.savings + split.dividends)) + (bond?.slice.taxable ?? 0);
   const cgtS = capital.gains.length > 0 ? cgtSettings(cfg) : null;
   const cgt: CgtResult | null = cgtS
     ? capitalGainsTax({ gains: capital.gains.map((g) => g.gain), lossesBroughtForward: capital.lossesBroughtForward, taxableIncome, basicRateLimit: itSettings.basicRateLimit }, cgtS)
@@ -711,6 +725,7 @@ function personYear(
   if (st) lines.push({ id: `${year}:tax:${personId}:savings-tax`, category: 'tax', personId, amount: st.tax, label: 'Income tax on savings', explanation: savingsText(st) });
   if (dt) lines.push({ id: `${year}:tax:${personId}:dividend-tax`, category: 'tax', personId, amount: dt.tax, label: 'Income tax on dividends', explanation: dividendText(dt) });
   if (s24) lines.push({ id: `${year}:tax:${personId}:finance-cost-relief`, category: 'tax', personId, amount: -s24Applied, label: 'Finance cost relief (Section 24)', explanation: section24Text(s24, s24Applied) });
+  if (bond) lines.push({ id: `${year}:tax:${personId}:bond-gains-tax`, category: 'tax', personId, amount: bond.tax, label: 'Income tax on bond gains', explanation: bondGainsTaxText(bond) });
   if (cgt) lines.push({ id: `${year}:tax:${personId}:capital-gains-tax`, category: 'tax', personId, amount: cgt.tax, label: 'Capital gains tax', explanation: cgtText(cgt) });
   if (giftAidChargeAmount > 0) {
     lines.push({
@@ -764,6 +779,7 @@ function personYear(
         ...(bandExtension.total > 0 ? { bandExtension } : {}),
         ...(giftAid.donations.length > 0 ? { giftAid: { ...giftAid, charge: giftAidChargeAmount } } : {}),
         ...(relief ? { relief } : {}),
+        ...(bond ? { bondGains: bond } : {}),
         ...(studentLoan ? { studentLoan } : {}),
       },
     }, sl),
@@ -778,8 +794,37 @@ function personYear(
 }
 
 /** A person's capital gains going into personYear (FAT-91): their share of each sale this year, and losses brought forward. */
-interface CapitalContext { gains: readonly CapitalGainYear[]; lossesBroughtForward: number }
+interface CapitalContext { gains: readonly CapitalGainYear[]; lossesBroughtForward: number; bondGains?: readonly BondGainShare[] }
 const NO_CAPITAL: CapitalContext = { gains: [], lossesBroughtForward: 0 };
+
+/**
+ * "£50,000 of bond gains as the highest part of income: £1,000 in the savings allowance, £49,000 at 40%. Top-slicing
+ * relief £4,616 …; £10,000 treated as paid (20%, onshore) …"
+ */
+function bondGainsTaxText(b: BondGainsTaxResult): string {
+  const s = b.slice;
+  const parts = [
+    s.personalAllowanceUsed > 0 ? `${formatMoney(s.personalAllowanceUsed)} in the personal allowance left` : '',
+    s.startingRate.amount > 0 ? `${formatMoney(s.startingRate.amount)} at the ${percent(s.startingRate.rate)} starting rate for savings` : '',
+    s.personalSavingsAllowance.amount > 0 ? `${formatMoney(s.personalSavingsAllowance.amount)} in the personal savings allowance` : '',
+    ...s.bands.filter((x) => x.amount > 0).map((x) => `${formatMoney(x.amount)} at ${percent(x.rate)}`),
+  ].filter(Boolean);
+  const t = b.topSlicing;
+  const text = [
+    `${formatMoney(b.gains)} of chargeable event gains, savings income taxed as the highest part of income (ITTOIA 2005 s465A, ITA 2007 s1012)${parts.length > 0 ? `: ${parts.join(', ')}` : ''}, ${formatMoney(s.tax)} of tax.`,
+    t.relief > 0
+      ? `Top-slicing relief ${formatMoney(t.relief)} (ss535-537): the tax on the gains less ${percent(t.rate)} of them is ${formatMoney(t.totalLiability)}; on the annual equivalent of ${formatMoney(t.annualEquivalent)} (each gain over its complete years), ${formatMoney(t.slice.tax - t.rate * t.annualEquivalent)}, × ${formatMoney(b.gains)} ÷ ${formatMoney(t.annualEquivalent)} = ${formatMoney(t.relievedLiability)}.`
+      : 'No top-slicing relief: the slice is taxed no lower than the whole.',
+    b.deficiency && b.deficiency.relief > 0
+      ? `Deficiency relief ${formatMoney(b.deficiency.relief)} (s539): ${b.deficiency.parts.map((x) => `${formatMoney(x.amount)} of ${x.what} at ${percent(x.to)} instead of ${percent(x.from)}`).join(', ')}.`
+      : '',
+    b.taxTreatedAsPaid.amount > 0
+      ? `Tax at ${percent(b.taxTreatedAsPaid.rate)} is treated as paid on the ${formatMoney(b.onshoreGains)} of onshore gains (s530): ${formatMoney(b.taxTreatedAsPaid.amount)}, of which ${formatMoney(b.taxTreatedAsPaid.used)} is used${b.taxTreatedAsPaid.used < b.taxTreatedAsPaid.amount - 0.005 ? ' (the rest isn’t repayable)' : ''}.` // not-config(not a tax figure): half a penny
+      : 'Offshore: no tax is treated as paid.',
+    `Income tax for the year goes from ${formatMoney(b.otherIncomeTax)} to ${formatMoney(b.totalIncomeTax)}.`,
+  ];
+  return text.filter(Boolean).join(' ');
+}
 
 /** "£20,000 of gains less £3,000 annual exempt amount: £5,000 at 18% and £12,000 at 24%." */
 function cgtText(c: CgtResult): string {
@@ -1661,13 +1706,13 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         for (const o of bd.owners) {
           bondGainShares.set(o.personId, [...(bondGainShares.get(o.personId) ?? []), {
             bondId: f.id, assetId: bd.assetId, wrapper: f.wrapper, kind: e.kind, date: e.date, share: o.share, gain: e.gain * o.share, deficiency: e.deficiency * o.share,
-            startDate: e.startDate, previousExcessDate: e.previousExcessDate,
+            startDate: e.startDate, previousExcessDate: e.previousExcessDate, years: topSlicingYears(e),
           }]);
         }
         lines.push({
           id: `${year}:note:bond-gain:${f.id}:${k}`, category: 'note', bondId: f.id, assetId: bd.assetId, amount: e.gain, label: `Chargeable event gain: ${f.name}`,
           explanation: bondEventText(e, wrapperName) + (joint ? ` Shared by the owners’ shares: ${bd.owners.map((o, j) => `${ownerNames[j]} ${formatMoney(e.gain * o.share)}`).join(', ')}.` : ` ${ownerNames[0]}’s.`)
-            + ' Taxed as savings income with top-slicing relief from FAT-95.',
+            + ' Taxed as savings income, with top-slicing relief: see the owner’s tax.',
         });
       }
       const source = f.growthRate == null ? 'the investment return setting' : 'the bond’s own rate';
@@ -1909,7 +1954,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       };
       const id = p.person.id;
       const options = rentalOptions.get(id);
-      const capital = { gains: capitalGains.get(id) ?? [], lossesBroughtForward: capitalLossesBf.get(id) ?? 0 };
+      const capital = { gains: capitalGains.get(id) ?? [], lossesBroughtForward: capitalLossesBf.get(id) ?? 0, bondGains: bondGainShares.get(id) ?? [] };
       let chosen: { r: RentalIncome; res: ReturnType<typeof personYear>; out: AuditLine[] } | null = null;
       for (const r of options ?? [NO_RENTAL]) {
         const out: AuditLine[] = [];

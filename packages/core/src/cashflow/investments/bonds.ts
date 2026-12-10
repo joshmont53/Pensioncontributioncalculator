@@ -83,6 +83,26 @@ export function policyYearOf(start: string, date: string): number {
   return n + 1;
 }
 
+/** The day after an ISO date. */
+function dayAfter(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10); // not-config: length of an ISO date (YYYY-MM-DD)
+}
+
+/**
+ * N for top-slicing relief (ITTOIA 2005 s536, IPTM3830): complete years the policy ran up to the event, at least 1.
+ * A surrender, segments cashed in or a death count from the start. An excess (at the end of a policy year) counts
+ * from the start, or from the last excess before it (also at the end of a policy year), so whole policy years.
+ */
+export function topSlicingYears(e: Pick<BondChargeableEvent, 'kind' | 'date' | 'startDate' | 'previousExcessDate'>): number {
+  const complete = (from: string, to: string) => policyYearOf(from, to) - 1;
+  const n = e.kind === 'excess'
+    ? complete(e.previousExcessDate ? dayAfter(e.previousExcessDate) : e.startDate, dayAfter(e.date))
+    : complete(e.startDate, e.date);
+  return Math.max(1, n);
+}
+
 /** The first and last days of a policy year. */
 export function policyYearDates(start: string, n: number): { from: string; to: string } {
   return { from: addYears(start, n - 1), to: dayBefore(addYears(start, n)) };

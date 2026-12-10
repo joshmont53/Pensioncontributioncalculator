@@ -161,9 +161,9 @@ describe('in the projection', () => {
     expect(yr(p, 2028).assets.find((a) => a.assetId === cashReserveId('p1'))!.transfersIn).toBe(150_000);
     expect(who(p, 2028).bondGains).toEqual([{
       bondId: 'b', assetId: bondAssetId('b'), wrapper: 'offshore_bond', kind: 'surrender', date: '2028-04-06', share: 1, gain: 70_000, deficiency: 0,
-      startDate: '2010-07-01', previousExcessDate: null,
+      startDate: '2010-07-01', previousExcessDate: null, years: 17,
     }]);
-    expect(who(p, 2028).grossIncome).toBe(0); // taxed from FAT-95
+    expect(who(p, 2028).grossIncome).toBe(0); // the gain isn't cash: its tax is in the owner's tax (FAT-95)
     expect(yr(p, 2028).lines.find((l) => l.id === '2028:note:bond-gain:b:0')!.explanation)
       .toContain('£150,000.00 paid out + £20,000.00 withdrawn before − £100,000.00 premiums − £0.00 earlier gains');
     expect(asset(p, 2029)).toBeUndefined();
@@ -174,7 +174,8 @@ describe('in the projection', () => {
     const p = run(f, [plan('w', 'b', 2026, { amount: 15_000 })]);
     // £15,000 against the £5,000 the provider gave: £10,000 over, at the end of policy year 16 (30 June 2026)
     expect(asset(p, 2026)!.bond!.events).toEqual([expect.objectContaining({ kind: 'excess', gain: 10_000, date: '2026-06-30' })]);
-    expect(who(p, 2026, 'p1').bondGains).toEqual([expect.objectContaining({ kind: 'excess', share: 0.6, gain: 6_000 })]);
+    // N: 16 complete policy years from 1 July 2010 to the end of policy year 16
+    expect(who(p, 2026, 'p1').bondGains).toEqual([expect.objectContaining({ kind: 'excess', share: 0.6, gain: 6_000, years: 16 })]);
     expect(who(p, 2026, 'p2').bondGains).toEqual([expect.objectContaining({ kind: 'excess', share: 0.4, gain: 4_000 })]);
   });
 

@@ -17,6 +17,7 @@ import type { PropertyTaxResult, PropertyTaxSettings } from '../tax/property.js'
 import type { Section24Result } from '../property/section24.js';
 import type { AllowanceSplit } from '../tax/stacked.js';
 import type { CgtResult, CgtSettings } from '../tax/cgt.js';
+import type { BondGainsTaxResult } from '../tax/bonds.js';
 import type { GiftAidYear } from '../contributions/giftAid.js';
 import type { StudentLoanYear } from '../studentLoans/repayment.js';
 import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
@@ -82,6 +83,8 @@ export interface BondGainShare {
   /** For top-slicing (FAT-95): the bond's start, and the end of the policy year of its last excess event before this. */
   startDate: string;
   previousExcessDate: string | null;
+  /** N for top-slicing relief (s536): complete years, at least 1 (FAT-95). */
+  years: number;
 }
 
 export interface CapitalGainYear {
@@ -151,6 +154,11 @@ export interface PersonTaxDetail {
     reliefAtSource?: { paid: number; gross: number; basicRateAdded: number; higherRate: number };
     giftAid?: { paid: number; gross: number; claimedByCharity: number; higherRate: number };
   };
+  /**
+   * Income tax on the person's bond chargeable event gains (FAT-95): the gains as the highest part of income, top-slicing
+   * relief, any deficiency relief and the tax treated as paid on onshore gains. `tax` (what the gains add) is in `tax`.
+   */
+  bondGains?: BondGainsTaxResult;
   /** Student loan repayments (FAT-86): the basis (self-assessment or PAYE) and why, the income repaid on, and each loan's part. In `tax`. */
   studentLoan?: StudentLoanYear;
 }

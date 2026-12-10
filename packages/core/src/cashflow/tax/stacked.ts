@@ -39,6 +39,11 @@ export interface StackedIncomeTaxInput {
   dividendIncome: number;
   /** For the allowance taper; defaults to all three incomes together. */
   adjustedNetIncome?: number;
+  /**
+   * Taxable income above all of these: bond gains, the highest part (FAT-95). Not taxed here (see tax/bonds.ts), but it
+   * decides which personal savings allowance the interest gets.
+   */
+  incomeAbove?: number;
   taxResidency?: TaxResidency;
 }
 
@@ -77,7 +82,7 @@ function calculate(
   const pt = R > 0 ? propertyTax({ propertyIncome: R, personalAllowance: split.property, taxableIncomeBelow: it.taxableIncome }, s, ps) : null;
   const nonSavingsTaxable = it.taxableIncome + (pt?.taxableProperty ?? 0);
   const st = input.savingsIncome > 0
-    ? savingsTax({ savingsIncome: input.savingsIncome, nonSavings: { personalAllowanceUnused: split.savings, taxableIncome: nonSavingsTaxable }, taxableIncomeAbove: input.dividendIncome - split.dividends }, s, ss)
+    ? savingsTax({ savingsIncome: input.savingsIncome, nonSavings: { personalAllowanceUnused: split.savings, taxableIncome: nonSavingsTaxable }, taxableIncomeAbove: input.dividendIncome - split.dividends + (input.incomeAbove ?? 0) }, s, ss)
     : null;
   const dt = input.dividendIncome > 0
     ? dividendTax({ dividendIncome: input.dividendIncome, personalAllowance: split.dividends, taxableIncomeBelow: nonSavingsTaxable + (st?.taxableSavings ?? 0) }, s, ds)
