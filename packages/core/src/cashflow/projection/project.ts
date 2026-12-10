@@ -220,7 +220,7 @@ const ESCALATION_WORDS: Record<ProjectIncome['escalationType'], string> = {
 const INCOME_WORDS: Record<IncomeType, string> = {
   employment: 'Employment', self_employment: 'Self-employment', partnership: 'Partnership share', company_dividend: 'Company dividends',
   rental: 'Rental income', other_taxable: 'Other taxable income', other_tax_free: 'Tax-free income', gift_received: 'Gift received',
-  inheritance_received: 'Inheritance received',
+  inheritance_received: 'Inheritance received', protection_payout: 'Protection payout',
 };
 /** Taxed as non-savings income. Company dividends are taxed as dividends (FAT-76); rental profit is added per owner (FAT-78). */
 const NON_SAVINGS: readonly IncomeType[] = ['employment', 'self_employment', 'partnership', 'other_taxable'];
