@@ -283,6 +283,10 @@ A fact section after Assets (`?panel=liabilities`, or `…/scenarios/:id/liabili
 - On the band bar they come after savings interest, as they are taxed after all other income: any personal allowance set against them and the dividend allowance at 0% (pale lilac), then the dividend ordinary, upper and additional rates in deepening violet, each with a hover tooltip, and a violet edge where they start. Band-edge ticks follow taxable income, so with a tapered allowance the higher rate tick moves down (e.g. £43,985 on £12,570 salary + £100,000 dividends). The taper's effective rate isn't labelled when dividends are in it.
 - The tax card adds *Dividend income tax* (personal allowance, dividend allowance and dividend rate rows) with *Tax on dividends*, then *Total income tax* over all three. When part of the allowance is set against savings or dividends, the non-savings section says how much was used where, and cites ITA 2007 s25 where that gives less tax than the usual order.
 
+## Plans a scenario creates (FAT-172)
+
+- *Add defined contribution pension*, *Add cash account*, *Add investment account* and *Add investment bond* have a switch, "A new plan in {scenario} (its money comes from transfers)". Ticked, the value fields are hidden (fund value, as at and crystallised; balance; value, as at and base cost; a bond's value, premiums and history) and saved as nil, and *Account type* leaves out VCT, EIS and SEIS. Editing such a plan shows the switch ticked and read-only. Its row has a *New in {scenario}* badge; other scenarios don't list it, count it, or project it. A bond with no premiums reads "no premiums: its money comes from transfers". Contributions can be added under a scenario's own pension as under any other.
+
 ## Gifts, inheritances and protection payouts (FAT-99)
 
 - **The income form** offers *Gift received*, *Inheritance received* and *Protection payout*, each with "Not income: shown apart on the chart and paid into the cash reserve." The payout's hint adds that group income protection through payroll is taxable, so goes in as *Other taxable income*; both *Other* types say "Confirm the tax treatment with the client."

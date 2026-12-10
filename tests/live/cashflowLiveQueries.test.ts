@@ -252,6 +252,12 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
       caseId: ID, scenarioId: ID, eventType: 'bond_withdrawal', bondId: ID2, triggerValue: 2027,
       params: { basis: 'amount', amount: 10_000, rate: null, endTaxYear: 2030, increase: 'cpi', increaseRate: null, method: 'segments' },
     })],
+    ['dcPensions.save (a new plan in a scenario, at nil, FAT-172)', () => repo.dcPensions.save(null, {
+      caseId: ID, clientId: ID, personId: ID2, provider: 'Live check', pensionType: 'sipp', fundValue: 0, valueAsAt: '2026-11-01', scenarioId: ID,
+    })],
+    ['bonds.save (a new bond in a scenario, no premiums, FAT-172)', () => repo.bonds.save(null, {
+      caseId: ID, clientId: ID, name: 'Live check', wrapper: 'offshore_bond', value: 0, valueAsAt: '2026-11-01', scenarioId: ID, owners: [{ personId: ID2, share: 1 }],
+    })],
     ['incomes.save (rental, a room in the home, as a yield, FAT-78, FAT-79, FAT-163)', () => repo.incomes.save(null, {
       caseId: ID, clientId: ID, personId: null, incomeType: 'rental', amount: 1, frequency: 'monthly', escalationType: 'rental',
       rental: { propertyAssetId: ID2, voidMonths: 1, annualExpenses: 1, rentARoom: true, grossYield: 0.05 },
