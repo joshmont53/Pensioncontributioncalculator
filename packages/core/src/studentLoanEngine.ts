@@ -1,3 +1,6 @@
+import { FIRST_TAX_YEAR, type TaxKey, type TaxValue } from './cashflow/taxTables/data.js';
+import { DEFAULT_PROJECTION_ASSUMPTIONS, publishedTaxValue, resolveTaxYear, resolveTaxYears } from './cashflow/taxTables/resolve.js';
+
 export type LoanPlan = 2 | 5;
 
 export interface StudentLoanInputs {
@@ -30,6 +33,7 @@ export interface YearlySnapshot {
   year: number;
   month: number;
   annualSalary: number;
+  /** The rate set that September (September to March); April to August uses the one set the September before. */
   loanInterestRatePct: number;
   baseMonthlyRepayment: number;
   extraMonthly: number;
@@ -76,50 +80,96 @@ export interface StudentLoanResult {
   finalLeader: 'invest' | 'overpay' | 'tie';
 }
 
-// Historic Plan 2 income-linked interest bands. Plan 5 (and post-2023 Plan 2 reforms) moved
-// to a flat RPI rate with no income-linked sliding scale — see the Plan review in the plan
-// doc. These exact thresholds/rates should be checked against current SLC guidance before
-// being relied on for real client advice; they change most tax years.
-const INCOME_LOWER = 28470;
-const INCOME_UPPER = 51245;
-const PLAN2_THRESHOLD_BASE = 27295;
-const PLAN5_THRESHOLD_BASE = 25000;
+// FAT-165: every figure comes from the cash flow tax tables (packages/core/src/cashflow/taxTables/data.ts),
+// year by year: the repayment thresholds and rate, the interest rates set each 1 September (with any
+// government cap), Plan 2's sliding scale and the write-off terms. Years after the published figures
+// are projected with this calculator's own RPI input, by each figure's own rule (Plan 2's threshold is
+// held to 2029/30, then rises with RPI; a September's rate is the RPI assumed for the year before, plus
+// any margin). Year 1 is the start year's tax year (2026 = 2026/27).
+//
+// Interest, as in the cash flow engine (FAT-87): April to August at the rate set the September
+// before, September to March at the one set that September. Plan 2's rate is the lowest rate at or
+// below the repayment threshold, adding up to the margin on a sliding scale to the upper threshold,
+// never above the highest rate.
+
+const MONTHS_BEFORE_SEPTEMBER = 5; // not-config: calendar (April to August)
+
+interface PlanKeys {
+  threshold: TaxKey;
+  writeOffYears: TaxKey;
+}
+const PLAN_KEYS: Record<LoanPlan, PlanKeys> = {
+  2: { threshold: 'studentLoans.plan2Threshold', writeOffYears: 'studentLoans.plan2WriteOffYears' },
+  5: { threshold: 'studentLoans.plan5Threshold', writeOffYears: 'studentLoans.plan5WriteOffYears' },
+};
+
+/** The rates set one 1 September. */
+interface SeptemberRates {
+  plan5: number;
+  plan2Min: number;
+  plan2Max: number;
+}
+
+/** One tax year's figures. */
+interface LoanYearSettings {
+  threshold: number;
+  repaymentRate: number;
+  /** Set the September before the tax year (April to August). */
+  previous: SeptemberRates;
+  /** Set in September of the tax year (September to March). */
+  current: SeptemberRates;
+  plan2Lower: number;
+  plan2Upper: number;
+  plan2Margin: number;
+}
+
+function num(v: TaxValue, key: TaxKey, year: number): number {
+  if (typeof v !== 'number') throw new Error(`No ${key} for ${year}`);
+  return v;
+}
+
+function septemberRates(read: (key: TaxKey) => number): SeptemberRates {
+  return {
+    plan5: read('studentLoans.plan5InterestRate'),
+    plan2Min: read('studentLoans.plan2InterestRateMin'),
+    plan2Max: read('studentLoans.plan2InterestRateMax'),
+  };
+}
+
+/** Each year's figures, year 1 = the start year, with later years projected at the calculator's RPI. */
+function loanSettingsByYear(loanPlan: LoanPlan, startYear: number, totalYears: number, inflationRate: number): LoanYearSettings[] {
+  const lastYear = startYear + totalYears - 1;
+  const tables = resolveTaxYears(lastYear, { ...DEFAULT_PROJECTION_ASSUMPTIONS, rpi: inflationRate });
+  const byYear = new Map(tables.map((t) => [t.year, t]));
+  const result: LoanYearSettings[] = [];
+  for (let year = startYear; year <= lastYear; year++) {
+    const t = byYear.get(year)!;
+    const read = (key: TaxKey) => num(t.values[key], key, year);
+    const prev = byYear.get(year - 1);
+    result.push({
+      threshold: read(PLAN_KEYS[loanPlan].threshold),
+      repaymentRate: read('studentLoans.repaymentRate'),
+      previous: septemberRates((key) => (prev ? num(prev.values[key], key, year - 1) : num(publishedTaxValue(key, year - 1), key, year - 1))),
+      current: septemberRates(read),
+      plan2Lower: read('studentLoans.plan2Threshold'),
+      plan2Upper: read('studentLoans.plan2InterestUpperThreshold'),
+      plan2Margin: read('studentLoans.plan2InterestMargin'),
+    });
+  }
+  return result;
+}
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-function writeOffTermYears(loanPlan: LoanPlan): number {
-  return loanPlan === 2 ? 30 : 40;
-}
-
-function loanInterestRate(
-  loanPlan: LoanPlan,
-  yearSalary: number,
-  incomeLowerAdj: number,
-  incomeUpperAdj: number,
-  inflationRate: number
-): number {
-  if (loanPlan === 5) {
-    // Plan 5: flat RPI, no income-linked sliding scale.
-    return inflationRate;
-  }
-  // Plan 2: interest scales linearly from RPI (at/below the lower band) up to RPI+3%
-  // (at/above the upper band).
-  if (yearSalary > incomeUpperAdj) return inflationRate + 0.03;
-  if (yearSalary > incomeLowerAdj) {
-    return ((yearSalary - incomeLowerAdj) / (incomeUpperAdj - incomeLowerAdj)) * 0.03 + inflationRate;
-  }
-  return inflationRate;
-}
-
-function repaymentThresholdForYear(loanPlan: LoanPlan, inflationRate: number, year: number): number {
-  const base = loanPlan === 2 ? PLAN2_THRESHOLD_BASE : PLAN5_THRESHOLD_BASE;
-  // Modeling assumption (shared with both source prototypes): the threshold rises with
-  // inflation every year. In reality government has sometimes frozen thresholds instead —
-  // this should be surfaced to the user as an assumption, not fixed here, since it's the
-  // most defensible forward-looking default absent a stated freeze policy.
-  return base * Math.pow(1 + inflationRate, year - 1);
+/** The rate set one September for this loan and year's salary. */
+function septemberRate(loanPlan: LoanPlan, r: SeptemberRates, s: LoanYearSettings, yearSalary: number): number {
+  if (loanPlan === 5) return r.plan5;
+  const along = s.plan2Upper > s.plan2Lower
+    ? Math.min(1, Math.max(0, (yearSalary - s.plan2Lower) / (s.plan2Upper - s.plan2Lower)))
+    : yearSalary > s.plan2Lower ? 1 : 0;
+  return Math.min(r.plan2Max, r.plan2Min + s.plan2Margin * along);
 }
 
 function buildSalaryByYear(
@@ -166,15 +216,9 @@ export function calculateStudentLoanRepayment(inputs: StudentLoanInputs): Studen
     useAdvancedSalary = false, salaryOverrides = {},
   } = inputs;
 
-  const term = writeOffTermYears(loanPlan);
-  const writeOffYear = graduationYear + 1 + term;
-  const totalYears = writeOffYear - startYear;
-  const totalMonths = totalYears * 12;
-
-  if (totalMonths <= 0) {
-    return {
+  const invalid = (validationMessage: string, writeOffYear: number): StudentLoanResult => ({
       isValid: false,
-      validationMessage: `The loan's write-off year (${writeOffYear}) is not after the start year (${startYear}) — check the graduation year and start year.`,
+      validationMessage,
       totalMonths: 0,
       writeOffYear,
       salaryByYear: [],
@@ -186,8 +230,22 @@ export function calculateStudentLoanRepayment(inputs: StudentLoanInputs): Studen
       interestSavedMeaningful: false,
       crossover: null,
       finalLeader: 'tie',
-    };
+  });
+
+  if (startYear < FIRST_TAX_YEAR) {
+    return invalid(`The figures start in ${FIRST_TAX_YEAR}/${String((FIRST_TAX_YEAR + 1) % 100).padStart(2, '0')}: choose a start year of ${FIRST_TAX_YEAR} or later.`, 0);
   }
+  const termKey = PLAN_KEYS[loanPlan].writeOffYears;
+  const term = num(resolveTaxYear(startYear).values[termKey], termKey, startYear);
+  const writeOffYear = graduationYear + 1 + term;
+  const totalYears = writeOffYear - startYear;
+  const totalMonths = totalYears * 12;
+
+  if (totalMonths <= 0) {
+    return invalid(`The loan's write-off year (${writeOffYear}) is not after the start year (${startYear}) — check the graduation year and start year.`, writeOffYear);
+  }
+
+  const settings = loanSettingsByYear(loanPlan, startYear, totalYears, inflationRate);
 
   const salaryByYear = buildSalaryByYear(annualSalary, salaryGrowthRate, totalYears, useAdvancedSalary, salaryOverrides);
 
@@ -215,12 +273,12 @@ export function calculateStudentLoanRepayment(inputs: StudentLoanInputs): Studen
     const year = Math.floor((month - 1) / 12) + 1;
     const yearSalary = salaryByYear[year - 1];
 
-    const incomeLowerAdj = INCOME_LOWER * Math.pow(1 + inflationRate, year - 1);
-    const incomeUpperAdj = INCOME_UPPER * Math.pow(1 + inflationRate, year - 1);
-    const rate = loanInterestRate(loanPlan, yearSalary, incomeLowerAdj, incomeUpperAdj, inflationRate);
+    const s = settings[year - 1];
+    const septemberSetRate = septemberRate(loanPlan, s.current, s, yearSalary);
+    const monthOfYear = month - (year - 1) * 12;
+    const rate = monthOfYear <= MONTHS_BEFORE_SEPTEMBER ? septemberRate(loanPlan, s.previous, s, yearSalary) : septemberSetRate;
 
-    const threshold = repaymentThresholdForYear(loanPlan, inflationRate, year);
-    const baseRepayment = round2(Math.max(0, ((yearSalary - threshold) * 0.09) / 12));
+    const baseRepayment = round2(Math.max(0, ((yearSalary - s.threshold) * s.repaymentRate) / 12));
     const extraMonthly = round2(extraMonthlyReal * Math.pow(1 + inflationRate, year - 1));
 
     // ── Invest track: debt paid down on the normal schedule only ──────────
@@ -282,7 +340,7 @@ export function calculateStudentLoanRepayment(inputs: StudentLoanInputs): Studen
       yearly.push({
         year, month,
         annualSalary: yearSalary,
-        loanInterestRatePct: rate * 100,
+        loanInterestRatePct: septemberSetRate * 100,
         baseMonthlyRepayment: baseRepayment,
         extraMonthly,
         investDebtRemaining: investDebt,

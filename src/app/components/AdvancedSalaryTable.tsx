@@ -1,9 +1,8 @@
 import { FormattedNumberInput } from './FormattedNumberInput';
 
-// Same year-1-anchored convention used throughout the engine for annually-indexed nominal
-// figures (see repaymentThresholdForYear / incomeLowerAdj in studentLoanEngine.ts) — year 1
-// is "today", so it deflates to itself, and each later year strips out one more year of
-// assumed inflation.
+// The engine's year-1-anchored real-terms convention (extra payments and the wealth deflator in
+// studentLoanEngine.ts) — year 1 is "today", so it deflates to itself, and each later year strips
+// out one more year of assumed inflation.
 const realDeflator = (inflationRate: number, year: number) => Math.pow(1 + inflationRate, year - 1);
 
 export function AdvancedSalaryTable({

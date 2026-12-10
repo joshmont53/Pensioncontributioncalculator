@@ -6,9 +6,8 @@ import { loadFixtures } from './cashflow/golden/harness';
 // FAT-88: the Phase 3g golden cases cross-checked with the existing calculators.
 //  - The Pension Contribution Calculator (calculatePension, 2026/27) works out a year's Plan 2 or Plan 5 repayment, with the
 //    £2,000 unearned income rule: the repayments and take-home agree to the penny.
-//  - The Student Loan calculator (calculateStudentLoanRepayment, Plans 2 and 5, monthly) agrees on Plan 5's repayment. Its
-//    Plan 2 figures are out of date (repayment threshold £27,295, interest band £28,470 to £51,245; 2026/27's are £29,385 and
-//    £29,385 to £52,885), so Plan 2 isn't compared here: see the FAT-88 checkpoint.
+//  - The Student Loan calculator (calculateStudentLoanRepayment, Plans 2 and 5, monthly) agrees on the repayments. Since
+//    FAT-165 it reads the same tax tables, year by year, so Plan 2's threshold and interest band are 2026/27's.
 
 const fixture = (id: string) => {
   const f = loadFixtures().find((x) => x.fixture.id === id)?.fixture;
@@ -57,5 +56,52 @@ describe('the Student Loan calculator', () => {
     penny(r.yearly[0].baseMonthlyRepayment * 12, e['plan5.repayment']);
     // graduating in 2025, first due April 2026; written off 40 years on
     expect(r.writeOffYear).toBe(2026 + 40);
+  });
+});
+
+describe('the Student Loan calculator, Plan 2 (FAT-165)', () => {
+  const plan2 = (over: Partial<Parameters<typeof calculateStudentLoanRepayment>[0]> = {}) => calculateStudentLoanRepayment({
+    loanPlan: 2, startYear: 2026, graduationYear: 2018, annualSalary: 40_000, salaryGrowthRate: 0, inflationRate: 0.041,
+    savingsGrowthRate: 0, debtAmount: 30_000, lumpSumAmount: 0, extraMonthlyReal: 0, ...over,
+  });
+
+  it('projection-060, £40,000: the same repayment, 9% × (£40,000 − £29,385) = £955.35 a year, £79.61 a month', () => {
+    const e = fixture('projection-060');
+    const r = plan2();
+    penny(e['ann.studentLoanRepayments'], 955.35);
+    // monthly, so to the penny of a twelfth
+    penny(r.yearly[0].baseMonthlyRepayment, Math.round((e['ann.studentLoanRepayments'] / 12) * 100) / 100);
+  });
+
+  it('interest from 1 September 2026 is 5.46%, as gov.uk gives for £40,000; April to August is at the rate set in September 2025', () => {
+    const r = plan2();
+    // 4.1% + 3% × (40,000 − 29,385) / (52,885 − 29,385)
+    expect(r.yearly[0].loanInterestRatePct.toFixed(2)).toBe('5.46');
+    const along = (40_000 - 29_385) / (52_885 - 29_385);
+    const monthly = (balance: number, rate: number) => Math.round((balance + Math.round(balance * (rate / 12) * 100) / 100 - 79.61) * 100) / 100;
+    // month 1 (April): 3.2% + 3% × along
+    expect(r.monthly[0].investDebt).toBe(monthly(30_000, 0.032 + 0.03 * along));
+    // month 6 (September): 4.1% + 3% × along
+    let b = 30_000;
+    for (let m = 0; m < 5; m++) b = monthly(b, 0.032 + 0.03 * along);
+    expect(r.monthly[5].investDebt).toBe(monthly(b, 0.041 + 0.03 * along));
+  });
+
+  it('the 6% cap: £60,000 would be RPI + 3% (7.1%) from September 2026, capped at 6%', () => {
+    expect(plan2({ annualSalary: 60_000 }).yearly[0].loanInterestRatePct).toBeCloseTo(6, 9);
+  });
+
+  it('the threshold is held at £29,385 to 2029/30, then rises with RPI (£30,590 in 2030/31 at 4.1%)', () => {
+    const r = plan2();
+    expect(r.yearly.slice(0, 4).map((y) => y.baseMonthlyRepayment)).toEqual([79.61, 79.61, 79.61, 79.61]);
+    expect(r.yearly[4].baseMonthlyRepayment).toBe(Math.round(((40_000 - 30_590) * 0.09 / 12) * 100) / 100);
+  });
+
+  it('written off 30 years after the first April due', () => {
+    expect(plan2().writeOffYear).toBe(2019 + 30);
+  });
+
+  it('start years before the tables (2026/27) are refused', () => {
+    expect(plan2({ startYear: 2025 }).isValid).toBe(false);
   });
 });

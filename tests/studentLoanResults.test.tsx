@@ -11,7 +11,8 @@ import { beforeTexts, missingFigures } from './calculators/beforeFigures';
 // Renders the student loan calculator with a range of inputs and snapshots
 // every figure and sentence it shows. Since FAT-157 it is one page; each case
 // also checks that every figure the old results page showed for the same
-// inputs (tests/fixtures/calculators-before) is still shown.
+// inputs (tests/fixtures/calculators-before) is still shown: since FAT-165 corrected
+// the calculations, only its years.
 
 type StudentLoanState = ReturnType<typeof useStudentLoanState>;
 type Inputs = (s: StudentLoanState) => void;
@@ -77,7 +78,9 @@ describe('student loan calculator', () => {
   for (const [name, inputs] of Object.entries(CASES)) {
     it(name, () => {
       const text = renderPage(inputs);
-      expect(missingFigures(before.get(`student loan results page > ${name}`)!, text)).toEqual([]);
+      // FAT-165 corrected the figures (thresholds, interest), so only the years are compared with the old page now.
+      const years = (f: string) => !f.startsWith('£') && !f.endsWith('%');
+      expect(missingFigures(before.get(`student loan results page > ${name}`)!, text).filter(years)).toEqual([]);
       expect(text).toMatchSnapshot();
     });
   }

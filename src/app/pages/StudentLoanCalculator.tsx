@@ -83,7 +83,7 @@ export default function StudentLoanCalculator() {
         options={[{ value: 'real', label: 'Today’s money' }, { value: 'nominal', label: 'Future (nominal) £' }]}
       />
       <p className="mt-4 text-xs leading-relaxed text-ink-muted">
-        Plan 2 and Plan 5 only. Uses simplified interest and threshold assumptions; check current SLC rates before relying on this for client advice.
+        Plan 2 and Plan 5 only. Uses the published thresholds and interest rates (with the 6% Plan 2 cap to August 2027); the Plan 2 threshold is held to 2029/30. Later years assume your RPI figure. Interest changes each September.
       </p>
     </>
   );
@@ -185,7 +185,7 @@ export default function StudentLoanCalculator() {
                   <tr className="text-xs text-ink-muted">
                     <th className="px-3 py-2 text-left font-medium">Year</th>
                     <th className="px-3 py-2 text-right font-medium">Salary</th>
-                    <th className="px-3 py-2 text-right font-medium">Interest rate</th>
+                    <th className="px-3 py-2 text-right font-medium">Interest from September</th>
                     <th className="px-3 py-2 text-right font-medium">Repayment a month</th>
                     <th className="px-3 py-2 text-right font-medium">Extra a month</th>
                     <th className="px-3 py-2 text-right font-medium">Owed (invest)</th>
