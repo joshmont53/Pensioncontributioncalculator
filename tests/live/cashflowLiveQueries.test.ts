@@ -148,6 +148,12 @@ const calls = (r: CashFlowRepository): Calls => ({
     save: () => r.investments.save(null, { caseId: ID, clientId: ID, name: 'Live check', value: 1, valueAsAt: '2026-11-01', baseCost: 1, owners: [{ personId: ID2, share: 1 }] }),
     delete: () => r.investments.delete(ID),
   },
+  bonds: {
+    listAll: () => r.bonds.listAll(),
+    listByCase: () => r.bonds.listByCase(ID),
+    save: () => r.bonds.save(null, { caseId: ID, clientId: ID, name: 'Live check', wrapper: 'onshore_bond', value: 1, valueAsAt: '2026-11-01', premiums: [{ date: '2020-01-01', amount: 1 }], owners: [{ personId: ID2, share: 1 }] }),
+    delete: () => r.bonds.delete(ID),
+  },
   scenarioEvents: {
     listAll: () => r.scenarioEvents.listAll(),
     listByCase: () => r.scenarioEvents.listByCase(ID),
@@ -215,6 +221,15 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
     ['scenarioEvents.save (property sale, FAT-90)', () => repo.scenarioEvents.save(null, {
       caseId: ID, scenarioId: ID, eventType: 'property_sale', propertyId: ID2, triggerValue: 2030,
       params: { price: 1, saleCostsRate: 0.015 },
+    })],
+    ['bonds.save (joint, with a top-up and its history, FAT-93)', () => repo.bonds.save(ID, {
+      caseId: ID, clientId: ID, name: 'Live check', wrapper: 'offshore_bond', value: 1, valueAsAt: '2026-11-01', growthRate: 0.05, annualCharge: 0.01,
+      premiums: [{ date: '2016-01-01', amount: 1, segments: 10 }, { date: '2020-01-01', amount: 1, segments: 5 }],
+      withdrawalsToDate: 1, gainsTaxed: 1, allowanceAvailable: 1, owners: [{ personId: ID, share: 0.5 }, { personId: ID2, share: 0.5 }],
+    })],
+    ['scenarioEvents.save (bond withdrawal, FAT-93)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'bond_withdrawal', bondId: ID2, triggerValue: 2027,
+      params: { basis: 'premiums', amount: null, rate: 0.05, endTaxYear: 2046, increase: 'none', increaseRate: null },
     })],
     ['incomes.save (rental, a room in the home, as a yield, FAT-78, FAT-79, FAT-163)', () => repo.incomes.save(null, {
       caseId: ID, clientId: ID, personId: null, incomeType: 'rental', amount: 1, frequency: 'monthly', escalationType: 'rental',

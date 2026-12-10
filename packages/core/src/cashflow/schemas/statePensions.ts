@@ -5,7 +5,7 @@ import { id, isoDate, timestamp } from './common.js';
 // The rules match the database's check constraints (state_pensions).
 
 export const MAX_QUALIFYING_YEARS = 60; // not-config: input limit (state_pensions check)
-export const MAX_DEFERRAL_YEARS = 20; // not-config: input limit (state_pensions check)
+export const MAX_DEFERRAL_YEARS = 20; // not-config(not a tax figure): input limit (state_pensions check)
 const MAX_WEEKLY = 999_999.99; // not-config: numeric(8,2) column
 
 export const StatePensionSchema = z.object({

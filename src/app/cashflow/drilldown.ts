@@ -229,6 +229,36 @@ export function capitalSourceRows(year: ProjectionYear): CapitalSourceRow[] {
   }));
 }
 
+/** One owner's share of an investment bond withdrawal (FAT-93), or of a payout after the last owner's death. */
+export interface BondWithdrawalRow {
+  id: string;
+  personId: string;
+  bondId: string;
+  /** "Growth bond (joint, 50% share)" */
+  description: string;
+  amount: number;
+  /** "Within the 5% allowance" / "£2,000 over the 5% allowance: a chargeable event gain" / "Paid out after the last owner's death" */
+  note: string;
+}
+
+/** Bond withdrawals this year, one row per owner per withdrawal, in the people's order: capital, not income. */
+export function bondWithdrawalRows(year: ProjectionYear, money: (v: number) => string): BondWithdrawalRow[] {
+  return year.people.flatMap((py) => (py.bondWithdrawals ?? []).map((w): BondWithdrawalRow => {
+    const asset = year.assets.find((a) => a.assetId === w.assetId);
+    const b = asset?.bond;
+    const share = b && b.owners.length > 1 ? b.owners.find((o) => o.personId === py.personId)?.share : undefined;
+    const rate = b ? formatRate(b.allowance.rate) : '5%';
+    const note = w.withdrawalId === 'death' ? 'Paid out after the last life assured’s death; the gain is worked out from FAT-94'
+      : b && b.allowance.excess > 0 ? `The bond’s withdrawals are ${money(b.allowance.excess)} over the ${rate} allowance: a chargeable event gain (taxed from FAT-95)`
+        : `Within the ${rate} allowance: no tax now`;
+    return {
+      id: `${w.withdrawalId}:${w.bondId}:${py.personId}`, personId: py.personId, bondId: w.bondId,
+      description: `${asset?.label ?? 'Investment bond'}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`,
+      amount: w.amount, note,
+    };
+  }));
+}
+
 /**
  * "Gain £40,000 less private residence relief £30,000 (75%) = £10,000 (cost £200,000); £3,000 of the annual exempt
  * amount; CGT £1,260"

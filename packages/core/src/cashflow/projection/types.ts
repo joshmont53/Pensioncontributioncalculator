@@ -23,6 +23,8 @@ import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
 import type { IncomeTreatment, InvestmentOwner, InvestmentWrapper } from '../schemas/investments.js';
 import type { SaleResult } from '../investments/gia.js';
+import type { BondAllowanceYear, BondWithdrawalResult } from '../investments/bonds.js';
+import type { BondOwner, BondWrapper } from '../schemas/bonds.js';
 import type { PropertySaleResult } from '../property/sale.js';
 
 export interface PersonYear {
@@ -42,12 +44,23 @@ export interface PersonYear {
   /** Each student loan still running at the start of the year: interest, repayment, write-off and balance (FAT-87). */
   studentLoans?: StudentLoanBalanceYear[];
   /** Their share of each sale this year, from an investment (FAT-89) or of a property (FAT-90), with its gain or loss. */
+  /** Their share of bond withdrawals this year (FAT-93): capital, paid into their cash reserve. */
+  bondWithdrawals?: BondWithdrawalShare[];
   capitalGains?: CapitalGainYear[];
   /**
    * Capital gains tax this year (FAT-91), when they made a gain or loss or had losses brought forward; the working is in
    * `taxDetail.capitalGainsTax`. Kept apart from `tax`, so it isn't in net income: it's paid from their cash reserve.
    */
   capitalGainsTax?: number;
+}
+
+/** One owner's share of a bond withdrawal (or a payout after the last owner's death). */
+export interface BondWithdrawalShare {
+  bondId: string;
+  assetId: string;
+  /** The withdrawal plan, or 'death' for a payout after the last owner's death. */
+  withdrawalId: string;
+  amount: number;
 }
 
 /** A person's share of one sale: from an investment (FAT-89) or of a property (FAT-90). */
@@ -151,6 +164,31 @@ export interface AssetYear {
   property?: PropertyAssetDetail;
   /** An investment (FAT-89): its income, sales and the pool's cost. Sales are the transfers out (to the owners' cash reserves). */
   investment?: InvestmentAssetDetail;
+  /** An investment bond (FAT-93): its withdrawals (the transfers out, to the owners' cash reserves) and the 5% allowance. */
+  bond?: BondAssetDetail;
+}
+
+export interface BondAssetDetail {
+  bondId: string;
+  wrapper: BondWrapper;
+  /** The growth rate used this year, and where it came from; the charge. */
+  growthRate: number;
+  rateSource: 'setting' | 'own';
+  chargeRate: number;
+  /** When the bond started (its first premium), the premiums paid and their segments. */
+  startDate: string;
+  premiumsPaid: number;
+  segments: number;
+  withdrawals: BondWithdrawalResult[];
+  allowance: BondAllowanceYear;
+  /** Withdrawals taken and gains from chargeable events to date, this year's included. */
+  withdrawalsToDate: number;
+  gainsToDate: number;
+  owners: BondOwner[];
+  /** The bond ended at the end of this year: the last owner (life assured) died, and its value is paid out next 6 April. */
+  endedOnDeath?: boolean;
+  /** Paid out at the start of this year after the last owner's death last year, to the surviving client. */
+  paidOutOnDeath?: number;
 }
 
 export interface InvestmentAssetDetail {
@@ -263,6 +301,8 @@ export interface AuditLine {
   propertyId?: string;
   /** The investment a line comes from (FAT-89). */
   investmentId?: string;
+  /** The investment bond a line comes from (FAT-93). */
+  bondId?: string;
   /** The annuity a line comes from (FAT-65). */
   annuityId?: string;
   /** The defined contribution pension a line comes from (FAT-67). */

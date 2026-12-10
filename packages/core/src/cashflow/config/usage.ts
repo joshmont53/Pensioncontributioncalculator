@@ -30,6 +30,7 @@ export const CONFIG_CONSUMERS = {
   giftAid: 'Gift Aid donations: grossed up at the basic rate, and the charge when too little tax is paid (FAT-83)',
   propertySale: 'Property sales: sale costs, and the final period of private residence relief (FAT-90)',
   capitalGainsTax: 'Capital gains tax: the annual exempt amount and the rates (FAT-91)',
+  investmentBonds: 'Investment bonds: the 5% withdrawal allowance, built up per premium for 20 policy years (FAT-93)',
   studentLoans: 'Student loans: repayment thresholds and rates, the unearned income threshold for self-assessment (FAT-86), and interest, the balance and write-off (FAT-87)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
@@ -47,7 +48,7 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'economic.earnings': { usedBy: ['taxTableProjection', 'incomeEscalation'], planned: [] },
   'economic.tripleLockMinimum': { usedBy: ['taxTableProjection'], planned: [] },
   'economic.salaryGrowth': { usedBy: ['incomeEscalation'], planned: [] },
-  'economic.investmentReturn': { usedBy: ['investment'], planned: ['Phase 5: ISAs and other investments'] },
+  'economic.investmentReturn': { usedBy: ['investment', 'investmentBonds'], planned: ['Phase 5: ISAs and other investments'] },
   'economic.pensionReturn': { usedBy: ['dcPension'], planned: [] },
   'economic.cashReturn': { usedBy: ['cashAccount'], planned: [] },
   'economic.propertyGrowth': { usedBy: ['property'], planned: [] },
@@ -148,6 +149,8 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'ventureCapital.seisLimit': { usedBy: [], planned: ['Phase 3j: venture capital relief'] },
   'ventureCapital.vctRate': { usedBy: [], planned: ['Phase 3j: venture capital relief'] },
   'ventureCapital.vctLimit': { usedBy: [], planned: ['Phase 3j: venture capital relief'] },
+  'bonds.allowanceRate': { usedBy: ['investmentBonds'], planned: [] },
+  'bonds.allowanceYears': { usedBy: ['investmentBonds'], planned: [] },
   'studentLoans.plan1Threshold': { usedBy: ['studentLoans'], planned: [] },
   'studentLoans.plan2Threshold': { usedBy: ['studentLoans'], planned: [] },
   'studentLoans.plan4Threshold': { usedBy: ['studentLoans'], planned: [] },

@@ -17,12 +17,16 @@ import { id, timestamp } from './common.js';
 //
 // FAT-90 adds property sales: each names its property (propertyId) and is in a
 // tax year (triggerKind 'tax_year'), at most one per property per scenario.
+//
+// FAT-93 adds bond withdrawals: each names its bond (bondId) and starts in a
+// tax year (triggerKind 'tax_year'). The base scenario has them too.
 
 export const PENSION_CHOICE_TYPES = ['defer_state_pension', 'take_db_pension'] as const;
 export const DC_WITHDRAWAL_TYPES = ['dc_drawdown', 'dc_ufpls', 'dc_tfc_only', 'dc_small_pot'] as const;
 export const INVESTMENT_SALE_TYPES = ['investment_sale'] as const;
 export const PROPERTY_SALE_TYPES = ['property_sale'] as const;
-export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES] as const;
+export const BOND_WITHDRAWAL_TYPES = ['bond_withdrawal'] as const;
+export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES] as const;
 export type PensionChoiceType = (typeof PENSION_CHOICE_TYPES)[number];
 export type DcWithdrawalType = (typeof DC_WITHDRAWAL_TYPES)[number];
 export const EVENT_TRIGGER_KINDS = ['age', 'tax_year'] as const;
@@ -36,6 +40,7 @@ export const DC_PLAN_MAX_INCREASE = 0.2; // not-config(not a tax figure): input 
 export const SALE_YEAR_MIN = 2000; // not-config(not a tax figure): input limit (scenario_events_investment_sale check)
 export const SALE_YEAR_MAX = 2100; // not-config(not a tax figure): input limit (scenario_events_investment_sale check)
 export const SALE_COSTS_MAX = 0.2; // not-config(not a tax figure): input limit, as for the economic settings
+export const BOND_WITHDRAWAL_RATE_MAX = 1; // not-config(not a tax figure): input limit, all the premiums
 
 /** Defer the State Pension by a number of years, in place of the record's default. */
 export const DeferStatePensionParamsSchema = z.strictObject({
@@ -189,6 +194,37 @@ export const PropertySaleParamsSchema = z.strictObject({
 });
 export type PropertySaleParams = z.infer<typeof PropertySaleParamsSchema>;
 
+/** What a bond withdrawal takes each year: an amount, or a share of the premiums paid (5% = the yearly allowance). */
+export const BOND_WITHDRAWAL_BASES = ['amount', 'premiums'] as const;
+export type BondWithdrawalBasis = (typeof BOND_WITHDRAWAL_BASES)[number];
+
+/**
+ * Withdraw from a bond (FAT-93), on 6 April of the tax year, taken evenly across its segments: an amount, or a share of
+ * the premiums paid; in that year only (no last year) or each year to the last year. An amount can rise as chosen; a
+ * share of the premiums stays the same. Paid to the owners' cash reserves by their shares.
+ */
+export const BondWithdrawalParamsSchema = z
+  .strictObject({
+    basis: z.enum(BOND_WITHDRAWAL_BASES),
+    amount: planMoney('the amount to withdraw').nullable(),
+    rate: z
+      .number({ error: 'Enter the share of the premiums' })
+      .gt(0, 'Enter the share of the premiums')
+      .max(BOND_WITHDRAWAL_RATE_MAX, `The share of the premiums must be ${BOND_WITHDRAWAL_RATE_MAX * 100}% or less`)
+      .nullable(),
+    endTaxYear: saleYear('last year').nullable(),
+    ...increase,
+  })
+  .superRefine((v, ctx) => {
+    checkIncrease(v, ctx);
+    if (v.basis === 'amount' && !v.amount) ctx.addIssue({ code: 'custom', path: ['amount'], message: 'Enter the amount to withdraw' });
+    if (v.basis === 'amount' && v.rate != null) ctx.addIssue({ code: 'custom', path: ['rate'], message: 'A share of the premiums is only for withdrawing “a share of the premiums”' });
+    if (v.basis === 'premiums' && v.rate == null) ctx.addIssue({ code: 'custom', path: ['rate'], message: 'Enter the share of the premiums' });
+    if (v.basis === 'premiums' && v.amount != null) ctx.addIssue({ code: 'custom', path: ['amount'], message: 'An amount is only for withdrawing “an amount”' });
+    if (v.basis === 'premiums' && v.increase !== 'none') ctx.addIssue({ code: 'custom', path: ['increase'], message: 'A share of the premiums doesn’t increase' });
+  });
+export type BondWithdrawalParams = z.infer<typeof BondWithdrawalParamsSchema>;
+
 export const ScenarioEventSchema = z.object({
   id,
   ownerId: id,
@@ -203,6 +239,8 @@ export const ScenarioEventSchema = z.object({
   investmentId: id.nullable(),
   /** The property a sale is of (FAT-90). */
   propertyId: id.nullable(),
+  /** The bond a withdrawal is from (FAT-93). */
+  bondId: id.nullable(),
   triggerKind: z.enum(EVENT_TRIGGER_KINDS).nullable(),
   triggerValue: z.number().int().nullable(),
   /** Checked per event type by the schemas above (see eventParams). */
@@ -227,7 +265,9 @@ const lastAfterFirst = (v: { triggerValue: number; params: { endTaxYear: number 
 
 const propertySale = { ...base, propertyId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('tax year') };
 
-/** Create or replace a scenario's pension choice, DC withdrawal plan, investment sale or property sale (every field is saved). */
+const bondWithdrawal = { ...base, bondId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('first year') };
+
+/** Create or replace a scenario's pension choice, DC withdrawal plan, investment sale, property sale or bond withdrawal (every field is saved). */
 export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...base, eventType: z.literal('defer_state_pension'), statePensionId: id, params: DeferStatePensionParamsSchema }),
   z.object({ ...base, eventType: z.literal('take_db_pension'), dbPensionId: id, params: TakeDbPensionParamsSchema }),
@@ -237,6 +277,7 @@ export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...plan, eventType: z.literal('dc_small_pot'), params: DcSmallPotParamsSchema }),
   z.object({ ...sale, eventType: z.literal('investment_sale'), params: InvestmentSaleParamsSchema }).superRefine(lastAfterFirst),
   z.object({ ...propertySale, eventType: z.literal('property_sale'), params: PropertySaleParamsSchema }),
+  z.object({ ...bondWithdrawal, eventType: z.literal('bond_withdrawal'), params: BondWithdrawalParamsSchema }).superRefine(lastAfterFirst),
 ]);
 export type ScenarioEventSave = z.input<typeof ScenarioEventSaveSchema>;
 
@@ -249,7 +290,8 @@ export type EventParams =
   | { ok: true; eventType: 'dc_tfc_only'; params: DcTfcOnlyParams }
   | { ok: true; eventType: 'dc_small_pot'; params: DcSmallPotParams }
   | { ok: true; eventType: 'investment_sale'; params: InvestmentSaleParams }
-  | { ok: true; eventType: 'property_sale'; params: PropertySaleParams };
+  | { ok: true; eventType: 'property_sale'; params: PropertySaleParams }
+  | { ok: true; eventType: 'bond_withdrawal'; params: BondWithdrawalParams };
 
 const PARAMS_SCHEMAS = {
   defer_state_pension: DeferStatePensionParamsSchema,
@@ -260,6 +302,7 @@ const PARAMS_SCHEMAS = {
   dc_small_pot: DcSmallPotParamsSchema,
   investment_sale: InvestmentSaleParamsSchema,
   property_sale: PropertySaleParamsSchema,
+  bond_withdrawal: BondWithdrawalParamsSchema,
 } as const satisfies Record<ScenarioEventType, z.ZodType>;
 
 /** A stored event's params, checked for its type; null (with the reason) if they don't fit. */
@@ -273,3 +316,4 @@ export const isPensionChoice = (t: ScenarioEventType): t is PensionChoiceType =>
 export const isDcWithdrawal = (t: ScenarioEventType): t is DcWithdrawalType => (DC_WITHDRAWAL_TYPES as readonly string[]).includes(t);
 export const isInvestmentSale = (t: ScenarioEventType): t is (typeof INVESTMENT_SALE_TYPES)[number] => (INVESTMENT_SALE_TYPES as readonly string[]).includes(t);
 export const isPropertySale = (t: ScenarioEventType): t is (typeof PROPERTY_SALE_TYPES)[number] => (PROPERTY_SALE_TYPES as readonly string[]).includes(t);
+export const isBondWithdrawal = (t: ScenarioEventType): t is (typeof BOND_WITHDRAWAL_TYPES)[number] => (BOND_WITHDRAWAL_TYPES as readonly string[]).includes(t);

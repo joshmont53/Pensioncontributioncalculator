@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CONFIG_CONSUMERS, CONFIG_KEYS, CONFIG_REGISTRY, CONFIG_USAGE, ECONOMIC_KEYS, TAX_KEYS, TAX_TABLE, UPRATE_METHODS,
+  bondYear, CONFIG_CONSUMERS, CONFIG_KEYS, CONFIG_REGISTRY, CONFIG_USAGE, ECONOMIC_KEYS, TAX_KEYS, TAX_TABLE, UPRATE_METHODS,
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
   incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
@@ -377,6 +377,17 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     const years = resolve(overrides, LAST).years;
     const rates = ratesFromConfig(years);
     return years.map((y) => investmentGrowthRate({ growthRate: null }, y.year, rates));
+  },
+  // a £100,000 bond from 6 April 2020, no rate of its own: each year's allowance added and growth on £100,000 (FAT-93)
+  investmentBonds: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const premiums = [{ date: '2020-04-06', amount: 100_000, segments: 1 }];
+    return years.map((y) => {
+      const r = bondYear({ premiums }, { value: 100_000, allowance: { available: 0, asAt: `${y.year - 1}-04-06`, withdrawalsToDate: 0, gainsTaxed: 0 } }, y.year, [],
+        { growth: rates('economic.investmentReturn', y.year), charge: 0 }, { rate: settingNumber(y, 'bonds.allowanceRate'), years: settingNumber(y, 'bonds.allowanceYears') });
+      return [r.allowance.added, r.growth];
+    });
   },
   // £1,000 a month rent with £2,000 of expenses, rising with rental growth, voids from the setting, every year
   rentalIncome: (overrides) => {

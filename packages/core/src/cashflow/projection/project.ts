@@ -75,7 +75,7 @@ import { dcStepsForYear, isOccupationalPot, scheduleDcPlan, smallPotBlock, withd
 import {
   DC_PCLS_FRACTION, NON_OCCUPATIONAL_SMALL_POTS, SMALL_POT_TAX_FREE_FRACTION, UFPLS_TAX_FREE_FRACTION,
 } from '../dcPension/rules.js';
-import { eventParams, isDcWithdrawal, isInvestmentSale, isPropertySale, type InvestmentSaleParams, type PropertySaleParams } from '../schemas/scenarioEvents.js';
+import { eventParams, isBondWithdrawal, isDcWithdrawal, isInvestmentSale, isPropertySale, type BondWithdrawalParams, type InvestmentSaleParams, type PropertySaleParams } from '../schemas/scenarioEvents.js';
 import { disposalDate, privateResidenceRelief, propertyBaseCost, propertySale, type PropertySaleFacts } from '../property/sale.js';
 import { applyScenarioChoices, type ScenarioChoice } from './choices.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
@@ -93,12 +93,14 @@ import { section24Relief, type Section24Result } from '../property/section24.js'
 import type { CashOwner } from '../schemas/cashAccounts.js';
 import { investmentGrowthRate, investmentYear, rebaseOnDeath, salesDue, type InvestmentFacts, type InvestmentSaleFacts } from '../investments/gia.js';
 import type { InvestmentOwner } from '../schemas/investments.js';
+import { bondStart, bondWithdrawalsDue, bondYear, initialAllowance, BOND_WRAPPER_NAMES, type BondAllowanceState, type BondFacts, type BondWithdrawalFacts } from '../investments/bonds.js';
+import type { BondOwner } from '../schemas/bonds.js';
 import { nationalInsurance, nationalInsuranceSettings } from '../tax/nationalInsurance.js';
 import { settingFlag, settingNumber, settingNumberOrNull } from '../tax/settings.js';
 import { tradingProfit } from '../tax/tradingAllowance.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 import { buildTimeline, type Timeline } from '../timeline.js';
-import type { AssetYear, AuditLine, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear } from './types.js';
+import type { AssetYear, AuditLine, BondWithdrawalShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear } from './types.js';
 
 export type ProjectPerson = Pick<Person, 'id' | 'firstName' | 'lastName' | 'dateOfBirth' | 'sex' | 'taxResidency' | 'isClient' | 'dateOfDeath' | 'archivedAt'>;
 
@@ -133,6 +135,8 @@ export interface CaseFacts {
   properties?: readonly PropertyFacts[];
   /** Investments (FAT-89: general investment accounts); none if left out. Their sales are scenario events. */
   investments?: readonly InvestmentFacts[];
+  /** Investment bonds (FAT-93); none if left out. Their withdrawals are scenario events. */
+  bonds?: readonly BondFacts[];
   /** Pension contributions into DC pensions (FAT-82) and Gift Aid donations (FAT-83); none if left out. */
   contributions?: readonly GiftAidFacts[];
   /** Student loans (FAT-86); none if left out. */
@@ -159,6 +163,8 @@ export const cashAccountAssetId = (cashAccountId: string) => `cash-account:${cas
 export const propertyAssetId = (propertyId: string) => `property:${propertyId}`;
 /** The id of an investment in the projection's assets (FAT-89). */
 export const investmentAssetId = (investmentId: string) => `investment:${investmentId}`;
+/** The id of an investment bond in the projection's assets (FAT-93). */
+export const bondAssetId = (bondId: string) => `bond:${bondId}`;
 /** The id of a DC pension in the projection's assets; an inherited one adds who inherited it. */
 export const dcPensionAssetId = (dcPensionId: string, inheritedBy?: string) => `dc-pension:${dcPensionId}${inheritedBy ? `:inherited-by:${inheritedBy}` : ''}`;
 
@@ -220,6 +226,21 @@ interface InvestmentState {
   cost: number;
   owners: InvestmentOwner[];
   sales: InvestmentSaleFacts[];
+}
+
+/** An investment bond as the projection runs (FAT-93): its value, owners and allowance at the end of last year, and its withdrawals. */
+interface BondState {
+  facts: BondFacts;
+  assetId: string;
+  value: number;
+  owners: BondOwner[];
+  allowance: BondAllowanceState;
+  withdrawals: BondWithdrawalFacts[];
+  premiumsPaid: number;
+  segments: number;
+  /** The last owner has died: the value is paid out to this person (the surviving client) at the start of the next year. */
+  payTo: string | null;
+  ended: boolean;
 }
 
 /**
@@ -1161,6 +1182,56 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   for (const sale of saleFacts) {
     if (!investments.some((x) => x.facts.id === sale.investmentId)) warnings.push('An investment sale names an investment that isn’t in the case, so it isn’t used.');
   }
+  // investment bonds and their withdrawals (FAT-93): value, owners and the 5% allowance at the end of last year
+  const withdrawalFacts: BondWithdrawalFacts[] = [];
+  for (const e of scenario.events ?? []) {
+    if (!isBondWithdrawal(e.eventType)) continue;
+    const r = eventParams(e);
+    if (!r.ok || !e.bondId || e.triggerValue == null) {
+      warnings.push(`A bond withdrawal couldn’t be read (${r.ok ? 'it has no bond or first year' : r.reason}), so it isn’t used.`);
+      continue;
+    }
+    withdrawalFacts.push({ id: e.id, bondId: e.bondId, firstYear: e.triggerValue, sortOrder: e.sortOrder ?? 0, params: r.params as BondWithdrawalParams });
+  }
+  const baseCfg = resolved.years[0];
+  const bonds: BondState[] = (choices.facts.bonds ?? []).map((f) => {
+    let nonClient = false;
+    for (const o of f.owners) {
+      const owner = plans.find((p) => p.person.id === o.personId);
+      if (!owner || !owner.person.isClient) {
+        nonClient = true;
+        warnings.push(`${owner ? `${fullName(owner.person)}, who isn’t a client,` : 'Someone who has died or been archived'} owns ${percent(o.share)} of ${f.name}.`);
+      }
+    }
+    if (taxYearOf(f.valueAsAt) !== base) {
+      warnings.push(`The value of ${f.name} is at ${longDate(f.valueAsAt)}, outside ${taxYearLabel(base)}; it’s used as the value on 6 April ${base}, so update it (and its withdrawals to date and allowance) if they have changed.`);
+    }
+    const withdrawals: BondWithdrawalFacts[] = [];
+    for (const w of withdrawalFacts.filter((x) => x.bondId === f.id)) {
+      const last = w.params.endTaxYear ?? w.firstYear;
+      if (nonClient) {
+        warnings.push(`A withdrawal from ${f.name} isn’t used: someone who isn’t a client owns part of it, and the projection only pays withdrawals to clients.`);
+      } else if (last < base) {
+        warnings.push(`A withdrawal from ${f.name} in ${taxYearLabel(last)} is before ${taxYearLabel(base)}, the case’s first year, so it isn’t used.`);
+      } else if (w.firstYear < base) {
+        warnings.push(`A withdrawal from ${f.name} starts in ${taxYearLabel(w.firstYear)}, before the case’s first year: it’s used from ${taxYearLabel(base)}, at the amount entered.`);
+        withdrawals.push({ ...w, firstYear: base });
+      } else {
+        withdrawals.push(w);
+      }
+    }
+    const allowance = initialAllowance(f, { rate: settingNumber(baseCfg, 'bonds.allowanceRate'), years: settingNumber(baseCfg, 'bonds.allowanceYears') });
+    return {
+      facts: f, assetId: bondAssetId(f.id), value: f.value, owners: f.owners.map((o) => ({ ...o })), withdrawals,
+      allowance: { available: allowance.amount, asAt: f.valueAsAt, withdrawalsToDate: f.withdrawalsToDate, gainsTaxed: f.gainsTaxed },
+      premiumsPaid: f.premiums.reduce((t, p) => t + p.amount, 0), segments: f.premiums.reduce((t, p) => t + p.segments, 0), payTo: null, ended: false,
+    };
+  });
+  for (const w of withdrawalFacts) {
+    if (!bonds.some((x) => x.facts.id === w.bondId)) warnings.push('A bond withdrawal names a bond that isn’t in the case, so it isn’t used.');
+  }
+  /** Withdrawals already warned about as running out (once each). */
+  const withdrawalCapWarned = new Set<string>();
   /** Sales already warned about as running out (once each). */
   const saleCapWarned = new Set<string>();
   /** Each person's rental losses carried forward (ITA 2007 s118). */
@@ -1463,6 +1534,117 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       });
     }
 
+    // investment bonds (FAT-93): on 6 April the allowance and the withdrawals, then growth less charges on what's left
+    const bondYears: AssetYear[] = [];
+    /** Each owner's share of this year's bond withdrawals (capital, into their cash reserve). */
+    const bondShares = new Map<string, BondWithdrawalShare[]>();
+    const allowanceSettings = { rate: settingNumber(cfg, 'bonds.allowanceRate'), years: settingNumber(cfg, 'bonds.allowanceYears') };
+    for (const bd of bonds) {
+      if (bd.ended && bd.payTo == null) continue;
+      const f = bd.facts;
+      const living = (personId: string) => { const q = clientsById.get(personId); return !!q && isAlive(q, year); };
+      const label = `${f.name}`;
+      const wrapperName = BOND_WRAPPER_NAMES[f.wrapper];
+      const start = bondStart(f.premiums);
+      const addShare = (personId: string, share: BondWithdrawalShare) => {
+        saleProceeds.set(personId, (saleProceeds.get(personId) ?? 0) + share.amount);
+        bondShares.set(personId, [...(bondShares.get(personId) ?? []), share]);
+      };
+      if (bd.ended) {
+        // the last owner died last year: the bond's value is paid to the surviving client now
+        const paid = bd.value;
+        if (paid > 0 && bd.payTo && living(bd.payTo)) {
+          addShare(bd.payTo, { bondId: f.id, assetId: bd.assetId, withdrawalId: 'death', amount: paid });
+          lines.push({
+            id: `${year}:asset:${bd.assetId}:paid-out-on-death`, category: 'asset', personId: bd.payTo, bondId: f.id, assetId: bd.assetId, amount: paid, label: `Paid out: ${label}`,
+            explanation: `The ${wrapperName} ended on the death of its last owner (the lives assured are the owners); its value of ${formatMoney(paid)} is paid to ${fullName(clientsById.get(bd.payTo)!.person)}’s cash reserve. The gain on it comes with FAT-94.`,
+          });
+        }
+        bondYears.push({
+          assetId: bd.assetId, liquid: true, opening: bd.value, growth: 0, charges: 0, contributions: 0, withdrawals: 0, transfersIn: 0, transfersOut: paid, closing: 0, label,
+          bond: {
+            bondId: f.id, wrapper: f.wrapper, growthRate: 0, rateSource: f.growthRate == null ? 'setting' : 'own', chargeRate: f.annualCharge ?? 0, startDate: start,
+            premiumsPaid: bd.premiumsPaid, segments: bd.segments, withdrawals: [],
+            allowance: { policyYear: 0, policyYearFrom: start, policyYearTo: start, broughtForward: 0, added: 0, available: 0, used: 0, excess: 0, carriedForward: 0, toCome: 0, rate: allowanceSettings.rate, years: allowanceSettings.years },
+            withdrawalsToDate: bd.allowance.withdrawalsToDate, gainsToDate: bd.allowance.gainsTaxed, owners: bd.owners.map((o) => ({ ...o })), paidOutOnDeath: paid,
+          },
+        });
+        bd.payTo = null;
+        bd.value = 0;
+        continue;
+      }
+      const rate = f.growthRate ?? rates('economic.investmentReturn', year);
+      const charge = f.annualCharge ?? 0;
+      let due = bd.withdrawals.length > 0 ? bondWithdrawalsDue(bd.withdrawals, year, bd.premiumsPaid, rates) : [];
+      if (due.length > 0 && `${year}-04-06` < start) {
+        warnings.push(`The withdrawals from ${f.name} in ${taxYearLabel(year)} aren’t used: the bond started on ${longDate(start)}, after 6 April.`);
+        due = [];
+      }
+      if (due.length > 0 && !bd.owners.every((o) => living(o.personId))) {
+        warnings.push(`The withdrawals from ${f.name} in ${taxYearLabel(year)} aren’t used: not every owner is a living client that year.`);
+        due = [];
+      }
+      const r = bondYear(f, { value: bd.value, allowance: bd.allowance }, year, due, { growth: rate, charge }, allowanceSettings);
+      const joint = bd.owners.length > 1;
+      const ownerNames = bd.owners.map((o) => fullName(clientsById.get(o.personId)?.person ?? { firstName: 'Someone', lastName: null } as ProjectPerson));
+      if (year === base) {
+        const a = initialAllowance(f, allowanceSettings);
+        lines.push({
+          id: `${year}:note:bond-value:${f.id}`, category: 'note', bondId: f.id, assetId: bd.assetId, amount: 0, label: `Investment bond: ${f.name}`,
+          explanation: `The value of ${formatMoney(f.value)} (${longDate(f.valueAsAt)}) is taken as the value on 6 April ${base}. Started ${longDate(start)}; premiums ${formatMoney(bd.premiumsPaid)} in ${bd.segments} segment${bd.segments === 1 ? '' : 's'}; `
+            + `${formatMoney(f.withdrawalsToDate)} withdrawn and ${formatMoney(f.gainsTaxed)} of gains taxed before then. The 5% allowance available then: ${formatMoney(a.amount)}, `
+            + `${a.source === 'provider' ? 'from the provider’s statement' : `${formatMoney(a.builtUp)} built up less ${formatMoney(f.withdrawalsToDate)} withdrawn (assuming no excess so far)`}.`,
+        });
+      }
+      const al = r.allowance;
+      const allowanceText = `Policy year ${al.policyYear} (${longDate(al.policyYearFrom)} to ${longDate(al.policyYearTo)}): ${formatMoney(al.broughtForward)} of the 5% allowance brought forward`
+        + `${al.added > 0 ? ` and ${formatMoney(al.added)} added (${percent(al.rate)} of the premiums in their first ${al.years} policy years)` : ''}, so ${formatMoney(al.available)} available`;
+      for (const w of r.withdrawals) {
+        if (w.capped && !withdrawalCapWarned.has(w.withdrawalId)) {
+          withdrawalCapWarned.add(w.withdrawalId);
+          warnings.push(`A withdrawal from ${f.name} asks for ${formatMoney(w.requested)} in ${taxYearLabel(year)}, but only ${formatMoney(w.taken)} is left${w.taken > 0 ? ', so that’s taken' : ''}.`);
+        }
+        if (w.taken <= 0) continue;
+        lines.push({
+          id: `${year}:asset:${bd.assetId}:withdrawal:${w.withdrawalId}`, category: 'asset', bondId: f.id, assetId: bd.assetId, amount: w.taken, label: `Withdrawal: ${f.name}`,
+          explanation: `${formatMoney(w.taken)} withdrawn on 6 April${w.capped ? ` (${formatMoney(w.requested)} was asked for, but that’s all there was)` : ''}, evenly across the ${bd.segments} segment${bd.segments === 1 ? '' : 's'}. `
+            + `The money goes to ${joint ? `the owners’ cash reserves by their shares (${bd.owners.map((o, k) => `${ownerNames[k]} ${percent(o.share)}`).join(', ')})` : `${ownerNames[0]}’s cash reserve`}.`,
+        });
+        for (const o of bd.owners) addShare(o.personId, { bondId: f.id, assetId: bd.assetId, withdrawalId: w.withdrawalId, amount: w.taken * o.share });
+      }
+      if (r.withdrawn > 0 || al.added > 0 || year === base) {
+        lines.push({
+          id: `${year}:note:bond-allowance:${f.id}`, category: 'note', bondId: f.id, assetId: bd.assetId, amount: al.excess, label: `5% allowance: ${f.name}`,
+          explanation: `${allowanceText}. ${r.withdrawn > 0 ? `${formatMoney(r.withdrawn)} withdrawn: ` : ''}`
+            + (al.excess > 0
+              ? `${formatMoney(al.excess)} over the allowance, a chargeable event gain at the end of the policy year (ITTOIA 2005 s507), which uses up the allowance so far (it starts again from nothing). Tax on it comes with FAT-94 and FAT-95.`
+              : `${formatMoney(al.carriedForward)} carried forward.`)
+            + `${al.toCome > 0 ? ` ${formatMoney(al.toCome)} still to come in later policy years.` : ''}`,
+        });
+      }
+      const source = f.growthRate == null ? 'the investment return setting' : 'the bond’s own rate';
+      lines.push({
+        id: `${year}:asset:${bd.assetId}:growth`, category: 'asset', bondId: f.id, assetId: bd.assetId, amount: r.growth, label: `Growth: ${f.name}`,
+        explanation: `${percent(rate)} (${source}) on ${formatMoney(r.invested)}, ${r.withdrawn > 0 ? `the value after ${formatMoney(r.withdrawn)} withdrawn on 6 April` : 'the value on 6 April'}.`, // not-config: the date in words
+      });
+      if (r.charges > 0) {
+        lines.push({
+          id: `${year}:asset:${bd.assetId}:charges`, category: 'asset', bondId: f.id, assetId: bd.assetId, amount: r.charges, label: `Charges: ${f.name}`,
+          explanation: `${percent(charge)} a year on the value after growth, ${formatMoney(r.invested + r.growth)}.`,
+        });
+      }
+      bondYears.push({
+        assetId: bd.assetId, liquid: true, opening: r.opening, growth: r.growth, charges: r.charges, contributions: 0, withdrawals: 0, transfersIn: 0, transfersOut: r.withdrawn,
+        closing: r.closing, personId: joint ? undefined : bd.owners[0]?.personId, label,
+        bond: {
+          bondId: f.id, wrapper: f.wrapper, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', chargeRate: charge, startDate: start,
+          premiumsPaid: bd.premiumsPaid, segments: bd.segments, withdrawals: r.withdrawals, allowance: r.allowance,
+          withdrawalsToDate: r.state.withdrawalsToDate, gainsToDate: r.state.gainsTaxed, owners: bd.owners.map((o) => ({ ...o })),
+        },
+      });
+      bd.allowance = r.state;
+    }
+
     // properties: growth on the value at 6 April; rent less voids and expenses, split by the owners' shares (FAT-78)
     const propertyYears: AssetYear[] = [];
     /**
@@ -1705,7 +1887,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
       accrueStatePension(p, year, earnings, cfg, lines);
       const m = mpaa.get(p.person.id);
-      const withGains = capital.gains.length > 0 ? { ...py, capitalGains: [...capital.gains] } : py;
+      const shares = bondShares.get(id) ?? [];
+      const withGains0 = capital.gains.length > 0 ? { ...py, capitalGains: [...capital.gains] } : py;
+      const withGains = shares.length > 0 ? { ...withGains0, bondWithdrawals: shares } : withGains0;
       return m && taxYearOf(m.triggeredOn) <= year ? { ...withGains, mpaa: m } : withGains;
     });
 
@@ -1750,7 +1934,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const withdrawals = Math.min(opening + proceeds, Math.max(0, -net));
       unfundedShortfall += Math.max(0, -net) - withdrawals;
       assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: proceeds, transfersOut: 0, closing: opening + proceeds + contributions - withdrawals });
-      if (proceeds > 0) lines.push({ id: `${year}:asset:${assetId}:sale-proceeds`, category: 'asset', personId: p.person.id, assetId, amount: proceeds, label: 'Sale proceeds', explanation: 'From the sales of investments and property at the start of the year (see each sale).' });
+      if (proceeds > 0) lines.push({ id: `${year}:asset:${assetId}:sale-proceeds`, category: 'asset', personId: p.person.id, assetId, amount: proceeds, label: 'Sale proceeds', explanation: 'From the sales of investments and property, and bond withdrawals, at the start of the year (see each one).' });
       const keptText = [interestKept > 0 ? `${formatMoney(interestKept)} of interest left in cash accounts` : '', incomeKept > 0 ? `${formatMoney(incomeKept)} of investment income reinvested` : ''].filter(Boolean).join(' and ');
       if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${outgoings > 0 ? ` and after ${formatMoney(outgoings)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''} saved in the cash reserve.` });
       if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
@@ -1807,7 +1991,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
     }
 
-    assets.push(...cashYears, ...investmentYears, ...propertyYears);
+    assets.push(...cashYears, ...investmentYears, ...bondYears, ...propertyYears);
 
     // a client's final year: their DC pensions pass to the surviving client as inherited pots
     const passed: PotState[] = [];
@@ -1904,6 +2088,39 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           label: `${fullName(p.person)}’s share of ${inv.facts.name} passes to ${to.join(' and ')}`,
           explanation: `On death their ${percent(o.share)} share passes to ${to.join(' and ')}. There’s no capital gains tax on death, and the share is taken on at its value then, ${formatMoney(inv.value * o.share)} (TCGA 1992 s62): `
             + `the base cost goes from ${formatMoney(costBefore)} to ${formatMoney(inv.cost)}. Estate rules and inheritance tax come in Phase 8.`,
+        });
+      }
+    }
+    // investment bonds (FAT-93): next year's value; the owners are the lives assured, so on a death the share passes to the
+    // other owners still living, and the bond ends on the last owner's death (paid out to the surviving client next year)
+    for (const bd of bonds) {
+      if (bd.ended) continue;
+      const y = bondYears.find((a) => a.assetId === bd.assetId)!;
+      bd.value = y.closing;
+      for (const o of [...bd.owners]) {
+        const p = clientsById.get(o.personId);
+        if (!p || timeline.finalYear[p.person.id] !== year || year === end) continue;
+        const next = passShare(bd.owners, p.person.id, (id) => { const q = clientsById.get(id); return !!q && isAlive(q, year + 1); }, null);
+        if (next) {
+          const to = next.filter((x) => (bd.owners.find((z) => z.personId === x.personId)?.share ?? 0) < x.share).map((x) => fullName(clientsById.get(x.personId)!.person));
+          bd.owners = next;
+          lines.push({
+            id: `${year}:asset:${bd.assetId}:share-passes:${p.person.id}`, category: 'asset', personId: p.person.id, bondId: bd.facts.id, assetId: bd.assetId, amount: bd.value * o.share,
+            label: `${fullName(p.person)}’s share of ${bd.facts.name} passes to ${to.join(' and ')}`,
+            explanation: `On death their ${percent(o.share)} share passes to ${to.join(' and ')}, who carries on as the last life assured. Estate rules and inheritance tax come in Phase 8.`,
+          });
+          continue;
+        }
+        // no owner left: the bond ends (a chargeable event; its gain comes with FAT-94), paid out to the surviving client
+        const survivor = clients.find((x) => x !== p && isAlive(x, year + 1)) ?? null;
+        bd.ended = true;
+        bd.payTo = survivor?.person.id ?? null;
+        y.bond!.endedOnDeath = true;
+        lines.push({
+          id: `${year}:asset:${bd.assetId}:ends-on-death:${p.person.id}`, category: 'asset', personId: p.person.id, bondId: bd.facts.id, assetId: bd.assetId, amount: bd.value,
+          label: `${bd.facts.name} ends on ${fullName(p.person)}’s death`,
+          explanation: `The lives assured are the owners, and ${fullName(p.person)} was the last: the bond ends, worth ${formatMoney(bd.value)}`
+            + `${survivor ? `, paid to ${fullName(survivor.person)}’s cash reserve at the start of next year` : ''}. The gain on it comes with FAT-94; estate rules and inheritance tax with Phase 8.`,
         });
       }
     }

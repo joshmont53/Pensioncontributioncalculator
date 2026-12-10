@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult } from '@calc/core/cashflow';
-import { agesText, assetActiveInYear, capitalSourceNote, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
+import { agesText, assetActiveInYear, bondWithdrawalRows, capitalSourceNote, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type BondWithdrawalRow, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
+import { BOND_WRAPPER_LABELS } from '../bonds';
 import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
 import type { Basis } from '../projection';
@@ -109,6 +110,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
   const avatarIndex = (id: string) => Math.max(0, clients.findIndex((c) => c.id === id));
   const rows = incomeSourceRows(year, incomes, people, dbPensions, annuities);
   const sales = capitalSourceRows(year);
+  const bondRows = bondWithdrawalRows(year, money);
   // each person's capital gains tax for the year (FAT-91)
   const cgtByPerson = year.people.flatMap((p) => (p.taxDetail?.capitalGainsTax ? [{ personId: p.personId, c: p.taxDetail.capitalGainsTax }] : []));
   const h = year.household;
@@ -122,13 +124,14 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
   const ages = agesText(year, people);
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
   // assets already at nil from an earlier year (sold, drawn down) get no card; one that reaches nil this year does
-  const listed = year.assets.filter((a) => a.dcPension || a.cashAccount || a.property || a.investment);
+  const listed = year.assets.filter((a) => a.dcPension || a.cashAccount || a.property || a.investment || a.bond);
   const hiddenAssets = listed.filter((a) => !assetActiveInYear(a));
   const shown = listed.filter((a) => assetActiveInYear(a));
   const pots = shown.filter((a) => a.dcPension);
   const cashAccounts = shown.filter((a) => a.cashAccount);
   const properties = shown.filter((a) => a.property);
   const investments = shown.filter((a) => a.investment);
+  const bonds = shown.filter((a) => a.bond);
   // student loans (FAT-88): each client's loans still running at the start of the year
   const studentLoans = year.people.flatMap((p) => (p.studentLoans ?? []).map((b) => ({ personId: p.personId, b })));
   const hasAssets = listed.length > 0 || studentLoans.length > 0;
@@ -229,7 +232,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
       {tab === 'income' && (
         <div role="tabpanel" aria-label="Income detail" className="space-y-3.5">
           <Card title="Income sources this tax year">
-            <IncomeSources rows={rows} sales={sales} cgtByPerson={cgtByPerson} basis={basis} firstYear={firstYear} money={money} name={name} avatarIndex={avatarIndex} />
+            <IncomeSources rows={rows} sales={sales} bondRows={bondRows} cgtByPerson={cgtByPerson} basis={basis} firstYear={firstYear} money={money} name={name} avatarIndex={avatarIndex} />
           </Card>
           <Card title="Income and tax bands">
             <TaxBandChart year={year} rows={rows} clients={clients} k={k} avatar={(id) => <Avatar name={name(id)} index={avatarIndex(id)} />} />
@@ -287,6 +290,11 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
           {investments.length > 0 && (
             <div className="grid gap-3 md:grid-cols-2">
               {investments.map((a) => <InvestmentCard key={a.assetId} asset={a} name={name} money={money} />)}
+            </div>
+          )}
+          {bonds.length > 0 && (
+            <div className="grid gap-3 md:grid-cols-2">
+              {bonds.map((a) => <BondCard key={a.assetId} asset={a} name={name} money={money} />)}
             </div>
           )}
           {properties.length > 0 && (
@@ -403,6 +411,41 @@ function InvestmentCard({ asset: a, name, money }: { asset: AssetYear; name: (id
       <Row label="Owner" value={owners} dim />
       <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
         {v.income > 0 ? `The ${money(v.income)} yield is each owner’s dividend income${v.incomeTreatment === 'reinvest' ? ', reinvested' : ''}. ` : ''}Sale proceeds go to the owners’ cash reserves.
+      </p>
+    </Card>
+  );
+}
+
+/** An investment bond for the year (FAT-93): withdrawals, growth, charges and the 5% allowance. */
+function BondCard({ asset: a, name, money }: { asset: AssetYear; name: (id: string) => string; money: (v: number) => string }) {
+  const b = a.bond!;
+  const al = b.allowance;
+  const owners = b.owners.length === 1 ? name(b.owners[0].personId) : `Joint: ${b.owners.map((o) => `${name(o.personId)} ${formatRate(Number(o.share.toFixed(6)))}`).join(', ')}`;
+  const taken = b.withdrawals.filter((w) => w.taken > 0 || w.capped);
+  const rate = formatRate(al.rate);
+  // withdrawals and a payout go to the cash reserves as transfers out; anything else out is a share passing on at death
+  const deathOut = a.transfersOut - taken.reduce((t, w) => t + w.taken, 0) - (b.paidOutOnDeath ?? 0);
+  return (
+    <Card title={`${a.label} (${BOND_WRAPPER_LABELS[b.wrapper].toLowerCase()})`}>
+      <Row label="Start of year" value={money(a.opening)} />
+      {(b.paidOutOnDeath ?? 0) > 0 && <Row label="Paid out" note="after the last life assured’s death" value={`-${money(b.paidOutOnDeath!)}`} valueColor={BAD} />}
+      {taken.map((w, k) => (
+        <Row key={w.withdrawalId} label={taken.length > 1 ? `Withdrawn (${k + 1})` : 'Withdrawn'} note={w.capped ? `6 April; ${money(w.requested)} asked for, all there was` : '6 April'} value={`-${money(w.taken)}`} valueColor={BAD} />
+      ))}
+      <Row label="Growth" note={`${formatRate(b.growthRate)}${b.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
+      {a.charges > 0 && <Row label="Charges" note={`${formatRate(b.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
+      {deathOut > 0.005 && <Row label="Passes on at death" value={`-${money(deathOut)}`} valueColor={BAD} />}
+      <Row label="End of year" kind="total" value={money(a.closing)} />
+      <Row label={`${rate} allowance brought forward`} value={money(al.broughtForward)} dim />
+      {al.added > 0 && <Row label="Added" note={`${rate} of the premiums for the policy years begun`} value={`+${money(al.added)}`} dim />}
+      {al.used > 0 && <Row label="Used" value={`-${money(al.used)}`} dim />}
+      {al.excess > 0 && <Row label="Over the allowance" note="a chargeable event gain at the end of the policy year" value={money(al.excess)} valueColor={BAD} />}
+      <Row label="Carried forward" note={al.excess > 0 ? 'the count starts again after an excess' : undefined} value={money(al.carriedForward)} dim />
+      <Row label="Premiums" note={`from ${longDate(b.startDate)}; ${b.segments} segment${b.segments === 1 ? '' : 's'}`} value={money(b.premiumsPaid)} dim />
+      <Row label="Withdrawn to date" value={money(b.withdrawalsToDate)} dim />
+      <Row label="Owner" note="the lives assured" value={owners} dim />
+      <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
+        Policy year {al.policyYear}: {longDate(al.policyYearFrom)} to {longDate(al.policyYearTo)}. Each premium builds up {rate} a policy year for {al.years} years{al.toCome > 0 ? `; ${money(al.toCome)} still to come` : ''}. {b.endedOnDeath ? 'The last life assured died this year: the bond ends and is paid out next 6 April.' : 'Withdrawals go to the owners’ cash reserves.'}
       </p>
     </Card>
   );
@@ -596,10 +639,10 @@ function AtAGlance({ year, name, money }: { year: ProjectionYear; name: (id: str
   );
 }
 
-function IncomeSources({ rows, sales, cgtByPerson, basis, firstYear, money, name, avatarIndex }: {
-  rows: IncomeSourceRow[]; sales: CapitalSourceRow[]; cgtByPerson: { personId: string; c: CgtResult }[]; basis: Basis; firstYear: number; money: (v: number) => string; name: (id: string) => string; avatarIndex: (id: string) => number;
+function IncomeSources({ rows, sales, bondRows, cgtByPerson, basis, firstYear, money, name, avatarIndex }: {
+  rows: IncomeSourceRow[]; sales: CapitalSourceRow[]; bondRows: BondWithdrawalRow[]; cgtByPerson: { personId: string; c: CgtResult }[]; basis: Basis; firstYear: number; money: (v: number) => string; name: (id: string) => string; avatarIndex: (id: string) => number;
 }) {
-  if (rows.length === 0 && sales.length === 0) return <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No active income records for this tax year.</p>;
+  if (rows.length === 0 && sales.length === 0 && bondRows.length === 0) return <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No active income records for this tax year.</p>;
   const th = 'px-2 py-1.5 text-left text-[11px] font-medium';
   const td = 'px-2 py-[7px] border-b-[0.5px] border-black/6';
   return (
@@ -628,11 +671,11 @@ function IncomeSources({ rows, sales, cgtByPerson, basis, firstYear, money, name
             <td className="px-2 pt-2 text-right tabular-nums">{money(rows.reduce((t, r) => t + r.amount, 0))}</td>
             <td /><td />
           </tr>
-          {sales.length > 0 && (
+          {(sales.length > 0 || bondRows.length > 0) && (
             <>
               <tr>
                 <td className="px-2 pt-4 pb-1 text-[11px] font-medium uppercase tracking-[.05em]" style={{ color: TX.hint }} colSpan={6}>
-                  Asset sales · capital, not income
+                  {bondRows.length > 0 ? 'Asset sales and withdrawals' : 'Asset sales'} · capital, not income
                 </td>
               </tr>
               {sales.map((r) => (
@@ -645,9 +688,19 @@ function IncomeSources({ rows, sales, cgtByPerson, basis, firstYear, money, name
                   <td className={`${td} text-[11px]`} style={{ color: TX.hint }}>{capitalSourceNote(r, money)}</td>
                 </tr>
               ))}
+              {bondRows.map((r) => (
+                <tr key={r.id}>
+                  <td className={td}><span className="inline-flex items-center gap-1.5"><Avatar name={name(r.personId)} index={avatarIndex(r.personId)} />{name(r.personId)}</span></td>
+                  <td className={td}>Bond withdrawal</td>
+                  <td className={td}>{r.description}</td>
+                  <td className={`${td} text-right tabular-nums`}>{money(r.amount)}</td>
+                  <td className={td}><span className={`inline-block whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[10px] ${CAPITAL_PILL}`}>Chargeable event</span></td>
+                  <td className={`${td} text-[11px]`} style={{ color: TX.hint }}>{r.note}</td>
+                </tr>
+              ))}
               <tr className="font-semibold">
-                <td className="px-2 pt-2" colSpan={3}>Total from asset sales</td>
-                <td className="px-2 pt-2 text-right tabular-nums">{money(sales.reduce((t, r) => t + r.proceeds, 0))}</td>
+                <td className="px-2 pt-2" colSpan={3}>{bondRows.length > 0 ? 'Total from asset sales and withdrawals' : 'Total from asset sales'}</td>
+                <td className="px-2 pt-2 text-right tabular-nums">{money(sales.reduce((t, r) => t + r.proceeds, 0) + bondRows.reduce((t, r) => t + r.amount, 0))}</td>
                 <td /><td />
               </tr>
               {cgtByPerson.map(({ personId, c }) => (
@@ -667,6 +720,11 @@ function IncomeSources({ rows, sales, cgtByPerson, basis, firstYear, money, name
       {sales.length > 0 && (
         <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
           Sale proceeds go to the owners’ cash reserves. They aren’t income, so they’re not in gross income or the income tax figures. Capital gains tax is worked out on each person’s gains for the year together (see the tax card) and paid from their cash reserve; each sale’s share is shown beside it.
+        </p>
+      )}
+      {bondRows.length > 0 && (
+        <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
+          Bond withdrawals go to the owners’ cash reserves on 6 April. Within the allowance they aren’t taxed when taken; a withdrawal over it is a chargeable event gain at the end of the policy year, which is taxed as income (from FAT-95), not capital gains tax.
         </p>
       )}
       {basis === 'real' && (

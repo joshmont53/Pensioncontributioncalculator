@@ -3,7 +3,7 @@
 
 import {
   cashReserveId, deathTaxYear, project, statePensionAge, taxYearLabel, taxYearOf,
-  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type ScenarioEvent, type Contribution, type StudentLoan,
+  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type Bond, type ScenarioEvent, type Contribution, type StudentLoan,
 } from '@calc/core/cashflow';
 
 export interface ProjectionInputs {
@@ -20,6 +20,8 @@ export interface ProjectionInputs {
   properties?: Property[];
   /** General investment accounts (FAT-89); their sales are events. */
   investments?: Investment[];
+  /** Investment bonds (FAT-93); their withdrawals are events. */
+  bonds?: Bond[];
   /** Pension contributions (FAT-82). */
   contributions?: Contribution[];
   /** Student loans (FAT-86). */
@@ -32,7 +34,7 @@ export interface ProjectionInputs {
 /** The scenario's projection. */
 export function scenarioProjection(d: ProjectionInputs): Projection {
   return project(
-    { caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions, dbPensions: d.dbPensions, annuities: d.annuities ?? [], dcPensions: d.dcPensions ?? [], cashAccounts: d.cashAccounts ?? [], properties: d.properties ?? [], investments: d.investments ?? [], contributions: d.contributions ?? [], studentLoans: d.studentLoans ?? [] },
+    { caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions, dbPensions: d.dbPensions, annuities: d.annuities ?? [], dcPensions: d.dcPensions ?? [], cashAccounts: d.cashAccounts ?? [], properties: d.properties ?? [], investments: d.investments ?? [], bonds: d.bonds ?? [], contributions: d.contributions ?? [], studentLoans: d.studentLoans ?? [] },
     { id: d.scenario.id, caseId: d.scenario.caseId, isBase: d.scenario.isBase, events: (d.events ?? []).filter((e) => e.scenarioId === d.scenario.id) },
     { overrides: d.overrides },
   );
@@ -51,8 +53,13 @@ export interface ChartRow {
   gross: number;
   tax: number;
   net: number;
-  /** Proceeds of investment (FAT-89) and property (FAT-90) sales: capital, not income, so outside gross and net. */
+  /**
+   * Proceeds of investment (FAT-89) and property (FAT-90) sales and investment bond withdrawals (FAT-93): capital, not
+   * income, so outside gross and net.
+   */
   sales: number;
+  /** The part of `sales` that is investment bond withdrawals (FAT-93), for the wording. */
+  withdrawals: number;
   /** Capital gains tax on them (FAT-91), paid from the proceeds: apart from `tax`, which is on income. */
   cgt: number;
   /** For the bars: the proceeds less the CGT, and tax and NI with the CGT, so a bar is still income plus proceeds. */
@@ -70,7 +77,8 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
       .map((c) => ({ c, age: y.people.find((py) => py.personId === c.id && py.alive)?.age ?? null }))
       .filter((a) => a.age != null);
     const tax = sum((py) => py.tax);
-    const sales = sum((py) => (py.capitalGains ?? []).reduce((t, g) => t + g.proceeds, 0));
+    const withdrawals = sum((py) => (py.bondWithdrawals ?? []).reduce((t, w) => t + w.amount, 0));
+    const sales = sum((py) => (py.capitalGains ?? []).reduce((t, g) => t + g.proceeds, 0)) + withdrawals;
     const cgt = sum((py) => py.capitalGainsTax ?? 0);
     return {
       year: y.year,
@@ -81,6 +89,7 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
       tax,
       net: sum((py) => py.netIncome),
       sales,
+      withdrawals,
       cgt,
       salesAfterCgt: Math.max(0, sales - cgt),
       taxWithCgt: tax + cgt,
@@ -97,8 +106,10 @@ export interface YearSummary {
   gross: number;
   tax: number;
   net: number;
-  /** Proceeds of asset sales (capital, not income). */
+  /** Proceeds of asset sales and bond withdrawals (capital, not income). */
   sales: number;
+  /** The part of it from bond withdrawals (FAT-93). */
+  withdrawals: number;
   /** Capital gains tax on them (FAT-91). */
   cgt: number;
   /** Tax and NI as a share of gross income; null with no income. */
@@ -127,6 +138,7 @@ export function yearSummary(y: ProjectionYear, people: Pick<Person, 'id' | 'firs
     tax: row.tax,
     net: row.net,
     sales: row.sales,
+    withdrawals: row.withdrawals,
     cgt: row.cgt,
     taxRate: row.gross > 0 ? row.tax / row.gross : null,
     saved: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.contributions, 0) / k,
