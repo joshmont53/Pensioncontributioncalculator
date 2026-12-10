@@ -52,6 +52,7 @@ import { cpiDeflator, escalationFactor, incomeInYear, ratesFromConfig, type Rate
 import { onsAgeAtDeath } from '../lifeExpectancy/index.js';
 import { formatMoney } from '../money.js';
 import { giftAidCharge, giftAidYear, type GiftAidFacts, type GiftAidYear } from '../contributions/giftAid.js';
+import { lisaContributionsYear, lisaSettings, lisaWithdrawalCharge, type LisaYear } from '../contributions/lisa.js';
 import { studentLoanSettings, studentLoanText, type StudentLoanFacts, type StudentLoanIncome } from '../studentLoans/repayment.js';
 import { STUDENT_LOAN_PLAN_LABELS } from '../schemas/studentLoans.js';
 import { initialStudentLoanStates, studentLoanBalanceSettings, studentLoanBalanceText, studentLoansForYear, type StudentLoanBalanceSettings, type StudentLoanStates, type StudentLoanState } from '../studentLoans/balance.js';
@@ -213,6 +214,8 @@ interface PersonPlan {
   contributions: ContributionFacts[];
   /** Gift Aid donations (FAT-83). */
   giftAid: GiftAidFacts[];
+  /** Payments into their own Lifetime ISAs (FAT-97). */
+  lisaContributions: ContributionFacts[];
   /** Student loans (FAT-86). */
   studentLoans: StudentLoanFacts[];
 }
@@ -234,6 +237,8 @@ interface PropertyState {
 /** An investment as the projection runs: its value, base cost and owners at the end of last year, and its sales (FAT-89). */
 interface InvestmentState {
   facts: InvestmentFacts;
+  /** A Lifetime ISA's holder (FAT-97): once it has passed to someone else on their death, it's no longer a LISA, so no charge. */
+  holder: string | null;
   assetId: string;
   value: number;
   cost: number;
@@ -413,7 +418,7 @@ function plan(facts: CaseFacts, warnings: string[]): PersonPlan[] {
     const override = facts.profiles.find((pr) => pr.personId === person.id)?.ageAtDeath ?? null;
     const ons = person.dateOfBirth && person.sex ? onsAgeAtDeath(person.dateOfBirth, person.sex, c.valuationDate) : null;
     const ageAtDeath = !person.dateOfBirth ? null : override != null ? { age: override, source: 'adviser' as const } : ons ? { age: ons.ageAtDeath, source: 'ons' as const } : null;
-    return { person, ageAtDeath, spa: person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null, incomes: [], statePension: null, dbPensions: [], annuities: [], dcPensions: [], contributions: [], giftAid: [], studentLoans: [] };
+    return { person, ageAtDeath, spa: person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null, incomes: [], statePension: null, dbPensions: [], annuities: [], dcPensions: [], contributions: [], giftAid: [], lisaContributions: [], studentLoans: [] };
   });
 
   const byId = new Map(plans.map((p) => [p.person.id, p]));
@@ -484,14 +489,22 @@ function plan(facts: CaseFacts, warnings: string[]): PersonPlan[] {
     }
   }
 
-  // pension contributions (FAT-82): into a client's own projected pot; Gift Aid donations (FAT-83): a client's
+  // pension contributions (FAT-82): into a client's own projected pot; Gift Aid donations (FAT-83): a client's;
+  // Lifetime ISA payments (FAT-97): into a client's own projected LISA
   for (const c of facts.contributions ?? []) {
     const owner = byId.get(c.personId);
-    const what = c.method === 'gift_aid' ? 'A Gift Aid donation' : 'A pension contribution';
+    const what = c.method === 'gift_aid' ? 'A Gift Aid donation' : c.method === 'personal_no_relief' ? 'A Lifetime ISA contribution' : 'A pension contribution';
     if (!owner || !owner.person.isClient) {
       warnings.push(`${what} belongs to someone who isn’t a client, has died or has been archived, so it isn’t projected.`);
     } else if (c.method === 'gift_aid') {
       owner.giftAid.push(c);
+    } else if (c.method === 'personal_no_relief') {
+      const into = (facts.investments ?? []).find((i) => i.id === c.assetId);
+      if (!into || into.wrapper !== 'lisa' || into.owners.length !== 1 || into.owners[0].personId !== c.personId) {
+        warnings.push(`A Lifetime ISA contribution of ${fullName(owner.person)}’s goes into a Lifetime ISA that isn’t projected, so it’s left out.`);
+      } else {
+        owner.lisaContributions.push(c);
+      }
     } else if (!owner.dcPensions.some((d) => d.id === c.assetId)) {
       warnings.push(`A pension contribution of ${fullName(owner.person)}’s goes into a pension that isn’t projected, so it’s left out.`);
     } else {
@@ -1236,7 +1249,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         sales.push(sale);
       }
     }
-    return { facts: f, assetId: investmentAssetId(f.id), value: f.value, cost: f.baseCost, owners: f.owners.map((o) => ({ ...o })), sales };
+    return { facts: f, holder: f.wrapper === 'lisa' ? f.owners[0]?.personId ?? null : null, assetId: investmentAssetId(f.id), value: f.value, cost: f.baseCost, owners: f.owners.map((o) => ({ ...o })), sales };
   });
   for (const sale of saleFacts) {
     if (!investments.some((x) => x.facts.id === sale.investmentId)) warnings.push('An investment sale names an investment that isn’t in the case, so it isn’t used.');
@@ -1297,6 +1310,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   const rentalLosses = new Map<string, number>();
   // people already warned that their pension contributions go over the relief limit (FAT-82)
   const contributionWarned = new Set<string>();
+  /** People already warned that some Lifetime ISA payments aren’t paid in (FAT-97). */
+  const lisaWarned = new Set<string>();
   /** Each person's finance costs not yet relieved under Section 24 (ITTOIA 2005 s274AA(4)), from their profile at the start (FAT-80). */
   const section24Bf = new Map(plans.map((p) => [p.person.id, choices.facts.profiles.find((x) => x.personId === p.person.id)?.section24FinanceCostsBf ?? 0]));
   // capital losses brought forward from before the case (FAT-91), then carried year to year; they die with the person
@@ -1496,8 +1511,26 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const reinvestedIncome = new Map<string, number>();
     /** Each owner's share of this year's sales, with the gains (taxed from FAT-91). */
     const capitalGains = new Map<string, CapitalGainYear[]>();
-    /** Each owner's share of this year's ISA sales (FAT-167): tax-free, no gain. */
+    /** Each owner's share of this year's ISA sales (FAT-167): tax-free, no gain; a Lifetime ISA's with any charge (FAT-97). */
     const isaSales = new Map<string, IsaSaleShare[]>();
+    /** Each person's Lifetime ISA withdrawal charges this year (FAT-97), paid from their cash reserve. */
+    const lisaCharges = new Map<string, number>();
+    /** Each living client's Lifetime ISA payments this year (FAT-97): from their net income, at the end of the year. */
+    const lisaYears = new Map<string, LisaYear>();
+    const lisaS = lisaSettings(cfg);
+    for (const p of clients) {
+      if (p.lisaContributions.length === 0 || !isAlive(p, year)) continue;
+      const ly = lisaContributionsYear(p.lisaContributions, year, base, rates, ty.ages[p.person.id] ?? null, lisaS);
+      if (ly.payments.length === 0) continue;
+      lisaYears.set(p.person.id, { ...ly, payments: ly.payments.map((x) => ({ ...x, assetId: investmentAssetId(x.assetId) })) });
+      if (ly.warnings.length > 0) {
+        lines.push({ id: `${year}:note:${p.person.id}:lisa-not-paid-in`, category: 'note', personId: p.person.id, amount: ly.payments.reduce((t, x) => t + x.requested - x.paid, 0), label: 'Lifetime ISA payments not paid in', explanation: ly.warnings.join(' ') });
+        if (!lisaWarned.has(p.person.id)) {
+          lisaWarned.add(p.person.id);
+          warnings.push(`Some of ${fullName(p.person)}’s Lifetime ISA payments aren’t paid in from ${taxYearLabel(year)}: see that year’s notes.`);
+        }
+      }
+    }
     for (const inv of investments) {
       const f = inv.facts;
       const living = (personId: string) => { const q = clientsById.get(personId); return !!q && isAlive(q, year); };
@@ -1510,8 +1543,10 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
       const livingShare = inv.owners.filter((o) => living(o.personId)).reduce((t, o) => t + o.share, 0);
       const reinvest = f.incomeTreatment === 'reinvest';
-      // a stocks and shares ISA (FAT-167): no tax on the income, no capital gain on a sale
+      // a stocks and shares ISA (FAT-167) or Lifetime ISA (FAT-97): no tax on the income, no capital gain on a sale
       const isa = isTaxFreeWrapper(f.wrapper);
+      const lisa = f.wrapper === 'lisa';
+      const wrapperName = lisa ? 'Lifetime ISA' : 'stocks and shares ISA';
       const r = investmentYear({ value: inv.value, cost: inv.cost }, due, { growth: rate, charge, yield: f.yieldRate }, reinvest ? 0 : livingShare);
       const sold = r.sales.reduce((t, x) => t + x.sold, 0);
       const joint = inv.owners.length > 1;
@@ -1519,7 +1554,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       if (year === base) {
         lines.push({
           id: `${year}:note:investment-value:${f.id}`, category: 'note', investmentId: f.id, assetId: inv.assetId, amount: 0, label: `Investment: ${f.name}`,
-          explanation: `The value of ${formatMoney(f.value)} (${longDate(f.valueAsAt)}) is taken as the value on 6 April ${base}${isa ? '. A stocks and shares ISA: its income and sales are tax-free, so there’s no base cost.' : `, with a base cost of ${formatMoney(f.baseCost)}.`}`,
+          explanation: `The value of ${formatMoney(f.value)} (${longDate(f.valueAsAt)}) is taken as the value on 6 April ${base}${isa ? `. A ${wrapperName}: its income and sales are tax-free, so there’s no base cost.` : `, with a base cost of ${formatMoney(f.baseCost)}.`}`,
         });
       }
       // sales, each taking its share of the pool's cost
@@ -1534,7 +1569,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           lines.push({
             id: `${year}:asset:${inv.assetId}:sale:${x.saleId}`, category: 'asset', investmentId: f.id, assetId: inv.assetId, amount: x.sold, label: `Sale: ${f.name}`,
             explanation: `${formatMoney(x.sold)} sold at the start of the year${x.capped ? ` (${formatMoney(x.requested)} was asked for, but that’s all there was)` : ''}, out of ${formatMoney(valueBefore)}. `
-              + (isa ? 'Tax-free (stocks and shares ISA): no capital gain. ' : `Its cost is ${formatMoney(x.cost)}: the ${formatMoney(costBefore)} base cost × ${formatMoney(x.sold)} ÷ ${formatMoney(valueBefore)} (TCGA 1992 s42), a ${x.gain >= 0 ? 'gain' : 'loss'} of ${formatMoney(Math.abs(x.gain))}. `)
+              + (isa ? `Tax-free (${wrapperName}): no capital gain. ` : `Its cost is ${formatMoney(x.cost)}: the ${formatMoney(costBefore)} base cost × ${formatMoney(x.sold)} ÷ ${formatMoney(valueBefore)} (TCGA 1992 s42), a ${x.gain >= 0 ? 'gain' : 'loss'} of ${formatMoney(Math.abs(x.gain))}. `)
               + `The proceeds go to ${joint ? `the owners’ cash reserves by their shares (${inv.owners.map((o, k) => `${ownerNames[k]} ${percent(o.share)}`).join(', ')})` : `${ownerNames[0]}’s cash reserve`}.`,
           });
         }
@@ -1543,8 +1578,36 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         if (x.sold <= 0) continue;
         if (isa) {
           for (const o of inv.owners) {
-            saleProceeds.set(o.personId, (saleProceeds.get(o.personId) ?? 0) + x.sold * o.share);
-            isaSales.set(o.personId, [...(isaSales.get(o.personId) ?? []), { investmentId: f.id, assetId: inv.assetId, saleId: x.saleId, amount: x.sold * o.share }]);
+            const amount = x.sold * o.share;
+            saleProceeds.set(o.personId, (saleProceeds.get(o.personId) ?? 0) + amount);
+            let share: IsaSaleShare = { investmentId: f.id, assetId: inv.assetId, saleId: x.saleId, amount, charge: 0 };
+            if (lisa) {
+              // the charge (FAT-97): not once it has passed to someone else on the holder's death, when it's no longer a LISA
+              const reason = inv.sales.find((z) => z.id === x.saleId)?.params.reason ?? 'other';
+              const age = ty.ages[o.personId] ?? null;
+              const dying = timeline.finalYear[o.personId] === year;
+              const inherited = inv.holder !== o.personId;
+              const charge = inherited ? 0 : lisaWithdrawalCharge(amount, { age, reason, dying }, lisaS);
+              share = { ...share, charge, reason };
+              if (charge > 0) {
+                lisaCharges.set(o.personId, (lisaCharges.get(o.personId) ?? 0) + charge);
+                lines.push({
+                  id: `${year}:note:${o.personId}:lisa-charge:${x.saleId}`, category: 'note', personId: o.personId, investmentId: f.id, assetId: inv.assetId, amount: charge,
+                  label: `Lifetime ISA withdrawal charge: ${f.name}`,
+                  explanation: `${percent(lisaS.chargeRate)} of the ${formatMoney(amount)} withdrawn, which isn’t for a first home or terminal illness, before age ${lisaS.chargeFreeAge} (${age == null ? 'the date of birth isn’t known' : `${age} on 6 April`}). Paid from the cash reserve the proceeds went into.`, // not-config: the date in words
+                });
+              } else {
+                const why = inherited ? 'it passed on a death, so it’s no longer a Lifetime ISA'
+                  : dying ? 'the holder dies this year'
+                  : reason === 'first_home' ? 'it’s for a first home' : reason === 'terminal_illness' ? 'it’s for terminal illness'
+                  : `the holder is ${age} on 6 April, ${lisaS.chargeFreeAge} or over`;
+                lines.push({
+                  id: `${year}:note:${o.personId}:lisa-no-charge:${x.saleId}`, category: 'note', personId: o.personId, investmentId: f.id, assetId: inv.assetId, amount: 0,
+                  label: `No Lifetime ISA withdrawal charge: ${f.name}`, explanation: `No charge on the ${formatMoney(amount)} withdrawn: ${why}.`,
+                });
+              }
+            }
+            isaSales.set(o.personId, [...(isaSales.get(o.personId) ?? []), share]);
           }
           continue;
         }
@@ -1574,7 +1637,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
             amount, label: `${isa ? 'ISA income' : 'Dividends'}: ${f.name}`,
             explanation: `${percent(f.yieldRate)} yield on ${formatMoney(r.invested)}, the value on 6 April${sold > 0 ? ' after the sales' : ''}${joint ? `: ${ownerNames[k]}’s ${percent(o.share)} share of ${formatMoney(r.income)}` : ''}. `
               + (isa
-                ? `${reinvest ? 'Reinvested: it stays in the account.' : 'Paid out of the account.'} Tax-free (stocks and shares ISA).`
+                ? `${reinvest ? 'Reinvested: it stays in the account.' : 'Paid out of the account.'} Tax-free (${wrapperName}).`
                 : `${reinvest ? 'Reinvested: it stays in the account and adds to the base cost (HMRC CG57707).' : 'Paid out of the account.'} Taxed as dividends.`),
           });
         }
@@ -1596,15 +1659,30 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           explanation: isa ? 'The yield, paid out to the owner, tax-free (ISA).' : 'The yield, paid out to the owners as dividends.',
         });
       }
+      // Lifetime ISA payments and the bonus (FAT-97): in at the end of the year, so no growth on them this year
+      const pays = lisa ? [...lisaYears.values()].flatMap((ly) => ly.payments).filter((x) => x.assetId === inv.assetId && x.paid > 0) : [];
+      const paidIn = pays.reduce((t, x) => t + x.paid, 0);
+      const bonus = pays.reduce((t, x) => t + x.bonus, 0);
+      if (paidIn > 0) {
+        const holder = clientsById.get(inv.owners[0].personId)?.person;
+        lines.push({
+          id: `${year}:asset:${inv.assetId}:lisa-paid-in`, category: 'asset', personId: holder?.id, investmentId: f.id, assetId: inv.assetId, amount: paidIn, label: `Paid in: ${f.name}`,
+          explanation: `Paid in by ${holder ? fullName(holder) : 'the holder'} from their income at the end of the year, so no growth on it this year. No tax relief.`,
+        });
+        lines.push({
+          id: `${year}:asset:${inv.assetId}:lisa-bonus`, category: 'asset', investmentId: f.id, assetId: inv.assetId, amount: bonus, label: `Government bonus: ${f.name}`,
+          explanation: `${percent(lisaS.bonusRate)} of the ${formatMoney(paidIn)} paid in (on up to ${formatMoney(lisaS.limit)} a year). Added to the account; not income.`,
+        });
+      }
       investmentYears.push({
-        assetId: inv.assetId, liquid: true, opening: r.opening, growth: r.growth, charges: r.charges, contributions: 0, withdrawals: r.paidOut, transfersIn: 0, transfersOut: sold,
-        closing: r.closing, personId: joint ? undefined : inv.owners[0]?.personId, label: f.name,
+        assetId: inv.assetId, liquid: true, opening: r.opening, growth: r.growth, charges: r.charges, contributions: paidIn + bonus, withdrawals: r.paidOut, transfersIn: 0, transfersOut: sold,
+        closing: r.closing + paidIn + bonus, personId: joint ? undefined : inv.owners[0]?.personId, label: f.name,
         investment: {
           investmentId: f.id, wrapper: f.wrapper, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', chargeRate: charge, yieldRate: f.yieldRate,
           // an ISA has no base cost and its sales no gain (FAT-167): the pool arithmetic doesn't apply to it
           incomeTreatment: f.incomeTreatment, openingCost: isa ? 0 : r.openingCost, closingCost: isa ? 0 : r.closingCost,
           sales: isa ? r.sales.map((x) => ({ ...x, cost: 0, gain: 0 })) : r.sales, income: r.income, paidOut: r.paidOut,
-          reinvested: r.reinvested, owners: inv.owners.map((o) => ({ ...o })),
+          reinvested: r.reinvested, paidIn, bonus, owners: inv.owners.map((o) => ({ ...o })),
         },
       });
     }
@@ -1986,7 +2064,10 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const withGains0 = capital.gains.length > 0 ? { ...py, capitalGains: [...capital.gains] } : py;
       const bondGains = bondGainShares.get(id) ?? [];
       const isaShares = isaSales.get(id) ?? [];
-      const withIsa = isaShares.length > 0 ? { ...withGains0, isaSales: isaShares } : withGains0;
+      const withIsa0 = isaShares.length > 0 ? { ...withGains0, isaSales: isaShares } : withGains0;
+      const ly = lisaYears.get(id);
+      const lisaCharge = lisaCharges.get(id) ?? 0;
+      const withIsa = { ...withIsa0, ...(ly ? { lisaPayments: ly.payments } : {}), ...(lisaCharge > 0 ? { lisaWithdrawalCharge: lisaCharge } : {}) };
       const withShares = shares.length > 0 ? { ...withIsa, bondWithdrawals: shares } : withIsa;
       const withGains = bondGains.length > 0 ? { ...withShares, bondGains } : withShares;
       return m && taxYearOf(m.triggeredOn) <= year ? { ...withGains, mpaa: m } : withGains;
@@ -2028,14 +2109,17 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const paid = contributionsByPerson.get(p.person.id)?.clientPays ?? 0;
       // capital gains tax on this year's sales (FAT-91), paid from the reserve the proceeds went into
       const cgt = py.capitalGainsTax ?? 0;
-      const net = py.netIncome - kept - outgoings - paid - cgt;
+      // Lifetime ISA payments (FAT-97) come out of take-home pay; the withdrawal charge out of the reserve, as CGT does
+      const lisaPaid = lisaYears.get(p.person.id)?.paid ?? 0;
+      const lisaCharge = py.lisaWithdrawalCharge ?? 0;
+      const net = py.netIncome - kept - outgoings - paid - cgt - lisaPaid - lisaCharge;
       const contributions = Math.max(0, net);
       const withdrawals = Math.min(opening + proceeds, Math.max(0, -net));
       unfundedShortfall += Math.max(0, -net) - withdrawals;
       assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: proceeds, transfersOut: 0, closing: opening + proceeds + contributions - withdrawals });
       if (proceeds > 0) lines.push({ id: `${year}:asset:${assetId}:sale-proceeds`, category: 'asset', personId: p.person.id, assetId, amount: proceeds, label: 'Sale proceeds', explanation: 'From the sales of investments and property, and bond withdrawals, at the start of the year (see each one).' });
       const keptText = [interestKept > 0 ? `${formatMoney(interestKept)} of interest left in cash accounts` : '', incomeKept > 0 ? `${formatMoney(incomeKept)} of investment income reinvested` : ''].filter(Boolean).join(' and ');
-      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${outgoings > 0 ? ` and after ${formatMoney(outgoings)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''} saved in the cash reserve.` });
+      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${outgoings > 0 ? ` and after ${formatMoney(outgoings)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''}${lisaPaid > 0 ? ` and after ${formatMoney(lisaPaid)} paid into Lifetime ISAs,` : ''}${lisaCharge > 0 ? ` and after the ${formatMoney(lisaCharge)} Lifetime ISA withdrawal charge,` : ''} saved in the cash reserve.` });
       if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
     }
 
@@ -2284,9 +2368,11 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         externalIncome: sum(people, (p) => p.grossIncome) - sum([...draws.values()], (w) => w.taxFree + w.taxable) - sum([...savingsIncome.values()], (i) => i.taxable + i.taxFree + (i.dividends ?? 0) + (i.isaIncome ?? 0)),
         tax: sum(people, (p) => p.tax),
         capitalGainsTax: sum(people, (p) => p.capitalGainsTax ?? 0),
+        lisaWithdrawalCharge: sum(people, (p) => p.lisaWithdrawalCharge ?? 0),
         outgoings: sum([...giftAidByPerson.values()], (g) => g.paid),
         assetContributions: sum(assets, (a) => a.contributions),
-        externalContributions: sum([...contributionsByPerson.values()], (c) => c.fromOthers),
+        // employer and relief at source top-ups (FAT-82) and the Lifetime ISA bonus (FAT-97)
+        externalContributions: sum([...contributionsByPerson.values()], (c) => c.fromOthers) + sum([...lisaYears.values()], (l) => l.bonus),
         assetWithdrawals: sum(assets, (a) => a.withdrawals),
         newBorrowing: 0,
         unfundedShortfall,

@@ -63,7 +63,7 @@ describe('a stocks and shares ISA in the projection', () => {
     expect(yr(p, 2026).assets.find((x) => x.assetId === cashReserveId('p1'))!.transfersIn).toBeGreaterThanOrEqual(40_000);
     expect(who(p, 2026).capitalGains).toBeUndefined();
     expect(who(p, 2026).capitalGainsTax).toBeUndefined();
-    expect(who(p, 2026).isaSales).toEqual([{ investmentId: 'i', assetId: investmentAssetId('i'), saleId: 'sale-i', amount: 40_000 }]);
+    expect(who(p, 2026).isaSales).toEqual([{ investmentId: 'i', assetId: investmentAssetId('i'), saleId: 'sale-i', amount: 40_000, charge: 0 }]);
     expect(yr(p, 2026).lines.find((x) => x.id === `2026:asset:${investmentAssetId('i')}:sale:sale-i`)!.explanation).toContain('Tax-free (stocks and shares ISA): no capital gain.');
     // the same sale from a GIA (cost £60,000): £24,000 of cost, a £16,000 gain, taxed
     const g = run([account('g', 'gia', { yieldRate: 0, growthRate: 0 })], [salary(60_000)], [sale('g', 2026, { amount: 40_000 })]);

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { chartRows } from '../src/app/cashflow/projection';
 import {
-  ContributionSaveSchema, InvestmentSaleParamsSchema, InvestmentSaveSchema, lisaContributionsYear, lisaSettings, lisaWithdrawalCharge,
-  resolveYearConfig, settingNumber, type ContributionFacts, type RateLookup,
+  cashReserveId, checkInvariants, ContributionSaveSchema, formatViolations, investmentAssetId, InvestmentSaleParamsSchema, InvestmentSaveSchema,
+  lisaContributionsYear, lisaSettings, lisaWithdrawalCharge, project, resolveYearConfig, settingNumber,
+  type CaseFacts, type ContributionFacts, type InvestmentFacts, type InvestmentSaleFacts, type ProjectPerson, type Projection, type RateLookup, type ScenarioChoice,
 } from '@calc/core/cashflow';
 
 // FAT-97: Lifetime ISAs. Paid into through contributions (personal, no tax relief) with a 25% government bonus on up
@@ -121,5 +123,120 @@ describe('Lifetime ISA payments, bonus and charge', () => {
     expect(lisaWithdrawalCharge(10_000, { age: 60, reason: 'other', dying: false }, S)).toBe(0);
     expect(lisaWithdrawalCharge(10_000, { age: 45, reason: 'other', dying: true }, S)).toBe(0);
     expect(lisaWithdrawalCharge(10_000, { age: null, reason: 'other', dying: false }, S)).toBe(2_500);
+  });
+});
+
+describe('a Lifetime ISA in the projection', () => {
+  const person = (id: string, firstName: string, dateOfBirth: string): ProjectPerson => ({
+    id, firstName, lastName: 'Smith', dateOfBirth, sex: 'female', taxResidency: 'ruk', isClient: true, dateOfDeath: null, archivedAt: null,
+  });
+  const lisa = (over: Partial<InvestmentFacts> = {}): InvestmentFacts => ({
+    id: 'l', name: 'Moneybox LISA', wrapper: 'lisa', value: 10_000, valueAsAt: '2026-06-01', growthRate: 0.05, annualCharge: null,
+    baseCost: 0, yieldRate: 0, incomeTreatment: 'reinvest', owners: [{ personId: 'p1', share: 1 }], ...over,
+  });
+  const payIn = (amount: number, assetId = 'l'): ContributionFacts => ({
+    id: 'k', personId: 'p1', assetId, employmentIncomeId: null, method: 'personal_no_relief', employeeBasis: 'amount', employeeValue: amount,
+    employeeAmountIsNet: false, employerBasis: null, employerValue: null, frequency: 'annual', startTaxYear: null, endTaxYear: null,
+    escalationType: 'none', escalationRate: null,
+  });
+  const sale = (year: number, params: Partial<InvestmentSaleFacts['params']>): ScenarioChoice => ({
+    id: 'sale-l', eventType: 'investment_sale', statePensionId: null, dbPensionId: null, investmentId: 'l', triggerKind: 'tax_year', triggerValue: year,
+    params: { sell: 'amount', amount: null, endTaxYear: null, increase: 'none', increaseRate: null, ...params },
+  });
+  const run = (people: ProjectPerson[], over: Partial<CaseFacts>, events: ScenarioChoice[] = [], ageAtDeath: Record<string, number> = {}): Projection => {
+    const f: CaseFacts = {
+      caseRecord: { id: CASE, startTaxYear: 2026, valuationDate: '2026-06-01' }, people,
+      profiles: people.map((p) => ({ personId: p.id, ageAtDeath: ageAtDeath[p.id] ?? 90 })), incomes: [], ...over,
+    };
+    const p = project(f, { id: '00000000-0000-4000-8000-0000000000d1', caseId: CASE, isBase: true, events }, { overrides: [] });
+    const v = checkInvariants(p);
+    if (v.length) throw new Error(formatViolations(v));
+    return p;
+  };
+  const yr = (p: Projection, y: number) => p.years.find((x) => x.year === y)!;
+  const asset = (p: Projection, y: number, id: string) => yr(p, y).assets.find((a) => a.assetId === id)!;
+  const ann30 = person('p1', 'Ann', '1996-04-06'); // 30 on 6 April 2026
+  const ann45 = person('p1', 'Ann', '1981-04-06');
+  const ann60 = person('p1', 'Ann', '1966-04-06');
+
+  it('pays in from net income, with the bonus, at the end of the year', () => {
+    const salary = { id: 'job', personId: 'p1', incomeType: 'employment' as const, description: null, amount: 40_000, frequency: 'annual' as const, startTaxYear: null, endTaxYear: null, escalationType: 'none' as const, escalationRate: null, employment: { bonusAmount: 0 }, selfEmployment: null };
+    const without = run([ann30], { incomes: [salary], investments: [lisa()] });
+    const p = run([ann30], { incomes: [salary], investments: [lisa()], contributions: [payIn(4_000)] });
+    const a = asset(p, 2026, investmentAssetId('l'));
+    expect(a).toMatchObject({ opening: 10_000, growth: 500, contributions: 5_000, closing: 15_500 });
+    expect(a.investment).toMatchObject({ paidIn: 4_000, bonus: 1_000 });
+    const py = yr(p, 2026).people[0];
+    expect(py.lisaPayments).toEqual([{ contributionId: 'k', assetId: investmentAssetId('l'), requested: 4_000, paid: 4_000, bonus: 1_000 }]);
+    expect(py.tax).toBeCloseTo(yr(without, 2026).people[0].tax, 9); // no tax relief
+    const reserve = (x: Projection) => asset(x, 2026, cashReserveId('p1')).contributions;
+    expect(reserve(p)).toBeCloseTo(reserve(without) - 4_000, 9);
+    expect(yr(p, 2026).household.externalContributions).toBeCloseTo(1_000, 9);
+    expect(yr(p, 2026).lines.find((l) => l.id === `2026:asset:${investmentAssetId('l')}:lisa-bonus`)?.amount).toBe(1_000);
+  });
+
+  it('withdrawal before 60 for another reason is charged 25%, paid from the cash reserve', () => {
+    const p = run([ann45], { investments: [lisa({ growthRate: 0 })] }, [sale(2026, { amount: 10_000 })]);
+    const py = yr(p, 2026).people[0];
+    expect(py.isaSales).toEqual([{ investmentId: 'l', assetId: investmentAssetId('l'), saleId: 'sale-l', amount: 10_000, charge: 2_500, reason: 'other' }]);
+    expect(py.lisaWithdrawalCharge).toBe(2_500);
+    expect(py.tax).toBe(0);
+    expect(yr(p, 2026).household.lisaWithdrawalCharge).toBe(2_500);
+    expect(asset(p, 2026, cashReserveId('p1'))).toMatchObject({ transfersIn: 10_000, withdrawals: 2_500, closing: 7_500 });
+    expect(yr(p, 2026).lines.find((l) => l.id === '2026:note:p1:lisa-charge:sale-l')?.amount).toBe(2_500);
+  });
+
+  it('no charge for a first home or terminal illness, or from 60', () => {
+    for (const [who, reason] of [[ann45, 'first_home'], [ann45, 'terminal_illness'], [ann60, 'other']] as const) {
+      const py = yr(run([who], { investments: [lisa({ growthRate: 0 })] }, [sale(2026, { amount: 10_000, reason })]), 2026).people[0];
+      expect(py.isaSales?.[0]).toMatchObject({ amount: 10_000, charge: 0, reason });
+      expect(py.lisaWithdrawalCharge ?? 0).toBe(0);
+    }
+  });
+
+  it('no charge in the year of death', () => {
+    const p = run([ann45], { investments: [lisa({ growthRate: 0 })] }, [sale(2026, { amount: 10_000 })], { p1: 45 });
+    expect(yr(p, 2027)?.people[0].alive ?? false).toBe(false);
+    expect(yr(p, 2026).people[0].isaSales?.[0].charge).toBe(0);
+  });
+
+  it('once it has passed to a spouse on death, the charge no longer applies', () => {
+    const bob = { ...person('p2', 'Bob', '1986-04-06'), sex: 'male' as const };
+    const p = run([ann45, bob], { investments: [lisa({ growthRate: 0 })] }, [sale(2028, { amount: 5_000 })], { p1: 45 });
+    const py = yr(p, 2028).people.find((x) => x.personId === 'p2')!;
+    expect(py.isaSales?.[0]).toMatchObject({ amount: 5_000, charge: 0 });
+  });
+
+  it('contribution to a missing LISA is left out', () => {
+    const p = run([ann30], { investments: [], contributions: [payIn(1_000, 'gone')] });
+    expect(p.warnings).toContain('A Lifetime ISA contribution of Ann Smith’s goes into a Lifetime ISA that isn’t projected, so it’s left out.');
+    expect(yr(p, 2026).people[0].lisaPayments).toBeUndefined();
+  });
+
+  it('no payments in from 50, with a warning', () => {
+    const p = run([person('p1', 'Ann', '1976-04-06')], { investments: [lisa()], contributions: [payIn(1_000)] });
+    expect(yr(p, 2026).people[0].lisaPayments?.[0].paid).toBe(0);
+    expect(p.warnings.some((w) => w.includes('Lifetime ISA payments'))).toBe(true);
+  });
+});
+
+describe('the chart', () => {
+  it('shows ISA and Lifetime ISA withdrawals as sales, and the charge with CGT', () => {
+    const f: CaseFacts = {
+      caseRecord: { id: CASE, startTaxYear: 2026, valuationDate: '2026-06-01' },
+      people: [{ id: 'p1', firstName: 'Ann', lastName: 'Smith', dateOfBirth: '1981-04-06', sex: 'female', taxResidency: 'ruk', isClient: true, dateOfDeath: null, archivedAt: null }],
+      profiles: [{ personId: 'p1', ageAtDeath: 90 }], incomes: [],
+      investments: (['isa', 'lisa'] as const).map((w) => ({
+        id: w, name: w, wrapper: w, value: 20_000, valueAsAt: '2026-06-01', growthRate: 0, annualCharge: null, baseCost: 0, yieldRate: 0,
+        incomeTreatment: 'reinvest' as const, owners: [{ personId: 'p1', share: 1 }],
+      })),
+    };
+    const events: ScenarioChoice[] = ['isa', 'lisa'].map((id) => ({
+      id: `sale-${id}`, eventType: 'investment_sale', statePensionId: null, dbPensionId: null, investmentId: id, triggerKind: 'tax_year', triggerValue: 2026,
+      params: { sell: 'amount', amount: 10_000, endTaxYear: null, increase: 'none', increaseRate: null },
+    }));
+    const p = project(f, { id: '00000000-0000-4000-8000-0000000000d1', caseId: CASE, isBase: true, events }, { overrides: [] });
+    const [row] = chartRows(p, [{ id: 'p1', firstName: 'Ann', isClient: true }], 'nominal');
+    expect(row).toMatchObject({ sales: 20_000, cgt: 2_500, salesAfterCgt: 17_500, taxWithCgt: 2_500 });
   });
 });

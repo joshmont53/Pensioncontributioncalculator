@@ -19,6 +19,8 @@ import type { AllowanceSplit } from '../tax/stacked.js';
 import type { CgtResult, CgtSettings } from '../tax/cgt.js';
 import type { BondGainsTaxResult } from '../tax/bonds.js';
 import type { GiftAidYear } from '../contributions/giftAid.js';
+import type { LisaPayment } from '../contributions/lisa.js';
+import type { LisaWithdrawalReason } from '../schemas/scenarioEvents.js';
 import type { StudentLoanYear } from '../studentLoans/repayment.js';
 import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
@@ -47,8 +49,15 @@ export interface PersonYear {
   /** Their share of each sale this year, from an investment (FAT-89) or of a property (FAT-90), with its gain or loss. */
   /** Their share of bond withdrawals this year (FAT-93): capital, paid into their cash reserve. */
   bondWithdrawals?: BondWithdrawalShare[];
-  /** Their share of this year's sales from stocks and shares ISAs (FAT-167): capital, tax-free. */
+  /** Their share of this year's sales from stocks and shares ISAs (FAT-167) and Lifetime ISAs (FAT-97): capital, tax-free. */
   isaSales?: IsaSaleShare[];
+  /** What they paid into Lifetime ISAs this year, from their net income, and the government bonus on it (FAT-97). */
+  lisaPayments?: LisaPayment[];
+  /**
+   * The charge on this year's Lifetime ISA withdrawals (FAT-97). Kept apart from `tax`, like capital gains tax: it
+   * isn't income tax, and it's paid from the cash reserve the proceeds went into.
+   */
+  lisaWithdrawalCharge?: number;
   /** Their share of this year's investment bond chargeable event gains (FAT-94); taxed as savings income from FAT-95. */
   bondGains?: BondGainShare[];
   capitalGains?: CapitalGainYear[];
@@ -74,6 +83,10 @@ export interface IsaSaleShare {
   assetId: string;
   saleId: string;
   amount: number;
+  /** A Lifetime ISA's withdrawal charge (FAT-97), paid from the cash reserve the proceeds went into; 0 otherwise. */
+  charge: number;
+  /** A Lifetime ISA withdrawal's reason (FAT-97). */
+  reason?: LisaWithdrawalReason;
 }
 
 /** A person's share of one sale: from an investment (FAT-89) or of a property (FAT-90). */
@@ -253,6 +266,9 @@ export interface InvestmentAssetDetail {
   income: number;
   paidOut: number;
   reinvested: number;
+  /** A Lifetime ISA's (FAT-97): paid in by the owner at the end of the year, and the government bonus on it; 0 otherwise. */
+  paidIn: number;
+  bonus: number;
   /** Who owns it this year, and their shares (income, sales and gains are split the same way). */
   owners: InvestmentOwner[];
 }
@@ -312,11 +328,13 @@ export interface HouseholdYear {
   tax: number;
   /** Σ person capital gains tax (FAT-91), paid from the cash reserves. */
   capitalGainsTax: number;
+  /** Σ person Lifetime ISA withdrawal charges (FAT-97), paid from the cash reserves. */
+  lisaWithdrawalCharge: number;
   /** Spending incl. loan repayments and premiums (not contributions to assets). */
   outgoings: number;
   /** Σ asset contributions. */
   assetContributions: number;
-  /** Money into assets from outside the household (FAT-82): employer pension contributions (salary sacrifice included) and the provider's relief at source top-up. */
+  /** Money into assets from outside the household (FAT-82): employer pension contributions (salary sacrifice included), the provider's relief at source top-up and the Lifetime ISA bonus (FAT-97). */
   externalContributions: number;
   /** Σ asset withdrawals. */
   assetWithdrawals: number;

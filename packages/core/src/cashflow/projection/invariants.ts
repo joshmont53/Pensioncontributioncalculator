@@ -136,12 +136,13 @@ function checkYear(y: ProjectionYear, out: Violation[]) {
 
   const h = y.household;
   nonNegative(out, y.year, 'household', {
-    externalIncome: h.externalIncome, tax: h.tax, capitalGainsTax: h.capitalGainsTax, outgoings: h.outgoings, assetContributions: h.assetContributions,
+    externalIncome: h.externalIncome, tax: h.tax, capitalGainsTax: h.capitalGainsTax, lisaWithdrawalCharge: h.lisaWithdrawalCharge, outgoings: h.outgoings, assetContributions: h.assetContributions,
     assetWithdrawals: h.assetWithdrawals, newBorrowing: h.newBorrowing, unfundedShortfall: h.unfundedShortfall,
   });
   const totals: [string, number, number][] = [
     ['tax', h.tax, sumOf(y.people, (p) => p.tax)],
     ['capitalGainsTax', h.capitalGainsTax, sumOf(y.people, (p) => p.capitalGainsTax ?? 0)],
+    ['lisaWithdrawalCharge', h.lisaWithdrawalCharge, sumOf(y.people, (p) => p.lisaWithdrawalCharge ?? 0)],
     ['assetContributions', h.assetContributions, sumOf(y.assets, (a) => a.contributions)],
     ['assetWithdrawals', h.assetWithdrawals, sumOf(y.assets, (a) => a.withdrawals)],
     ['newBorrowing', h.newBorrowing, sumOf(y.liabilities, (l) => l.newBorrowing)],
@@ -155,12 +156,12 @@ function checkYear(y: ProjectionYear, out: Violation[]) {
   // Every pound in equals every pound out.
   // Employers' pension contributions and the provider's relief at source top-up come from outside (FAT-82).
   const sources = h.externalIncome + h.externalContributions + h.assetWithdrawals + h.newBorrowing + h.unfundedShortfall;
-  // capital gains tax (FAT-91) is paid from the cash reserves, out of what came in
-  const uses = h.tax + h.capitalGainsTax + h.outgoings + h.assetContributions;
+  // capital gains tax (FAT-91) and Lifetime ISA withdrawal charges (FAT-97) are paid from the cash reserves, out of what came in
+  const uses = h.tax + h.capitalGainsTax + h.lisaWithdrawalCharge + h.outgoings + h.assetContributions;
   if (!moneyEqual(sources, uses)) {
     out.push({
       invariant: 'cash-conserved', year: y.year,
-      message: `money in ${m(sources)} (income ${m(h.externalIncome)} + employer and top-up contributions ${m(h.externalContributions)} + withdrawals ${m(h.assetWithdrawals)} + borrowing ${m(h.newBorrowing)} + unfunded ${m(h.unfundedShortfall)}) ≠ money out ${m(uses)} (tax ${m(h.tax)} + CGT ${m(h.capitalGainsTax)} + outgoings ${m(h.outgoings)} + contributions ${m(h.assetContributions)}); difference ${m(sources - uses)}`,
+      message: `money in ${m(sources)} (income ${m(h.externalIncome)} + employer and top-up contributions ${m(h.externalContributions)} + withdrawals ${m(h.assetWithdrawals)} + borrowing ${m(h.newBorrowing)} + unfunded ${m(h.unfundedShortfall)}) ≠ money out ${m(uses)} (tax ${m(h.tax)} + CGT ${m(h.capitalGainsTax)} + LISA charges ${m(h.lisaWithdrawalCharge)} + outgoings ${m(h.outgoings)} + contributions ${m(h.assetContributions)}); difference ${m(sources - uses)}`,
     });
   }
 }

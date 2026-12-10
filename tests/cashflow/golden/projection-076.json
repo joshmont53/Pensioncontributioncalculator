@@ -1,0 +1,41 @@
+{
+  "id": "projection-076",
+  "title": "Lifetime ISA: £4,000 a year paid in from age 29 with the 25% bonus; the third year (2028/29)",
+  "phase": "3j",
+  "calculator": "projection.year",
+  "taxYear": 2028,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [{ "key": "ann", "dateOfBirth": "1996-06-15" }],
+    "incomes": [{ "person": "ann", "type": "employment", "amount": 35000 }],
+    "investments": [
+      { "id": "lisa", "wrapper": "lisa", "value": 10000, "growthRate": 0.05, "owners": [{ "person": "ann", "share": 1 }] }
+    ],
+    "contributions": [
+      { "person": "ann", "method": "personal_no_relief", "pot": "lisa", "basis": "amount", "value": 4000, "frequency": "annual" }
+    ]
+  },
+  "expected": {
+    "lisa.opening": 21275,
+    "lisa.growth": 1063.75,
+    "lisa.paidIn": 4000,
+    "lisa.bonus": 1000,
+    "lisa.closing": 27338.75,
+    "lisa.baseCost": 0,
+    "ann.lisaPaid": 4000,
+    "ann.lisaBonus": 1000,
+    "ann.lisaWithdrawalCharge": 0,
+    "ann.incomeTax": 4486,
+    "ann.nationalInsurance": 1794.4,
+    "ann.totalTax": 6280.4,
+    "ann.netIncome": 28719.6
+  },
+  "workings": [
+    "Ann is 29 on 6 April 2026 and 31 on 6 April 2028: between 18 and 50, so she can pay in each year. £4,000 a year is the limit, all of it paid in, with a 25% bonus of £1,000.",
+    "Payments and the bonus go in at the end of the year, so they don't grow that year. 2026/27: £10,000 + 5% = £10,500, + £5,000 = £15,500. 2027/28: £15,500 + 5% = £16,275, + £5,000 = £21,275.",
+    "2028/29: £21,275 + 5% (£1,063.75) = £22,338.75, + £4,000 paid in + £1,000 bonus = £27,338.75. There's no base cost.",
+    "No tax relief on the payment: income tax (£35,000 − £12,570) × 20% = £4,486; NI (£35,000 − £12,570) × 8% = £1,794.40; total £6,280.40, net income £28,719.60. The £4,000 comes out of that net income before the surplus goes to the cash reserve; the bonus isn't income."
+  ],
+  "source": "Hand calculation. Lifetime ISA (Individual Savings Account Regulations 1998, SI 1998/1870, Part 2 as amended for Lifetime ISAs; gov.uk/lifetime-isa): up to £4,000 a year paid in from 18 until 50, a 25% government bonus. Income tax 2028/29: personal allowance £12,570 and basic rate band £37,700 (frozen to 2030/31), basic rate 20%. Class 1 primary: 8% from £12,570 to £50,270. Rules agreed with the adviser for FAT-97 (10 Dec 2026): payments and bonus at the end of the year; ages on 6 April.",
+  "signedOff": null
+}

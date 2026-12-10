@@ -301,7 +301,8 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       ...c, name: c.id, valueAsAt: c.valueAsAt ?? `${start}-06-01`, owners: owners.map((o) => ({ personId: known(`Account ${c.id}`, o.person), share: o.share })),
     }));
     const contributions = v.contributions.map((c, n) => {
-      if (c.pot !== null && !dcPensions.some((d) => d.id === c.pot)) throw new Error(`Contribution ${n + 1}: no pot "${c.pot}"`);
+      // a pension pot, or (personal_no_relief, FAT-97) a Lifetime ISA
+      if (c.pot !== null && !dcPensions.some((d) => d.id === c.pot) && !v.investments.some((i) => i.id === c.pot && i.wrapper === 'lisa')) throw new Error(`Contribution ${n + 1}: no pot or Lifetime ISA "${c.pot}"`);
       if (c.employment !== null && !incomes.some((i) => i.id === c.employment)) throw new Error(`Contribution ${n + 1}: no income "${c.employment}"`);
       return {
         id: `contribution-${n + 1}`, personId: known(`Contribution ${n + 1}`, c.person), assetId: c.pot, employmentIncomeId: c.employment, method: c.method,
@@ -481,6 +482,10 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         /** Stocks and shares ISA (FAT-167): sales make no gain, the yield is tax-free income. */
         [`${k}.isaSaleProceeds`]: (p.isaSales ?? []).reduce((t, x) => t + x.amount, 0),
         [`${k}.isaIncome`]: income(k, 'isa-income'),
+        /** Lifetime ISAs (FAT-97): paid in from net income, the bonus, and the charge on withdrawals (kept apart from tax). */
+        [`${k}.lisaPaid`]: (p.lisaPayments ?? []).reduce((t, x) => t + x.paid, 0),
+        [`${k}.lisaBonus`]: (p.lisaPayments ?? []).reduce((t, x) => t + x.bonus, 0),
+        [`${k}.lisaWithdrawalCharge`]: p.lisaWithdrawalCharge ?? 0,
         [`${k}.capitalGains`]: cgt?.gains ?? 0,
         [`${k}.capitalLosses`]: cgt?.losses ?? 0,
         [`${k}.capitalLossesBroughtForwardUsed`]: cgt?.broughtForwardUsed ?? 0,
@@ -572,6 +577,9 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         [`${i.id}.growth`]: a?.growth ?? 0,
         [`${i.id}.closing`]: a?.closing ?? 0,
         [`${i.id}.baseCost`]: a?.investment?.closingCost ?? 0,
+        /** A Lifetime ISA's (FAT-97): paid in at the end of the year, and the bonus on it. */
+        [`${i.id}.paidIn`]: a?.investment?.paidIn ?? 0,
+        [`${i.id}.bonus`]: a?.investment?.bonus ?? 0,
       });
     }
     for (const pr of properties) {
@@ -606,6 +614,7 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
       });
     }
     out['household.capitalGainsTax'] = y.household.capitalGainsTax;
+    out['household.lisaWithdrawalCharge'] = y.household.lisaWithdrawalCharge;
     out['household.externalIncome'] = y.household.externalIncome;
     out['household.tax'] = y.household.tax;
     /** Spending from household cash; Gift Aid donations are part of it (FAT-83). */
