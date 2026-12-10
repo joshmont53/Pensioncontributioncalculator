@@ -73,11 +73,12 @@ import { UFPLS_PROTECTED_LUMP_SUM_LIMIT } from '../lumpSumAllowance/rules.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
 import { annuityInYear, annuityIsProjected, type AnnuityFacts } from '../annuity/income.js';
 import { dcGrowthRate, dcPotTotals, growDcPot, pensionAccessFrom, type DcPensionFacts, type DcPotParts, type PensionAccess } from '../dcPension/fund.js';
+import { dcTransfersForYear, type DcTransferFacts, type DcTransfersYear } from '../transfers/pensionTransfers.js';
 import { dcStepsForYear, isOccupationalPot, scheduleDcPlan, smallPotBlock, withdrawFromPot, type DcPlanFacts, type DcPlanSchedule, type DcWithdrawalYear } from '../dcPension/withdrawals.js';
 import {
   DC_PCLS_FRACTION, NON_OCCUPATIONAL_SMALL_POTS, SMALL_POT_TAX_FREE_FRACTION, UFPLS_TAX_FREE_FRACTION,
 } from '../dcPension/rules.js';
-import { eventParams, isBondWithdrawal, isDcWithdrawal, isInvestmentSale, isInvestmentSubscription, isPropertySale, type BondWithdrawalParams, type InvestmentSaleParams, type InvestmentSubscriptionParams, type PropertySaleParams } from '../schemas/scenarioEvents.js';
+import { eventParams, isBondWithdrawal, isDcWithdrawal, isInvestmentSale, isInvestmentSubscription, isPropertySale, isTransfer, type BondWithdrawalParams, type TransferParams, type InvestmentSaleParams, type InvestmentSubscriptionParams, type PropertySaleParams } from '../schemas/scenarioEvents.js';
 import { disposalDate, privateResidenceRelief, propertyBaseCost, propertySale, type PropertySaleFacts } from '../property/sale.js';
 import { applyScenarioChoices, type ScenarioChoice } from './choices.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
@@ -1207,6 +1208,28 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     }
     dcPlans.push({ id: e.id, dcPensionId: e.dcPensionId, startAge: e.triggerValue, sortOrder: e.sortOrder ?? 0, eventType: r.eventType, params: r.params } as DcPlanFacts);
   }
+  // the scenario's transfers between DC pensions (FAT-173): used in every scenario, the base included
+  const dcPotFacts = new Map((choices.facts.dcPensions ?? []).map((d) => [d.id, d]));
+  const transferFacts: DcTransferFacts[] = [];
+  for (const e of scenario.events ?? []) {
+    if (!isTransfer(e.eventType)) continue;
+    const r = eventParams(e);
+    if (!r.ok || !e.assetId || !e.targetAssetId || e.triggerValue == null) {
+      warnings.push(`A transfer couldn’t be read (${r.ok ? 'it has no plan or tax year' : r.reason}), so it isn’t used.`);
+      continue;
+    }
+    const source = dcPotFacts.get(e.assetId);
+    const target = dcPotFacts.get(e.targetAssetId);
+    if (!source || !target) {
+      warnings.push(`A transfer from ${source?.provider ?? 'a plan'} isn’t used: ${source ? 'its receiving plan' : 'the plan it’s from'} isn’t in this scenario.`);
+      continue;
+    }
+    if (source.personId !== target.personId) {
+      warnings.push(`The transfer from ${source.provider} to ${target.provider} isn’t used: a pension can only be transferred to another pension of the same person.`);
+      continue;
+    }
+    transferFacts.push({ id: e.id, sourceId: source.id, targetId: target.id, year: e.triggerValue, sortOrder: e.sortOrder ?? 0, params: r.params as TransferParams });
+  }
   // each person's Lump Sum Allowance (FAT-69), used up across their pensions in date order
   const accounts = new Map(plans.map((p) => {
     const pr = choices.facts.profiles.find((x) => x.personId === p.person.id);
@@ -1478,10 +1501,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   // small pot lump sums (FAT-160): non-occupational ones taken by each person, counting those before the case
   const smallPots = new Map(plans.map((p) => [p.person.id, choices.facts.profiles.find((x) => x.personId === p.person.id)?.smallPotsTaken ?? 0]));
   /** Whether a pot's small pot plan can be paid this year; if not, a warning says why and it isn't paid. Counts it if so. */
-  const smallPotAllowed = (pot: PotState, planId: string, year: number, cfg: Parameters<typeof settingNumber>[0]): boolean => {
+  const smallPotAllowed = (pot: PotState, planId: string, year: number, cfg: Parameters<typeof settingNumber>[0], value = pot.crystallised + pot.uncrystallised): boolean => {
     const plan = pot.plans.find((x) => x.plan.id === planId)!.plan;
     const what = planName(plan, fullName(pot.holder.person), pot.facts.provider);
-    const value = pot.crystallised + pot.uncrystallised;
     const personId = pot.holder.person.id;
     const occupational = isOccupationalPot(pot.facts.pensionType);
     const block = smallPotBlock(value, cfg, occupational, smallPots.get(personId)!);
@@ -1565,16 +1587,33 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
     }
 
+    // transfers between DC pensions, at the start of the year before the withdrawals (FAT-173): living holders' own pots
+    const moves: DcTransfersYear = dcTransfersForYear(year, transferFacts, pots.filter((x) => !x.inheritedFrom && isAlive(x.holder, year)).map((x) => ({
+      id: x.facts.id, assetId: x.assetId, label: x.facts.provider, personId: x.holder.person.id, opening: { crystallised: x.crystallised, uncrystallised: x.uncrystallised },
+    })));
+    warnings.push(...moves.warnings);
+    /** A pot's parts after this year's transfers. */
+    const afterTransfers = (pot: PotState) => {
+      const f = pot.inheritedFrom ? undefined : moves.flows.get(pot.facts.id);
+      return {
+        crystallised: pot.crystallised + (f ? f.in.crystallised - f.out.crystallised : 0),
+        uncrystallised: pot.uncrystallised + (f ? f.in.uncrystallised - f.out.uncrystallised : 0),
+      };
+    };
+    const feesFromCash = new Map<string, number>();
+    for (const fee of moves.fees) if (fee.fromCash > 0) feesFromCash.set(fee.personId, (feesFromCash.get(fee.personId) ?? 0) + fee.fromCash);
+
     // DC pension withdrawals, at the start of the year (FAT-68)
     const draws = new Map<string, DcWithdrawalYear>();
     const dcIncome = new Map<string, PensionIncome>();
     for (const pot of pots) {
       if (pot.inheritedFrom || pot.plans.length === 0 || !isAlive(pot.holder, year)) continue;
       const personId = pot.holder.person.id;
-      const steps = dcStepsForYear(pot.plans, year, rates).filter((step) => step.kind !== 'small_pot' || smallPotAllowed(pot, step.planId, year, cfg));
+      const now = afterTransfers(pot);
+      const steps = dcStepsForYear(pot.plans, year, rates).filter((step) => step.kind !== 'small_pot' || smallPotAllowed(pot, step.planId, year, cfg, now.crystallised + now.uncrystallised));
       if (steps.length === 0) continue;
       const account = accounts.get(personId)!;
-      const w = withdrawFromPot({ crystallised: pot.crystallised, uncrystallised: pot.uncrystallised }, steps, pot.facts.tfcRate ?? null, (due) => account.take(cfg, year, due));
+      const w = withdrawFromPot(now, steps, pot.facts.tfcRate ?? null, (due) => account.take(cfg, year, due));
       draws.set(pot.assetId, w);
       const income = dcIncome.get(personId) ?? { taxable: 0, taxFree: 0, lines: [] };
       dcIncome.set(personId, income);
@@ -2369,15 +2408,19 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const lisaCharge = py.lisaWithdrawalCharge ?? 0;
       const subscribed = (py.ventureSubscriptions ?? []).reduce((t, x) => t + x.amount, 0);
       const inflow = (py.capitalInflows ?? []).reduce((t, x) => t + x.amount, 0);
-      const net = py.netIncome + inflow - kept - outgoings - paid - cgt - lisaPaid - lisaCharge - subscribed;
+      // adviser fees on transfers paid from cash (FAT-173)
+      const fees = feesFromCash.get(p.person.id) ?? 0;
+      if (fees > 0) py.adviserFeesFromCash = fees;
+      const net = py.netIncome + inflow - kept - outgoings - fees - paid - cgt - lisaPaid - lisaCharge - subscribed;
       const contributions = Math.max(0, net);
       const withdrawals = Math.min(opening + proceeds, Math.max(0, -net));
       unfundedShortfall += Math.max(0, -net) - withdrawals;
       assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: proceeds, transfersOut: 0, closing: opening + proceeds + contributions - withdrawals });
       if (proceeds > 0) lines.push({ id: `${year}:asset:${assetId}:sale-proceeds`, category: 'asset', personId: p.person.id, assetId, amount: proceeds, label: 'Sale proceeds', explanation: 'From the sales of investments and property, and bond withdrawals, at the start of the year (see each one).' });
       const keptText = [interestKept > 0 ? `${formatMoney(interestKept)} of interest left in cash accounts` : '', incomeKept > 0 ? `${formatMoney(incomeKept)} of investment income reinvested` : ''].filter(Boolean).join(' and ');
-      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${inflow > 0 ? `, with ${formatMoney(inflow)} of gifts, inheritances and payouts received,` : ''}${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${outgoings > 0 ? ` and after ${formatMoney(outgoings)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''}${lisaPaid > 0 ? ` and after ${formatMoney(lisaPaid)} paid into Lifetime ISAs,` : ''}${lisaCharge > 0 ? ` and after the ${formatMoney(lisaCharge)} Lifetime ISA withdrawal charge,` : ''}${subscribed > 0 ? ` and after ${formatMoney(subscribed)} of VCT, EIS and SEIS subscriptions,` : ''} saved in the cash reserve.` });
+      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${inflow > 0 ? `, with ${formatMoney(inflow)} of gifts, inheritances and payouts received,` : ''}${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${outgoings > 0 ? ` and after ${formatMoney(outgoings)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''}${lisaPaid > 0 ? ` and after ${formatMoney(lisaPaid)} paid into Lifetime ISAs,` : ''}${lisaCharge > 0 ? ` and after the ${formatMoney(lisaCharge)} Lifetime ISA withdrawal charge,` : ''}${subscribed > 0 ? ` and after ${formatMoney(subscribed)} of VCT, EIS and SEIS subscriptions,` : ''}${fees > 0 ? ` and after ${formatMoney(fees)} of adviser fees,` : ''} saved in the cash reserve.` });
       if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
+      if (fees > 0) lines.push({ id: `${year}:outgoing:${p.person.id}:adviser-fees`, category: 'outgoing', personId: p.person.id, amount: fees, label: 'Adviser fees', explanation: 'Initial adviser fees on this year’s transfers, paid from cash rather than from the money moved.' });
     }
 
     // defined contribution pensions: this year's withdrawals, then growth less charges on what's left (contributions from Phase 3f)
@@ -2386,7 +2429,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const f = pot.facts;
       const rate = dcGrowthRate(f, year, rates);
       const charge = f.annualCharge ?? 0;
-      const parts: DcPotParts = growDcPot({ crystallised: pot.crystallised, uncrystallised: pot.uncrystallised }, rate, charge, draws.get(pot.assetId)?.flows);
+      const moved = pot.inheritedFrom ? undefined : moves.flows.get(f.id);
+      const drawn = draws.get(pot.assetId)?.flows ?? { withdrawals: { crystallised: 0, uncrystallised: 0 }, crystallisedInYear: 0 };
+      const parts: DcPotParts = growDcPot({ crystallised: pot.crystallised, uncrystallised: pot.uncrystallised }, rate, charge, moved ? { ...drawn, transfers: moved } : drawn);
       // contributions go in at the end of the year, uncrystallised (FAT-82); not into an inherited pot
       const paidIn = pot.inheritedFrom ? [] : (contributionsByPerson.get(pot.holder.person.id)?.contributions ?? []).filter((c) => c.assetId === f.id && c.total > 0);
       const contributed = paidIn.reduce((t, c) => t + c.total, 0);
@@ -2402,8 +2447,23 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         dcPension: {
           ...parts, dcPensionId: f.id, inheritedFrom: pot.inheritedFrom?.person.id ?? null,
           growthRate: rate, growthSource: f.growthRate == null ? 'setting' : 'own', chargeRate: charge, accessibleFrom,
+          ...(moves.entries.has(f.id) && !pot.inheritedFrom ? { transfers: moves.entries.get(f.id) } : {}),
         },
       });
+      for (const tr of pot.inheritedFrom ? [] : moves.entries.get(f.id) ?? []) {
+        const costs = [tr.exitCharge > 0 ? `a ${formatMoney(tr.exitCharge)} exit charge` : '', tr.adviserFee > 0 ? `a ${formatMoney(tr.adviserFee)} adviser fee${tr.feeFrom === 'cash' ? ' paid from cash' : ''}` : ''].filter(Boolean).join(' and ');
+        lines.push(tr.direction === 'out'
+          ? {
+            id: `${year}:asset:${pot.assetId}:transfer-out:${tr.eventId}`, category: 'asset', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: tr.gross,
+            label: `Transferred out to ${tr.otherLabel}`,
+            explanation: `${formatMoney(tr.gross)} moves to ${tr.otherLabel} at the start of the year${costs ? `, less ${costs}` : ''}: no tax, pension to pension.`,
+          }
+          : {
+            id: `${year}:asset:${pot.assetId}:transfer-in:${tr.eventId}`, category: 'asset', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: tr.arrives,
+            label: `Transferred in from ${tr.otherLabel}`,
+            explanation: `${formatMoney(tr.gross)} left ${tr.otherLabel}${costs ? `; less ${costs}` : ''}, ${formatMoney(tr.arrives)} arrives at the start of the year${tr.monthsOutOfMarket > 0 ? `, out of the market for ${tr.monthsOutOfMarket} month${tr.monthsOutOfMarket === 1 ? '' : 's'} (no growth on it for that time)` : ''}.`,
+          });
+      }
       const source = f.growthRate == null ? 'the pension fund return setting' : 'the pot’s own rate';
       if (year === base && !pot.inheritedFrom) {
         lines.push({
@@ -2411,7 +2471,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           explanation: `The fund value of ${formatMoney(f.fundValue)} (${longDate(f.valueAsAt)})${f.crystallisedValue > 0 ? `, ${formatMoney(f.crystallisedValue)} of it crystallised,` : ''} is taken as the value on 6 April ${base}.`,
         });
       }
-      const invested = t.opening - t.withdrawals;
+      const invested = t.opening - t.transfersOut + t.transfersIn - t.withdrawals;
       lines.push({
         id: `${year}:asset:${pot.assetId}:growth`, category: 'asset', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: t.growth,
         label: `Growth: ${label}`,
@@ -2637,7 +2697,10 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         capitalGainsTax: sum(people, (p) => p.capitalGainsTax ?? 0),
         lisaWithdrawalCharge: sum(people, (p) => p.lisaWithdrawalCharge ?? 0),
         ventureSubscriptions: sum(people, (p) => (p.ventureSubscriptions ?? []).reduce((t, x) => t + x.amount, 0)),
-        outgoings: sum([...giftAidByPerson.values()], (g) => g.paid),
+        outgoings: sum([...giftAidByPerson.values()], (g) => g.paid) + sum(moves.fees, (x) => x.fromCash),
+        transferCharges: sum(moves.fees, (x) => x.exitCharge),
+        adviserFees: sum(moves.fees, (x) => x.fromTransfer),
+        adviserFeesFromCash: sum(moves.fees, (x) => x.fromCash),
         assetContributions: sum(assets, (a) => a.contributions),
         // employer and relief at source top-ups (FAT-82) and the Lifetime ISA bonus (FAT-97)
         externalContributions: sum([...contributionsByPerson.values()], (c) => c.fromOthers) + sum([...lisaYears.values()], (l) => l.bonus),

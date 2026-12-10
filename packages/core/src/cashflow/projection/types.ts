@@ -1,6 +1,7 @@
 import type { StudentLoanBalanceYear } from '../studentLoans/balance.js';
 import type { VentureReliefYear, VentureScheme } from '../investments/ventureCapital.js';
 import type { MpaaStatus } from '../dcPension/mpaa.js';
+import type { DcTransferYear } from '../transfers/pensionTransfers.js';
 // The engine's output contract, version 1 (FAT-43, decision A).
 // `project(caseFacts, scenario, config)` (Phase 2) returns a Projection. The
 // year drill-down, charts, invariant checks and later the AI all read this.
@@ -62,6 +63,8 @@ export interface PersonYear {
   lisaWithdrawalCharge?: number;
   /** New VCT, EIS and SEIS subscriptions this year (FAT-98), from their net income, at the start of the year. */
   ventureSubscriptions?: VentureSubscriptionYear[];
+  /** Adviser fees on this year's transfers paid from their cash reserve (FAT-173), not from the money moved. */
+  adviserFeesFromCash?: number;
   /**
    * Gifts, inheritances and protection payouts received this year (FAT-99): capital, not income, so they're kept out of
    * `grossIncome` and tax, and paid into their cash reserve.
@@ -328,6 +331,8 @@ export interface DcPensionAssetDetail extends DcPotParts {
   chargeRate: number;
   /** The date money can first be taken (null: not in the projection); inherited pots can be drawn on at any age. */
   accessibleFrom: string | null;
+  /** This year's transfers to and from other pots (FAT-173), in order; part of `transfersIn` and `transfersOut`. */
+  transfers?: DcTransferYear[];
 }
 
 export interface LiabilityYear {
@@ -356,8 +361,14 @@ export interface HouseholdYear {
   lisaWithdrawalCharge: number;
   /** Σ new VCT, EIS and SEIS subscriptions (FAT-98), from the clients' net income: part of `assetContributions`. */
   ventureSubscriptions: number;
-  /** Spending incl. loan repayments and premiums (not contributions to assets). */
+  /** Spending incl. loan repayments and premiums (not contributions to assets); adviser fees paid from cash (FAT-173) included. */
   outgoings: number;
+  /** Exit charges on this year's transfers (FAT-173): taken from the money moved, so it leaves the household. */
+  transferCharges: number;
+  /** Adviser fees taken from the money moved on this year's transfers (FAT-173). */
+  adviserFees: number;
+  /** Adviser fees on this year's transfers paid from the cash reserves (FAT-173); part of `outgoings`. */
+  adviserFeesFromCash: number;
   /** Σ asset contributions. */
   assetContributions: number;
   /** Money into assets from outside the household (FAT-82): employer pension contributions (salary sacrifice included), the provider's relief at source top-up and the Lifetime ISA bonus (FAT-97). */
