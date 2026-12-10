@@ -428,7 +428,7 @@ function BondCard({ asset: a, name, money }: { asset: AssetYear; name: (id: stri
   return (
     <Card title={`${a.label} (${BOND_WRAPPER_LABELS[b.wrapper].toLowerCase()})`}>
       <Row label="Start of year" value={money(a.opening)} />
-      {(b.paidOutOnDeath ?? 0) > 0 && <Row label="Paid out" note="after the last life assured’s death" value={`-${money(b.paidOutOnDeath!)}`} valueColor={BAD} />}
+      {(b.paidOutOnDeath ?? 0) > 0 && <Row label="Paid out" note="to the survivor’s cash reserve, on the last life assured’s death" value={`-${money(b.paidOutOnDeath!)}`} valueColor={BAD} />}
       {taken.map((w, k) => (
         <Row
           key={w.withdrawalId}
@@ -456,7 +456,7 @@ function BondCard({ asset: a, name, money }: { asset: AssetYear; name: (id: stri
       <Row label="Withdrawn to date" value={money(b.withdrawalsToDate)} dim />
       <Row label="Owner" note="the lives assured" value={owners} dim />
       <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
-        Policy year {al.policyYear}: {longDate(al.policyYearFrom)} to {longDate(al.policyYearTo)}. Each premium builds up {rate} a policy year for {al.years} years{al.toCome > 0 ? `; ${money(al.toCome)} still to come` : ''}. {b.endedOnDeath ? 'The last life assured died this year: the bond ends and is paid out next 6 April.' : 'Withdrawals go to the owners’ cash reserves.'}
+        Policy year {al.policyYear}: {longDate(al.policyYearFrom)} to {longDate(al.policyYearTo)}. Each premium builds up {rate} a policy year for {al.years} years{al.toCome > 0 ? `; ${money(al.toCome)} still to come` : ''}. {b.endedOnDeath ? 'The last life assured died this year: the bond ends and is paid out to the surviving client’s cash reserve at the end of the year.' : 'Withdrawals go to the owners’ cash reserves.'}
       </p>
     </Card>
   );

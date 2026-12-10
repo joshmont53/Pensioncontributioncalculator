@@ -61,7 +61,7 @@ export interface PersonYear {
 export interface BondWithdrawalShare {
   bondId: string;
   assetId: string;
-  /** The withdrawal plan, or 'death' for a payout after the last owner's death. */
+  /** The withdrawal plan. */
   withdrawalId: string;
   amount: number;
 }
@@ -219,9 +219,9 @@ export interface BondAssetDetail {
   withdrawalsToDate: number;
   gainsToDate: number;
   owners: BondOwner[];
-  /** The bond ended at the end of this year: the last owner (life assured) died, and its value is paid out next 6 April. */
+  /** The bond ended at the end of this year: the last owner (life assured) died, and its value is paid to the surviving client's cash reserve then (`paidOutOnDeath`). */
   endedOnDeath?: boolean;
-  /** Paid out at the start of this year after the last owner's death last year, to the surviving client. */
+  /** Paid to the surviving client's cash reserve at the end of this year, on the last owner's death. */
   paidOutOnDeath?: number;
 }
 

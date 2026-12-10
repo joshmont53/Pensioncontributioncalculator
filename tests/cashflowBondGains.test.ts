@@ -193,11 +193,12 @@ describe('in the projection', () => {
   });
 
   it('the last life assured’s death: the deceased’s gain in their final year, on the value then', () => {
-    // Ann owns it alone and dies in 2027/28; Bob isn’t a life assured: the bond ends and its value goes to him on 6 April 2028
+    // Ann owns it alone and dies in 2027/28; Bob isn’t a life assured: the bond ends and its value goes to him at the end of that year
     const f = facts([makeBond('b', { growthRate: 0.1 })], { people: [ann, bob], profiles: [{ personId: 'p1', ageAtDeath: 67 }, { personId: 'p2', ageAtDeath: 90 }] });
     const p = run(f);
     const end = asset(p, 2027)!;
-    expect(end.closing).toBeCloseTo(181_500, 6);
+    expect(end.bond!.paidOutOnDeath).toBeCloseTo(181_500, 6);
+    expect(end.closing).toBe(0);
     const e = end.bond!.events;
     expect(e).toHaveLength(1);
     // £181,500 + £20,000 − £100,000 = £101,500
@@ -205,9 +206,9 @@ describe('in the projection', () => {
     expect(e[0].gain).toBeCloseTo(101_500, 6);
     expect(who(p, 2027, 'p1').bondGains![0].gain).toBeCloseTo(101_500, 6);
     expect(who(p, 2027, 'p2').bondGains).toBeUndefined();
-    // the payout next year is capital to Bob, with no second gain
-    expect(asset(p, 2028)!.bond!.events).toEqual([]);
-    expect(who(p, 2028, 'p2').bondGains).toBeUndefined();
+    // the gain, its tax and the payout are all in 2027/28; nothing after
+    expect(who(p, 2027, 'p1').taxDetail!.bondGains!.gains).toBeCloseTo(101_500, 6);
+    expect(asset(p, 2028)).toBeUndefined();
   });
 
   it('no gain when the first of two owners dies: the survivor carries on', () => {

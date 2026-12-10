@@ -251,8 +251,6 @@ interface BondState {
   withdrawals: BondWithdrawalFacts[];
   /** The segments still held, their premiums and their share of all the segments bought (FAT-94). */
   seg: BondSegmentState;
-  /** The last owner has died: the value is paid out to this person (the surviving client) at the start of the next year. */
-  payTo: string | null;
   ended: boolean;
 }
 
@@ -1281,7 +1279,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     return {
       facts: f, assetId: bondAssetId(f.id), value: f.value, owners: f.owners.map((o) => ({ ...o })), withdrawals,
       allowance: { available: allowance.amount, asAt: f.valueAsAt, withdrawalsToDate: f.withdrawalsToDate, gainsTaxed: f.gainsTaxed },
-      seg: { segments: f.premiums.reduce((t, p) => t + p.segments, 0), premiums: f.premiums.reduce((t, p) => t + p.amount, 0), share: 1 }, payTo: null, ended: false,
+      seg: { segments: f.premiums.reduce((t, p) => t + p.segments, 0), premiums: f.premiums.reduce((t, p) => t + p.amount, 0), share: 1 }, ended: false,
     };
   });
   for (const w of withdrawalFacts) {
@@ -1599,7 +1597,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const bondGainShares = new Map<string, BondGainShare[]>();
     const allowanceSettings = { rate: settingNumber(cfg, 'bonds.allowanceRate'), years: settingNumber(cfg, 'bonds.allowanceYears') };
     for (const bd of bonds) {
-      if (bd.ended && bd.payTo == null) continue;
+      if (bd.ended) continue;
       const f = bd.facts;
       const living = (personId: string) => { const q = clientsById.get(personId); return !!q && isAlive(q, year); };
       const label = `${f.name}`;
@@ -1609,30 +1607,6 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         saleProceeds.set(personId, (saleProceeds.get(personId) ?? 0) + share.amount);
         bondShares.set(personId, [...(bondShares.get(personId) ?? []), share]);
       };
-      if (bd.ended) {
-        // the last owner died last year: the bond's value is paid to the surviving client now
-        const paid = bd.value;
-        if (paid > 0 && bd.payTo && living(bd.payTo)) {
-          addShare(bd.payTo, { bondId: f.id, assetId: bd.assetId, withdrawalId: 'death', amount: paid });
-          lines.push({
-            id: `${year}:asset:${bd.assetId}:paid-out-on-death`, category: 'asset', personId: bd.payTo, bondId: f.id, assetId: bd.assetId, amount: paid, label: `Paid out: ${label}`,
-            explanation: `The ${wrapperName} ended on the death of its last owner (the lives assured are the owners); its value of ${formatMoney(paid)} is paid to ${fullName(clientsById.get(bd.payTo)!.person)}’s cash reserve. The gain on it was the deceased’s, last year.`,
-          });
-        }
-        bondYears.push({
-          assetId: bd.assetId, liquid: true, opening: bd.value, growth: 0, charges: 0, contributions: 0, withdrawals: 0, transfersIn: 0, transfersOut: paid, closing: 0, label,
-          bond: {
-            bondId: f.id, wrapper: f.wrapper, growthRate: 0, rateSource: f.growthRate == null ? 'setting' : 'own', chargeRate: f.annualCharge ?? 0, startDate: start,
-            premiumsPaid: bd.seg.premiums, segments: bd.seg.segments, withdrawals: [],
-            allowance: { policyYear: 0, policyYearFrom: start, policyYearTo: start, broughtForward: 0, added: 0, available: 0, used: 0, excess: 0, carriedForward: 0, toCome: 0, surrendered: 0, rate: allowanceSettings.rate, years: allowanceSettings.years },
-            events: [], segmentsBought: f.premiums.reduce((t, p) => t + p.segments, 0),
-            withdrawalsToDate: bd.allowance.withdrawalsToDate, gainsToDate: bd.allowance.gainsTaxed, owners: bd.owners.map((o) => ({ ...o })), paidOutOnDeath: paid,
-          },
-        });
-        bd.payTo = null;
-        bd.value = 0;
-        continue;
-      }
       const rate = f.growthRate ?? rates('economic.investmentReturn', year);
       const charge = f.annualCharge ?? 0;
       let due = bd.withdrawals.length > 0 ? bondWithdrawalsDue(bd.withdrawals, year, bd.seg.premiums, rates) : [];
@@ -2195,7 +2169,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
     }
     // investment bonds (FAT-93): next year's value; the owners are the lives assured, so on a death the share passes to the
-    // other owners still living, and the bond ends on the last owner's death (paid out to the surviving client next year)
+    // other owners still living, and the bond ends on the last owner's death (paid out to the surviving client then)
     for (const bd of bonds) {
       if (bd.ended) continue;
       const y = bondYears.find((a) => a.assetId === bd.assetId)!;
@@ -2214,16 +2188,24 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           });
           continue;
         }
-        // no owner left: the bond ends (a chargeable event; its gain is recorded with this year's), paid out to the surviving client
+        // no owner left: the bond ends (a chargeable event; its gain is recorded with this year's) and is paid out to the
+        // surviving client's cash reserve at the end of the year, as the other assets pass on a death
         const survivor = clients.find((x) => x !== p && isAlive(x, year + 1)) ?? null;
+        const reserve = survivor && assets.find((a) => a.assetId === cashReserveId(survivor.person.id));
         bd.ended = true;
-        bd.payTo = survivor?.person.id ?? null;
         y.bond!.endedOnDeath = true;
+        if (reserve && bd.value > 0) {
+          y.transfersOut += bd.value;
+          y.closing -= bd.value;
+          y.bond!.paidOutOnDeath = bd.value;
+          reserve.transfersIn += bd.value;
+          reserve.closing += bd.value;
+        }
         lines.push({
           id: `${year}:asset:${bd.assetId}:ends-on-death:${p.person.id}`, category: 'asset', personId: p.person.id, bondId: bd.facts.id, assetId: bd.assetId, amount: bd.value,
           label: `${bd.facts.name} ends on ${fullName(p.person)}’s death`,
           explanation: `The lives assured are the owners, and ${fullName(p.person)} was the last: the bond ends, worth ${formatMoney(bd.value)}`
-            + `${survivor ? `, paid to ${fullName(survivor.person)}’s cash reserve at the start of next year` : ''}. Its chargeable event gain is in this year’s; estate rules and inheritance tax come with Phase 8.`,
+            + `${reserve ? `, paid to ${fullName(survivor!.person)}’s cash reserve at the end of the year` : ''}. Its chargeable event gain is ${fullName(p.person)}’s, taxed this year; estate rules and inheritance tax come with Phase 8.`,
         });
       }
     }

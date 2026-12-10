@@ -242,17 +242,19 @@ describe('in the projection', () => {
     expect(asset(p, 2028, 'j')!.closing).toBeGreaterThan(0);
   });
 
-  it('the bond ends on the last owner’s death and its value goes to the surviving client', () => {
-    // Ann owns it alone and dies in 2027/28; Bob isn’t a life assured, so the bond ends and he gets its value on 6 April 2028
+  it('the bond ends on the last owner’s death and its value goes to the surviving client, the same year', () => {
+    // Ann owns it alone and dies in 2027/28; Bob isn’t a life assured, so the bond ends and its value goes to his cash
+    // reserve at the end of that year, as her other assets pass
     const f = facts([makeBond('b', { growthRate: 0.05 })], { people: [ann, bob], profiles: [{ personId: 'p1', ageAtDeath: 67 }, { personId: 'p2', ageAtDeath: 90 }] });
     const p = run(f);
     const end = asset(p, 2027, 'b')!;
     expect(end.bond!.endedOnDeath).toBe(true);
-    expect(end.closing).toBeCloseTo(110_250, 6);
-    expect(asset(p, 2028, 'b')).toMatchObject({ opening: end.closing, transfersOut: end.closing, closing: 0 });
-    expect(reserve(p, 2028, 'p2').transfersIn).toBeCloseTo(110_250, 6);
-    expect(who(p, 2028, 'p2').bondWithdrawals).toEqual([{ bondId: 'b', assetId: bondAssetId('b'), withdrawalId: 'death', amount: end.closing }]);
-    expect(asset(p, 2029, 'b')).toBeUndefined();
+    expect(end.bond!.paidOutOnDeath).toBeCloseTo(110_250, 6);
+    expect(end).toMatchObject({ closing: 0 });
+    expect(end.transfersOut).toBeCloseTo(110_250, 6);
+    expect(reserve(p, 2027, 'p2').transfersIn).toBeGreaterThanOrEqual(110_250 - 1e-6);
+    expect(who(p, 2027, 'p2').bondWithdrawals).toBeUndefined(); // a transfer on death, not a withdrawal
+    expect(asset(p, 2028, 'b')).toBeUndefined();
   });
 
   it('warns when a withdrawal asks for more than there is, and takes what’s left', () => {

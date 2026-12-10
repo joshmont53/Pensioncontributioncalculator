@@ -251,8 +251,7 @@ export function bondWithdrawalRows(year: ProjectionYear, money: (v: number) => s
     // their share of the gains on this bond this year (FAT-94)
     const gains = (py.bondGains ?? []).filter((g) => g.bondId === w.bondId).reduce((t, g) => t + g.gain, 0);
     const method = b?.withdrawals.find((x) => x.withdrawalId === w.withdrawalId)?.method;
-    const note = w.withdrawalId === 'death' ? 'Paid out after the last life assured’s death; the gain was theirs, in the year they died'
-      : method === 'all' || method === 'segments'
+    const note = method === 'all' || method === 'segments'
         ? `${method === 'all' ? 'The bond surrendered' : 'Whole segments cashed in'}: a chargeable event gain of ${money(gains)} for them, taxed as income (see Total tax liability)`
         : b && b.allowance.excess > 0 ? `${money(b.allowance.excess)} over the ${rate} allowance: a chargeable event gain of ${money(gains)} for them, taxed as income (see Total tax liability)`
           : `Within the ${rate} allowance: no tax now`;
