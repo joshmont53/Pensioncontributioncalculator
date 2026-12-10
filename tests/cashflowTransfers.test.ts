@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cashReserveId, checkInvariants, DcPensionSaveSchema, dcPensionAssetId, eventParams, formatViolations, project, ScenarioEventSaveSchema, transferCosts,
-  type AssetYear, type CaseFacts, type DcPensionFacts, type ProjectPerson, type Projection, type ScenarioChoice,
+  type AssetYear, type CaseFacts, type ContributionFacts, type DcPensionFacts, type ProjectPerson, type Projection, type ScenarioChoice,
 } from '@calc/core/cashflow';
 import { fakeRepository, makeCase, makeClient, makeDcPension, makePerson, makeScenario, makeScenarioEvent } from './cashflow/fakeRepository';
 
@@ -192,5 +192,119 @@ describe('moving money', () => {
     expect(m27.growth).toBeCloseTo(invested * 0.05, 6);
     expect(m27.charges).toBeCloseTo(invested * 1.05 * 0.005, 6);
     expect(old27.closing).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The engine (FAT-173 Task 3): what a transfer stops, redirects and loses
+
+const drawdown = (potId: string, age: number): ScenarioChoice => ({
+  id: `d${++seq}`, eventType: 'dc_drawdown', statePensionId: null, dbPensionId: null, dcPensionId: potId, triggerKind: 'age', triggerValue: age, sortOrder: 0,
+  params: { crystallise: 'all', crystalliseAmount: null, annualIncome: 5_000, endAge: null, increase: 'none', increaseRate: null },
+});
+const tfcOnly = (potId: string, age: number): ScenarioChoice => ({
+  id: `f${++seq}`, eventType: 'dc_tfc_only', statePensionId: null, dbPensionId: null, dcPensionId: potId, triggerKind: 'age', triggerValue: age, sortOrder: 0,
+  params: { crystallise: 'all', crystalliseAmount: null },
+});
+const paidIn = (assetId: string): ContributionFacts => ({
+  id: `c${++seq}`, personId: 'p1', assetId, employmentIncomeId: null, method: 'relief_at_source', employeeBasis: 'amount', employeeValue: 4_000, employeeAmountIsNet: true,
+  employerBasis: null, employerValue: null, frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'none', escalationRate: null,
+});
+const contributed = (p: Projection, year: number, id: string) => potYear(p, year, id)?.contributions ?? 0;
+const LOSES_TFC = 'Ann Smith’s transfer from old to sipp in 2026/27 loses its protected tax-free cash of 40%: the money moved gets the standard 25%.';
+const LOSES_AGE = 'Ann Smith’s transfer from old to sipp in 2026/27 loses its protected pension age of 55.';
+
+describe('what a transfer stops and loses', () => {
+  it('stops the source’s withdrawal plans after a full transfer, with a note', () => {
+    const p = run(facts([pot('old'), newPlan('sipp')]), [drawdown('old', 60), transfer('old', 'sipp', 2028, { amount: 'all' })]);
+    expect(potYear(p, 2027, 'old').withdrawals).toBeGreaterThan(0);
+    expect(potYear(p, 2028, 'old').withdrawals).toBe(0);
+    expect(potYear(p, 2029, 'old')?.withdrawals ?? 0).toBe(0);
+    const note = yr(p, 2028).lines.find((l) => l.label === 'Withdrawals stop');
+    expect(note?.explanation).toBe('old’s withdrawal plans stop: everything was transferred to sipp in 2028/29.');
+  });
+
+  it('a part transfer leaves the plans running', () => {
+    const p = run(facts([pot('old'), newPlan('sipp')]), [drawdown('old', 60), transfer('old', 'sipp', 2028, { amount: 20_000 })]);
+    expect(potYear(p, 2028, 'old').withdrawals).toBeGreaterThan(0);
+  });
+
+  it('contributions follow the money after a full transfer, unless told not to', () => {
+    const on = run(facts([pot('old'), newPlan('sipp')], { contributions: [paidIn('old')] }), [transfer('old', 'sipp', 2027, { amount: 'all' })]);
+    expect(contributed(on, 2026, 'old')).toBeGreaterThan(0);
+    expect(contributed(on, 2027, 'old')).toBe(0);
+    expect(contributed(on, 2027, 'sipp')).toBeCloseTo(contributed(on, 2026, 'old'), 6);
+    expect(potYear(on, 2027, 'old').closing).toBe(0);
+    const off = run(facts([pot('old'), newPlan('sipp')], { contributions: [paidIn('old')] }), [transfer('old', 'sipp', 2027, { amount: 'all', redirectContributions: false })]);
+    expect(contributed(off, 2027, 'old')).toBeGreaterThan(0);
+    expect(contributed(off, 2027, 'sipp')).toBe(0);
+  });
+
+  it('a chain of full transfers sends the first pot’s contributions to the last', () => {
+    const p = run(facts([pot('a'), pot('b'), newPlan('c')], { contributions: [paidIn('a')] }), [
+      transfer('a', 'b', 2027, { amount: 'all' }), transfer('b', 'c', 2028, { amount: 'all' }),
+    ]);
+    expect(contributed(p, 2027, 'b')).toBeGreaterThan(0);
+    expect(contributed(p, 2028, 'b')).toBe(0);
+    expect(contributed(p, 2028, 'c')).toBeGreaterThan(0);
+  });
+
+  it('protected tax-free cash and a protected pension age are lost on an ordinary transfer', () => {
+    const p = run(facts([pot('old', { tfcRate: 0.4, protectedPensionAge: 55 }), pot('sipp', { fundValue: 0 })]), [
+      transfer('old', 'sipp', 2026, { amount: 'all' }), tfcOnly('sipp', 60),
+    ]);
+    expect(p.warnings).toContain(LOSES_TFC);
+    expect(p.warnings).toContain(LOSES_AGE);
+    expect(potYear(p, 2026, 'sipp').withdrawals).toBeCloseTo(25_000, 6);
+  });
+
+  it('a block transfer into a new plan with no other money in keeps them', () => {
+    const p = run(facts([pot('old', { tfcRate: 0.4, protectedPensionAge: 55 }), newPlan('sipp')]), [
+      transfer('old', 'sipp', 2026, { amount: 'all', blockTransfer: true }), tfcOnly('sipp', 60),
+    ]);
+    expect(p.warnings).not.toContain(LOSES_TFC);
+    expect(p.warnings).not.toContain(LOSES_AGE);
+    expect(potYear(p, 2026, 'sipp').withdrawals).toBeCloseTo(40_000, 6);
+    expect(potYear(p, 2026, 'sipp').dcPension!.transfers![0].block).toBe(true);
+  });
+
+  it('a block transfer keeps the protected pension age: the new plan can be drawn on from 55', () => {
+    const bea: ProjectPerson = { ...annP, dateOfBirth: '1975-06-15' };
+    const block = run(facts([pot('old', { protectedPensionAge: 55 }), newPlan('sipp')], { people: [bea] }), [transfer('old', 'sipp', 2026, { amount: 'all', blockTransfer: true })]);
+    const plain = run(facts([pot('old', { protectedPensionAge: 55 }), newPlan('sipp')], { people: [bea] }), [transfer('old', 'sipp', 2026, { amount: 'all' })]);
+    const from = (p: Projection, id: string) => potYear(p, 2026, id).dcPension!.accessibleFrom;
+    expect(from(block, 'sipp')).toBe(from(block, 'old'));
+    expect(from(plain, 'sipp')).not.toBe(from(plain, 'old'));
+  });
+
+  it('a block transfer into a plan with other money transferred in is an ordinary one', () => {
+    const p = run(facts([pot('old', { tfcRate: 0.4 }), pot('other'), newPlan('sipp')]), [
+      transfer('old', 'sipp', 2026, { amount: 'all', blockTransfer: true }), transfer('other', 'sipp', 2027, { amount: 'all' }),
+    ]);
+    expect(p.warnings).toContain('The transfer from old to sipp is marked as a block transfer, but sipp has other money transferred in: it’s treated as an ordinary transfer.');
+    expect(p.warnings).toContain(LOSES_TFC);
+  });
+
+  it('a guaranteed annuity rate is always lost', () => {
+    const p = run(facts([pot('old', { hasGuaranteedAnnuityRate: true }), newPlan('sipp')]), [transfer('old', 'sipp', 2026, { amount: 'all', blockTransfer: true })]);
+    expect(p.warnings).toContain('Ann Smith’s transfer from old to sipp in 2026/27 loses the guaranteed annuity rate on old.');
+  });
+
+  it('money into a pot with its own protection gets it too, with a warning', () => {
+    const p = run(facts([pot('old'), pot('main', { tfcRate: 0.3 })]), [transfer('old', 'main', 2026, { amount: 'all' })]);
+    expect(p.warnings).toContain('main has its own protected tax-free cash or pension age: the projection applies it to the money transferred in from old too, which may overstate it.');
+  });
+
+  it('an inherited pot isn’t transferred', () => {
+    const bob: ProjectPerson = { ...annP, id: 'p2', firstName: 'Bob', dateOfBirth: '1964-01-01', sex: 'male' };
+    const f = facts([pot('old'), newPlan('sipp')], { people: [annP, bob], profiles: [{ personId: 'p1', ageAtDeath: 64 }, { personId: 'p2', ageAtDeath: 90 }] });
+    const p = run(f, [transfer('old', 'sipp', 2031, { amount: 'all' })]);
+    expect(p.warnings).toContain('A transfer from old in 2031/32 isn’t used: inherited pensions can’t be transferred yet.');
+    expect(yr(p, 2031).assets.every((a) => a.transfersIn === 0)).toBe(true);
+  });
+
+  it('a plan outside this scenario: a warning, not a crash', () => {
+    const p = run(facts([pot('old')]), [transfer('old', 'elsewhere', 2026, { amount: 'all' })]);
+    expect(p.warnings).toContain('A transfer from old isn’t used: its receiving plan isn’t in this scenario.');
   });
 });

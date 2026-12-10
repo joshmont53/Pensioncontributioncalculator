@@ -73,7 +73,7 @@ import { UFPLS_PROTECTED_LUMP_SUM_LIMIT } from '../lumpSumAllowance/rules.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
 import { annuityInYear, annuityIsProjected, type AnnuityFacts } from '../annuity/income.js';
 import { dcGrowthRate, dcPotTotals, growDcPot, pensionAccessFrom, type DcPensionFacts, type DcPotParts, type PensionAccess } from '../dcPension/fund.js';
-import { dcTransfersForYear, type DcTransferFacts, type DcTransfersYear } from '../transfers/pensionTransfers.js';
+import { dcTransfersForYear, redirectedPot, transferChecks, type DcTransferFacts, type DcTransfersYear } from '../transfers/pensionTransfers.js';
 import { dcStepsForYear, isOccupationalPot, scheduleDcPlan, smallPotBlock, withdrawFromPot, type DcPlanFacts, type DcPlanSchedule, type DcWithdrawalYear } from '../dcPension/withdrawals.js';
 import {
   DC_PCLS_FRACTION, NON_OCCUPATIONAL_SMALL_POTS, SMALL_POT_TAX_FREE_FRACTION, UFPLS_TAX_FREE_FRACTION,
@@ -1230,6 +1230,21 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     }
     transferFacts.push({ id: e.id, sourceId: source.id, targetId: target.id, year: e.triggerValue, sortOrder: e.sortOrder ?? 0, params: r.params as TransferParams });
   }
+  // what each transfer keeps and loses: a valid block transfer passes the source's protections to the receiver
+  const blockFrom = new Map<string, DcPensionFacts>();
+  for (const t of transferFacts) {
+    const source = dcPotFacts.get(t.sourceId)!;
+    const target = dcPotFacts.get(t.targetId)!;
+    const holder = plans.find((p) => p.person.id === source.personId);
+    const c = transferChecks(t, source, target, transferFacts, holder ? fullName(holder.person) : 'The client');
+    warnings.push(...c.warnings);
+    t.block = c.block;
+    if (c.block) blockFrom.set(target.id, source);
+  }
+  // contributions to a pot fully transferred out follow the money, from the transfer's year
+  const redirects = transferFacts
+    .filter((t) => t.params.amount === 'all' && t.params.redirectContributions)
+    .map((t) => ({ from: t.sourceId, to: t.targetId, year: t.year }));
   // each person's Lump Sum Allowance (FAT-69), used up across their pensions in date order
   const accounts = new Map(plans.map((p) => {
     const pr = choices.facts.profiles.find((x) => x.personId === p.person.id);
@@ -1239,7 +1254,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       protectedAmount: pr?.protectedAmount ?? n.protectedAmount, protectedLsa: pr?.protectedLsa ?? n.protectedLsa, protectedLsdba: pr?.protectedLsdba ?? n.protectedLsdba,
     })];
   }));
-  let pots: PotState[] = clients.flatMap((p) => p.dcPensions.map((facts): PotState => {
+  let pots: PotState[] = clients.flatMap((p) => p.dcPensions.map((own): PotState => {
+    const blockSource = blockFrom.get(own.id);
+    const facts = blockSource ? { ...own, tfcRate: blockSource.tfcRate, protectedPensionAge: blockSource.protectedPensionAge } : own;
     const access: PensionAccess = p.person.dateOfBirth
       ? pensionAccessFrom(p.person.dateOfBirth, facts.protectedPensionAge, minimumPensionAge, base, end)
       : { from: null, age: null, protected: facts.protectedPensionAge != null };
@@ -1588,10 +1605,28 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     }
 
     // transfers between DC pensions, at the start of the year before the withdrawals (FAT-173): living holders' own pots
-    const moves: DcTransfersYear = dcTransfersForYear(year, transferFacts, pots.filter((x) => !x.inheritedFrom && isAlive(x.holder, year)).map((x) => ({
+    const movable = pots.filter((x) => !x.inheritedFrom && isAlive(x.holder, year));
+    const movableIds = new Set(movable.map((x) => x.facts.id));
+    const yearTransfers = transferFacts.filter((t) => {
+      if (t.year !== year || (movableIds.has(t.sourceId) && movableIds.has(t.targetId))) return true;
+      warnings.push(`A transfer from ${dcPotFacts.get(t.sourceId)!.provider} in ${taxYearLabel(year)} isn’t used: inherited pensions can’t be transferred yet.`);
+      return false;
+    });
+    const moves: DcTransfersYear = dcTransfersForYear(year, yearTransfers, movable.map((x) => ({
       id: x.facts.id, assetId: x.assetId, label: x.facts.provider, personId: x.holder.person.id, opening: { crystallised: x.crystallised, uncrystallised: x.uncrystallised },
     })));
     warnings.push(...moves.warnings);
+    // a pot transferred out in full: its withdrawal plans stop
+    for (const t of yearTransfers) {
+      if (t.year !== year || t.params.amount !== 'all' || !(moves.entries.get(t.sourceId) ?? []).some((e) => e.eventId === t.id && e.direction === 'out')) continue;
+      const pot = movable.find((x) => x.facts.id === t.sourceId)!;
+      if (pot.plans.length === 0) continue;
+      pot.plans = [];
+      lines.push({
+        id: `${year}:note:${pot.holder.person.id}:transfer-stop:${t.id}`, category: 'note', personId: pot.holder.person.id, dcPensionId: pot.facts.id, amount: 0, label: 'Withdrawals stop',
+        explanation: `${pot.facts.provider}’s withdrawal plans stop: everything was transferred to ${dcPotFacts.get(t.targetId)!.provider} in ${taxYearLabel(year)}.`,
+      });
+    }
     /** A pot's parts after this year's transfers. */
     const afterTransfers = (pot: PotState) => {
       const f = pot.inheritedFrom ? undefined : moves.flows.get(pot.facts.id);
@@ -2433,7 +2468,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const drawn = draws.get(pot.assetId)?.flows ?? { withdrawals: { crystallised: 0, uncrystallised: 0 }, crystallisedInYear: 0 };
       const parts: DcPotParts = growDcPot({ crystallised: pot.crystallised, uncrystallised: pot.uncrystallised }, rate, charge, moved ? { ...drawn, transfers: moved } : drawn);
       // contributions go in at the end of the year, uncrystallised (FAT-82); not into an inherited pot
-      const paidIn = pot.inheritedFrom ? [] : (contributionsByPerson.get(pot.holder.person.id)?.contributions ?? []).filter((c) => c.assetId === f.id && c.total > 0);
+      const paidIn = pot.inheritedFrom ? [] : (contributionsByPerson.get(pot.holder.person.id)?.contributions ?? []).filter((c) => c.assetId != null && redirectedPot(c.assetId, year, redirects) === f.id && c.total > 0);
       const contributed = paidIn.reduce((t, c) => t + c.total, 0);
       parts.uncrystallised.contributions += contributed;
       parts.uncrystallised.closing += contributed;

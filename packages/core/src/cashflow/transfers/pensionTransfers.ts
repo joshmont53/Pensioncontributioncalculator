@@ -7,6 +7,8 @@
 // the crystallised and uncrystallised parts kept apart. An exit charge and an adviser fee taken from the transfer
 // leave the money; a fee paid from cash comes off the holder's cash reserve.
 
+import type { DcPensionFacts } from '../dcPension/fund.js';
+import { DC_PCLS_FRACTION } from '../dcPension/rules.js';
 import { formatMoney } from '../money.js';
 import type { TransferParams } from '../schemas/scenarioEvents.js';
 import { taxYearLabel } from '../taxYear.js';
@@ -23,6 +25,8 @@ export interface DcTransferFacts {
   year: number;
   sortOrder: number;
   params: TransferParams;
+  /** A block transfer the projection accepts (see `transferChecks`): the receiver keeps the source's protections. */
+  block?: boolean;
 }
 
 /** What a transfer did to one pot in a year: money out to another pot, or in from one. */
@@ -151,7 +155,7 @@ export function dcTransfersForYear(year: number, events: readonly DcTransferFact
     arrivals.push({ target: tgt, parts: arrived, months: t.params.monthsOutOfMarket });
     const common = {
       eventId: t.id, gross: moved, arrives: costs.arrives, exitCharge: costs.exitCharge, adviserFee: costs.adviserFee, feeFrom: t.params.feeFrom,
-      monthsOutOfMarket: t.params.monthsOutOfMarket, block: false,
+      monthsOutOfMarket: t.params.monthsOutOfMarket, block: t.block ?? false,
     };
     entry(src.id, { ...common, direction: 'out', otherAssetId: tgt.assetId, otherLabel: tgt.label, ...parts });
     entry(tgt.id, { ...common, direction: 'in', otherAssetId: src.assetId, otherLabel: src.label, ...arrived });
@@ -164,4 +168,51 @@ export function dcTransfersForYear(year: number, events: readonly DcTransferFact
     add(f.outOfMarket, scale(a.parts, a.months / MONTHS));
   }
   return out;
+}
+
+const percent = (rate: number) => `${Number((rate * 100).toFixed(2))}%`; // not-config: rate as a percentage, to 2 decimal places
+
+/**
+ * What a transfer between pensions keeps and loses, with a warning for each loss (never silent). A block transfer
+ * (everything, into a new plan in the scenario with no other money transferred in) keeps protected tax-free cash and a
+ * protected pension age; otherwise they're lost on the money moved, protected tax-free cash being a rate above the
+ * standard share (`DC_PCLS_FRACTION`). A guaranteed annuity rate is always lost. Money into a pot with its own
+ * protection gets that protection in the projection, which may overstate it: a warning says so.
+ */
+export function transferChecks(
+  t: DcTransferFacts,
+  source: Pick<DcPensionFacts, 'provider' | 'tfcRate' | 'protectedPensionAge' | 'hasGuaranteedAnnuityRate'>,
+  target: Pick<DcPensionFacts, 'provider' | 'tfcRate' | 'protectedPensionAge' | 'scenarioId'>,
+  all: readonly DcTransferFacts[],
+  holder: string,
+): { block: boolean; warnings: string[] } {
+  const warnings: string[] = [];
+  const what = `${holder}’s transfer from ${source.provider} to ${target.provider} in ${taxYearLabel(t.year)}`;
+  const otherIn = all.some((o) => o.id !== t.id && o.targetId === t.targetId);
+  const block = t.params.blockTransfer && t.params.amount === 'all' && target.scenarioId != null && !otherIn;
+  if (t.params.blockTransfer && !block) {
+    const why = target.scenarioId == null ? `${target.provider} isn’t a new plan in this scenario` : `${target.provider} has other money transferred in`;
+    warnings.push(`The transfer from ${source.provider} to ${target.provider} is marked as a block transfer, but ${why}: it’s treated as an ordinary transfer.`);
+  }
+  if (!block && source.tfcRate != null && source.tfcRate > DC_PCLS_FRACTION) {
+    warnings.push(`${what} loses its protected tax-free cash of ${percent(source.tfcRate)}: the money moved gets the standard ${percent(DC_PCLS_FRACTION)}.`);
+  }
+  if (!block && source.protectedPensionAge != null) warnings.push(`${what} loses its protected pension age of ${source.protectedPensionAge}.`);
+  if (source.hasGuaranteedAnnuityRate) warnings.push(`${what} loses the guaranteed annuity rate on ${source.provider}.`);
+  if (!block && (target.tfcRate != null || target.protectedPensionAge != null)) {
+    warnings.push(`${target.provider} has its own protected tax-free cash or pension age: the projection applies it to the money transferred in from ${source.provider} too, which may overstate it.`);
+  }
+  return { block, warnings };
+}
+
+/** Contributions to a pot fully transferred out go where the money went (following a chain), from the transfer's year. */
+export function redirectedPot(potId: string, year: number, redirects: readonly { from: string; to: string; year: number }[]): string {
+  const seen = new Set<string>();
+  let at = potId;
+  for (;;) {
+    seen.add(at);
+    const r = redirects.filter((x) => x.from === at && x.year <= year).sort((a, b) => a.year - b.year)[0];
+    if (!r || seen.has(r.to)) return at;
+    at = r.to;
+  }
 }
