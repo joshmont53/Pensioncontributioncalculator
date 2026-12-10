@@ -255,6 +255,13 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
     ['dcPensions.save (a new plan in a scenario, at nil, FAT-172)', () => repo.dcPensions.save(null, {
       caseId: ID, clientId: ID, personId: ID2, provider: 'Live check', pensionType: 'sipp', fundValue: 0, valueAsAt: '2026-11-01', scenarioId: ID,
     })],
+    ['scenarioEvents.save (a pension transfer with charges and fees, FAT-173)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'transfer', assetId: ID, targetAssetId: ID2, triggerValue: 2027,
+      params: { amount: 'all', exitCharge: { basis: 'rate', value: 0.02 }, adviserFee: { basis: 'amount', value: 1500 }, feeFrom: 'cash', monthsOutOfMarket: 3, redirectContributions: true, blockTransfer: false },
+    })],
+    ['dcPensions.save (a guaranteed annuity rate, FAT-173)', () => repo.dcPensions.save(null, {
+      caseId: ID, clientId: ID, personId: ID2, provider: 'Live check', pensionType: 'personal', fundValue: 1, valueAsAt: '2026-11-01', hasGuaranteedAnnuityRate: true,
+    })],
     ['bonds.save (a new bond in a scenario, no premiums, FAT-172)', () => repo.bonds.save(null, {
       caseId: ID, clientId: ID, name: 'Live check', wrapper: 'offshore_bond', value: 0, valueAsAt: '2026-11-01', scenarioId: ID, owners: [{ personId: ID2, share: 1 }],
     })],
