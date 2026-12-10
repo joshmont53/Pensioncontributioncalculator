@@ -12,12 +12,15 @@ import { id, timestamp } from './common.js';
 //   employer_only     the employer's contribution alone
 //   gift_aid          a donation to charity: what the client pays (net), with no pot;
 //                     the charity claims basic rate tax on it (ITA 2007 s414)
+//   personal_no_relief  paid by the client from their own net income, with no tax relief:
+//                     into a Lifetime ISA, which gets the government bonus (FAT-97); Phase 4
+//                     widens it to ISAs and GIAs (FAT-103)
 //
 // A percentage is of the linked employment's basic salary (not its bonus); a
 // relief at source percentage is gross. A contribution linked to an
 // employment runs only in the years that employment pays.
 
-export const CONTRIBUTION_METHODS = ['salary_sacrifice', 'net_pay', 'relief_at_source', 'employer_only', 'gift_aid'] as const;
+export const CONTRIBUTION_METHODS = ['salary_sacrifice', 'net_pay', 'relief_at_source', 'employer_only', 'gift_aid', 'personal_no_relief'] as const;
 export type ContributionMethod = (typeof CONTRIBUTION_METHODS)[number];
 
 export const CONTRIBUTION_BASES = ['percent', 'amount'] as const;
@@ -32,6 +35,9 @@ export type ContributionEscalationType = (typeof CONTRIBUTION_ESCALATION_TYPES)[
 /** Methods into a pension pot. */
 export const PENSION_METHODS: readonly ContributionMethod[] = ['salary_sacrifice', 'net_pay', 'relief_at_source', 'employer_only'];
 
+/** Methods into a Lifetime ISA (FAT-97). */
+export const LISA_METHODS: readonly ContributionMethod[] = ['personal_no_relief'];
+
 /** Methods paid through an employer's payroll: they need the employment. */
 export const WORKPLACE_METHODS: readonly ContributionMethod[] = ['salary_sacrifice', 'net_pay', 'employer_only'];
 
@@ -41,6 +47,7 @@ export const CONTRIBUTION_METHOD_LABELS: Record<ContributionMethod, string> = {
   relief_at_source: 'Relief at source',
   employer_only: 'Employer only',
   gift_aid: 'Gift Aid',
+  personal_no_relief: 'Personal (no tax relief)',
 };
 
 const MAX_MONEY = 9_999_999_999.9999; // not-config: numeric(14,4) column
@@ -55,7 +62,7 @@ export const ContributionSchema = z.object({
   caseId: id,
   clientId: id,
   personId: id,
-  /** The DC pension it's paid into; null for Gift Aid. */
+  /** The DC pension (or, personal_no_relief, the Lifetime ISA) it's paid into; null for Gift Aid. */
   assetId: id.nullable(),
   /** Gift Aid: the charity. */
   charityName: z.string().nullable(),
@@ -112,6 +119,12 @@ export const ContributionSaveSchema = z
       if (v.employeeBasis !== 'amount') issue('employeeBasis', 'A Gift Aid donation is an amount');
       if (!v.employeeAmountIsNet) issue('employeeAmountIsNet', 'A Gift Aid donation is what the client pays (net)');
       if (v.employerBasis != null || v.employerValue != null) issue('employerValue', 'A Gift Aid donation has no employer part');
+    } else if (v.method === 'personal_no_relief') {
+      if (v.assetId == null) issue('assetId', 'Choose the Lifetime ISA it’s paid into');
+      if (v.charityName != null) issue('charityName', 'Only a Gift Aid donation has a charity');
+      if (v.employmentIncomeId != null) issue('employmentIncomeId', 'A Lifetime ISA contribution isn’t paid through an employment');
+      if (v.employeeBasis === 'percent') issue('employeeBasis', 'A Lifetime ISA contribution is an amount');
+      if (v.employerBasis != null || v.employerValue != null) issue('employerValue', 'A Lifetime ISA contribution has no employer part');
     } else {
       if (v.assetId == null) issue('assetId', 'Choose the pension it’s paid into');
       if (v.charityName != null) issue('charityName', 'Only a Gift Aid donation has a charity');
@@ -121,7 +134,7 @@ export const ContributionSaveSchema = z
     if (!employerOnly && v.employeeValue == null) issue('employeeValue', 'Enter the contribution');
     if ((v.employerBasis == null) !== (v.employerValue == null)) issue(v.employerBasis == null ? 'employerBasis' : 'employerValue', v.employerBasis == null ? 'Choose a % of salary or an amount' : 'Enter the employer’s contribution');
     if (employerOnly && v.employerBasis == null) issue('employerValue', 'Enter the employer’s contribution');
-    if (v.employmentIncomeId == null && v.method !== 'gift_aid') {
+    if (v.employmentIncomeId == null && v.method !== 'gift_aid' && v.method !== 'personal_no_relief') {
       if (WORKPLACE_METHODS.includes(v.method)) issue('employmentIncomeId', `Choose the employment it’s paid through`);
       else if (v.employeeBasis === 'percent') issue('employmentIncomeId', 'A % of salary needs the employment');
       else if (v.employerBasis != null) issue('employmentIncomeId', 'An employer contribution needs the employment');

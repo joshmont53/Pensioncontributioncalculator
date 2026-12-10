@@ -149,6 +149,9 @@ RPI 3% from 2026/27; same as CPI inflation from 2030/31, earnings 3.5%; triple l
 | Lifetime ISA limit (part of the ISA limit) | **£4,000** | £4,000 ‡ | £4,000 ‡ | £4,000 ‡ | £4,000 ‡ | £4,000 ‡ | [24]; after 2026/27: unchanged | Can pay in until age 50 |
 | Lifetime ISA government bonus | **25%** | 25% ‡ | 25% ‡ | 25% ‡ | 25% ‡ | 25% ‡ | [24]; after 2026/27: unchanged |  |
 | Lifetime ISA withdrawal charge (unauthorised) | **25%** | 25% ‡ | 25% ‡ | 25% ‡ | 25% ‡ | 25% ‡ | [24]; after 2026/27: unchanged | No charge from 60, for a first home, terminal illness or on death |
+| Lifetime ISA: youngest age to pay in | **18** | 18 ‡ | 18 ‡ | 18 ‡ | 18 ‡ | 18 ‡ | [24]; after 2026/27: unchanged | Age on 6 April in the projection |
+| Lifetime ISA: no payments in from age | **50** | 50 ‡ | 50 ‡ | 50 ‡ | 50 ‡ | 50 ‡ | [24]; after 2026/27: unchanged | Age on 6 April in the projection |
+| Lifetime ISA: withdrawals free of the charge from age | **60** | 60 ‡ | 60 ‡ | 60 ‡ | 60 ‡ | 60 ‡ | [24]; after 2026/27: unchanged | Age on 6 April in the projection |
 
 ## Venture capital schemes
 

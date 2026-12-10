@@ -298,7 +298,7 @@ function reliefLines(year: number, personId: string, r: PropertyReliefResult): A
 }
 
 const CONTRIBUTION_METHOD_WORDS: Record<ContributionYear['method'], string> = {
-  salary_sacrifice: 'salary sacrifice', net_pay: 'net pay', relief_at_source: 'relief at source', employer_only: 'employer only', gift_aid: 'Gift Aid',
+  salary_sacrifice: 'salary sacrifice', net_pay: 'net pay', relief_at_source: 'relief at source', employer_only: 'employer only', gift_aid: 'Gift Aid', personal_no_relief: 'personal, no tax relief',
 };
 
 /** How a pension contribution was made up (FAT-82). */

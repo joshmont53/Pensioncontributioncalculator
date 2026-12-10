@@ -4,7 +4,7 @@
 
 Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
 
-130 settings.
+133 settings.
 
 ## Economic assumptions
 
@@ -166,9 +166,12 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | `isa.annualLimit` | ISA subscription limit | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `isa.cashLimitUnder65` | Cash ISA limit (under 65) | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `isa.juniorLimit` | Junior ISA limit | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
-| `isa.lifetimeLimit` | Lifetime ISA limit (part of the ISA limit) | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+| `isa.lifetimeLimit` | Lifetime ISA limit (part of the ISA limit) | £ a year | £0 to £100,000,000 | yes | Phase 3j: LISA; Phase 4: contribution checks |
 | `isa.lifetimeBonusRate` | Lifetime ISA government bonus | rate | 0% to 100% |  | Phase 3j: LISA |
 | `isa.lifetimeWithdrawalCharge` | Lifetime ISA withdrawal charge (unauthorised) | rate | 0% to 100% |  | Phase 3j: LISA |
+| `isa.lifetimeMinContributionAge` | Lifetime ISA: youngest age to pay in | age | 16 to 100, whole |  | Phase 3j: LISA |
+| `isa.lifetimeMaxContributionAge` | Lifetime ISA: no payments in from age | age | 16 to 100, whole |  | Phase 3j: LISA |
+| `isa.lifetimeChargeFreeAge` | Lifetime ISA: withdrawals free of the charge from age | age | 16 to 100, whole |  | Phase 3j: LISA |
 
 ### Venture capital schemes
 

@@ -160,9 +160,15 @@ const saleYear = (what: string) =>
     .min(SALE_YEAR_MIN, `The ${what} must be ${SALE_YEAR_MIN}/${String(SALE_YEAR_MIN + 1).slice(2)} or later`)
     .max(SALE_YEAR_MAX, `The ${what} must be ${SALE_YEAR_MAX}/${String(SALE_YEAR_MAX + 1).slice(2)} or earlier`);
 
+/** Why money comes out of a Lifetime ISA (FAT-97): a first home or terminal illness is free of the withdrawal charge. */
+export const LISA_WITHDRAWAL_REASONS = ['first_home', 'terminal_illness', 'other'] as const;
+export type LisaWithdrawalReason = (typeof LISA_WITHDRAWAL_REASONS)[number];
+export const LISA_WITHDRAWAL_REASON_LABELS: Record<LisaWithdrawalReason, string> = { first_home: 'First home', terminal_illness: 'Terminal illness', other: 'Other' };
+
 /**
  * Sell from an investment (FAT-89), at the start of the tax year: an amount, in that year only (no end year) or each
  * year to the end year, rising as chosen; or everything, once. Proceeds go to the owners' cash reserves by their shares.
+ * `reason` is for a Lifetime ISA (FAT-97) and ignored for other accounts.
  */
 export const InvestmentSaleParamsSchema = z
   .strictObject({
@@ -170,6 +176,7 @@ export const InvestmentSaleParamsSchema = z
     amount: planMoney('the amount to sell').nullable(),
     endTaxYear: saleYear('last year').nullable(),
     ...increase,
+    reason: z.enum(LISA_WITHDRAWAL_REASONS).default('other'),
   })
   .superRefine((v, ctx) => {
     checkIncrease(v, ctx);

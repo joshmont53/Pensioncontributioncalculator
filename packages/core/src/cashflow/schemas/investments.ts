@@ -28,12 +28,14 @@ export const INVESTMENT_YIELD_LIMIT = 0.2; // not-config(not a tax figure): inpu
 /** Shares are stored to 6 decimal places (numeric(7,6)). */
 const SHARE_TOLERANCE = 0.0000005; // not-config: half the smallest stored share
 
-/** The tax wrappers: general investment accounts (FAT-89) and stocks and shares ISAs (FAT-167). */
-export const INVESTMENT_WRAPPERS = ['gia', 'isa'] as const;
+/** The tax wrappers: general investment accounts (FAT-89), stocks and shares ISAs (FAT-167) and Lifetime ISAs (FAT-97). */
+export const INVESTMENT_WRAPPERS = ['gia', 'isa', 'lisa'] as const;
 export type InvestmentWrapper = (typeof INVESTMENT_WRAPPERS)[number];
-export const INVESTMENT_WRAPPER_LABELS: Record<InvestmentWrapper, string> = { gia: 'General investment account', isa: 'Stocks and shares ISA' };
-/** Tax-free wrappers: no tax on the income, no capital gain on a sale. */
-export const isTaxFreeWrapper = (w: InvestmentWrapper) => w === 'isa';
+export const INVESTMENT_WRAPPER_LABELS: Record<InvestmentWrapper, string> = { gia: 'General investment account', isa: 'Stocks and shares ISA', lisa: 'Lifetime ISA' };
+/** Tax-free wrappers: no tax on the income, no capital gain on a sale, so no base cost. */
+export const isTaxFreeWrapper = (w: InvestmentWrapper) => w === 'isa' || w === 'lisa';
+/** Wrappers held by one person only (ISAs). */
+export const isOneOwnerWrapper = (w: InvestmentWrapper) => w === 'isa' || w === 'lisa';
 /** What happens to the yield: kept in the account, or paid out to the owners. */
 export const INCOME_TREATMENTS = ['reinvest', 'distribute'] as const;
 export type IncomeTreatment = (typeof INCOME_TREATMENTS)[number];
@@ -113,10 +115,10 @@ export const InvestmentSaveSchema = z
     const total = v.owners.reduce((t, o) => t + o.share, 0);
     if (v.owners.length > 0 && Math.abs(total - 1) > SHARE_TOLERANCE) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'The shares must add up to 100%' });
     if (new Set(v.owners.map((o) => o.personId)).size !== v.owners.length) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'Each owner can only be listed once' });
-    if (v.wrapper === 'isa' && v.owners.length > 1) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'An ISA has one owner' });
-    if (v.wrapper !== 'isa' && v.baseCost == null) ctx.addIssue({ code: 'custom', path: ['baseCost'], message: 'Enter the base cost' });
+    if (isOneOwnerWrapper(v.wrapper) && v.owners.length > 1) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'An ISA has one owner' });
+    if (!isTaxFreeWrapper(v.wrapper) && v.baseCost == null) ctx.addIssue({ code: 'custom', path: ['baseCost'], message: 'Enter the base cost' });
   })
-  .transform((v) => ({ ...v, baseCost: v.wrapper === 'isa' ? 0 : v.baseCost! }));
+  .transform((v) => ({ ...v, baseCost: isTaxFreeWrapper(v.wrapper) ? 0 : v.baseCost! }));
 export type InvestmentSave = z.input<typeof InvestmentSaveSchema>;
 
 /** The combined record from its rows. */

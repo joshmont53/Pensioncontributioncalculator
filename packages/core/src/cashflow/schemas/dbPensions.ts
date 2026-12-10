@@ -9,9 +9,9 @@ export const TAX_FREE_CASH_CHOICES = ['none', 'maximum', 'amount'] as const;
 export type DbIndexation = (typeof DB_INDEXATION_TYPES)[number];
 export type TaxFreeCashChoice = (typeof TAX_FREE_CASH_CHOICES)[number];
 
-export const DB_MIN_NRA = 50; // not-config: input limit (db_pensions check)
+export const DB_MIN_NRA = 50; // not-config(not a tax figure): input limit (db_pensions check)
 export const DB_MAX_NRA = 75; // not-config: input limit (db_pensions check)
-export const DB_MIN_START_AGE = 50; // not-config: input limit (db_pensions check)
+export const DB_MIN_START_AGE = 50; // not-config(not a tax figure): input limit (db_pensions check)
 export const DB_MAX_START_AGE = 80; // not-config: input limit (db_pensions check)
 export const DB_MAX_RATE = 0.2; // not-config(not a tax figure): input limit (db_pensions check)
 export const DB_MAX_COMMUTATION = 100; // not-config: input limit (db_pensions check)
