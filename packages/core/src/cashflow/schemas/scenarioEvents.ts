@@ -20,6 +20,10 @@ import { id, timestamp } from './common.js';
 //
 // FAT-93 adds bond withdrawals: each names its bond (bondId) and starts in a
 // tax year (triggerKind 'tax_year'). The base scenario has them too.
+//
+// FAT-173 adds transfers: each names its source plan (assetId) and receiving
+// plan (targetAssetId), an existing plan or one the scenario creates, and is in
+// a tax year (triggerKind 'tax_year'). The base scenario can have them too.
 
 export const PENSION_CHOICE_TYPES = ['defer_state_pension', 'take_db_pension'] as const;
 export const DC_WITHDRAWAL_TYPES = ['dc_drawdown', 'dc_ufpls', 'dc_tfc_only', 'dc_small_pot'] as const;
@@ -28,7 +32,9 @@ export const INVESTMENT_SALE_TYPES = ['investment_sale'] as const;
 export const INVESTMENT_SUBSCRIPTION_TYPES = ['investment_subscription'] as const;
 export const PROPERTY_SALE_TYPES = ['property_sale'] as const;
 export const BOND_WITHDRAWAL_TYPES = ['bond_withdrawal'] as const;
-export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES] as const;
+/** Move a plan, all of it or an amount, into another (FAT-173). */
+export const TRANSFER_TYPES = ['transfer'] as const;
+export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES, ...TRANSFER_TYPES] as const;
 export type PensionChoiceType = (typeof PENSION_CHOICE_TYPES)[number];
 export type DcWithdrawalType = (typeof DC_WITHDRAWAL_TYPES)[number];
 export const EVENT_TRIGGER_KINDS = ['age', 'tax_year'] as const;
@@ -43,6 +49,8 @@ export const SALE_YEAR_MIN = 2000; // not-config(not a tax figure): input limit 
 export const SALE_YEAR_MAX = 2100; // not-config(not a tax figure): input limit (scenario_events_investment_sale check)
 export const SALE_COSTS_MAX = 0.2; // not-config(not a tax figure): input limit, as for the economic settings
 export const BOND_WITHDRAWAL_RATE_MAX = 1; // not-config(not a tax figure): input limit, all the premiums
+export const TRANSFER_CHARGE_RATE_MAX = 1; // not-config(not a tax figure): input limit, all of what's moved
+export const TRANSFER_MONTHS_MAX = 12; // not-config: months in a year
 
 /** Defer the State Pension by a number of years, in place of the record's default. */
 export const DeferStatePensionParamsSchema = z.strictObject({
@@ -269,6 +277,48 @@ export const BondWithdrawalParamsSchema = z
   });
 export type BondWithdrawalParams = z.infer<typeof BondWithdrawalParamsSchema>;
 
+/** How an exit charge or adviser fee is given (FAT-173): a share of what leaves the plan, or an amount. */
+export const TRANSFER_CHARGE_BASES = ['rate', 'amount'] as const;
+export type TransferChargeBasis = (typeof TRANSFER_CHARGE_BASES)[number];
+const transferCharge = (what: string) =>
+  z
+    .strictObject({
+      basis: z.enum(TRANSFER_CHARGE_BASES),
+      value: z.number({ error: `Enter the ${what}` }).gt(0, `Enter the ${what}`).max(MAX_MONEY, `The ${what} is too large`),
+    })
+    .superRefine((v, ctx) => {
+      if (v.basis === 'rate' && v.value > TRANSFER_CHARGE_RATE_MAX) ctx.addIssue({ code: 'custom', path: ['value'], message: `The ${what} must be ${TRANSFER_CHARGE_RATE_MAX * 100}% or less` });
+    })
+    .nullable()
+    .default(null);
+
+/**
+ * Transfer a plan (FAT-173), all of it or an amount, at the start of the tax year, into another plan of the same person.
+ * An exit charge and an initial adviser fee are a share of what leaves the plan or an amount; the fee comes from the
+ * transfer or is paid from the client's cash. The money moved can be out of the market for some months. After a full
+ * transfer the plan's contributions can follow the money; a block transfer (everything, into a new plan with no other
+ * money transferred in) keeps protected tax-free cash and a protected pension age.
+ */
+export const TransferParamsSchema = z
+  .strictObject({
+    amount: z.union([z.literal('all'), planMoney('the amount to transfer').gt(0, 'Enter the amount to transfer')], { error: 'Enter the amount to transfer' }),
+    exitCharge: transferCharge('exit charge'),
+    adviserFee: transferCharge('adviser fee'),
+    feeFrom: z.enum(['transfer', 'cash']).default('transfer'),
+    monthsOutOfMarket: z
+      .number({ error: 'Enter the months out of the market' })
+      .int('Months out of the market must be 0 to 12')
+      .min(0, 'Months out of the market must be 0 to 12')
+      .max(TRANSFER_MONTHS_MAX, 'Months out of the market must be 0 to 12')
+      .default(0),
+    redirectContributions: z.boolean().default(true),
+    blockTransfer: z.boolean().default(false),
+  })
+  .superRefine((v, ctx) => {
+    if (v.blockTransfer && v.amount !== 'all') ctx.addIssue({ code: 'custom', path: ['blockTransfer'], message: 'A block transfer moves everything' });
+  });
+export type TransferParams = z.infer<typeof TransferParamsSchema>;
+
 export const ScenarioEventSchema = z.object({
   id,
   ownerId: id,
@@ -285,6 +335,9 @@ export const ScenarioEventSchema = z.object({
   propertyId: id.nullable(),
   /** The bond a withdrawal is from (FAT-93). */
   bondId: id.nullable(),
+  /** A transfer's source plan and receiving plan (FAT-173). */
+  assetId: id.nullable(),
+  targetAssetId: id.nullable(),
   triggerKind: z.enum(EVENT_TRIGGER_KINDS).nullable(),
   triggerValue: z.number().int().nullable(),
   /** Checked per event type by the schemas above (see eventParams). */
@@ -311,6 +364,11 @@ const propertySale = { ...base, propertyId: id, triggerKind: z.literal('tax_year
 
 const bondWithdrawal = { ...base, bondId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('first year') };
 
+const transfer = { ...base, assetId: id, targetAssetId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('tax year') };
+const notIntoItself = (v: { assetId: string; targetAssetId: string }, ctx: z.RefinementCtx) => {
+  if (v.assetId === v.targetAssetId) ctx.addIssue({ code: 'custom', path: ['targetAssetId'], message: 'A plan can’t be transferred into itself' });
+};
+
 /** Create or replace a scenario's pension choice, DC withdrawal plan, investment sale, property sale or bond withdrawal (every field is saved). */
 export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...base, eventType: z.literal('defer_state_pension'), statePensionId: id, params: DeferStatePensionParamsSchema }),
@@ -323,6 +381,7 @@ export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...propertySale, eventType: z.literal('property_sale'), params: PropertySaleParamsSchema }),
   z.object({ ...bondWithdrawal, eventType: z.literal('bond_withdrawal'), params: BondWithdrawalParamsSchema }).superRefine(lastAfterFirst),
   z.object({ ...sale, eventType: z.literal('investment_subscription'), params: InvestmentSubscriptionParamsSchema }).superRefine(lastAfterFirst),
+  z.object({ ...transfer, eventType: z.literal('transfer'), params: TransferParamsSchema }).superRefine(notIntoItself),
 ]);
 export type ScenarioEventSave = z.input<typeof ScenarioEventSaveSchema>;
 
@@ -337,7 +396,8 @@ export type EventParams =
   | { ok: true; eventType: 'investment_sale'; params: InvestmentSaleParams }
   | { ok: true; eventType: 'property_sale'; params: PropertySaleParams }
   | { ok: true; eventType: 'bond_withdrawal'; params: BondWithdrawalParams }
-  | { ok: true; eventType: 'investment_subscription'; params: InvestmentSubscriptionParams };
+  | { ok: true; eventType: 'investment_subscription'; params: InvestmentSubscriptionParams }
+  | { ok: true; eventType: 'transfer'; params: TransferParams };
 
 const PARAMS_SCHEMAS = {
   defer_state_pension: DeferStatePensionParamsSchema,
@@ -350,6 +410,7 @@ const PARAMS_SCHEMAS = {
   property_sale: PropertySaleParamsSchema,
   bond_withdrawal: BondWithdrawalParamsSchema,
   investment_subscription: InvestmentSubscriptionParamsSchema,
+  transfer: TransferParamsSchema,
 } as const satisfies Record<ScenarioEventType, z.ZodType>;
 
 /** A stored event's params, checked for its type; null (with the reason) if they don't fit. */
@@ -364,4 +425,5 @@ export const isDcWithdrawal = (t: ScenarioEventType): t is DcWithdrawalType => (
 export const isInvestmentSubscription = (t: ScenarioEventType): t is (typeof INVESTMENT_SUBSCRIPTION_TYPES)[number] => (INVESTMENT_SUBSCRIPTION_TYPES as readonly string[]).includes(t);
 export const isInvestmentSale = (t: ScenarioEventType): t is (typeof INVESTMENT_SALE_TYPES)[number] => (INVESTMENT_SALE_TYPES as readonly string[]).includes(t);
 export const isPropertySale = (t: ScenarioEventType): t is (typeof PROPERTY_SALE_TYPES)[number] => (PROPERTY_SALE_TYPES as readonly string[]).includes(t);
+export const isTransfer = (t: ScenarioEventType): t is (typeof TRANSFER_TYPES)[number] => (TRANSFER_TYPES as readonly string[]).includes(t);
 export const isBondWithdrawal = (t: ScenarioEventType): t is (typeof BOND_WITHDRAWAL_TYPES)[number] => (BOND_WITHDRAWAL_TYPES as readonly string[]).includes(t);

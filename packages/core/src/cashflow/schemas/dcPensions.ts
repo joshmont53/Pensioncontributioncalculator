@@ -59,6 +59,7 @@ export const DcPensionDetailsSchema = z.object({
   crystallisedValue: z.number(),
   tfcRate: z.number().nullable(),
   protectedPensionAge: z.number().int().nullable(),
+  hasGuaranteedAnnuityRate: z.boolean(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -80,6 +81,8 @@ export const DcPensionSchema = z.object({
   annualCharge: z.number().nullable(),
   tfcRate: z.number().nullable(),
   protectedPensionAge: z.number().int().nullable(),
+  /** A guaranteed annuity rate (FAT-173): always lost on a transfer. */
+  hasGuaranteedAnnuityRate: z.boolean(),
   /** The scenario that created it (FAT-172); null for the case's own. */
   scenarioId: scenarioPlanId,
   createdAt: timestamp,
@@ -126,6 +129,7 @@ export const DcPensionSaveSchema = z
       .max(DC_PROTECTED_AGE_MAX, `The protected pension age must be ${DC_PROTECTED_AGE_MAX} or less`)
       .nullable()
       .default(null),
+    hasGuaranteedAnnuityRate: z.boolean().default(false),
     scenarioId: scenarioPlanId,
   })
   .superRefine((v, ctx) => {
@@ -141,6 +145,6 @@ export function dcPensionFromRows(a: Asset, owner: Pick<AssetOwnership, 'personI
   return {
     id: a.id, ownerId: a.ownerId, caseId: a.caseId, clientId: a.clientId, personId: owner.personId, provider: a.name, pensionType: d.pensionType,
     fundValue: a.currentValue, valueAsAt: a.valueAsAt, crystallisedValue: d.crystallisedValue, growthRate: a.growthRate, annualCharge: a.annualCharge,
-    tfcRate: d.tfcRate, protectedPensionAge: d.protectedPensionAge, scenarioId: a.scenarioId, createdAt: a.createdAt, updatedAt: a.updatedAt,
+    tfcRate: d.tfcRate, protectedPensionAge: d.protectedPensionAge, hasGuaranteedAnnuityRate: d.hasGuaranteedAnnuityRate, scenarioId: a.scenarioId, createdAt: a.createdAt, updatedAt: a.updatedAt,
   };
 }

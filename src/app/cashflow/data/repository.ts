@@ -662,7 +662,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
               growthRate: v.growthRate, annualCharge: v.annualCharge, scenarioId: v.scenarioId,
             }) as never,
             p_person_id: v.personId,
-            p_details: snakeize({ pensionType: v.pensionType, crystallisedValue: v.crystallisedValue, tfcRate: v.tfcRate, protectedPensionAge: v.protectedPensionAge }) as never,
+            p_details: snakeize({ pensionType: v.pensionType, crystallisedValue: v.crystallisedValue, tfcRate: v.tfcRate, protectedPensionAge: v.protectedPensionAge, hasGuaranteedAnnuityRate: v.hasGuaranteedAnnuityRate }) as never,
           }));
           const { data, error } = await db.from('assets').select(DC_PENSION_SELECT).eq('id', saved.id).single();
           if (error) throw fromDatabaseError(error);
