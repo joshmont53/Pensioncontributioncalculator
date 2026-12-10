@@ -283,6 +283,13 @@ A fact section after Assets (`?panel=liabilities`, or `…/scenarios/:id/liabili
 - On the band bar they come after savings interest, as they are taxed after all other income: any personal allowance set against them and the dividend allowance at 0% (pale lilac), then the dividend ordinary, upper and additional rates in deepening violet, each with a hover tooltip, and a violet edge where they start. Band-edge ticks follow taxable income, so with a tapered allowance the higher rate tick moves down (e.g. £43,985 on £12,570 salary + £100,000 dividends). The taper's effective rate isn't labelled when dividends are in it.
 - The tax card adds *Dividend income tax* (personal allowance, dividend allowance and dividend rate rows) with *Tax on dividends*, then *Total income tax* over all three. When part of the allowance is set against savings or dividends, the non-savings section says how much was used where, and cites ITA 2007 s25 where that gives less tax than the usual order.
 
+## Gifts, inheritances and protection payouts (FAT-99)
+
+- **The income form** offers *Gift received*, *Inheritance received* and *Protection payout*, each with "Not income: shown apart on the chart and paid into the cash reserve." The payout's hint adds that group income protection through payroll is taxable, so goes in as *Other taxable income*; both *Other* types say "Confirm the tax treatment with the client."
+- **The chart** stacks a violet band, *Gifts, inheritances and payouts*, between the asset sales and the tax, with a key entry "(not income)", a tooltip row and note, and a table column, only when a year has one. The selected year's *Money in* reads "Gross income, plus £X of gifts, inheritances and payouts".
+- **In the year drill-down**, the *Summary* card has a *Gifts, inheritances and payouts* row ("not income") under *Net income*, counted in the surplus; the Surplus box says "plus gifts, inheritances and payouts". The income sources table lists them apart under *Inflows · not income*, each "Tax-free · Into the cash reserve", with *Total inflows*; *Total gross income* leaves them out.
+- **Scottish clients**: one warning for the case in the warnings tray, "Scottish income tax isn’t calculated yet (planned for FAT-36)…", as well as each year's tax notes.
+
 ## Numbers
 
 `src/app/format.ts` is the one place that turns numbers, money and dates into

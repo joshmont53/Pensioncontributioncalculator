@@ -319,13 +319,13 @@ The shipped tax tables live in code (`packages/core/src/cashflow/taxTables`), no
 | Column | Type | Notes |
 |---|---|---|
 | case_id | uuid not null | |
-| income_type | text check | employment, self_employment, partnership, company_dividend, rental, other_taxable, other_tax_free, gift_received, inheritance_received |
+| income_type | text check | employment, self_employment, partnership, company_dividend, rental, other_taxable, other_tax_free, gift_received, inheritance_received, protection_payout (FAT-99). Gifts, inheritances and protection payouts are **capital inflows**: kept out of gross income and tax, paid into the receiver's cash reserve in the year received (`PersonYear.capitalInflows`, `HouseholdYear.capitalInflows`, audit line `{year}:inflow:{incomeId}`); the cash invariant counts them as money in. Migration `20261216000000_protection_payout.sql`; checklist `docs/cashflow/inflow-checklist.md` |
 | person_id | uuid | required unless `income_type = 'rental'` (rental is split by the property's ownership) |
 | description | text | |
 | amount | numeric(14,2) not null | per frequency |
 | frequency | text | |
 | start_tax_year / end_tax_year | smallint | null start = from the case start year; null end = open-ended (or until retirement or death, via scenario events). A `one_off` is received in a single year |
-| escalation_type / escalation_rate | | new incomes default to `salary` (employment), `earnings` (self-employment, partnership), `none` (gifts, inheritances) or `cpi` (the rest); a rate only for `fixed` |
+| escalation_type / escalation_rate | | new incomes default to `salary` (employment), `earnings` (self-employment, partnership), `none` (gifts, inheritances, protection payouts) or `cpi` (the rest); a rate only for `fixed` |
 | certainty | text check in ('confirmed','expected','possible') | display only for now: every income is projected whatever its certainty |
 
 Investment yield, savings interest, pension income and engine drawdowns are **not** stored as incomes. They are generated from assets, pensions and scenario decisions.
