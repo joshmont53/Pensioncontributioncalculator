@@ -57,6 +57,11 @@ describe('what the drill-down shows, from the engine', () => {
     for (const r of [...rows, ...inflows]) expect(y.lines.find((l) => l.id === r.lineId)!.amount).toBe(r.amount);
   });
 
+  it('lists the inflows in a year with DB pension and annuity income, which they don’t need', () => {
+    const withDb = { ...y, lines: [...y.lines, { id: '2026:income:db-pension:scheme', category: 'income' as const, personId: ann.id, dbPensionId: 'scheme', amount: 1, label: 'DB pension', explanation: '' }] };
+    expect(inflowRows(withDb, [salary, trade, gift]).map((r) => r.category)).toEqual(['Gift received']);
+  });
+
   it('describes escalation with the year’s rate, or the fixed rate', () => {
     expect(escalationText({ escalationType: 'cpi', escalationRate: null }, { ...y.economic, cpi: 0.031 })).toBe('CPI 3.1%');
     expect(escalationText({ escalationType: 'fixed', escalationRate: 0.025 }, y.economic)).toBe('Fixed 2.5%');

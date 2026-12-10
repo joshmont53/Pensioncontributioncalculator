@@ -65,22 +65,24 @@ export function dbIncreaseText(d: Pick<DbPension | Annuity, 'increaseType' | 'in
 export function incomeSourceRows(
   year: ProjectionYear, incomes: IncomeWithDetails[], people: Pick<Person, 'id' | 'dateOfBirth' | 'sex'>[] = [], dbPensions: DbPension[] = [], annuities: Annuity[] = [],
 ): IncomeSourceRow[] {
-  return lineRows(year, incomes, people, dbPensions, annuities).filter((r) => !isInflowLine(r.lineId));
+  return lineRows(year, incomes, people, dbPensions, annuities, (id) => !isInflowLine(id));
 }
 
 /** Gifts, inheritances and protection payouts received this year (FAT-99): not income, so listed apart, one row per audit line. */
 export function inflowRows(year: ProjectionYear, incomes: IncomeWithDetails[]): IncomeSourceRow[] {
-  return lineRows(year, incomes).filter((r) => isInflowLine(r.lineId));
+  return lineRows(year, incomes, [], [], [], isInflowLine);
 }
 
 const isInflowLine = (lineId: string) => lineId.includes(':inflow:');
 
 function lineRows(
-  year: ProjectionYear, incomes: IncomeWithDetails[], people: Pick<Person, 'id' | 'dateOfBirth' | 'sex'>[] = [], dbPensions: DbPension[] = [], annuities: Annuity[] = [],
+  year: ProjectionYear, incomes: IncomeWithDetails[], people: Pick<Person, 'id' | 'dateOfBirth' | 'sex'>[], dbPensions: DbPension[], annuities: Annuity[],
+  /** Which lines to list, chosen before the rows are built (a row may need a record only one list is given). */
+  wanted: (lineId: string) => boolean,
 ): IncomeSourceRow[] {
   const order = new Map(year.people.map((p, i) => [p.personId, i]));
   return year.lines
-    .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId || l.dcPensionId || l.cashAccountId || l.investmentId) && l.personId)
+    .filter((l) => l.category === 'income' && wanted(l.id) && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId || l.dcPensionId || l.cashAccountId || l.investmentId) && l.personId)
     .map((l): IncomeSourceRow => {
       if (l.cashAccountId) {
         // the engine names the account in the line: "Savings interest: Nationwide", "Cash ISA interest: Marcus"
