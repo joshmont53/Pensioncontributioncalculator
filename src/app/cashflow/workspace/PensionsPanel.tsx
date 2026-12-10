@@ -17,6 +17,8 @@ import { dbPensionSummary } from '../dbPensions';
 import { dcPensionSummary } from '../dcPensions';
 import { plansFor } from '../dcWithdrawals';
 import { DcWithdrawalPlans } from '../components/DcWithdrawalPlans';
+import { DcTransfers } from '../components/DcTransfers';
+import { transfersFor } from '../transfers';
 import { PensionContributions } from '../components/PensionContributions';
 import { contributionsFor } from '../contributions';
 import { PensionAllowancesForm } from '../components/PensionAllowancesForm';
@@ -49,6 +51,15 @@ interface Props {
   /** Opens this record's form straight away (from the Income section's link). */
   initialOpen?: string | null;
   reload: () => void;
+}
+
+/** What else deleting a DC pot removes: its withdrawals, and transfers out of or into it (FAT-173). */
+function dcDeleteNote(events: ScenarioEvent[], id: string): string {
+  const what = [
+    events.some((e) => e.dcPensionId === id) ? 'withdrawals' : null,
+    events.some((e) => e.assetId === id || e.targetAssetId === id) ? 'transfers' : null,
+  ].filter(Boolean);
+  return what.length ? `, with its ${what.join(' and ')} in every scenario` : '';
 }
 
 type Deleting = { kind: 'state'; record: StatePension } | { kind: 'db'; record: DbPension } | { kind: 'annuity'; record: Annuity } | { kind: 'dc'; record: DcPension };
@@ -269,6 +280,12 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
                       employments={incomes.filter((i) => i.incomeType === 'employment' && i.personId === personId)} onSave={saveContribution} onDelete={deleteContribution}
                     />
                     {scenario && <DcWithdrawalPlans scenario={scenario} pot={d} plans={plansFor(events, scenario.id, d.id)} onSave={saveChoice} onDelete={clearChoice} />}
+                    {scenario && (
+                      <DcTransfers
+                        scenario={scenario} pot={d} targets={dcPensions.filter((x) => x.personId === personId && x.id !== d.id)} caseStartTaxYear={caseStartTaxYear}
+                        holder={person} transfers={transfersFor(events, scenario.id, d.id)} onSave={saveChoice} onDelete={clearChoice}
+                      />
+                    )}
                   </>
                 ));
               })}
@@ -295,7 +312,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={`Delete ${deleting?.kind === 'db' ? deleting.record.schemeName : deleting?.kind === 'annuity' ? `the ${deleting.record.provider} annuity` : deleting?.kind === 'dc' ? `the ${deleting.record.provider} pension` : 'State Pension'}?`}
-        description={`It is removed from this case and every scenario in it${deleting && (deleting.kind === 'state' || deleting.kind === 'db') && events.some((e) => e.statePensionId === deleting.record.id || e.dbPensionId === deleting.record.id) ? ', with the scenario choices about it' : ''}${deleting?.kind === 'dc' && events.some((e) => e.dcPensionId === deleting.record.id) ? ', with its withdrawals in every scenario' : ''}. Clones of the case keep their own copy.`}
+        description={`It is removed from this case and every scenario in it${deleting && (deleting.kind === 'state' || deleting.kind === 'db') && events.some((e) => e.statePensionId === deleting.record.id || e.dbPensionId === deleting.record.id) ? ', with the scenario choices about it' : ''}${deleting?.kind === 'dc' ? dcDeleteNote(events, deleting.record.id) : ''}. Clones of the case keep their own copy.`}
         confirmLabel={deleting?.kind === 'db' ? 'Delete scheme' : deleting?.kind === 'annuity' ? 'Delete annuity' : deleting?.kind === 'dc' ? 'Delete pension' : 'Delete State Pension'}
         onConfirm={() => deleting && remove(deleting)}
       />

@@ -343,6 +343,21 @@ function gainNote(r: CapitalSourceRow, money: (v: number) => string): string {
  * withdrawal charges (`lisaCharge`) are apart (FAT-97), and so are new VCT, EIS and SEIS subscriptions (`subscribed`, FAT-98).
  * `inflows` is gifts, inheritances and protection payouts received (FAT-99): not income, but paid into the reserves.
  */
+/** The year's outgoings by category: Gift Aid donations (FAT-83) and adviser fees paid from cash (FAT-173). */
+export function outflowCategories(h: Pick<ProjectionYear['household'], 'outgoings' | 'adviserFeesFromCash'>): { label: string; amount: number }[] {
+  const fees = h.adviserFeesFromCash ?? 0;
+  return [
+    { label: 'Gift Aid donations', amount: h.outgoings - fees },
+    { label: 'Adviser fees', amount: fees },
+  ].filter((c) => c.amount > 0.005); // not-config: under half a penny is nothing
+}
+
+/** The note on Total outflows: "Gift Aid donations and adviser fees; spending from Phase 4". */
+export function outflowNote(h: Pick<ProjectionYear['household'], 'outgoings' | 'adviserFeesFromCash'>): string {
+  const names = outflowCategories(h).map((c, n) => (n === 0 ? c.label : c.label.toLowerCase()));
+  return names.length ? `${names.join(' and ')}; spending from Phase 4` : 'spending from Phase 4';
+}
+
 export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; paidIn: number; lisaPaid: number; lisaCharge: number; subscribed: number; inflows: number; saved: number; drawn: number } {
   const gross = year.people.reduce((t, p) => t + p.grossIncome, 0);
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));

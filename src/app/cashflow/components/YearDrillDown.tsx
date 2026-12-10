@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent, type BondGainsTaxResult, INVESTMENT_WRAPPER_LABELS, isTaxFreeWrapper, isVentureWrapper, VENTURE_SCHEMES } from '@calc/core/cashflow';
-import { agesText, assetActiveInYear, bondWithdrawalRows, capitalSourceNote, capitalSourceRows, incomeSourceRows, inflowRows, nonSavingsText, yearCash, type BondWithdrawalRow, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
+import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DcTransferYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent, type BondGainsTaxResult, INVESTMENT_WRAPPER_LABELS, isTaxFreeWrapper, isVentureWrapper, VENTURE_SCHEMES } from '@calc/core/cashflow';
+import { agesText, assetActiveInYear, bondWithdrawalRows, capitalSourceNote, capitalSourceRows, incomeSourceRows, inflowRows, nonSavingsText, outflowCategories, outflowNote, yearCash, type BondWithdrawalRow, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
 import { BOND_WRAPPER_LABELS, bondAllowanceTracker, bondEncashmentRows } from '../bonds';
 import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
@@ -186,7 +186,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <Row label="Net income" kind="total" value={money(net)} valueColor={NET_BLUE} />
               {cash.inflows > 0 && <Row label="Gifts, inheritances and payouts" note="not income" labelColor={GOOD} value={`+${money(cash.inflows)}`} valueColor={GOOD} />}
               <div className="h-2" />
-              <Row label="Total outflows" note={h.outgoings > 0 ? 'Gift Aid donations; spending from Phase 4' : 'spending from Phase 4'} value={`-${money(h.outgoings)}`} />
+              <Row label="Total outflows" note={outflowNote(h)} value={`-${money(h.outgoings)}`} />
               {cash.kept > 0 && <Row label="Interest kept in cash accounts" value={`-${money(cash.kept)}`} />}
               {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`-${money(cash.paidIn)}`} />}
               {cgtPaid > 0 && <Row label="Capital gains tax" note="on asset sales" value={`-${money(cgtPaid)}`} />}
@@ -203,7 +203,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
             </Card>
             <Card title="Outflows by category">
               {h.outgoings > 0
-                ? <><Row label="Gift Aid donations" value={money(h.outgoings)} /><p className="px-1 pt-2 text-[11.5px]" style={{ color: TX.hint }}>Other spending arrives in Phase 4.</p></>
+                ? <>{outflowCategories(h).map((c) => <Row key={c.label} label={c.label} value={money(c.amount)} />)}<p className="px-1 pt-2 text-[11.5px]" style={{ color: TX.hint }}>Other spending arrives in Phase 4.</p></>
                 : <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No outflow records for this year. Spending arrives in Phase 4.</p>}
             </Card>
             <Card title="Surplus / shortfall">
@@ -270,7 +270,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <Row label="Total tax & NI" value={`−${money(h.tax)}`} valueColor={BAD} />
               <Row label="Projected net income" kind="total" value={money(net)} valueColor={GOOD} />
               {cash.inflows > 0 && <Row label="Gifts, inheritances and payouts" note="not income" value={`+${money(cash.inflows)}`} valueColor={GOOD} />}
-              <Row label="Total outflows" note={h.outgoings > 0 ? 'Gift Aid donations; spending from Phase 4' : 'spending from Phase 4'} value={`−${money(h.outgoings)}`} />
+              <Row label="Total outflows" note={outflowNote(h)} value={`−${money(h.outgoings)}`} />
               {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`−${money(cash.paidIn)}`} />}
               {cgtPaid > 0 && <Row label="Capital gains tax" note="on asset sales" value={`−${money(cgtPaid)}`} />}
               {cash.lisaPaid > 0 && <Row label="Lifetime ISA payments" note="no tax relief" value={`−${money(cash.lisaPaid)}`} />}
@@ -617,19 +617,41 @@ function PropertySaleRows({ sale: s, money }: { sale: NonNullable<NonNullable<As
 }
 
 /** A defined contribution pension for the year (FAT-67): the movement, its two parts and when it can be drawn on. */
+/** What a transfer out cost, for its row: "£1,200 exit charge and £600 adviser fee taken from it". */
+function transferCostNote(t: DcTransferYear, money: (v: number) => string): string | undefined {
+  const taken = [t.exitCharge > 0 ? `${money(t.exitCharge)} exit charge` : null, t.adviserFee > 0 && t.feeFrom === 'transfer' ? `${money(t.adviserFee)} adviser fee` : null].filter(Boolean);
+  const notes = [
+    taken.length ? `${taken.join(' and ')} taken from it` : null,
+    t.adviserFee > 0 && t.feeFrom === 'cash' ? `${money(t.adviserFee)} adviser fee paid from cash` : null,
+    t.block ? 'a block transfer' : null,
+  ].filter(Boolean);
+  return notes.length ? notes.join('; ') : undefined;
+}
+
 function DcPotCard({ asset: a, owner, money }: { asset: AssetYear; owner: string; money: (v: number) => string }) {
   const d = a.dcPension!;
+  // transfers between pots (FAT-173) are their own rows; what's left of the asset's transfers is inheritance
+  const moves = d.transfers ?? [];
+  const inherited = a.transfersIn - moves.filter((t) => t.direction === 'in').reduce((s, t) => s + t.arrives, 0);
+  const passesOn = a.transfersOut - moves.filter((t) => t.direction === 'out').reduce((s, t) => s + t.gross, 0);
   const access = d.inheritedFrom ? 'Inherited: can be drawn on at any age'
     : d.accessibleFrom == null ? 'Can’t be drawn on within the projection'
       : `Can be drawn on from ${longDate(d.accessibleFrom)}`;
   return (
     <Card title={`${owner}’s ${a.label}`}>
       <Row label="Start of year" value={money(a.opening)} />
-      {a.transfersIn > 0 && <Row label="Inherited" value={`+${money(a.transfersIn)}`} valueColor={GOOD} />}
+      {inherited > 0.005 && <Row label="Inherited" value={`+${money(inherited)}`} valueColor={GOOD} />}
+      {moves.filter((t) => t.direction === 'in').map((t) => (
+        <Row key={`${t.eventId}:in`} label={`Transferred in from ${t.otherLabel}`} note={t.monthsOutOfMarket > 0 ? `${t.monthsOutOfMarket} month${t.monthsOutOfMarket === 1 ? '' : 's'} out of the market` : undefined}
+          value={`+${money(t.arrives)}`} valueColor={GOOD} />
+      ))}
+      {moves.filter((t) => t.direction === 'out').map((t) => (
+        <Row key={`${t.eventId}:out`} label={`Transferred out to ${t.otherLabel}`} note={transferCostNote(t, money)} value={`-${money(t.gross)}`} valueColor={BAD} />
+      ))}
       {a.withdrawals > 0 && <Row label="Withdrawn" note="start of year" value={`-${money(a.withdrawals)}`} valueColor={BAD} />}
       <Row label="Growth" note={`${formatRate(d.growthRate)}${d.growthSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
       {a.charges > 0 && <Row label="Charges" note={`${formatRate(d.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
-      {a.transfersOut > 0 && <Row label="Passes on at death" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
+      {passesOn > 0.005 && <Row label="Passes on at death" value={`-${money(passesOn)}`} valueColor={BAD} />}
       <Row label="End of year" kind="total" value={money(a.closing)} />
       <Row label="Uncrystallised" note="not yet taken" value={money(d.uncrystallised.closing)} dim />
       <Row label="Crystallised" note="in drawdown" value={money(d.crystallised.closing)} dim />

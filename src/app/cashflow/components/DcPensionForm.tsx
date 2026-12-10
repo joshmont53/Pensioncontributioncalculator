@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { DC_PENSION_TYPES, DcPensionSaveSchema, type DcPension, type DcPensionSave, type DcPensionType, type Person } from '@calc/core/cashflow';
-import { Field, InlineForm, Input, NativeSelect } from '../../kit';
+import { Field, InlineForm, Input, Label, NativeSelect, Switch } from '../../kit';
 import { fullName } from '../clients';
 import { DC_PENSION_TYPE_LABELS } from '../dcPensions';
 import { toRepositoryError } from '../data/errors';
@@ -21,6 +21,8 @@ type Fields = {
   protectedPensionAge: string;
   /** A new plan in the open scenario (FAT-172): no value of its own, its money comes from transfers. */
   scenarioPlan: boolean;
+  /** A guaranteed annuity rate (FAT-173): lost on a transfer, so the projection warns. */
+  hasGuaranteedAnnuityRate: boolean;
 };
 type ErrorKey = keyof DcPensionSave;
 type Errors = Partial<Record<ErrorKey, string>>;
@@ -41,6 +43,7 @@ function fromRecord(p: DcPension | undefined, personId: string, valuationDate: s
     tfcRate: percentInput(p?.tfcRate ?? null),
     protectedPensionAge: num(p?.protectedPensionAge),
     scenarioPlan: p?.scenarioId != null,
+    hasGuaranteedAnnuityRate: p?.hasGuaranteedAnnuityRate ?? false,
   };
 }
 
@@ -62,6 +65,7 @@ function toSave(f: Fields, caseId: string, clientId: string, scenarioId: string 
     tfcRate: parsePercent(f.tfcRate) ?? null,
     protectedPensionAge: whole(f.protectedPensionAge),
     scenarioId,
+    hasGuaranteedAnnuityRate: f.hasGuaranteedAnnuityRate,
   };
 }
 
@@ -151,6 +155,11 @@ export function DcPensionForm({ caseId, clientId, valuationDate, people, record,
       <div className="grid gap-4 sm:grid-cols-2">
         {box('dc-tfc', 'tfcRate', 'Protected tax-free cash (%, optional)', 'Only if the scheme protects more than the standard. Blank: the standard amount.')}
         {box('dc-protected', 'protectedPensionAge', 'Protected pension age (optional)', 'Blank: the normal minimum pension age.', undefined, 'numeric')}
+      </div>
+
+      <div className="flex items-start gap-3">
+        <Switch id="dc-gar" checked={fields.hasGuaranteedAnnuityRate} onCheckedChange={(v) => set('hasGuaranteedAnnuityRate', v)} />
+        <Label htmlFor="dc-gar">Guaranteed annuity rate (it’s lost if the pot is transferred, so a transfer warns)</Label>
       </div>
 
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
