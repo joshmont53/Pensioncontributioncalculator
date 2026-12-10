@@ -188,8 +188,10 @@ export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], pe
 export interface CapitalSourceRow {
   id: string;
   personId: string;
-  /** An ISA sale is tax-free: no cost and no gain. */
-  kind: 'investment' | 'isa' | 'property';
+  /** An ISA or Lifetime ISA sale is tax-free: no cost and no gain; a Lifetime ISA's may have a withdrawal charge (FAT-97). */
+  kind: 'investment' | 'isa' | 'lisa' | 'property';
+  /** A Lifetime ISA withdrawal's charge (FAT-97). */
+  charge?: number;
   /** The investment or property sold. */
   sourceId: string;
   /** "Share portfolio (joint, 50% share)" */
@@ -229,10 +231,15 @@ export function capitalSourceRows(year: ProjectionYear): CapitalSourceRow[] {
       ...(property ? { gainBeforeRelief: g.gainBeforeRelief, relief: g.relief, reliefFraction: asset?.property?.sale?.prr.fraction } : {}),
       ...(d && !g.costUnknown ? { exemptUsed: d.exemptUsed, cgt: d.tax } : {}),
     };
-  }), ...(py.isaSales ?? []).map((s): CapitalSourceRow => ({
-    id: `${s.saleId}:${py.personId}`, personId: py.personId, kind: 'isa', sourceId: s.investmentId,
-    description: year.assets.find((a) => a.assetId === s.assetId)?.label ?? 'ISA', proceeds: s.amount, cost: null, gain: 0,
-  }))]);
+  }), ...(py.isaSales ?? []).map((s): CapitalSourceRow => {
+    // only a Lifetime ISA's sale has a reason (FAT-97)
+    const lisa = s.reason !== undefined;
+    return {
+      id: `${s.saleId}:${py.personId}`, personId: py.personId, kind: lisa ? 'lisa' : 'isa', sourceId: s.investmentId,
+      description: year.assets.find((a) => a.assetId === s.assetId)?.label ?? 'ISA', proceeds: s.amount, cost: null, gain: 0,
+      ...(lisa ? { charge: s.charge } : {}),
+    };
+  })]);
 }
 
 /** One owner's share of an investment bond withdrawal (FAT-93), or of a payout after the last owner's death. */
@@ -281,6 +288,10 @@ export function capitalSourceNote(r: CapitalSourceRow, money: (v: number) => str
 
 function gainNote(r: CapitalSourceRow, money: (v: number) => string): string {
   if (r.kind === 'isa') return 'Tax-free: no capital gain in an ISA';
+  if (r.kind === 'lisa') {
+    const charge = r.charge ?? 0;
+    return charge > 0 ? `Tax-free, but a ${formatRate(Number((charge / r.proceeds).toFixed(6)))} withdrawal charge of ${money(charge)}` : 'Tax-free, with no withdrawal charge';
+  }
   if (r.cost == null) return 'No purchase price, so the gain isn’t known';
   const gainOrLoss = (v: number) => (v >= 0 ? `Gain ${money(v)}` : `Loss ${money(-v)}`);
   const cost = ` (cost ${money(r.cost)})`;

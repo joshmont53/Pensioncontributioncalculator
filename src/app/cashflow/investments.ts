@@ -1,6 +1,6 @@
-// General investment accounts (FAT-89), stocks and shares ISAs (FAT-167) and their sales, for the Assets section. No components here, so Vite can hot-reload.
+// General investment accounts (FAT-89), stocks and shares ISAs (FAT-167), Lifetime ISAs (FAT-97) and their sales, for the Assets section. No components here, so Vite can hot-reload.
 
-import { eventParams, isInvestmentSale, longDate, taxYearLabel, type IncomeTreatment, type Investment, type Person, type ScenarioEvent } from '@calc/core/cashflow';
+import { eventParams, isInvestmentSale, lisaSettings, longDate, resolveYearConfig, taxYearLabel, type AssumptionOverride, type IncomeTreatment, type Investment, type LisaSettings, type Person, type ScenarioEvent } from '@calc/core/cashflow';
 import { formatMoney } from '../format';
 import { ownersText } from './cashAccounts';
 import { PLAN_INCREASE_LABELS } from './dcWithdrawals';
@@ -19,12 +19,20 @@ export function investmentSummary(
 ): string {
   return [
     `${formatMoney(i.value)} (${longDate(i.valueAsAt)})`,
-    i.wrapper === 'isa' ? 'tax-free' : `base cost ${formatMoney(i.baseCost)}`,
+    i.wrapper === 'lisa' ? 'tax-free, with a bonus on payments in' : i.wrapper === 'isa' ? 'tax-free' : `base cost ${formatMoney(i.baseCost)}`,
     i.growthRate == null ? 'growth at the investment return setting' : `growth ${pct(i.growthRate)} a year`,
     i.yieldRate > 0 ? `${pct(i.yieldRate)} yield, ${INCOME_TREATMENT_LABELS[i.incomeTreatment].toLowerCase()}` : 'no yield',
     i.annualCharge ? `${pct(i.annualCharge)} charges` : '',
     ownersText(i, people),
   ].filter(Boolean).join(' · ');
+}
+
+/**
+ * The Lifetime ISA terms in a tax year (FAT-97), from the settings with the case's and scenario's overrides, for the
+ * notes on screen. With no overrides given, the tax tables' values.
+ */
+export function lisaTerms(year: number, overrides: readonly AssumptionOverride[] = [], caseId?: string, scenarioId?: string | null): LisaSettings {
+  return lisaSettings(resolveYearConfig(year, { overrides: [...overrides], caseId, scenarioId: scenarioId ?? undefined }));
 }
 
 /** A scenario's sales from an investment, in the order they were added. */
@@ -39,10 +47,12 @@ export function saleSummary(e: Pick<ScenarioEvent, 'eventType' | 'params' | 'tri
   if (p.eventType !== 'investment_sale' || e.triggerValue == null) return 'Not a sale';
   const x = p.params;
   const first = taxYearLabel(e.triggerValue);
-  if (x.sell === 'all') return `Sell everything in ${first}`;
+  // a Lifetime ISA withdrawal's reason (FAT-97), when it isn't "other"
+  const why = x.reason === 'first_home' ? ' (first home)' : x.reason === 'terminal_illness' ? ' (terminal illness)' : '';
+  if (x.sell === 'all') return `Sell everything in ${first}${why}`;
   const rising = x.increase === 'none' ? '' : `, rising ${x.increase === 'cpi' ? 'with CPI' : `${pct(x.increaseRate ?? 0)} a year`}`;
-  if (x.endTaxYear == null || x.endTaxYear === e.triggerValue) return `Sell ${formatMoney(x.amount ?? 0)} in ${first}`;
-  return `Sell ${formatMoney(x.amount ?? 0)} a year, ${first} to ${taxYearLabel(x.endTaxYear)}${rising}`;
+  if (x.endTaxYear == null || x.endTaxYear === e.triggerValue) return `Sell ${formatMoney(x.amount ?? 0)} in ${first}${why}`;
+  return `Sell ${formatMoney(x.amount ?? 0)} a year, ${first} to ${taxYearLabel(x.endTaxYear)}${rising}${why}`;
 }
 
 export { PLAN_INCREASE_LABELS };

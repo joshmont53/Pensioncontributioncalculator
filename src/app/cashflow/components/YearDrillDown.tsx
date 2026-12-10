@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent, type BondGainsTaxResult, INVESTMENT_WRAPPER_LABELS } from '@calc/core/cashflow';
+import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent, type BondGainsTaxResult, INVESTMENT_WRAPPER_LABELS, isTaxFreeWrapper } from '@calc/core/cashflow';
 import { agesText, assetActiveInYear, bondWithdrawalRows, capitalSourceNote, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type BondWithdrawalRow, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
 import { BOND_WRAPPER_LABELS, bondAllowanceTracker, bondEncashmentRows } from '../bonds';
 import { PROPERTY_USE_LABELS } from '../properties';
@@ -25,6 +25,14 @@ const AVATARS = ['bg-[#E6F1FB] text-[#0C447C]', 'bg-[#EAF3DE] text-[#3B6D11]'];
 const PILLS = { earned: 'bg-[#E6F1FB] text-[#0C447C]', savings: 'bg-[#FAF0D7] text-[#7A5A12]', dividend: 'bg-[#EEE8F7] text-[#4E3380]', free: 'bg-[#E1F5EE] text-[#0F6E56]' };
 /** The capital gains tax pill (asset sales), as in the prototype. */
 const CAPITAL_PILL = 'bg-[#FEF3E2] text-[#B45309]';
+/** The pill on an asset sale row: CGT, tax-free in an ISA, or a Lifetime ISA's tax-free or charged withdrawal (FAT-97). */
+function capitalPill(r: CapitalSourceRow): { label: string; tone: string } {
+  if (r.kind === 'isa') return { label: 'Tax-free (ISA)', tone: PILLS.free };
+  if (r.kind === 'lisa') {
+    return r.charge && r.charge > 0 ? { label: `${formatRate(Number((r.charge / r.proceeds).toFixed(6)))} charge`, tone: CAPITAL_PILL } : { label: 'Tax-free (LISA)', tone: PILLS.free };
+  }
+  return { label: 'Capital gains tax', tone: CAPITAL_PILL };
+}
 
 type Tab = 'summary' | 'income' | 'outflow' | 'assets' | 'iht';
 const TABS: { id: Tab; label: string; icon: ReactNode; phase?: string }[] = [
@@ -390,23 +398,34 @@ function CashAccountCard({ asset: a, name, money }: { asset: AssetYear; name: (i
   );
 }
 
-/** A general investment account for the year (FAT-89): sales and their gains, income, growth and the base cost. */
+/**
+ * A general investment account for the year (FAT-89): sales and their gains, income, growth and the base cost. A stocks
+ * and shares ISA (FAT-167) has no gains or base cost; a Lifetime ISA (FAT-97) adds what's paid in, the bonus and any
+ * withdrawal charge.
+ */
 function InvestmentCard({ asset: a, name, money }: { asset: AssetYear; name: (id: string) => string; money: (v: number) => string }) {
   const v = a.investment!;
   const owners = v.owners.length === 1 ? name(v.owners[0].personId) : `Joint: ${v.owners.map((o) => `${name(o.personId)} ${formatRate(Number(o.share.toFixed(6)))}`).join(', ')}`;
   const sold = v.sales.filter((x) => x.sold > 0);
   const deathOut = a.transfersOut - sold.reduce((t, x) => t + x.sold, 0);
-  const isa = v.wrapper === 'isa';
+  const isa = isTaxFreeWrapper(v.wrapper);
+  const saleNote = (x: (typeof sold)[number]) => {
+    if (!isa) return `start of year; cost ${money(x.cost)}, ${x.gain < 0 ? 'loss' : 'gain'} ${money(Math.abs(x.gain))}`;
+    if (x.charge && x.charge > 0) return `start of year; ${formatRate(Number((x.charge / x.sold).toFixed(6)))} charge ${money(x.charge)}`;
+    return v.wrapper === 'lisa' ? 'start of year; tax-free, no charge' : 'start of year; tax-free, no capital gain';
+  };
   return (
-    <Card title={`${a.label} (${INVESTMENT_WRAPPER_LABELS[v.wrapper].replace(/^./, (c) => c.toLowerCase())})`}>
+    <Card title={`${a.label} (${v.wrapper === 'lisa' ? INVESTMENT_WRAPPER_LABELS.lisa : INVESTMENT_WRAPPER_LABELS[v.wrapper].replace(/^./, (c) => c.toLowerCase())})`}>
       <Row label="Start of year" value={money(a.opening)} />
       {sold.map((x, k) => (
-        <Row key={x.saleId} label={sold.length > 1 ? `Sold (${k + 1})` : 'Sold'} note={isa ? 'start of year; tax-free, no capital gain' : `start of year; cost ${money(x.cost)}, ${x.gain < 0 ? 'loss' : 'gain'} ${money(Math.abs(x.gain))}`} value={`-${money(x.sold)}`} valueColor={BAD} />
+        <Row key={x.saleId} label={sold.length > 1 ? `Sold (${k + 1})` : 'Sold'} note={saleNote(x)} value={`-${money(x.sold)}`} valueColor={BAD} />
       ))}
       <Row label="Growth" note={`${formatRate(v.growthRate)}${v.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}, the ${formatRate(v.yieldRate)} yield included`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
       {a.charges > 0 && <Row label="Charges" note={`${formatRate(v.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
       {v.paidOut > 0 && <Row label="Income paid out" note={isa ? 'tax-free' : 'dividends'} value={`-${money(v.paidOut)}`} valueColor={BAD} />}
       {deathOut > 0.005 && <Row label="Passes on at death" value={`-${money(deathOut)}`} valueColor={BAD} />}
+      {v.paidIn > 0 && <Row label="Paid in" note={`end of year, by ${owners}`} value={`+${money(v.paidIn)}`} valueColor={GOOD} />}
+      {v.bonus > 0 && <Row label="Government bonus" note="on what was paid in" value={`+${money(v.bonus)}`} valueColor={GOOD} />}
       <Row label="End of year" kind="total" value={money(a.closing)} />
       {!isa && <Row label="Base cost" note={`start ${money(v.openingCost)}${v.reinvested > 0 ? `, + ${money(v.reinvested)} reinvested` : ''}`} value={money(v.closingCost)} dim />}
       <Row label="Owner" value={owners} dim />
@@ -765,10 +784,10 @@ function IncomeSources({ rows, sales, bondRows, cgtByPerson, basis, firstYear, m
               {sales.map((r) => (
                 <tr key={r.id}>
                   <td className={td}><span className="inline-flex items-center gap-1.5"><Avatar name={name(r.personId)} index={avatarIndex(r.personId)} />{name(r.personId)}</span></td>
-                  <td className={td}>{r.kind === 'property' ? 'Property sale' : r.kind === 'isa' ? 'ISA sale' : 'Investment sale'}</td>
+                  <td className={td}>{r.kind === 'property' ? 'Property sale' : r.kind === 'isa' ? 'ISA sale' : r.kind === 'lisa' ? 'LISA withdrawal' : 'Investment sale'}</td>
                   <td className={td}>{r.description}</td>
                   <td className={`${td} text-right tabular-nums`}>{money(r.proceeds)}</td>
-                  <td className={td}><span className={`inline-block whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[10px] ${r.kind === 'isa' ? PILLS.free : CAPITAL_PILL}`}>{r.kind === 'isa' ? 'Tax-free (ISA)' : 'Capital gains tax'}</span></td>
+                  <td className={td}><span className={`inline-block whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[10px] ${capitalPill(r).tone}`}>{capitalPill(r).label}</span></td>
                   <td className={`${td} text-[11px]`} style={{ color: TX.hint }}>{capitalSourceNote(r, money)}</td>
                 </tr>
               ))}
@@ -983,6 +1002,12 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
         </div>
       )}
       {d.capitalGainsTax && <CgtSection c={d.capitalGainsTax} money={money} />}
+      {(p.lisaWithdrawalCharge ?? 0) > 0 && (
+        <>
+          <SectionLabel>Lifetime ISA withdrawals</SectionLabel>
+          <Row label="Lifetime ISA withdrawal charge" note="not income tax; paid from the cash reserve" kind="total" value={money(p.lisaWithdrawalCharge!)} />
+        </>
+      )}
     </div>
   );
 }
@@ -1067,6 +1092,7 @@ function TaxCards({ year, rows, clients, money, k }: { year: ProjectionYear; row
           {gross > 0 ? formatRate(Number((year.household.tax / gross).toFixed(3))) : '0%'} effective rate on total gross income
         </div>
         {year.household.capitalGainsTax > 0 && <Row label="Combined capital gains tax" note="on gains, paid from the cash reserves" kind="total" value={money(year.household.capitalGainsTax)} />}
+        {year.household.lisaWithdrawalCharge > 0 && <Row label="Combined Lifetime ISA withdrawal charge" note="paid from the cash reserves" kind="total" value={money(year.household.lisaWithdrawalCharge)} />}
       </div>
     </div>
   );

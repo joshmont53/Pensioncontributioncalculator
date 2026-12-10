@@ -260,8 +260,8 @@ export interface InvestmentAssetDetail {
   /** The section 104 pool's cost at the start and end of the year. */
   openingCost: number;
   closingCost: number;
-  /** This year's sales, in order, each with the cost it took and its gain. */
-  sales: SaleResult[];
+  /** This year's sales, in order, each with the cost it took and its gain; a Lifetime ISA's with its withdrawal charge (FAT-97). */
+  sales: (SaleResult & { charge?: number })[];
   /** The year's income, how much was paid out (the withdrawals above) and how much stayed in (and added to the cost). */
   income: number;
   paidOut: number;

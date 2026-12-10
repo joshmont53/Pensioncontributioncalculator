@@ -247,7 +247,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const contributionsPanel = c && (
     <ContributionsPanel
       caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} people={data.people} contributions={data.contributions} dcPensions={data.dcPensions} incomes={data.incomes}
-      onOpenPension={openPension} reload={state.reload}
+      onOpenPension={openPension} investments={data.investments} overrides={data.overrides} scenarioId={scenario?.id ?? null} reload={state.reload}
     />
   );
 

@@ -77,6 +77,12 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: { paylo
             <dd className="text-right tabular-nums">{formatPounds(r.cgt)}</dd>
           </>
         )}
+        {r.lisaCharge > 0 && (
+          <>
+            <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: TAX_COLOR }} />Lifetime ISA charge</dt>
+            <dd className="text-right tabular-nums">{formatPounds(r.lisaCharge)}</dd>
+          </>
+        )}
         <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: NET_COLOR }} />Net income</dt>
         <dd className="text-right tabular-nums">{formatPounds(r.net)}</dd>
         {r.sales > 0 && (
@@ -86,7 +92,7 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: { paylo
           </>
         )}
       </dl>
-      {r.sales > 0 && <p className="text-ink-muted">{r.withdrawals > 0 ? 'Sales and withdrawals are' : 'Sales are'} capital, not income{r.cgt > 0 ? `; ${formatPounds(r.salesAfterCgt)} after CGT` : ''}</p>}
+      {r.sales > 0 && <p className="text-ink-muted">{r.withdrawals > 0 ? 'Sales and withdrawals are' : 'Sales are'} capital, not income{r.cgt + r.lisaCharge > 0 ? `; ${formatPounds(r.salesAfterCgt)} after ${r.cgt > 0 && r.lisaCharge > 0 ? 'CGT and charges' : r.cgt > 0 ? 'CGT' : 'the charge'}` : ''}</p>}
       <p className="mt-1 text-ink-muted">Click to show this year below</p>
     </div>
   );
@@ -118,6 +124,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
   const anySales = data.some((r) => r.sales > 0);
   const salesLabel = data.some((r) => r.withdrawals > 0) ? 'Asset sales and withdrawals' : 'Asset sales';
   const anyCgt = data.some((r) => r.cgt > 0);
+  const anyLisaCharge = data.some((r) => r.lisaCharge > 0);
   const taxLabel = anyCgt ? 'Tax, NI and CGT' : 'Tax and NI';
 
   return (
@@ -179,6 +186,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
               <Th scope="col" num>Net income</Th>
               {anySales && <Th scope="col" num>{salesLabel}</Th>}
               {anyCgt && <Th scope="col" num>Capital gains tax</Th>}
+              {anyLisaCharge && <Th scope="col" num>Lifetime ISA charges</Th>}
             </tr>
           </thead>
           <tbody>
@@ -193,6 +201,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
                 <Td num className="py-1.5">{formatPounds(r.net)}</Td>
                 {anySales && <Td num className="py-1.5">{r.sales > 0 ? formatPounds(r.sales) : '—'}</Td>}
                 {anyCgt && <Td num className="py-1.5">{r.cgt > 0 ? formatPounds(r.cgt) : '—'}</Td>}
+                {anyLisaCharge && <Td num className="py-1.5">{r.lisaCharge > 0 ? formatPounds(r.lisaCharge) : '—'}</Td>}
               </Tr>
             ))}
           </tbody>

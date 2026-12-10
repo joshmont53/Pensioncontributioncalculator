@@ -1560,6 +1560,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       // sales, each taking its share of the pool's cost
       let costBefore = r.openingCost;
       let valueBefore = r.opening;
+      /** A Lifetime ISA's withdrawal charge on each sale (FAT-97), for the year record. */
+      const saleCharges = new Map<string, number>();
       for (const x of r.sales) {
         if (x.capped && !saleCapWarned.has(x.saleId)) {
           saleCapWarned.add(x.saleId);
@@ -1589,6 +1591,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
               const inherited = inv.holder !== o.personId;
               const charge = inherited ? 0 : lisaWithdrawalCharge(amount, { age, reason, dying }, lisaS);
               share = { ...share, charge, reason };
+              saleCharges.set(x.saleId, (saleCharges.get(x.saleId) ?? 0) + charge);
               if (charge > 0) {
                 lisaCharges.set(o.personId, (lisaCharges.get(o.personId) ?? 0) + charge);
                 lines.push({
@@ -1681,7 +1684,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           investmentId: f.id, wrapper: f.wrapper, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', chargeRate: charge, yieldRate: f.yieldRate,
           // an ISA has no base cost and its sales no gain (FAT-167): the pool arithmetic doesn't apply to it
           incomeTreatment: f.incomeTreatment, openingCost: isa ? 0 : r.openingCost, closingCost: isa ? 0 : r.closingCost,
-          sales: isa ? r.sales.map((x) => ({ ...x, cost: 0, gain: 0 })) : r.sales, income: r.income, paidOut: r.paidOut,
+          sales: isa ? r.sales.map((x) => ({ ...x, cost: 0, gain: 0, ...(lisa ? { charge: saleCharges.get(x.saleId) ?? 0 } : {}) })) : r.sales, income: r.income, paidOut: r.paidOut,
           reinvested: r.reinvested, paidIn, bonus, owners: inv.owners.map((o) => ({ ...o })),
         },
       });

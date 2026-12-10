@@ -237,6 +237,6 @@ describe('the chart', () => {
     }));
     const p = project(f, { id: '00000000-0000-4000-8000-0000000000d1', caseId: CASE, isBase: true, events }, { overrides: [] });
     const [row] = chartRows(p, [{ id: 'p1', firstName: 'Ann', isClient: true }], 'nominal');
-    expect(row).toMatchObject({ sales: 20_000, cgt: 2_500, salesAfterCgt: 17_500, taxWithCgt: 2_500 });
+    expect(row).toMatchObject({ sales: 20_000, cgt: 0, lisaCharge: 2_500, salesAfterCgt: 17_500, taxWithCgt: 2_500 });
   });
 });

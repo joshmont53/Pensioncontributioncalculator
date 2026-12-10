@@ -62,7 +62,9 @@ export interface ChartRow {
   withdrawals: number;
   /** Capital gains tax on them (FAT-91), paid from the proceeds: apart from `tax`, which is on income. */
   cgt: number;
-  /** For the bars: the proceeds less the CGT, and tax and NI with the CGT, so a bar is still income plus proceeds. */
+  /** Lifetime ISA withdrawal charges (FAT-97), paid from the proceeds like CGT; not income tax. */
+  lisaCharge: number;
+  /** For the bars: the proceeds less the CGT and LISA charges, and tax and NI with them, so a bar is still income plus proceeds. */
   salesAfterCgt: number;
   taxWithCgt: number;
 }
@@ -81,8 +83,9 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
     // stocks and shares ISA (FAT-167) and Lifetime ISA (FAT-97) sales make no gain, so aren't in capitalGains
     const isaSales = sum((py) => (py.isaSales ?? []).reduce((t, x) => t + x.amount, 0));
     const sales = sum((py) => (py.capitalGains ?? []).reduce((t, g) => t + g.proceeds, 0)) + isaSales + withdrawals;
-    // the Lifetime ISA withdrawal charge (FAT-97) is paid from the proceeds, as CGT is, so it's shown with it
-    const cgt = sum((py) => (py.capitalGainsTax ?? 0) + (py.lisaWithdrawalCharge ?? 0));
+    const cgt = sum((py) => py.capitalGainsTax ?? 0);
+    // the Lifetime ISA withdrawal charge (FAT-97) is paid from the proceeds, as CGT is, so it's stacked with it
+    const lisaCharge = sum((py) => py.lisaWithdrawalCharge ?? 0);
     return {
       year: y.year,
       label: taxYearLabel(y.year),
@@ -94,8 +97,9 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
       sales,
       withdrawals,
       cgt,
-      salesAfterCgt: Math.max(0, sales - cgt),
-      taxWithCgt: tax + cgt,
+      lisaCharge,
+      salesAfterCgt: Math.max(0, sales - cgt - lisaCharge),
+      taxWithCgt: tax + cgt + lisaCharge,
     };
   });
 }
@@ -113,8 +117,10 @@ export interface YearSummary {
   sales: number;
   /** The part of it from bond withdrawals (FAT-93). */
   withdrawals: number;
-  /** Capital gains tax on them (FAT-91), and any Lifetime ISA withdrawal charge (FAT-97). */
+  /** Capital gains tax on them (FAT-91). */
   cgt: number;
+  /** Lifetime ISA withdrawal charges (FAT-97). */
+  lisaCharge: number;
   /** Tax and NI as a share of gross income; null with no income. */
   taxRate: number | null;
   /** Saved to the cash reserves this year (Σ contributions). */
@@ -143,6 +149,7 @@ export function yearSummary(y: ProjectionYear, people: Pick<Person, 'id' | 'firs
     sales: row.sales,
     withdrawals: row.withdrawals,
     cgt: row.cgt,
+    lisaCharge: row.lisaCharge,
     taxRate: row.gross > 0 ? row.tax / row.gross : null,
     saved: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.contributions, 0) / k,
     drawn: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.withdrawals, 0) / k,

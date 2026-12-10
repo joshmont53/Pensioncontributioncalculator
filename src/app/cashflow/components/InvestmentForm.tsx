@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { INCOME_TREATMENTS, INVESTMENT_WRAPPER_LABELS, INVESTMENT_WRAPPERS, InvestmentSaveSchema, type IncomeTreatment, type Investment, type InvestmentSave, type InvestmentWrapper, type Person } from '@calc/core/cashflow';
+import { INCOME_TREATMENTS, INVESTMENT_WRAPPER_LABELS, INVESTMENT_WRAPPERS, InvestmentSaveSchema, isTaxFreeWrapper, type IncomeTreatment, type Investment, type InvestmentSave, type InvestmentWrapper, type Person } from '@calc/core/cashflow';
 import { Field, InlineForm, Input, NativeSelect } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
@@ -37,7 +37,7 @@ function fromRecord(i: Investment | undefined, people: Person[], valuationDate: 
     name: i?.name ?? '',
     value: moneyText(i?.value),
     valueAsAt: i?.valueAsAt ?? valuationDate,
-    baseCost: i?.wrapper === 'isa' ? '' : moneyText(i?.baseCost),
+    baseCost: i && isTaxFreeWrapper(i.wrapper) ? '' : moneyText(i?.baseCost),
     growthRate: percentInput(i?.growthRate ?? null),
     annualCharge: percentInput(i?.annualCharge ?? null),
     yieldRate: i && i.yieldRate > 0 ? percentInput(i.yieldRate) : '',
@@ -49,7 +49,8 @@ function fromRecord(i: Investment | undefined, people: Person[], valuationDate: 
 
 /** Form values → what is saved. Blank growth uses the investment return setting; blank charges and yield are none. */
 function toSave(f: Fields, people: Person[], caseId: string, clientId: string, notes: string | null): InvestmentSave {
-  const isa = f.wrapper === 'isa';
+  // an ISA or Lifetime ISA: one owner, no base cost
+  const isa = isTaxFreeWrapper(f.wrapper);
   const joint = f.owner === JOINT && !isa;
   const share = parsePercent(f.firstShare) as number;
   const owners = joint
@@ -102,7 +103,7 @@ export function InvestmentForm({ caseId, clientId, valuationDate, people, record
       <Input id={id} type={type} inputMode={type ? undefined : 'decimal'} value={fields[k] as string} onChange={text(k)} {...invalid(id, errors[k])} />
     </Field>
   );
-  const isa = fields.wrapper === 'isa';
+  const isa = isTaxFreeWrapper(fields.wrapper);
   const joint = fields.owner === JOINT && !isa;
 
   async function submit(e: FormEvent) {
@@ -132,7 +133,7 @@ export function InvestmentForm({ caseId, clientId, valuationDate, people, record
   return (
     <InlineForm label={label} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={record ? 'Save changes' : 'Add investment'} extra={extra}>
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field id="investment-wrapper" label="Account type" error={errors.wrapper} hint={record ? 'Can’t be changed once saved.' : isa ? 'Tax-free: no tax on the income, no capital gain on sales.' : undefined}>
+        <Field id="investment-wrapper" label="Account type" error={errors.wrapper} hint={record ? 'Can’t be changed once saved.' : fields.wrapper === 'lisa' ? 'Tax-free, with a government bonus on payments in (add them under Contributions). Some withdrawals are charged: see the sale form.' : isa ? 'Tax-free: no tax on the income, no capital gain on sales.' : undefined}>
           <NativeSelect id="investment-wrapper" value={fields.wrapper} disabled={!!record} onChange={(e) => set('wrapper', e.target.value as InvestmentWrapper)}>
             {INVESTMENT_WRAPPERS.map((w) => <option key={w} value={w}>{INVESTMENT_WRAPPER_LABELS[w]}</option>)}
           </NativeSelect>

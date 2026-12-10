@@ -1,4 +1,4 @@
-// Contribution screen helpers: pension contributions (FAT-82) and Gift Aid (FAT-83). No components, so Vite can hot-reload.
+// Contribution screen helpers: pension contributions (FAT-82), Gift Aid (FAT-83) and Lifetime ISA payments (FAT-97). No components, so Vite can hot-reload.
 
 import { CONTRIBUTION_METHOD_LABELS, type Contribution, type IncomeWithDetails } from '@calc/core/cashflow';
 import { PER_FREQUENCY } from './labels';
@@ -24,6 +24,9 @@ function partText(basis: Contribution['employeeBasis'], value: number | null, c:
 
 /** "Salary sacrifice 5% of salary + employer 3% of salary · Employment, £60,000 a year · every year"; "Gift Aid £20 a month to Oxfam · every year · no increase". */
 export function contributionSummary(c: Contribution, employments: readonly IncomeWithDetails[], caseStartTaxYear: number): string {
+  if (c.method === 'personal_no_relief') {
+    return [`Lifetime ISA payment ${partText(c.employeeBasis, c.employeeValue, c)}`, incomeYearsText(c, caseStartTaxYear), ...(c.frequency !== 'one_off' ? [riseText(c)] : [])].join(' · ');
+  }
   if (c.method === 'gift_aid') {
     return [`Gift Aid ${partText(c.employeeBasis, c.employeeValue, c)} to ${c.charityName ?? 'charity'}`, incomeYearsText(c, caseStartTaxYear), ...(c.frequency !== 'one_off' ? [riseText(c)] : [])].join(' · ');
   }
@@ -48,6 +51,7 @@ export const CONTRIBUTION_METHOD_NOTES: Record<Contribution['method'], string> =
   relief_at_source: 'Paid from take-home pay; the provider adds basic rate tax. Higher and additional rate relief comes through the tax bands.',
   employer_only: 'The employer’s contribution alone: into the pension, never the client’s income.',
   gift_aid: 'Paid to a charity from take-home pay; the charity claims basic rate tax on top. Higher and additional rate relief comes through the tax bands.',
+  personal_no_relief: 'Paid from take-home pay, with no tax relief.',
 };
 
 /** A client's Gift Aid donations, in the order they were added. */
@@ -57,5 +61,10 @@ export function giftAidFor(contributions: readonly Contribution[], personId: str
 
 /** A client's pension contributions (each into one of their pots), in the order they were added. */
 export function pensionContributionsOf(contributions: readonly Contribution[], personId: string): Contribution[] {
-  return contributions.filter((c) => c.method !== 'gift_aid' && c.personId === personId);
+  return contributions.filter((c) => c.method !== 'gift_aid' && c.method !== 'personal_no_relief' && c.personId === personId);
+}
+
+/** A client's payments into their Lifetime ISAs (FAT-97), in the order they were added. */
+export function lisaPaymentsOf(contributions: readonly Contribution[], personId: string): Contribution[] {
+  return contributions.filter((c) => c.method === 'personal_no_relief' && c.personId === personId);
 }
