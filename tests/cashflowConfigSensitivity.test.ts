@@ -5,7 +5,7 @@ import {
   incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
   dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
-  propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, lisaContributionsYear, lisaSettings, lisaWithdrawalCharge, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
+  propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, lisaContributionsYear, lisaSettings, lisaWithdrawalCharge, ventureSettings, reliefForYear, sellFromLots, type VentureLot, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
   capitalGainsTax, cgtSettings, bondGainsTax, mainRatesAsPropertyRates,
 } from '@calc/core/cashflow';
@@ -469,6 +469,20 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
         ...[18, 50].flatMap((age) => { const r = lisaContributionsYear([c], y.year, y.year, () => 0, age, s); return [r.paid, r.bonus]; }),
         ...[45, 60].map((age) => lisaWithdrawalCharge(10_000, { age, reason: 'other', dying: false }, s)),
       ];
+    }),
+  // VCT, EIS and SEIS (FAT-98): £3m subscribed to each scheme in the year (over every limit), with tax to absorb it;
+  // and, for each scheme, a lot held 1 to 10 years sold in full, every year
+  ventureCapital: (overrides) =>
+    resolve(overrides, LAST).years.flatMap((y) => {
+      const s = ventureSettings(y);
+      const lot = (id: string, scheme: VentureLot['scheme'], year: number): VentureLot => ({
+        id, assetId: 'a', personId: 'p', scheme, date: `${year}-04-06`, cost: 3_000_000, held: 1, rate: s.rate[scheme], claimYear: year,
+        reliefDue: s.rate[scheme] * 3_000_000, reliefGiven: s.rate[scheme] * 3_000_000, newInProjection: true,
+      });
+      const r = reliefForYear((['vct', 'eis', 'seis'] as const).map((k) => lot(k, k, y.year)), 10_000_000, s);
+      const sales = (['vct', 'eis', 'seis'] as const).flatMap((k) => Array.from({ length: 10 }, (_, i) =>
+        sellFromLots([lot(k, k, y.year - 1 - i)], 4_000_000, 4_000_000, `${y.year}-04-06`, s).parts[0].withdrawn));
+      return [r.byScheme.vct.due, r.byScheme.eis.due, r.byScheme.seis.due, ...sales];
     }),
   // Three people's loans run through every year, the balances carried on (FAT-86, FAT-87):
   //  - a loan on every plan, through self-assessment on £150,000 earned and £2,100 unearned (just over the

@@ -50,6 +50,7 @@ export * from './dcPension/withdrawals.js';
 export * from './dcPension/mpaa.js';
 export * from './cash/accounts.js';
 export * from './investments/gia.js';
+export * from './investments/ventureCapital.js';
 export * from './investments/bonds.js';
 export * from './property/rental.js';
 export * from './property/reliefs.js';

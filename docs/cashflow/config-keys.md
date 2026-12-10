@@ -177,16 +177,16 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `ventureCapital.eisRate` | EIS income tax relief | rate | 0% to 100% |  | Phase 3j: venture capital relief |
-| `ventureCapital.eisLimit` | EIS annual limit | £ a year | £0 to £100,000,000 | yes | Phase 3j: venture capital relief |
+| `ventureCapital.eisRate` | EIS income tax relief | rate | 0% to 100% |  | VCT, EIS and SEIS |
+| `ventureCapital.eisLimit` | EIS annual limit | £ a year | £0 to £100,000,000 | yes | VCT, EIS and SEIS |
 | `ventureCapital.eisLimitKnowledgeIntensive` | EIS annual limit incl. knowledge-intensive | £ a year | £0 to £100,000,000 | yes | Phase 3j: venture capital relief |
-| `ventureCapital.seisRate` | SEIS income tax relief | rate | 0% to 100% |  | Phase 3j: venture capital relief |
-| `ventureCapital.seisLimit` | SEIS annual limit | £ a year | £0 to £100,000,000 | yes | Phase 3j: venture capital relief |
-| `ventureCapital.vctRate` | VCT income tax relief | rate | 0% to 100% |  | Phase 3j: venture capital relief |
-| `ventureCapital.vctLimit` | VCT annual limit | £ a year | £0 to £100,000,000 | yes | Phase 3j: venture capital relief |
-| `ventureCapital.vctHoldingYears` | VCT minimum holding period | years | 1 year to 100 years, whole |  | Phase 3j: venture capital relief |
-| `ventureCapital.eisHoldingYears` | EIS minimum holding period | years | 1 year to 100 years, whole |  | Phase 3j: venture capital relief |
-| `ventureCapital.seisHoldingYears` | SEIS minimum holding period | years | 1 year to 100 years, whole |  | Phase 3j: venture capital relief |
+| `ventureCapital.seisRate` | SEIS income tax relief | rate | 0% to 100% |  | VCT, EIS and SEIS |
+| `ventureCapital.seisLimit` | SEIS annual limit | £ a year | £0 to £100,000,000 | yes | VCT, EIS and SEIS |
+| `ventureCapital.vctRate` | VCT income tax relief | rate | 0% to 100% |  | VCT, EIS and SEIS |
+| `ventureCapital.vctLimit` | VCT annual limit | £ a year | £0 to £100,000,000 | yes | VCT, EIS and SEIS |
+| `ventureCapital.vctHoldingYears` | VCT minimum holding period | years | 1 year to 100 years, whole |  | VCT, EIS and SEIS |
+| `ventureCapital.eisHoldingYears` | EIS minimum holding period | years | 1 year to 100 years, whole |  | VCT, EIS and SEIS |
+| `ventureCapital.seisHoldingYears` | SEIS minimum holding period | years | 1 year to 100 years, whole |  | VCT, EIS and SEIS |
 
 ### Investment bonds
 
