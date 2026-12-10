@@ -44,8 +44,12 @@ export interface VentureSettings {
 }
 
 export function ventureSettings(cfg: YearConfig): VentureSettings {
-  const read = (suffix: string) => Object.fromEntries(VENTURE_SCHEMES.map((k) => [k, settingNumber(cfg, `ventureCapital.${k}${suffix}`)])) as Record<VentureScheme, number>;
-  return { rate: read('Rate'), limit: read('Limit'), holdingYears: read('HoldingYears') };
+  const n = (k: Parameters<typeof settingNumber>[1]) => settingNumber(cfg, k);
+  return {
+    rate: { vct: n('ventureCapital.vctRate'), eis: n('ventureCapital.eisRate'), seis: n('ventureCapital.seisRate') },
+    limit: { vct: n('ventureCapital.vctLimit'), eis: n('ventureCapital.eisLimit'), seis: n('ventureCapital.seisLimit') },
+    holdingYears: { vct: n('ventureCapital.vctHoldingYears'), eis: n('ventureCapital.eisHoldingYears'), seis: n('ventureCapital.seisHoldingYears') },
+  };
 }
 
 /** A subscription: an existing one (a lot on the holding) or a new one in the projection. */
