@@ -8,7 +8,7 @@ import { fullName } from '../clients';
 import { useRepository } from '../data/RepositoryProvider';
 import { toRepositoryError } from '../data/errors';
 import { invalid } from '../formHelpers';
-import { CONTRIBUTION_METHOD_NOTES, contributionSummary, giftAidFor, lisaPaymentsOf, pensionContributionsOf } from '../contributions';
+import { CONTRIBUTION_METHOD_NOTES, contributionSummary, giftAidFor, lisaAgeNote, lisaPaymentsOf, pensionContributionsOf } from '../contributions';
 import { lisaTerms } from '../investments';
 import { formatMoney, formatRate } from '../../format';
 import { incomeYearChoices, parseMoney, parsePercent, percentInput } from '../incomes';
@@ -154,6 +154,7 @@ export function ContributionsPanel({ caseId, clientId, caseStartTaxYear, people,
                         <span className="min-w-0">
                           <span className="block font-medium text-ink">Into {investments.find((i) => i.id === c.assetId)?.name ?? 'a Lifetime ISA'}</span>
                           <span className="block text-ink-muted">{summary(c)}</span>
+                          <LisaAgeWarning note={lisaAgeNote(c, p, caseStartTaxYear, lisaS)} />
                         </span>
                         <span className="flex gap-2">
                           <Button type="button" size="sm" variant="secondary" onClick={() => setEditing(c.id)} aria-label={`Edit ${summary(c)}`}>Edit</Button>
@@ -189,6 +190,12 @@ export function ContributionsPanel({ caseId, clientId, caseStartTaxYear, people,
 }
 
 type Key = 'personId' | 'assetId' | 'charityName' | 'employeeValue' | 'frequency' | 'startTaxYear' | 'endTaxYear' | 'escalationType' | 'escalationRate';
+
+/** Whether a client's Lifetime ISA payments will go in, by their age (FAT-97): a warning when none will, a note when only some will. */
+function LisaAgeWarning({ note }: { note: ReturnType<typeof lisaAgeNote> }) {
+  if (!note) return null;
+  return <span role={note.level === 'none' ? 'alert' : undefined} className={`block ${note.level === 'none' ? 'text-danger' : 'text-ink-muted'}`}>{note.text}</span>;
+}
 
 /**
  * A Gift Aid donation, or with `lisa` a Lifetime ISA payment (FAT-97): the same amount, frequency, years and increases,
@@ -271,6 +278,7 @@ function GiftAidForm({ caseId, clientId, caseStartTaxYear, personId, clients, co
           ? `${CONTRIBUTION_METHOD_NOTES.personal_no_relief} The government adds a ${formatRate(lisa.terms.bonusRate)} bonus, on up to ${formatMoney(lisa.terms.limit)} a year, from ${lisa.terms.minAge} until ${lisa.terms.maxAge}.`
           : CONTRIBUTION_METHOD_NOTES.gift_aid}
       </p>
+      {lisa && who && <LisaAgeWarning note={lisaAgeNote({ startTaxYear: startYear ? Number(startYear) : null, endTaxYear: endYear ? Number(endYear) : null }, who, caseStartTaxYear, lisa.terms)} />}
       <div className="grid gap-4 sm:grid-cols-3">
         {lisa
           ? select('lisa-account', 'assetId', 'Lifetime ISA', account, setAccount, lisa.accounts.map((i) => [i.id, i.name]))

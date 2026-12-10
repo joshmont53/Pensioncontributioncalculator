@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { contributionSummary } from '../src/app/cashflow/contributions';
+import { contributionSummary, lisaAgeNote } from '../src/app/cashflow/contributions';
+import { lisaTerms } from '../src/app/cashflow/investments';
 import { investmentSummary, saleSummary } from '../src/app/cashflow/investments';
 import { fakeRepository, makeCase, makeClient, makeContribution, makeIncome, makeInvestment, makePerson, makeProfile, makeScenario, makeScenarioEvent, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
@@ -44,6 +45,27 @@ describe('summaries', () => {
     expect(saleSummary(sale({ reason: 'first_home' }))).toBe('Sell £10,000 in 2026/27 (first home)');
     expect(saleSummary(sale({ reason: 'terminal_illness' }))).toBe('Sell £10,000 in 2026/27 (terminal illness)');
     expect(saleSummary(sale({}))).toBe('Sell £10,000 in 2026/27');
+  });
+});
+
+describe('the age check on Lifetime ISA payments', () => {
+  const terms = lisaTerms(2026);
+  const note = (dateOfBirth: string | null, startTaxYear: number | null = null, endTaxYear: number | null = null) =>
+    lisaAgeNote({ startTaxYear, endTaxYear }, { firstName: 'Ann', dateOfBirth }, 2026, terms);
+
+  it('none paid in: 50 or over all the way through, or no date of birth', () => {
+    expect(note('1973-03-01', null, 2031)).toEqual({ level: 'none', text: 'None of these payments will be paid in: Ann is 53 on 6 April 2026, and Lifetime ISA payments can only be made from age 18 until 50.' });
+    expect(note(null)).toEqual({ level: 'none', text: 'None of these payments will be paid in: Ann’s date of birth isn’t known, and Lifetime ISA payments can only be made from age 18 until 50.' });
+    expect(note('2012-01-01', 2026, 2028)?.level).toBe('none'); // 14 to 16
+  });
+
+  it('some paid in: says which years', () => {
+    expect(note('1978-06-01')).toEqual({ level: 'some', text: 'Only the payments from 2026/27 to 2028/29 will be paid in: Lifetime ISA payments can only be made from age 18 until 50, taking Ann’s age on 6 April.' });
+    expect(note('2010-01-01', 2026, 2030)).toEqual({ level: 'some', text: 'Only the payments from 2028/29 to 2030/31 will be paid in: Lifetime ISA payments can only be made from age 18 until 50, taking Ann’s age on 6 April.' });
+  });
+
+  it('all paid in: no note', () => {
+    expect(note('1996-04-06', null, 2031)).toBeNull();
   });
 });
 
@@ -106,6 +128,16 @@ describe('the Contributions section', () => {
     expect(g.getByText('Into Moneybox')).toBeTruthy();
     expect(within(screen.getByRole('group', { name: 'Ann Smith’s pension contributions' })).queryByText(/Lifetime ISA/)).toBeNull();
   });
+
+  it('warns when the holder is too old for the payments to go in', async () => {
+    const old = { ...ann, dateOfBirth: '1973-03-01' };
+    const fake = fakeRepository(data({ people: [old, { ...bob }], investments: [lisa], contributions: [payIn(4_000)] }));
+    renderCashFlow(`${at}/contributions`, fake);
+    const g = await payments();
+    expect(g.getByText(/None of these payments will be paid in: Ann is 53 on 6 April 2026/)).toBeTruthy();
+    fireEvent.click(g.getByRole('button', { name: 'Add Lifetime ISA payment for Ann Smith' }));
+    expect(within(screen.getByRole('form')).getByText(/None of these payments will be paid in/)).toBeTruthy();
+  });
 });
 
 describe('the year drill-down', () => {
@@ -132,5 +164,16 @@ describe('the year drill-down', () => {
     const card = within(screen.getByRole('region', { name: 'Total tax liability' }));
     expect(card.getByText('Lifetime ISA withdrawal charge')).toBeTruthy();
     expect(card.getByText('Combined Lifetime ISA withdrawal charge')).toBeTruthy();
+  });
+
+  it('the summary shows LISA payments and the charge, not as pension contributions', async () => {
+    renderCashFlow(`${at}/years/2026`, both());
+    const card = within(await screen.findByRole('region', { name: 'Net income vs outflows' }));
+    expect(card.queryByText('Pension contributions paid')).toBeNull();
+    expect(card.getByText('Lifetime ISA payments')).toBeTruthy();
+    expect(card.getByText('-£4,000')).toBeTruthy();
+    expect(card.getByText('Lifetime ISA withdrawal charge')).toBeTruthy();
+    expect(card.getByText('-£2,500')).toBeTruthy();
+    expect(screen.getByText(/less Lifetime ISA payments, less the Lifetime ISA withdrawal charge/)).toBeTruthy();
   });
 });

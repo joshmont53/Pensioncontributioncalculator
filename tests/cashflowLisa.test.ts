@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chartRows } from '../src/app/cashflow/projection';
+import { yearCash } from '../src/app/cashflow/drilldown';
 import {
   cashReserveId, checkInvariants, ContributionSaveSchema, formatViolations, investmentAssetId, InvestmentSaleParamsSchema, InvestmentSaveSchema,
   lisaContributionsYear, lisaSettings, lisaWithdrawalCharge, project, resolveYearConfig, settingNumber,
@@ -158,6 +159,16 @@ describe('a Lifetime ISA in the projection', () => {
   const ann30 = person('p1', 'Ann', '1996-04-06'); // 30 on 6 April 2026
   const ann45 = person('p1', 'Ann', '1981-04-06');
   const ann60 = person('p1', 'Ann', '1966-04-06');
+
+  it('the year’s cash keeps LISA payments and the charge apart from pension contributions', () => {
+    const salary = { id: 'job', personId: 'p1', incomeType: 'employment' as const, description: null, amount: 40_000, frequency: 'annual' as const, startTaxYear: null, endTaxYear: null, escalationType: 'none' as const, escalationRate: null, employment: { bonusAmount: 0 }, selfEmployment: null };
+    const p = run([ann30], { incomes: [salary], investments: [lisa()], contributions: [payIn(4_000)] }, [sale(2026, { amount: 10_000 })]);
+    const cash = yearCash(yr(p, 2026));
+    expect(cash).toMatchObject({ paidIn: 0, lisaPaid: 4_000, lisaCharge: 2_500 });
+    // what's left of income after everything is what the reserve saves (the sale's proceeds go in apart, as a transfer)
+    const left = cash.net - cash.kept - cash.paidIn - cash.lisaPaid - cash.lisaCharge - yr(p, 2026).household.outgoings - yr(p, 2026).household.capitalGainsTax;
+    expect(left).toBeCloseTo(cash.saved, 6);
+  });
 
   it('pays in from net income, with the bonus, at the end of the year', () => {
     const salary = { id: 'job', personId: 'p1', incomeType: 'employment' as const, description: null, amount: 40_000, frequency: 'annual' as const, startTaxYear: null, endTaxYear: null, escalationType: 'none' as const, escalationRate: null, employment: { bonusAmount: 0 }, selfEmployment: null };
