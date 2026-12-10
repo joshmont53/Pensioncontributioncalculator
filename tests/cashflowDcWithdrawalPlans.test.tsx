@@ -193,7 +193,7 @@ describe('in the year drill-down', () => {
 
   it('counts withdrawals in gross income, and only the cash reserves as saved', () => {
     // 70,000 in, less (20,000 − 12,570) × 20% = 1,486 tax: 68,514 saved
-    expect(yearCash(run())).toEqual({ gross: 70_000, tax: 1_486, net: 68_514, kept: 0, saved: 68_514, drawn: 0, paidIn: 0, lisaPaid: 0, lisaCharge: 0 });
+    expect(yearCash(run())).toEqual({ gross: 70_000, tax: 1_486, net: 68_514, kept: 0, saved: 68_514, drawn: 0, paidIn: 0, lisaPaid: 0, lisaCharge: 0, subscribed: 0 });
   });
 
   it('shows the year on the Summary and the pot’s card', async () => {

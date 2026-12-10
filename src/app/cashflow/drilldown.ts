@@ -309,9 +309,9 @@ function gainNote(r: CapitalSourceRow, money: (v: number) => string): string {
  * `kept` is the interest that stays in the cash accounts (FAT-73), so isn't
  * cash to spend or save; what was saved or drawn is the cash reserves' only.
  * `paidIn` is pension contributions; Lifetime ISA payments (`lisaPaid`) and
- * withdrawal charges (`lisaCharge`) are apart (FAT-97).
+ * withdrawal charges (`lisaCharge`) are apart (FAT-97), and so are new VCT, EIS and SEIS subscriptions (`subscribed`, FAT-98).
  */
-export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; paidIn: number; lisaPaid: number; lisaCharge: number; saved: number; drawn: number } {
+export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; paidIn: number; lisaPaid: number; lisaCharge: number; subscribed: number; saved: number; drawn: number } {
   const gross = year.people.reduce((t, p) => t + p.grossIncome, 0);
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
   const kept = year.lines.filter((l) => l.category === 'income' && l.cashAccountId).reduce((t, l) => t + l.amount, 0);
@@ -321,8 +321,9 @@ export function yearCash(year: ProjectionYear): { gross: number; tax: number; ne
     gross, tax: year.household.tax, net: gross - year.household.tax, kept,
     // paid into pensions (and from Phase 4 other savings) from take-home pay: what goes into assets other than the reserves, less what employers, providers
     // and the LISA bonus add (FAT-82), less the Lifetime ISA payments, which are shown apart (FAT-97)
-    paidIn: Math.max(0, year.household.assetContributions - saved - year.household.externalContributions - lisaPaid),
+    paidIn: Math.max(0, year.household.assetContributions - saved - year.household.externalContributions - lisaPaid - year.household.ventureSubscriptions),
     lisaPaid,
+    subscribed: year.household.ventureSubscriptions,
     lisaCharge: year.household.lisaWithdrawalCharge,
     saved,
     drawn: reserves.reduce((t, a) => t + a.withdrawals, 0),

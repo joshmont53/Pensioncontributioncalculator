@@ -122,7 +122,8 @@ export function newSubscriptionLots(
 export interface VentureReliefYear {
   /** The tax reduction: never more than the tax due. */
   reduction: number;
-  byLot: { lotId: string; due: number; given: number; overLimit: number }[];
+  /** Each lot claimed, with its scheme, date and cost (for the screens), the relief due and given, and what was over the limit. */
+  byLot: { lotId: string; scheme: VentureScheme; date: string; cost: number; due: number; given: number; overLimit: number }[];
   byScheme: Record<VentureScheme, { due: number; given: number }>;
   warnings: string[];
 }
@@ -156,7 +157,7 @@ export function reliefForYear(claims: readonly VentureLot[], taxDue: number, s: 
       }
       const given = Math.min(due, left);
       left -= given;
-      byLot.push({ lotId: l.id, due, given, overLimit });
+      byLot.push({ lotId: l.id, scheme, date: l.date, cost: l.cost, due, given, overLimit });
       byScheme[scheme].due += due;
       byScheme[scheme].given += given;
     }

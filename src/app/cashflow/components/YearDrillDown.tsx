@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent, type BondGainsTaxResult, INVESTMENT_WRAPPER_LABELS, isTaxFreeWrapper } from '@calc/core/cashflow';
+import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent, type BondGainsTaxResult, INVESTMENT_WRAPPER_LABELS, isTaxFreeWrapper, isVentureWrapper, VENTURE_SCHEMES } from '@calc/core/cashflow';
 import { agesText, assetActiveInYear, bondWithdrawalRows, capitalSourceNote, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type BondWithdrawalRow, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
 import { BOND_WRAPPER_LABELS, bondAllowanceTracker, bondEncashmentRows } from '../bonds';
 import { PROPERTY_USE_LABELS } from '../properties';
@@ -128,7 +128,8 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
   // capital gains tax (FAT-91) is paid from the cash reserves, so it's an outflow here though it isn't in net income
   const cgtPaid = h.capitalGainsTax;
   // Lifetime ISA payments come out of take-home pay and the withdrawal charge out of the reserve, as CGT does (FAT-97)
-  const lisaOut = cash.lisaPaid + cash.lisaCharge;
+  // new VCT, EIS and SEIS subscriptions come out of take-home pay too (FAT-98)
+  const lisaOut = cash.lisaPaid + cash.lisaCharge + cash.subscribed;
   const left = net - cash.kept - cash.paidIn - h.outgoings - cgtPaid - lisaOut;
   const leftWithKept = net - h.outgoings - cash.paidIn - cgtPaid - lisaOut;
   const ages = agesText(year, people);
@@ -187,6 +188,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               {cgtPaid > 0 && <Row label="Capital gains tax" note="on asset sales" value={`-${money(cgtPaid)}`} />}
               {cash.lisaPaid > 0 && <Row label="Lifetime ISA payments" note="no tax relief" value={`-${money(cash.lisaPaid)}`} />}
               {cash.lisaCharge > 0 && <Row label="Lifetime ISA withdrawal charge" value={`-${money(cash.lisaCharge)}`} />}
+              {cash.subscribed > 0 && <Row label="VCT, EIS and SEIS subscriptions" note="relief is in the tax" value={`-${money(cash.subscribed)}`} />}
               {cash.drawn > 0 && <Row label="From cash reserve" labelColor={GOOD} value={`+${money(cash.drawn)}`} valueColor={GOOD} />}
               <Row
                 label={h.unfundedShortfall > 0 ? 'Unfunded shortfall' : surplus > 0 ? 'Surplus' : '✔ Fully funded'} kind="grand"
@@ -201,7 +203,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
                 : <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No outflow records for this year. Spending arrives in Phase 4.</p>}
             </Card>
             <Card title="Surplus / shortfall">
-              <SurplusBox surplus={left} kept={cash.kept > 0} paidIn={cash.paidIn > 0} cgt={cgtPaid > 0} lisaPaid={cash.lisaPaid > 0} lisaCharge={cash.lisaCharge > 0} money={money} />
+              <SurplusBox surplus={left} kept={cash.kept > 0} paidIn={cash.paidIn > 0} cgt={cgtPaid > 0} lisaPaid={cash.lisaPaid > 0} lisaCharge={cash.lisaCharge > 0} subscribed={cash.subscribed > 0} money={money} />
               <div className="mt-3">
                 <Row label="Monthly equivalent" value={`${left >= 0 ? '+' : '-'}${money(Math.abs(left) / 12)}`} valueColor={left >= 0 ? GOOD : BAD} />
                 <div className="h-2" />
@@ -268,12 +270,13 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               {cgtPaid > 0 && <Row label="Capital gains tax" note="on asset sales" value={`−${money(cgtPaid)}`} />}
               {cash.lisaPaid > 0 && <Row label="Lifetime ISA payments" note="no tax relief" value={`−${money(cash.lisaPaid)}`} />}
               {cash.lisaCharge > 0 && <Row label="Lifetime ISA withdrawal charge" value={`−${money(cash.lisaCharge)}`} />}
+              {cash.subscribed > 0 && <Row label="VCT, EIS and SEIS subscriptions" note="relief is in the tax" value={`−${money(cash.subscribed)}`} />}
               <Row label={leftWithKept >= 0 ? 'Surplus' : 'Shortfall'} kind="grand" value={<span className="text-base">{leftWithKept >= 0 ? '+' : '−'}{money(Math.abs(leftWithKept))}</span>} valueColor={leftWithKept >= 0 ? GOOD : BAD} />
               {cash.kept > 0 && <Row label={<span className="text-[11px]">Of which interest kept in cash accounts</span>} value={<span className="text-[11px]">{money(cash.kept)}</span>} dim />}
               {leftWithKept > 0 && (
                 <div className="mt-3 rounded-lg border-[0.5px] border-[rgba(99,153,34,.3)] bg-[#EAF3DE] px-4 py-3.5 text-[12.5px] leading-[1.65] text-[#173404]">
                   <strong className="mb-1 flex items-center gap-1.5 text-[13px]"><CircleCheck className="size-3.5" aria-hidden /> Surplus — {money(leftWithKept)}</strong>
-                  Net income is {money(leftWithKept)} a year ({money(leftWithKept / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cgtPaid > 0 ? ' and capital gains tax' : ''}{cash.lisaPaid > 0 ? ' and Lifetime ISA payments' : ''}{cash.lisaCharge > 0 ? ' and the Lifetime ISA withdrawal charge' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in the cash accounts; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
+                  Net income is {money(leftWithKept)} a year ({money(leftWithKept / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cgtPaid > 0 ? ' and capital gains tax' : ''}{cash.lisaPaid > 0 ? ' and Lifetime ISA payments' : ''}{cash.lisaCharge > 0 ? ' and the Lifetime ISA withdrawal charge' : ''}{cash.subscribed > 0 ? ' and VCT, EIS and SEIS subscriptions' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in the cash accounts; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
                 </div>
               )}
             </Card>
@@ -415,17 +418,24 @@ function InvestmentCard({ asset: a, name, money }: { asset: AssetYear; name: (id
   const sold = v.sales.filter((x) => x.sold > 0);
   const deathOut = a.transfersOut - sold.reduce((t, x) => t + x.sold, 0);
   const isa = isTaxFreeWrapper(v.wrapper);
+  const venture = isVentureWrapper(v.wrapper);
   const saleNote = (x: (typeof sold)[number]) => {
+    // a VCT, EIS or SEIS sale (FAT-98): any relief withdrawn, and whether the gain is exempt
+    if (venture) {
+      const gain = x.exempt ? 'exempt' : x.gain < 0 ? `loss ${money(-x.gain)}` : `chargeable gain ${money(x.gain)}`;
+      return `start of year; ${(x.withdrawn ?? 0) > 0 ? `relief withdrawn ${money(x.withdrawn!)}` : 'no relief withdrawn'}; ${gain}`;
+    }
     if (!isa) return `start of year; cost ${money(x.cost)}, ${x.gain < 0 ? 'loss' : 'gain'} ${money(Math.abs(x.gain))}`;
     if (x.charge && x.charge > 0) return `start of year; ${formatRate(Number((x.charge / x.sold).toFixed(6)))} charge ${money(x.charge)}`;
     return v.wrapper === 'lisa' ? 'start of year; tax-free, no charge' : 'start of year; tax-free, no capital gain';
   };
   return (
-    <Card title={`${a.label} (${v.wrapper === 'lisa' ? INVESTMENT_WRAPPER_LABELS.lisa : INVESTMENT_WRAPPER_LABELS[v.wrapper].replace(/^./, (c) => c.toLowerCase())})`}>
+    <Card title={`${a.label} (${v.wrapper === 'lisa' || venture ? INVESTMENT_WRAPPER_LABELS[v.wrapper] : INVESTMENT_WRAPPER_LABELS[v.wrapper].replace(/^./, (c) => c.toLowerCase())})`}>
       <Row label="Start of year" value={money(a.opening)} />
       {sold.map((x, k) => (
         <Row key={x.saleId} label={sold.length > 1 ? `Sold (${k + 1})` : 'Sold'} note={saleNote(x)} value={`-${money(x.sold)}`} valueColor={BAD} />
       ))}
+      {(v.subscribed ?? 0) > 0 && <Row label="Subscribed" note={`start of year${sold.length > 0 ? ', after the sales' : ''}, from ${owners}’s income`} value={`+${money(v.subscribed!)}`} valueColor={GOOD} />}
       <Row label="Growth" note={`${formatRate(v.growthRate)}${v.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}, the ${formatRate(v.yieldRate)} yield included`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
       {a.charges > 0 && <Row label="Charges" note={`${formatRate(v.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
       {v.paidOut > 0 && <Row label="Income paid out" note={isa ? 'tax-free' : 'dividends'} value={`-${money(v.paidOut)}`} valueColor={BAD} />}
@@ -433,10 +443,12 @@ function InvestmentCard({ asset: a, name, money }: { asset: AssetYear; name: (id
       {v.paidIn > 0 && <Row label="Paid in" note={`end of year, by ${owners}`} value={`+${money(v.paidIn)}`} valueColor={GOOD} />}
       {v.bonus > 0 && <Row label="Government bonus" note="on what was paid in" value={`+${money(v.bonus)}`} valueColor={GOOD} />}
       <Row label="End of year" kind="total" value={money(a.closing)} />
-      {!isa && <Row label="Base cost" note={`start ${money(v.openingCost)}${v.reinvested > 0 ? `, + ${money(v.reinvested)} reinvested` : ''}`} value={money(v.closingCost)} dim />}
+      {!isa && <Row label={venture ? 'Cost of subscriptions held' : 'Base cost'} note={`start ${money(v.openingCost)}${v.reinvested > 0 ? `, + ${money(v.reinvested)} reinvested` : ''}`} value={money(v.closingCost)} dim />}
       <Row label="Owner" value={owners} dim />
       <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
-        {isa
+        {venture
+          ? `${v.income > 0 ? `The ${money(v.income)} yield is ${v.wrapper === 'vct' ? 'tax-free (VCT dividends)' : 'dividend income, taxed'}${v.incomeTreatment === 'reinvest' ? ', reinvested' : ''}. ` : ''}Sold from the oldest subscriptions first; the proceeds go to the owner’s cash reserve.`
+          : isa
           ? `${v.income > 0 ? `The ${money(v.income)} yield is tax-free${v.incomeTreatment === 'reinvest' ? ', reinvested' : ''}. ` : ''}Sales are tax-free too, with no capital gain; the proceeds go to the owner’s cash reserve.`
           : `${v.income > 0 ? `The ${money(v.income)} yield is each owner’s dividend income${v.incomeTreatment === 'reinvest' ? ', reinvested' : ''}. ` : ''}Sale proceeds go to the owners’ cash reserves.`}
       </p>
@@ -718,13 +730,13 @@ function GiftAidRows({ year, name, money }: { year: ProjectionYear; name: (id: s
   );
 }
 
-function SurplusBox({ surplus, kept, paidIn = false, cgt = false, lisaPaid = false, lisaCharge = false, money }: { surplus: number; kept: boolean; paidIn?: boolean; cgt?: boolean; lisaPaid?: boolean; lisaCharge?: boolean; money: (v: number) => string }) {
+function SurplusBox({ surplus, kept, paidIn = false, cgt = false, lisaPaid = false, lisaCharge = false, subscribed = false, money }: { surplus: number; kept: boolean; paidIn?: boolean; cgt?: boolean; lisaPaid?: boolean; lisaCharge?: boolean; subscribed?: boolean; money: (v: number) => string }) {
   const ok = surplus >= 0;
   return (
     <div className="rounded-[10px] p-4 text-center" style={{ background: ok ? color.brandSoft : color.dangerSoft, color: ok ? color.brand : color.danger }}>
       <div className="mb-1.5 flex items-center justify-center gap-1 text-[13px] font-medium">{ok ? <><CircleCheck className="size-3.5" aria-hidden /> Surplus</> : <><TriangleAlert className="size-3.5" aria-hidden /> Shortfall</>}</div>
       <div className="text-[28px] font-bold tabular-nums">{ok ? '+' : '-'}{money(Math.abs(surplus))}</div>
-      <div className="mt-1.5 text-[11px] opacity-80">{`Net income${kept ? ', less interest kept in cash accounts' : ''}${paidIn ? ', less pension contributions paid' : ''}${cgt ? ', less capital gains tax' : ''}${lisaPaid ? ', less Lifetime ISA payments' : ''}${lisaCharge ? ', less the Lifetime ISA withdrawal charge' : ''}, vs total outflows`}</div>
+      <div className="mt-1.5 text-[11px] opacity-80">{`Net income${kept ? ', less interest kept in cash accounts' : ''}${paidIn ? ', less pension contributions paid' : ''}${cgt ? ', less capital gains tax' : ''}${lisaPaid ? ', less Lifetime ISA payments' : ''}${lisaCharge ? ', less the Lifetime ISA withdrawal charge' : ''}${subscribed ? ', less VCT, EIS and SEIS subscriptions' : ''}, vs total outflows`}</div>
     </div>
   );
 }
@@ -858,6 +870,7 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
   // Gift Aid (FAT-83): any charge where too little tax is paid; the bands extended by relief at source and Gift Aid
   const gaCharge = d.giftAid?.charge ?? 0;
   const bg = d.bondGains;
+  const vc = d.ventureCapital;
   const ext = d.bandExtension;
   const ownRates = Boolean(pt && ps && (ps.basicRate !== d.incomeTaxSettings.basicRate || ps.higherRate !== d.incomeTaxSettings.higherRate || ps.additionalRate !== d.incomeTaxSettings.additionalRate));
   const split = d.personalAllowanceSplit;
@@ -897,7 +910,7 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
         <Row key={b.band} label={`${bandNames[b.band]} (${formatRate(b.rate)})`} note={`on ${money(b.amount)}`} value={money(b.tax)} />
       ))}
       {it.taxableIncome === 0 && nonSavings && <Row label="All within personal allowance" note="no income tax on non-savings income" dim value="—" />}
-      {pt || st || dt || s24 || gaCharge > 0 ? <Row label="Tax on non-savings income" kind="total" value={money(it.tax)} /> : <Row label="Total income tax" kind="total" value={money(it.tax)} />}
+      {pt || st || dt || s24 || vc || gaCharge > 0 ? <Row label="Tax on non-savings income" kind="total" value={money(it.tax)} /> : <Row label="Total income tax" kind="total" value={money(it.tax)} />}
 
       {pt && (
         <>
@@ -960,13 +973,14 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
         </>
       )}
       {bg && <BondGainsSection b={bg} money={money} />}
+      {vc && <VentureSection v={vc} year={year.year} money={money} />}
       {gaCharge > 0 && (
         <>
           <SectionLabel>Gift Aid</SectionLabel>
           <Row label="Gift Aid tax charge" note={`the charities claim ${money(d.giftAid!.taxTreatedAsDeducted)}; ITA 2007 ss423, 424`} value={money(gaCharge)} />
         </>
       )}
-      {(pt || st || dt || s24 || bg || gaCharge > 0) && <Row label="Total income tax" kind="total" value={money(it.tax + (pt?.tax ?? 0) + (st?.tax ?? 0) + (dt?.tax ?? 0) - (s24?.applied ?? 0) + (bg?.tax ?? 0) + gaCharge)} />}
+      {(pt || st || dt || s24 || bg || vc || gaCharge > 0) && <Row label="Total income tax" kind="total" value={money(it.tax + (pt?.tax ?? 0) + (st?.tax ?? 0) + (dt?.tax ?? 0) - (s24?.applied ?? 0) + (bg?.tax ?? 0) - (vc?.applied ?? 0) + (vc?.withdrawn ?? 0) + gaCharge)} />}
 
       <ReliefSections d={d} money={money} />
 
@@ -1015,6 +1029,42 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
         </>
       )}
     </div>
+  );
+}
+
+const VENTURE_NAMES = { vct: 'VCT', eis: 'EIS', seis: 'SEIS' } as const;
+
+/**
+ * VCT, EIS and SEIS relief (FAT-98): each scheme's relief claimed this year (carried back from next year's
+ * subscriptions too), capped at the tax due, and any relief withdrawn on shares sold inside their holding period.
+ */
+function VentureSection({ v, year, money }: { v: NonNullable<PersonTaxDetail['ventureCapital']>; year: number; money: (n: number) => string }) {
+  const capped = v.byLot.some((l) => l.given < l.due - 0.005); // not-config: half a penny, a rounding tolerance
+  const over = v.byLot.reduce((t, l) => t + l.overLimit, 0);
+  return (
+    <>
+      <SectionLabel>Venture capital relief</SectionLabel>
+      {VENTURE_SCHEMES.filter((k) => v.byLot.some((l) => l.scheme === k)).map((k) => {
+        const lots = v.byLot.filter((l) => l.scheme === k);
+        const cost = lots.reduce((t, l) => t + l.cost - l.overLimit, 0);
+        const from = [...new Set(lots.map((l) => taxYearOf(l.date)).filter((y) => y > year))];
+        return (
+          <Row key={k} label={`${VENTURE_NAMES[k]} relief`}
+            note={`${money(v.byScheme[k].due)} due on ${money(cost)} subscribed${from.length > 0 ? ` (carried back from ${from.map(taxYearLabel).join(', ')})` : ''}`}
+            value={v.byScheme[k].given > 0 ? `−${money(v.byScheme[k].given)}` : '—'} dim={v.byScheme[k].given === 0} />
+        );
+      })}
+      {(capped || over > 0.005 || v.applied < v.reduction - 0.005) && (
+        <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>
+          {[
+            capped ? `capped at the ${money(v.reduction)} of tax due; the rest is lost` : '',
+            over > 0.005 ? `${money(over)} over the yearly limit gets no relief` : '',
+            v.applied < v.reduction - 0.005 ? `it uses up tax the bond gains’ tax treated as paid would have covered, so it takes ${money(v.applied)} off` : '',
+          ].filter(Boolean).join('; ')}
+        </div>
+      )}
+      {v.withdrawn > 0 && <Row label="Relief withdrawn" note="shares sold inside their holding period; charged as income tax" value={money(v.withdrawn)} />}
+    </>
   );
 }
 

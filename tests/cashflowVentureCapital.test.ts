@@ -83,7 +83,7 @@ describe('venture capital relief, matching and clawback', () => {
   it('capped at the tax due, and the rest lost', () => {
     const r = reliefForYear([lot('v', 'vct', '2026-04-06', 50_000)], 6_000, S);
     expect(r.reduction).toBe(6_000);
-    expect(r.byLot).toEqual([{ lotId: 'v', due: 10_000, given: 6_000, overLimit: 0 }]);
+    expect(r.byLot).toEqual([expect.objectContaining({ lotId: 'v', scheme: 'vct', due: 10_000, given: 6_000, overLimit: 0 })]);
   });
 
   it('caps across schemes in order: VCT, then EIS, then SEIS', () => {
@@ -102,7 +102,7 @@ describe('venture capital relief, matching and clawback', () => {
 
   it('an existing lot claimed in a projected year keeps its own relief, outside the limit check', () => {
     const r = reliefForYear([lot('x', 'eis', '2026-05-01', 10_000, { newInProjection: false, reliefDue: 2_500 })], 100_000, S);
-    expect(r.byLot).toEqual([{ lotId: 'x', due: 2_500, given: 2_500, overLimit: 0 }]);
+    expect(r.byLot).toEqual([expect.objectContaining({ lotId: 'x', due: 2_500, given: 2_500, overLimit: 0 })]);
   });
 
   describe('new subscriptions', () => {

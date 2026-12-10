@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import {
-  LISA_WITHDRAWAL_REASON_LABELS, LISA_WITHDRAWAL_REASONS, PLAN_INCREASE_TYPES, ScenarioEventSaveSchema, ageOn6April, eventParams, isTaxFreeWrapper, taxYearLabel,
+  LISA_WITHDRAWAL_REASON_LABELS, LISA_WITHDRAWAL_REASONS, PLAN_INCREASE_TYPES, ScenarioEventSaveSchema, ageOn6April, eventParams, isTaxFreeWrapper, isVentureWrapper, taxYearLabel,
   type Investment, type LisaSettings, type LisaWithdrawalReason, type Person, type PlanIncreaseType, type SaleChoice, type ScenarioEvent, type ScenarioEventSave,
 } from '@calc/core/cashflow';
 import { Button, ConfirmDialog, Field, InlineForm, Input, NativeSelect } from '../../kit';
@@ -201,6 +201,8 @@ function SaleForm({ scenario, investment, caseStartTaxYear, people, event, onSav
           ? `The proceeds go to the owner’s cash reserve, tax-free. No charge from ${lisa.chargeFreeAge}, for a first home (costing up to £450,000, with the account open at least 12 months) or for terminal illness. Otherwise ${formatRate(lisa.chargeRate)} of the amount is taken off, paid from the cash reserve.`
           : isTaxFreeWrapper(investment.wrapper)
             ? 'The proceeds go to the owner’s cash reserve, tax-free: no capital gain.'
+            : isVentureWrapper(investment.wrapper)
+              ? `The proceeds go to the owner’s cash reserve. Sold from the oldest subscriptions first: inside a subscription’s holding period its relief is withdrawn (up to the relief rate × what it’s sold for).${investment.wrapper === 'vct' ? ' A VCT’s gains are exempt.' : ' The gain is exempt if held for the period with the relief kept; otherwise it’s chargeable.'}`
             : 'The proceeds go to the owners’ cash reserves by their shares. Each sale takes its share of the base cost (the cost × the amount sold ÷ the value then), and the rest is a gain or a loss for capital gains tax.'}
       </p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
