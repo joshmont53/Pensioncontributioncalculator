@@ -65,6 +65,9 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   contributions_needs_employment: 'Choose the employment it’s paid through.',
   contributions_pension_pot: 'Choose the pension it’s paid into (a Gift Aid donation has none).',
   contributions_gift_aid: 'A Gift Aid donation needs the charity and the amount paid, with no employer or employment.',
+  student_loans_one_per_plan: 'They already have a loan on this plan. Edit that one instead.',
+  student_loans_first_year: 'That plan’s repayments can’t have started that early.',
+  student_loans_cutoff_plan: 'Only Plan 1 and Plan 4 loans can be from before the cut-off.',
   // FAT-67 assets (20261207010000_assets.sql)
   dc_pension_details_crystallised: 'The crystallised amount can’t be more than the fund value.',
   asset_ownership_total: 'The owners’ shares must add up to 100%.',
@@ -86,6 +89,7 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   // FAT-69 lump sum allowances (20261207030000_lump_sum_allowances.sql)
   // FAT-160 small pots (20261207050000_small_pots.sql)
   scenario_events_one_small_pot: 'This pot already has a small pot lump sum in this scenario.',
+  scenario_events_one_property_sale: 'This property already has a sale in this scenario.',
   case_person_profiles_small_pots: 'No more than 3 small pots can be taken from personal pensions.',
   case_person_profiles_protection_figures:
     'Individual protection needs the protected amount; primary, enhanced or other protection needs the LSA and LSDBA from the certificate (the LSDBA at least the LSA).',

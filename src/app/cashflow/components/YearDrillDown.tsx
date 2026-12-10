@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { longDate, taxYearLabel, type Annuity, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
-import { agesText, incomeSourceRows, nonSavingsText, yearCash, type IncomeSourceRow } from '../drilldown';
+import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult } from '@calc/core/cashflow';
+import { agesText, assetActiveInYear, capitalSourceNote, capitalSourceRows, incomeSourceRows, nonSavingsText, yearCash, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
 import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
 import type { Basis } from '../projection';
 import { Button, color, SegmentedControl, TabList } from '../../kit';
 import { TaxBandChart } from './TaxBandChart';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip';
+import { studentLoanRateExplanation } from '../studentLoans';
 
 // The year drill-down (FAT-60), laid out as in the prototype: Summary and
 // Income detail tabs, with the later tabs as placeholders until their phases.
@@ -20,6 +22,8 @@ const BAD = color.danger;
 /** Client avatar colours, by order (as in the prototype). */
 const AVATARS = ['bg-[#E6F1FB] text-[#0C447C]', 'bg-[#EAF3DE] text-[#3B6D11]'];
 const PILLS = { earned: 'bg-[#E6F1FB] text-[#0C447C]', savings: 'bg-[#FAF0D7] text-[#7A5A12]', dividend: 'bg-[#EEE8F7] text-[#4E3380]', free: 'bg-[#E1F5EE] text-[#0F6E56]' };
+/** The capital gains tax pill (asset sales), as in the prototype. */
+const CAPITAL_PILL = 'bg-[#FEF3E2] text-[#B45309]';
 
 type Tab = 'summary' | 'income' | 'outflow' | 'assets' | 'iht';
 const TABS: { id: Tab; label: string; icon: ReactNode; phase?: string }[] = [
@@ -104,16 +108,30 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
   const name = (id: string) => people.find((p) => p.id === id)?.firstName ?? 'Unknown';
   const avatarIndex = (id: string) => Math.max(0, clients.findIndex((c) => c.id === id));
   const rows = incomeSourceRows(year, incomes, people, dbPensions, annuities);
+  const sales = capitalSourceRows(year);
+  // each person's capital gains tax for the year (FAT-91)
+  const cgtByPerson = year.people.flatMap((p) => (p.taxDetail?.capitalGainsTax ? [{ personId: p.personId, c: p.taxDetail.capitalGainsTax }] : []));
   const h = year.household;
   const cash = yearCash(year);
   const net = cash.net;
   const surplus = cash.saved - cash.drawn;
+  // capital gains tax (FAT-91) is paid from the cash reserves, so it's an outflow here though it isn't in net income
+  const cgtPaid = h.capitalGainsTax;
+  const left = net - cash.kept - cash.paidIn - h.outgoings - cgtPaid;
+  const leftWithKept = net - h.outgoings - cash.paidIn - cgtPaid;
   const ages = agesText(year, people);
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
-  const pots = year.assets.filter((a) => a.dcPension);
-  const cashAccounts = year.assets.filter((a) => a.cashAccount);
-  const properties = year.assets.filter((a) => a.property);
-  const hasAssets = pots.length > 0 || cashAccounts.length > 0 || properties.length > 0;
+  // assets already at nil from an earlier year (sold, drawn down) get no card; one that reaches nil this year does
+  const listed = year.assets.filter((a) => a.dcPension || a.cashAccount || a.property || a.investment);
+  const hiddenAssets = listed.filter((a) => !assetActiveInYear(a));
+  const shown = listed.filter((a) => assetActiveInYear(a));
+  const pots = shown.filter((a) => a.dcPension);
+  const cashAccounts = shown.filter((a) => a.cashAccount);
+  const properties = shown.filter((a) => a.property);
+  const investments = shown.filter((a) => a.investment);
+  // student loans (FAT-88): each client's loans still running at the start of the year
+  const studentLoans = year.people.flatMap((p) => (p.studentLoans ?? []).map((b) => ({ personId: p.personId, b })));
+  const hasAssets = listed.length > 0 || studentLoans.length > 0;
   const placeholder = tab === 'assets' && hasAssets ? undefined : TABS.find((t) => t.id === tab)?.phase;
 
   return (
@@ -153,6 +171,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <Row label="Total outflows" note={h.outgoings > 0 ? 'Gift Aid donations; spending from Phase 4' : 'spending from Phase 4'} value={`-${money(h.outgoings)}`} />
               {cash.kept > 0 && <Row label="Interest kept in cash accounts" value={`-${money(cash.kept)}`} />}
               {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`-${money(cash.paidIn)}`} />}
+              {cgtPaid > 0 && <Row label="Capital gains tax" note="on asset sales" value={`-${money(cgtPaid)}`} />}
               {cash.drawn > 0 && <Row label="From cash reserve" labelColor={GOOD} value={`+${money(cash.drawn)}`} valueColor={GOOD} />}
               <Row
                 label={h.unfundedShortfall > 0 ? 'Unfunded shortfall' : surplus > 0 ? 'Surplus' : '✔ Fully funded'} kind="grand"
@@ -167,9 +186,9 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
                 : <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No outflow records for this year. Spending arrives in Phase 4.</p>}
             </Card>
             <Card title="Surplus / shortfall">
-              <SurplusBox surplus={net - cash.kept - cash.paidIn - h.outgoings} kept={cash.kept > 0} paidIn={cash.paidIn > 0} money={money} />
+              <SurplusBox surplus={left} kept={cash.kept > 0} paidIn={cash.paidIn > 0} cgt={cgtPaid > 0} money={money} />
               <div className="mt-3">
-                <Row label="Monthly equivalent" value={`${net - cash.kept - cash.paidIn - h.outgoings >= 0 ? '+' : '-'}${money(Math.abs(net - cash.kept - cash.paidIn - h.outgoings) / 12)}`} valueColor={net - cash.kept - cash.paidIn - h.outgoings >= 0 ? GOOD : BAD} />
+                <Row label="Monthly equivalent" value={`${left >= 0 ? '+' : '-'}${money(Math.abs(left) / 12)}`} valueColor={left >= 0 ? GOOD : BAD} />
                 <div className="h-2" />
                 <Row label={<span className="font-medium">Cash reserves (end of year)</span>} />
                 {reserves.map((a) => {
@@ -182,6 +201,13 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
                     <div className="h-2" />
                     <Row label={<span className="font-medium">Cash accounts (end of year)</span>} />
                     {cashAccounts.map((a) => <Row key={a.assetId} label={a.label} value={money(a.closing)} />)}
+                  </>
+                )}
+                {investments.length > 0 && (
+                  <>
+                    <div className="h-2" />
+                    <Row label={<span className="font-medium">Investments (end of year)</span>} />
+                    {investments.map((a) => <Row key={a.assetId} label={a.label} value={money(a.closing)} />)}
                   </>
                 )}
                 {pots.length > 0 && (
@@ -203,7 +229,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
       {tab === 'income' && (
         <div role="tabpanel" aria-label="Income detail" className="space-y-3.5">
           <Card title="Income sources this tax year">
-            <IncomeSources rows={rows} basis={basis} firstYear={firstYear} money={money} name={name} avatarIndex={avatarIndex} />
+            <IncomeSources rows={rows} sales={sales} cgtByPerson={cgtByPerson} basis={basis} firstYear={firstYear} money={money} name={name} avatarIndex={avatarIndex} />
           </Card>
           <Card title="Income and tax bands">
             <TaxBandChart year={year} rows={rows} clients={clients} k={k} avatar={(id) => <Avatar name={name(id)} index={avatarIndex(id)} />} />
@@ -224,12 +250,13 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <Row label="Projected net income" kind="total" value={money(net)} valueColor={GOOD} />
               <Row label="Total outflows" note={h.outgoings > 0 ? 'Gift Aid donations; spending from Phase 4' : 'spending from Phase 4'} value={`−${money(h.outgoings)}`} />
               {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`−${money(cash.paidIn)}`} />}
-              <Row label={net - h.outgoings - cash.paidIn >= 0 ? 'Surplus' : 'Shortfall'} kind="grand" value={<span className="text-base">{net - h.outgoings - cash.paidIn >= 0 ? '+' : '−'}{money(Math.abs(net - h.outgoings - cash.paidIn))}</span>} valueColor={net - h.outgoings - cash.paidIn >= 0 ? GOOD : BAD} />
+              {cgtPaid > 0 && <Row label="Capital gains tax" note="on asset sales" value={`−${money(cgtPaid)}`} />}
+              <Row label={leftWithKept >= 0 ? 'Surplus' : 'Shortfall'} kind="grand" value={<span className="text-base">{leftWithKept >= 0 ? '+' : '−'}{money(Math.abs(leftWithKept))}</span>} valueColor={leftWithKept >= 0 ? GOOD : BAD} />
               {cash.kept > 0 && <Row label={<span className="text-[11px]">Of which interest kept in cash accounts</span>} value={<span className="text-[11px]">{money(cash.kept)}</span>} dim />}
-              {net - h.outgoings - cash.paidIn > 0 && (
+              {leftWithKept > 0 && (
                 <div className="mt-3 rounded-lg border-[0.5px] border-[rgba(99,153,34,.3)] bg-[#EAF3DE] px-4 py-3.5 text-[12.5px] leading-[1.65] text-[#173404]">
-                  <strong className="mb-1 flex items-center gap-1.5 text-[13px]"><CircleCheck className="size-3.5" aria-hidden /> Surplus — {money(net - h.outgoings - cash.paidIn)}</strong>
-                  Net income is {money(net - h.outgoings - cash.paidIn)} a year ({money((net - h.outgoings - cash.paidIn) / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in the cash accounts; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
+                  <strong className="mb-1 flex items-center gap-1.5 text-[13px]"><CircleCheck className="size-3.5" aria-hidden /> Surplus — {money(leftWithKept)}</strong>
+                  Net income is {money(leftWithKept)} a year ({money(leftWithKept / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cgtPaid > 0 ? ' and capital gains tax' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in the cash accounts; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
                 </div>
               )}
             </Card>
@@ -242,6 +269,11 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
 
       {tab === 'assets' && hasAssets && (
         <div role="tabpanel" aria-label="Assets & liabilities" className="space-y-3">
+          {hiddenAssets.length > 0 && (
+            <p className="text-[11.5px]" style={{ color: TX.hint }}>
+              Not shown, as they were nil all year (sold or used up in an earlier year): {hiddenAssets.map((a) => a.label).join(', ')}.
+            </p>
+          )}
           {cashAccounts.length > 0 && (
             <div className="grid gap-3 md:grid-cols-2">
               {cashAccounts.map((a) => <CashAccountCard key={a.assetId} asset={a} name={name} money={money} />)}
@@ -252,13 +284,25 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               {pots.map((a) => <DcPotCard key={a.assetId} asset={a} owner={name(a.personId!)} money={money} />)}
             </div>
           )}
+          {investments.length > 0 && (
+            <div className="grid gap-3 md:grid-cols-2">
+              {investments.map((a) => <InvestmentCard key={a.assetId} asset={a} name={name} money={money} />)}
+            </div>
+          )}
           {properties.length > 0 && (
             <div className="grid gap-3 md:grid-cols-2">
               {properties.map((a) => <PropertyCard key={a.assetId} asset={a} name={name} money={money} />)}
             </div>
           )}
+          {studentLoans.length > 0 && (
+            <div className="grid gap-3 md:grid-cols-2">
+              {studentLoans.map(({ personId, b }) => <StudentLoanCard key={b.loanId} loan={b} owner={name(personId)} year={year.year} money={money} />)}
+            </div>
+          )}
           <p className="text-[12px]" style={{ color: TX.hint }}>
-            {properties.length > 0 && 'Property grows at its rate; rent from it is under Income detail. Selling, mortgages and capital gains tax come later. '}
+            {studentLoans.length > 0 && 'Student loans add interest on the balance at the start of the year; repayments come from income (see the tax card), the last one no more than what’s owed. '}
+            {properties.length > 0 && 'Property grows at its rate; rent from it is under Income detail. A sale is at the start of the year: the price less sale costs goes to the owners’ cash, and the gain is after private residence relief. Mortgages come in Phase 4; capital gains tax next (FAT-91). '}
+            {investments.length > 0 && 'Investment sales come off at the start of the year, each taking its share of the base cost; then the rest grows at its total return, less charges. The yield is dividend income; reinvested, it adds to the base cost. Capital gains tax on the gains comes next (FAT-91). '}
             {cashAccounts.length > 0 && 'Cash accounts earn interest on the balance at the start of the year, which stays in the account; paying in and taking out arrive in Phase 5. '}
             {pots.length > 0 && 'Pension withdrawals come off at the start of the year; then each pot grows at its rate, less charges. Contributions arrive in Phase 3f. '}
             The balance sheet, other assets and the full pension picture arrive in Phase 5.
@@ -276,6 +320,49 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
 }
 
 // ------------------------------------------------------------------ cards
+
+/** A student loan for the year (FAT-88): interest, repayment, what's left and when it's written off. */
+function StudentLoanCard({ loan: b, owner, year, money }: { loan: StudentLoanBalanceYear; owner: string; year: number; money: (v: number) => string }) {
+  const plan = STUDENT_LOAN_PLAN_LABELS[b.plan];
+  const capital = b.repayment - b.interest;
+  const pct = (r: number) => `${Number((r * 100).toFixed(3))}%`;
+  const ending = b.event === 'repaid' ? 'Repaid in full this year'
+    : b.event === 'written_off' ? `Written off this year, ${b.writeOffReason}`
+      : b.event === 'cancelled_on_death' ? 'Cancelled on death this year'
+        : b.writeOffOn ? `Written off in ${taxYearLabel(taxYearOf(b.writeOffOn.date))}, ${b.writeOffOn.reason}` : 'Not written off (no date of birth for the age-65 rule)';
+  return (
+    <Card title={`${owner}’s ${plan}`}>
+      <Row label="Start of year" value={money(b.opening)} />
+      <Row
+        label={(
+          <span className="inline-flex items-center gap-1">
+            Interest
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button type="button" aria-label={`How ${owner}’s ${plan} interest rate is worked out`} className="inline-flex" style={{ color: TX.hint }}>
+                  <Info className="size-3" aria-hidden />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-[300px] space-y-1 text-[11px] leading-[1.5]">
+                {studentLoanRateExplanation(b.interestRate, year).map((l) => <p key={l}>{l}</p>)}
+              </TooltipContent>
+            </Tooltip>
+          </span>
+        )}
+        note={`${pct(b.interestRate.rate)}${b.share > 0 && b.share < 1 ? ', to the write-off' : ''}`}
+        value={`+${money(b.interest)}`} valueColor={BAD}
+      />
+      {b.repaying
+        ? <Row label="Repaid from income" note={b.event === 'repaid' ? `capped at what was owed; ${money(b.beforeCap - b.repayment)} refunded` : 'on the tax card'} value={`-${money(b.repayment)}`} valueColor={GOOD} />
+        : <Row label="Repaid from income" note={`repayments start in ${taxYearLabel(year + 1)} or later`} value="—" dim />}
+      {b.writtenOff > 0 && <Row label={b.event === 'cancelled_on_death' ? 'Cancelled on death' : 'Written off'} value={`-${money(b.writtenOff)}`} valueColor={GOOD} />}
+      <Row label="End of year" kind="total" value={money(b.closing)} />
+      <Row label={capital >= 0 ? 'Capital repaid' : 'Balance grew by'} note={capital >= 0 ? 'repaid less interest' : 'interest more than repaid'} value={money(Math.abs(capital))} dim />
+      <Row label="Left" note={`of the ${money(b.entered)} entered`} value={b.entered > 0 ? `${Number(((b.closing / b.entered) * 100).toFixed(1))}%` : '—'} dim />
+      <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>{ending}.</p>
+    </Card>
+  );
+}
 
 /** A cash account for the year (FAT-73): the interest, who owns it and how the interest is taxed. */
 function CashAccountCard({ asset: a, name, money }: { asset: AssetYear; name: (id: string) => string; money: (v: number) => string }) {
@@ -295,6 +382,32 @@ function CashAccountCard({ asset: a, name, money }: { asset: AssetYear; name: (i
   );
 }
 
+/** A general investment account for the year (FAT-89): sales and their gains, income, growth and the base cost. */
+function InvestmentCard({ asset: a, name, money }: { asset: AssetYear; name: (id: string) => string; money: (v: number) => string }) {
+  const v = a.investment!;
+  const owners = v.owners.length === 1 ? name(v.owners[0].personId) : `Joint: ${v.owners.map((o) => `${name(o.personId)} ${formatRate(Number(o.share.toFixed(6)))}`).join(', ')}`;
+  const sold = v.sales.filter((x) => x.sold > 0);
+  const deathOut = a.transfersOut - sold.reduce((t, x) => t + x.sold, 0);
+  return (
+    <Card title={`${a.label} (general investment account)`}>
+      <Row label="Start of year" value={money(a.opening)} />
+      {sold.map((x, k) => (
+        <Row key={x.saleId} label={sold.length > 1 ? `Sold (${k + 1})` : 'Sold'} note={`start of year; cost ${money(x.cost)}, ${x.gain < 0 ? 'loss' : 'gain'} ${money(Math.abs(x.gain))}`} value={`-${money(x.sold)}`} valueColor={BAD} />
+      ))}
+      <Row label="Growth" note={`${formatRate(v.growthRate)}${v.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}, the ${formatRate(v.yieldRate)} yield included`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
+      {a.charges > 0 && <Row label="Charges" note={`${formatRate(v.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
+      {v.paidOut > 0 && <Row label="Income paid out" note="dividends" value={`-${money(v.paidOut)}`} valueColor={BAD} />}
+      {deathOut > 0.005 && <Row label="Passes on at death" value={`-${money(deathOut)}`} valueColor={BAD} />}
+      <Row label="End of year" kind="total" value={money(a.closing)} />
+      <Row label="Base cost" note={`start ${money(v.openingCost)}${v.reinvested > 0 ? `, + ${money(v.reinvested)} reinvested` : ''}`} value={money(v.closingCost)} dim />
+      <Row label="Owner" value={owners} dim />
+      <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
+        {v.income > 0 ? `The ${money(v.income)} yield is each owner’s dividend income${v.incomeTreatment === 'reinvest' ? ', reinvested' : ''}. ` : ''}Sale proceeds go to the owners’ cash reserves.
+      </p>
+    </Card>
+  );
+}
+
 /** A property for the year (FAT-78): its growth and who owns it. */
 function PropertyCard({ asset: a, name, money }: { asset: AssetYear; name: (id: string) => string; money: (v: number) => string }) {
   const p = a.property!;
@@ -302,11 +415,35 @@ function PropertyCard({ asset: a, name, money }: { asset: AssetYear; name: (id: 
   return (
     <Card title={`${a.label} (${PROPERTY_USE_LABELS[p.propertyUse].toLowerCase()})`}>
       <Row label="Start of year" value={money(a.opening)} />
-      <Row label="Growth" note={`${formatRate(p.growthRate)}${p.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
-      {a.transfersOut > 0 && <Row label="Passes on at death" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
+      {p.sale ? <PropertySaleRows sale={p.sale} money={money} /> : <Row label="Growth" note={`${formatRate(p.growthRate)}${p.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />}
+      {a.transfersOut > 0 && !p.sale && <Row label="Passes on at death" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
       <Row label="End of year" kind="total" value={money(a.closing)} />
       <Row label="Owner" value={owners} dim />
     </Card>
+  );
+}
+
+/** A property sold at the start of the year (FAT-90): price, costs, base cost, relief and the gain. */
+function PropertySaleRows({ sale: s, money }: { sale: NonNullable<NonNullable<AssetYear['property']>['sale']>; money: (v: number) => string }) {
+  const prrNote = s.prr.basis === 'main_residence' ? 'main home throughout'
+    : s.prr.basis === 'periods' ? `${s.prr.occupiedDays} days lived in${s.prr.finalPeriodDays > 0 ? ` + ${s.prr.finalPeriodDays} days of the final period` : ''}, of ${s.prr.ownedDays} owned`
+      : 'not a main home';
+  return (
+    <>
+      <Row label="Sold" note={s.priceEntered ? 'at the price entered' : 'at its projected value'} value={money(s.price)} />
+      {s.saleCosts > 0 && <Row label="Sale costs" note={formatRate(s.costsRate)} value={`-${money(s.saleCosts)}`} valueColor={BAD} />}
+      <Row label="To the owners’ cash" value={`-${money(s.netProceeds)}`} valueColor={BAD} />
+      {s.cost == null
+        ? <Row label="Base cost" note="no purchase price, so the gain isn’t known" value="—" dim />
+        : (
+          <>
+            <Row label="Base cost" note="purchase price, costs and improvements" value={money(s.cost)} dim />
+            <Row label={(s.gainBeforeRelief ?? 0) >= 0 ? 'Gain' : 'Loss'} value={money(Math.abs(s.gainBeforeRelief ?? 0))} dim />
+            {s.relief !== 0 && <Row label="Private residence relief" note={`${formatRate(Math.round(s.prr.fraction * 1000) / 1000)}: ${prrNote}`} value={`-${money(Math.abs(s.relief))}`} dim />}
+            <Row label={(s.gain ?? 0) >= 0 ? 'Chargeable gain' : 'Allowable loss'} kind="total" value={money(Math.abs(s.gain ?? 0))} />
+          </>
+        )}
+    </>
   );
 }
 
@@ -429,13 +566,13 @@ function GiftAidRows({ year, name, money }: { year: ProjectionYear; name: (id: s
   );
 }
 
-function SurplusBox({ surplus, kept, paidIn = false, money }: { surplus: number; kept: boolean; paidIn?: boolean; money: (v: number) => string }) {
+function SurplusBox({ surplus, kept, paidIn = false, cgt = false, money }: { surplus: number; kept: boolean; paidIn?: boolean; cgt?: boolean; money: (v: number) => string }) {
   const ok = surplus >= 0;
   return (
     <div className="rounded-[10px] p-4 text-center" style={{ background: ok ? color.brandSoft : color.dangerSoft, color: ok ? color.brand : color.danger }}>
       <div className="mb-1.5 flex items-center justify-center gap-1 text-[13px] font-medium">{ok ? <><CircleCheck className="size-3.5" aria-hidden /> Surplus</> : <><TriangleAlert className="size-3.5" aria-hidden /> Shortfall</>}</div>
       <div className="text-[28px] font-bold tabular-nums">{ok ? '+' : '-'}{money(Math.abs(surplus))}</div>
-      <div className="mt-1.5 text-[11px] opacity-80">{`Net income${kept ? ', less interest kept in cash accounts' : ''}${paidIn ? ', less pension contributions paid' : ''}, vs total outflows`}</div>
+      <div className="mt-1.5 text-[11px] opacity-80">{`Net income${kept ? ', less interest kept in cash accounts' : ''}${paidIn ? ', less pension contributions paid' : ''}${cgt ? ', less capital gains tax' : ''}, vs total outflows`}</div>
     </div>
   );
 }
@@ -459,10 +596,10 @@ function AtAGlance({ year, name, money }: { year: ProjectionYear; name: (id: str
   );
 }
 
-function IncomeSources({ rows, basis, firstYear, money, name, avatarIndex }: {
-  rows: IncomeSourceRow[]; basis: Basis; firstYear: number; money: (v: number) => string; name: (id: string) => string; avatarIndex: (id: string) => number;
+function IncomeSources({ rows, sales, cgtByPerson, basis, firstYear, money, name, avatarIndex }: {
+  rows: IncomeSourceRow[]; sales: CapitalSourceRow[]; cgtByPerson: { personId: string; c: CgtResult }[]; basis: Basis; firstYear: number; money: (v: number) => string; name: (id: string) => string; avatarIndex: (id: string) => number;
 }) {
-  if (rows.length === 0) return <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No active income records for this tax year.</p>;
+  if (rows.length === 0 && sales.length === 0) return <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No active income records for this tax year.</p>;
   const th = 'px-2 py-1.5 text-left text-[11px] font-medium';
   const td = 'px-2 py-[7px] border-b-[0.5px] border-black/6';
   return (
@@ -491,8 +628,47 @@ function IncomeSources({ rows, basis, firstYear, money, name, avatarIndex }: {
             <td className="px-2 pt-2 text-right tabular-nums">{money(rows.reduce((t, r) => t + r.amount, 0))}</td>
             <td /><td />
           </tr>
+          {sales.length > 0 && (
+            <>
+              <tr>
+                <td className="px-2 pt-4 pb-1 text-[11px] font-medium uppercase tracking-[.05em]" style={{ color: TX.hint }} colSpan={6}>
+                  Asset sales · capital, not income
+                </td>
+              </tr>
+              {sales.map((r) => (
+                <tr key={r.id}>
+                  <td className={td}><span className="inline-flex items-center gap-1.5"><Avatar name={name(r.personId)} index={avatarIndex(r.personId)} />{name(r.personId)}</span></td>
+                  <td className={td}>{r.kind === 'property' ? 'Property sale' : 'Investment sale'}</td>
+                  <td className={td}>{r.description}</td>
+                  <td className={`${td} text-right tabular-nums`}>{money(r.proceeds)}</td>
+                  <td className={td}><span className={`inline-block whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[10px] ${CAPITAL_PILL}`}>Capital gains tax</span></td>
+                  <td className={`${td} text-[11px]`} style={{ color: TX.hint }}>{capitalSourceNote(r, money)}</td>
+                </tr>
+              ))}
+              <tr className="font-semibold">
+                <td className="px-2 pt-2" colSpan={3}>Total from asset sales</td>
+                <td className="px-2 pt-2 text-right tabular-nums">{money(sales.reduce((t, r) => t + r.proceeds, 0))}</td>
+                <td /><td />
+              </tr>
+              {cgtByPerson.map(({ personId, c }) => (
+                <tr key={`cgt-${personId}`}>
+                  <td className="px-2 pt-1" colSpan={3}>{name(personId)}’s capital gains tax</td>
+                  <td className="px-2 pt-1 text-right tabular-nums">{money(c.tax)}</td>
+                  <td />
+                  <td className="px-2 pt-1 text-[11px]" style={{ color: TX.hint }}>
+                    {money(c.exemptUsed)} of the {money(c.annualExemptAmount)} annual exempt amount used, {money(c.exemptLeft)} left{c.lossesCarriedForward > 0 ? `; ${money(c.lossesCarriedForward)} of losses carried forward` : ''}
+                  </td>
+                </tr>
+              ))}
+            </>
+          )}
         </tbody>
       </table>
+      {sales.length > 0 && (
+        <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
+          Sale proceeds go to the owners’ cash reserves. They aren’t income, so they’re not in gross income or the income tax figures. Capital gains tax is worked out on each person’s gains for the year together (see the tax card) and paid from their cash reserve; each sale’s share is shown beside it.
+        </p>
+      )}
       {basis === 'real' && (
         <div className="mt-2 rounded-md bg-brand-soft px-3 py-[7px] text-[11px] text-brand">Today’s money: amounts divided by CPI inflation since {taxYearLabel(firstYear)}, year by year from the settings.</div>
       )}
@@ -637,13 +813,55 @@ function TaxCard({ p, year, rows, label, index, money, k }: {
       {ni.total === 0 && <Row label="No National Insurance" note={ni.class4.overStatePensionAge ? 'over State Pension age' : 'no earnings or profits above the thresholds'} dim value="—" />}
       <Row label="Total NI" kind="total" value={money(ni.total)} />
 
-      <Row label="Total tax & NI" kind="grand" value={money(p.tax)} />
+      {d.studentLoan && (
+        <>
+          <SectionLabel>Student loans</SectionLabel>
+          <Row
+            label="Income repaid on"
+            note={d.studentLoan.basis === 'paye'
+              ? 'pay from each job, on its own'
+              : `total income${d.studentLoan.unearnedIncome > 0 ? (d.studentLoan.unearnedCounted ? ', all unearned income included (over the threshold)' : ', unearned income left out (not over the threshold)') : ''}${d.studentLoan.reliefAtSourceDeducted > 0 ? `, less ${money(d.studentLoan.reliefAtSourceDeducted)} gross pension contributions` : ''}`}
+            value={money(d.studentLoan.income)} dim
+          />
+          {d.studentLoan.loans.map((l) => (
+            <Row key={l.loanId} label={`${STUDENT_LOAN_PLAN_LABELS[l.plan]} (${formatRate(l.rate)})`}
+              note={p.studentLoans?.find((b) => b.loanId === l.loanId)?.event === 'repaid' ? `over ${money(l.threshold)}; repaid in full (capped at what was owed)` : `over ${money(l.threshold)}`}
+              value={money(l.repayment)} />
+          ))}
+          <Row label="Student loan repayments" kind="total" note={d.studentLoan.basis === 'paye' ? 'through PAYE, each job on its own' : 'through self-assessment'} value={money(d.studentLoan.total)} />
+        </>
+      )}
+
+      <Row label={d.studentLoan ? 'Total tax, NI & student loans' : 'Total tax & NI'} kind="grand" value={money(p.tax)} />
       {p.grossIncome > 0 && (
         <div className="text-right text-[10.5px]" style={{ color: TX.hint }}>
           {formatRate(Number((p.tax / p.grossIncome).toFixed(3)))} effective rate on gross income ({formatRate(Number((ni.total / p.grossIncome).toFixed(3)))} is NI)
         </div>
       )}
+      {d.capitalGainsTax && <CgtSection c={d.capitalGainsTax} money={money} />}
     </div>
+  );
+}
+
+/** Capital gains tax (FAT-91): gains, losses, the annual exempt amount and the rates; on gains, so apart from the tax on income. */
+function CgtSection({ c, money }: { c: CgtResult; money: (v: number) => string }) {
+  const lossesUsed = Math.min(c.losses, c.gains);
+  return (
+    <>
+      <SectionLabel>Capital gains tax</SectionLabel>
+      <div className="py-[3px] pl-3.5 text-[11px]" style={{ color: TX.hint }}>On this year’s gains, apart from the tax on income: paid from the cash reserve, not counted in net income</div>
+      <Row label="Gains" value={money(c.gains)} />
+      {lossesUsed > 0 && <Row label="Losses this year" note={c.losses > c.gains ? `${money(c.losses)}; the rest is carried forward` : undefined} value={`-${money(lossesUsed)}`} />}
+      {c.lossesBroughtForward > 0 && (
+        <Row label="Losses brought forward" note={`${money(c.broughtForwardUsed)} of ${money(c.lossesBroughtForward)} used, down to the annual exempt amount`} value={c.broughtForwardUsed > 0 ? `-${money(c.broughtForwardUsed)}` : '—'} dim={c.broughtForwardUsed === 0} />
+      )}
+      <Row label="Annual exempt amount" note={`${money(c.exemptUsed)} of ${money(c.annualExemptAmount)} used`} value={c.exemptUsed > 0 ? `-${money(c.exemptUsed)}` : '—'} dim={c.exemptUsed === 0} />
+      <Row label="Taxable gains" value={money(c.taxableGains)} />
+      {c.basic.amount > 0 && <Row label={`Basic rate (${formatRate(c.basic.rate)})`} note={`on ${money(c.basic.amount)}, the basic rate band left after income`} value={money(c.basic.tax)} />}
+      {c.higher.amount > 0 && <Row label={`Higher rate (${formatRate(c.higher.rate)})`} note={`on ${money(c.higher.amount)}`} value={money(c.higher.tax)} />}
+      <Row label="Capital gains tax" kind="total" value={money(c.tax)} />
+      {c.lossesCarriedForward > 0 && <Row label="Losses carried forward" value={money(c.lossesCarriedForward)} dim />}
+    </>
   );
 }
 
@@ -666,6 +884,7 @@ function TaxCards({ year, rows, clients, money, k }: { year: ProjectionYear; row
         <div className="mt-0.5 text-right text-[10.5px]" style={{ color: TX.hint }}>
           {gross > 0 ? formatRate(Number((year.household.tax / gross).toFixed(3))) : '0%'} effective rate on total gross income
         </div>
+        {year.household.capitalGainsTax > 0 && <Row label="Combined capital gains tax" note="on gains, paid from the cash reserves" kind="total" value={money(year.household.capitalGainsTax)} />}
       </div>
     </div>
   );
@@ -675,6 +894,7 @@ function NetIncomeSummary({ year, money }: { year: ProjectionYear; money: (v: nu
   const gross = yearCash(year).gross;
   const incomeTax = year.people.reduce((t, p) => t + (p.taxDetail?.incomeTax.tax ?? 0) + (p.taxDetail?.propertyTax?.tax ?? 0) + (p.taxDetail?.savingsTax?.tax ?? 0) + (p.taxDetail?.dividendTax?.tax ?? 0) - (p.taxDetail?.section24?.applied ?? 0) + (p.taxDetail?.giftAid?.charge ?? 0), 0);
   const ni = year.people.reduce((t, p) => t + (p.taxDetail?.nationalInsurance.total ?? 0), 0);
+  const studentLoans = year.people.reduce((t, p) => t + (p.taxDetail?.studentLoan?.total ?? 0), 0);
   const net = gross - year.household.tax;
   const pct = (v: number) => (gross > 0 ? `${((v / gross) * 100).toFixed(1)}% of gross` : '');
   const wrow = 'flex items-baseline justify-between gap-1.5 border-b-[0.5px] border-black/5 py-[5px] text-[12.5px] last:border-b-0';
@@ -684,6 +904,7 @@ function NetIncomeSummary({ year, money }: { year: ProjectionYear; money: (v: nu
         <div className={wrow}><span style={{ color: TX.sec }}>Total gross income</span><span className="font-medium tabular-nums text-brand">+{money(gross)}</span></div>
         {incomeTax > 0 && <div className={wrow}><span style={{ color: TX.sec }}>Income tax</span><span className="font-medium tabular-nums text-danger">−{money(incomeTax)}</span></div>}
         {ni > 0 && <div className={wrow}><span style={{ color: TX.sec }}>National Insurance</span><span className="font-medium tabular-nums text-danger">−{money(ni)}</span></div>}
+        {studentLoans > 0 && <div className={wrow}><span style={{ color: TX.sec }}>Student loan repayments</span><span className="font-medium tabular-nums text-danger">−{money(studentLoans)}</span></div>}
         <div className="mt-2 flex items-baseline justify-between border-t-2 border-black/15 pt-2 text-sm font-bold">
           <span>Projected net income</span><span className="tabular-nums text-brand">{money(net)}</span>
         </div>

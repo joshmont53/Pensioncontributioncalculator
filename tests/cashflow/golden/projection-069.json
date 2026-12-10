@@ -1,0 +1,87 @@
+{
+  "id": "projection-069",
+  "title": "Main residence sold, owned jointly: the whole gain relieved, no CGT",
+  "phase": "3h",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1960-06-15"
+      },
+      {
+        "key": "bob",
+        "dateOfBirth": "1958-02-01"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "other_taxable",
+        "amount": 30000
+      },
+      {
+        "person": "bob",
+        "type": "other_taxable",
+        "amount": 30000
+      }
+    ],
+    "properties": [
+      {
+        "id": "home",
+        "use": "main_residence",
+        "value": 800000,
+        "growthRate": 0,
+        "jointTenancy": true,
+        "owners": [
+          {
+            "person": "ann",
+            "share": 0.5
+          },
+          {
+            "person": "bob",
+            "share": 0.5
+          }
+        ],
+        "purchasePrice": 300000,
+        "purchaseDate": "2005-03-01"
+      }
+    ],
+    "scenarioChoices": [
+      {
+        "type": "property_sale",
+        "property": "home",
+        "year": 2026
+      }
+    ]
+  },
+  "expected": {
+    "home.salePrice": 800000,
+    "home.saleCosts": 16000,
+    "home.netProceeds": 784000,
+    "home.baseCost": 300000,
+    "home.gainBeforeRelief": 484000,
+    "home.prrPercent": 100,
+    "home.privateResidenceRelief": 484000,
+    "home.gain": 0,
+    "ann.saleProceeds": 392000,
+    "ann.capitalGains": 0,
+    "ann.annualExemptAmountUsed": 0,
+    "ann.capitalGainsTax": 0,
+    "bob.saleProceeds": 392000,
+    "bob.capitalGains": 0,
+    "bob.capitalGainsTax": 0,
+    "household.capitalGainsTax": 0
+  },
+  "workings": [
+    "Sold at £800,000 less 2% sale costs (£16,000): £784,000, half each to Ann's and Bob's cash reserves.",
+    "Base cost £300,000 (no purchase costs or improvements entered). Gain before relief £784,000 − £300,000 = £484,000.",
+    "A main residence with no periods entered is taken as the main home throughout: private residence relief takes all of it (TCGA 1992 s223(1)). Gain nil, so no CGT and none of either annual exempt amount used."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md. Income tax 2026/27 and 2027/28: personal allowance £12,570, basic rate band £37,700 at 20%, higher rate 40%. Class 1 primary: £12,570 to £50,270 at 8%, 2% above. Capital gains tax (TCGA 1992 ss1H, 2, 3, 4; HMRC HS284 and CG21500+): annual exempt amount £3,000; 18% within the basic rate band left after taxable income, 24% above; this year's losses come off in full, losses brought forward only down to the annual exempt amount (s2(2), s3(5)). Rules agreed with the adviser for FAT-89 to FAT-91 (9 Dec 2026).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-10"
+  }
+}

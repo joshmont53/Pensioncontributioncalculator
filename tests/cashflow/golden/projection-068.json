@@ -1,0 +1,76 @@
+{
+  "id": "projection-068",
+  "title": "Buy-to-let sold by a higher rate taxpayer: £350,000, bought for £180,000 with £6,000 costs and £14,000 of improvements",
+  "phase": "3h",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "bob",
+        "dateOfBirth": "1968-02-01"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "bob",
+        "type": "employment",
+        "amount": 80000
+      }
+    ],
+    "properties": [
+      {
+        "id": "flat",
+        "use": "buy_to_let",
+        "value": 350000,
+        "growthRate": 0,
+        "owners": [
+          {
+            "person": "bob",
+            "share": 1
+          }
+        ],
+        "purchasePrice": 180000,
+        "purchaseDate": "2012-05-01",
+        "purchaseCosts": 6000,
+        "capitalImprovements": 14000
+      }
+    ],
+    "scenarioChoices": [
+      {
+        "type": "property_sale",
+        "property": "flat",
+        "year": 2026
+      }
+    ]
+  },
+  "expected": {
+    "flat.salePrice": 350000,
+    "flat.saleCosts": 7000,
+    "flat.netProceeds": 343000,
+    "flat.baseCost": 200000,
+    "flat.gainBeforeRelief": 143000,
+    "flat.prrPercent": 0,
+    "flat.privateResidenceRelief": 0,
+    "flat.gain": 143000,
+    "bob.saleProceeds": 343000,
+    "bob.capitalGains": 143000,
+    "bob.annualExemptAmountUsed": 3000,
+    "bob.taxableGains": 140000,
+    "bob.cgtBasicRateBandLeft": 0,
+    "bob.cgtBasicRateTax": 0,
+    "bob.cgtHigherRateTax": 33600,
+    "bob.capitalGainsTax": 33600
+  },
+  "workings": [
+    "Sold at the start of 2026/27 at its projected value, £350,000 (no growth), with sale costs at the property sale costs setting, 2%: £7,000. Net proceeds £343,000, to Bob's cash reserve.",
+    "Base cost £180,000 + £6,000 + £14,000 = £200,000. Gain £343,000 − £200,000 = £143,000. A buy-to-let never lived in: no private residence relief.",
+    "Taxable income £80,000 − £12,570 = £67,430, more than the £37,700 basic rate band: none of it is left.",
+    "CGT: £143,000 − £3,000 = £140,000 at 24% = £33,600."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md. Income tax 2026/27 and 2027/28: personal allowance £12,570, basic rate band £37,700 at 20%, higher rate 40%. Class 1 primary: £12,570 to £50,270 at 8%, 2% above. Capital gains tax (TCGA 1992 ss1H, 2, 3, 4; HMRC HS284 and CG21500+): annual exempt amount £3,000; 18% within the basic rate band left after taxable income, 24% above; this year's losses come off in full, losses brought forward only down to the annual exempt amount (s2(2), s3(5)). Rules agreed with the adviser for FAT-89 to FAT-91 (9 Dec 2026).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-10"
+  }
+}

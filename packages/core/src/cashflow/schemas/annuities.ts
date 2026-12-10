@@ -6,7 +6,7 @@ import { id, isoDate, requiredText, timestamp } from './common.js';
 // and limits match the database's check constraints (annuities). Increases use
 // the same choices as DB pensions.
 
-export const ANNUITY_MAX_GUARANTEE_YEARS = 30; // not-config: input limit (annuities check)
+export const ANNUITY_MAX_GUARANTEE_YEARS = 30; // not-config(not a tax figure): input limit (annuities check)
 const MAX_MONEY = 999_999_999_999.99; // not-config: numeric(14,2) column
 
 export const AnnuitySchema = z.object({

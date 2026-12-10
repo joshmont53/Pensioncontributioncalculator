@@ -230,7 +230,7 @@ function PersonBar({ pic, money }: { pic: TaxBandPicture; money: (v: number) => 
   const aniText = ani ? [ani.reliefAtSource > 0 ? `${money(ani.reliefAtSource)} pension` : '', ani.giftAid > 0 ? `${money(ani.giftAid)} Gift Aid` : ''].filter(Boolean).join(' + ') + ' (gross)' : '';
   const height = ani ? ANI_Y + 34 : hasTaxable ? HEIGHT_WITH_TAXABLE : HEIGHT;
   const xt = px(pic.taxedTo);
-  const xtLabel = inside(xt, textWidth('Taxable income', 9.5));
+  const xtLabel = inside(xt, textWidth('Income liable to tax', 9.5));
   const diamond = (x: number, r: number, fill: string) => <path d={`M${x},${BY - r} L${x + r},${BY} L${x},${BY + r} L${x - r},${BY} Z`} fill={fill} />;
 
   return (
@@ -310,13 +310,13 @@ function PersonBar({ pic, money }: { pic: TaxBandPicture; money: (v: number) => 
         <text x={W - PR} y={GROSS_Y1} textAnchor="end" fontSize={10.5} fontWeight={500} fill={GREEN}>{money(pic.gross)}</text>
         <text x={W - PR} y={GROSS_Y2} textAnchor="end" fontSize={9} fontWeight={300} fill={HINT}>Total income</text>
 
-        {/* taxable income marker, where tax-free or untaxed income follows */}
+        {/* where income liable to tax ends (before the personal allowance: not "taxable income" in the tax sense), and tax-free or untaxed income follows */}
         {hasTaxable && (
           <>
             <line x1={xt} x2={xt} y1={BAR_TOP - 6} y2={BAR_BOT + 6} stroke={TAXABLE} strokeWidth={1.5} strokeDasharray="4 3" />
             {diamond(xt, 4, TAXABLE)}
             <text x={xtLabel} y={TAXABLE_Y} textAnchor="middle" fontSize={9.5} fontWeight={600} fill={TAXABLE}>{money(pic.taxedTo)}</text>
-            <text x={xtLabel} y={TAXABLE_Y + 12} textAnchor="middle" fontSize={8.5} fontWeight={300} fill={HINT}>Taxable income</text>
+            <text x={xtLabel} y={TAXABLE_Y + 12} textAnchor="middle" fontSize={8.5} fontWeight={300} fill={HINT}>Income liable to tax</text>
           </>
         )}
 
@@ -357,7 +357,7 @@ function Legend({ taper, taxable, property, savings, dividends, free, pay, relie
   return (
     <div className="mb-3.5 flex flex-wrap gap-4 text-[11px] text-ink-2">
       <span className="flex items-center gap-1.5"><span className="h-0.5 w-[18px]" style={{ background: GREEN }} />Total income</span>
-      {taxable && <span className="flex items-center gap-1.5"><span className="w-[18px] border-t-2 border-dashed" style={{ borderColor: TAXABLE }} />Taxable income (dashed line)</span>}
+      {taxable && <span className="flex items-center gap-1.5"><span className="w-[18px] border-t-2 border-dashed" style={{ borderColor: TAXABLE }} />Income liable to tax, before the personal allowance (dashed line)</span>}
       {property && <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-3.5 rounded-sm" style={{ background: `linear-gradient(90deg, ${ZONE_FILL.propertyNil} 50%, ${ZONE_FILL.property} 50%)` }} />Property income (taxed after other income)</span>}
       {savings && <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-3.5 rounded-sm" style={{ background: `linear-gradient(90deg, ${ZONE_FILL.savingsNil} 50%, ${ZONE_FILL.savings} 50%)` }} />Savings interest (taxed after other income)</span>}
       {dividends && <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-3.5 rounded-sm" style={{ background: `linear-gradient(90deg, ${ZONE_FILL.dividendsNil} 50%, ${ZONE_FILL.dividends} 50%)` }} />Dividends (taxed after all other income)</span>}

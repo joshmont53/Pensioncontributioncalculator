@@ -220,6 +220,7 @@
   /* Chart series */
   --series-net: #257de0;
   --series-tax: #f47230;
+  --series-capital: #00b894;
 
   /* Home card tints */
   --tint-mint: #eef5f0;
@@ -256,6 +257,7 @@
   --color-info-soft: var(--info-soft);
   --color-series-net: var(--series-net);
   --color-series-tax: var(--series-tax);
+  --color-series-capital: var(--series-capital);
   --color-tint-mint: var(--tint-mint);
   --color-tint-sand: var(--tint-sand);
   --color-tint-teal: var(--tint-teal);

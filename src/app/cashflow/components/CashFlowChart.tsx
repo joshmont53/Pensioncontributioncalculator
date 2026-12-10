@@ -9,6 +9,8 @@ import type { Basis, ChartRow, LifeEvent } from '../projection';
 // Orange is under 3:1 against white, so every figure is also in the tooltip and the table.
 const NET_COLOR = color.seriesNet;
 const TAX_COLOR = color.seriesTax;
+/** Asset sales (investments and property): capital, stacked on net income but outside gross and net (FAT-89). */
+const SALES_COLOR = color.seriesCapital;
 const AXIS_TEXT = color.inkMuted;
 const SELECTED_TEXT = color.ink;
 
@@ -69,9 +71,22 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: { paylo
         <dd className="text-right tabular-nums">{formatPounds(r.gross)}</dd>
         <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: TAX_COLOR }} />Tax and NI</dt>
         <dd className="text-right tabular-nums">{formatPounds(r.tax)}</dd>
+        {r.cgt > 0 && (
+          <>
+            <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: TAX_COLOR }} />Capital gains tax</dt>
+            <dd className="text-right tabular-nums">{formatPounds(r.cgt)}</dd>
+          </>
+        )}
         <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: NET_COLOR }} />Net income</dt>
         <dd className="text-right tabular-nums">{formatPounds(r.net)}</dd>
+        {r.sales > 0 && (
+          <>
+            <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: SALES_COLOR }} />Asset sales</dt>
+            <dd className="text-right tabular-nums">{formatPounds(r.sales)}</dd>
+          </>
+        )}
       </dl>
+      {r.sales > 0 && <p className="text-ink-muted">Sales are capital, not income{r.cgt > 0 ? `; ${formatPounds(r.salesAfterCgt)} after CGT` : ''}</p>}
       <p className="mt-1 text-ink-muted">Click to show this year below</p>
     </div>
   );
@@ -89,7 +104,7 @@ function YearTick({ x, y, payload, rows, selectedYear, showAges }: { x?: number;
   );
 }
 
-/** Net income and tax per tax year (FAT-59). Clicking a bar selects its year (FAT-154). */
+/** Net income and tax per tax year (FAT-59), with asset sales between them (FAT-89, FAT-90). Clicking a bar selects its year (FAT-154). */
 export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, basis, onBasisChange: setBasis, ageRows = [], events = [] }: Props) {
   const [showTable, setShowTable] = useState(false);
   const [frameRef, frameWidth] = useWidth<HTMLDivElement>(1000);
@@ -100,6 +115,9 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
   const interval = Math.max(0, Math.ceil(data.length / labels) - 1);
   const select = (row: ChartRow | undefined) => row && onSelectYear(row.year);
   const selectedLabel = data.find((r) => r.year === selectedYear)?.label;
+  const anySales = data.some((r) => r.sales > 0);
+  const anyCgt = data.some((r) => r.cgt > 0);
+  const taxLabel = anyCgt ? 'Tax, NI and CGT' : 'Tax and NI';
 
   return (
     <section aria-labelledby="cash-flow-title" className={`${cardClass} mb-6 p-6`}>
@@ -108,7 +126,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
           <h2 id="cash-flow-title" className="text-base font-semibold text-ink">Cash flow</h2>
           <p className="text-sm text-ink-muted">
             {basis === 'nominal'
-              ? 'Each year’s income, tax and National Insurance, in the money of that year.'
+              ? `Each year’s income, tax and National Insurance${anySales ? `, and asset sales${anyCgt ? ' with their capital gains tax' : ''}` : ''}, in the money of that year.`
               : `In today’s money: each year’s figures divided by CPI inflation since ${taxYearLabel(firstYear)}.`}
           </p>
         </div>
@@ -117,7 +135,8 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
 
       <ul aria-label="Key" className="mb-2 flex flex-wrap gap-4 text-xs text-ink-2">
         <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: NET_COLOR }} />Net income</li>
-        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: TAX_COLOR }} />Tax and NI</li>
+        {anySales && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: SALES_COLOR }} />{anyCgt ? 'Asset sales after CGT (capital)' : 'Asset sales (capital)'}</li>}
+        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: TAX_COLOR }} />{taxLabel}</li>
         <li className="text-ink-muted">Spending (outgoings) is added in Phase 4</li>
       </ul>
 
@@ -132,7 +151,9 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
             <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
             <Bar dataKey="net" name="Net income" stackId="cash" fill={NET_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
-            <Bar dataKey="tax" name="Tax and NI" stackId="cash" fill={TAX_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1} radius={[4, 4, 0, 0]}
+            <Bar dataKey="salesAfterCgt" name="Asset sales" stackId="cash" fill={SALES_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
+              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
+            <Bar dataKey="taxWithCgt" name={taxLabel} stackId="cash" fill={TAX_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1} radius={[4, 4, 0, 0]}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
@@ -155,6 +176,8 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
               <Th scope="col" num>Gross income</Th>
               <Th scope="col" num>Tax and NI</Th>
               <Th scope="col" num>Net income</Th>
+              {anySales && <Th scope="col" num>Asset sales</Th>}
+              {anyCgt && <Th scope="col" num>Capital gains tax</Th>}
             </tr>
           </thead>
           <tbody>
@@ -167,6 +190,8 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
                 <Td num className="py-1.5">{formatPounds(r.gross)}</Td>
                 <Td num className="py-1.5">{formatPounds(r.tax)}</Td>
                 <Td num className="py-1.5">{formatPounds(r.net)}</Td>
+                {anySales && <Td num className="py-1.5">{r.sales > 0 ? formatPounds(r.sales) : '—'}</Td>}
+                {anyCgt && <Td num className="py-1.5">{r.cgt > 0 ? formatPounds(r.cgt) : '—'}</Td>}
               </Tr>
             ))}
           </tbody>

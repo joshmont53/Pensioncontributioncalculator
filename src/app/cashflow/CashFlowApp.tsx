@@ -27,6 +27,7 @@ export function CashFlowRoutes() {
         <Route path="cases/:caseId/scenarios/:scenarioId/pensions" element={<WorkspacePage view="pensions" />} />
         <Route path="cases/:caseId/scenarios/:scenarioId/contributions" element={<WorkspacePage view="contributions" />} />
         <Route path="cases/:caseId/scenarios/:scenarioId/assets" element={<WorkspacePage view="assets" />} />
+        <Route path="cases/:caseId/scenarios/:scenarioId/liabilities" element={<WorkspacePage view="liabilities" />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to={CASH_FLOW_HOME} replace />} />

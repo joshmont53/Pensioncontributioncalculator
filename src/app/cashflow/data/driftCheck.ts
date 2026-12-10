@@ -5,7 +5,7 @@
 
 import type {
   AgeAtDeathSet, PensionAllowancesSet, EmploymentDetails, Income, IncomeSave, SelfEmploymentDetails, AssumptionOverride, AssumptionOverrideCreate, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, ClientOpen, Person, PersonCreate,
-  Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave, DbPension, DbPensionSave, Annuity, AnnuitySave, Asset, AssetOwnership, DcPensionDetails, CashDetails, PropertyDetails, RentalDetails, ScenarioEvent, ScenarioEventSave,
+  Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave, DbPension, DbPensionSave, Annuity, AnnuitySave, Asset, AssetOwnership, DcPensionDetails, CashDetails, PropertyDetails, PropertyResidencePeriodRow, InvestmentDetails, RentalDetails, ScenarioEvent, ScenarioEventSave,
 } from '@calc/core/cashflow';
 import type { Database } from './database.types';
 import type { Camelize } from './caseConvert';
@@ -49,7 +49,11 @@ export const driftCheck: {
   // cash_details is written through save_cash_account (FAT-73)
   cash_details: [MatchesRow<CashDetails, RowOf<'cash_details'>>, FitsInsert<Pick<CashDetails, 'assetId' | 'caseId' | 'accountType' | 'interestRate' | 'isCashIsa'>, InsertOf<'cash_details'>>];
   // property_details is written through save_property, rental_details through save_income (FAT-78)
-  property_details: [MatchesRow<PropertyDetails, RowOf<'property_details'>>, FitsInsert<Pick<PropertyDetails, 'assetId' | 'caseId' | 'propertyUse' | 'purchasePrice' | 'purchaseDate' | 'purchaseCosts' | 'jointTenancy'>, InsertOf<'property_details'>>];
+  property_details: [MatchesRow<PropertyDetails, RowOf<'property_details'>>, FitsInsert<Pick<PropertyDetails, 'assetId' | 'caseId' | 'propertyUse' | 'purchasePrice' | 'purchaseDate' | 'purchaseCosts' | 'capitalImprovements' | 'jointTenancy'>, InsertOf<'property_details'>>];
+  // property_residence_periods is written through save_property (FAT-90)
+  property_residence_periods: [MatchesRow<PropertyResidencePeriodRow, RowOf<'property_residence_periods'>>, FitsInsert<Pick<PropertyResidencePeriodRow, 'assetId' | 'caseId' | 'fromDate' | 'toDate'>, InsertOf<'property_residence_periods'>>];
+  // investment_details is written through save_investment (FAT-89)
+  investment_details: [MatchesRow<InvestmentDetails, RowOf<'investment_details'>>, FitsInsert<Pick<InvestmentDetails, 'assetId' | 'caseId' | 'wrapper' | 'baseCost' | 'yieldRate' | 'incomeTreatment'>, InsertOf<'investment_details'>>];
   rental_details: [MatchesRow<RentalDetails, RowOf<'rental_details'>>, FitsInsert<NonNullable<IncomeSave['rental']>, InsertOf<'rental_details'>>];
   // params is JSONB (Json in the types), checked by Zod per event type, so it's left out of the column match
   scenario_events: [MatchesRow<Omit<ScenarioEvent, 'params'>, Omit<RowOf<'scenario_events'>, 'params'>>, FitsInsert<ScenarioEventSave, InsertOf<'scenario_events'>>];
@@ -75,6 +79,8 @@ export const driftCheck: {
   dc_pension_details: [true, true],
   cash_details: [true, true],
   property_details: [true, true],
+  property_residence_periods: [true, true],
+  investment_details: [true, true],
   rental_details: [true, true],
   scenario_events: [true, true],
 };

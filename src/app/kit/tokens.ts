@@ -26,6 +26,7 @@ export const color = {
   infoSoft: '#eaf1fb',
   seriesNet: '#257de0',
   seriesTax: '#f47230',
+  seriesCapital: '#00b894',
   tintMint: '#eef5f0',
   tintSand: '#fbefd5',
   tintTeal: '#1f6670',

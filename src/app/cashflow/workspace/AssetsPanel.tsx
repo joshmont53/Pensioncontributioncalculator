@@ -1,12 +1,16 @@
 import { useState } from 'react';
-import type { CasePersonProfile, CashAccount, CashAccountSave, IncomeWithDetails, Person, Property, PropertySave, Section24BroughtForwardSet } from '@calc/core/cashflow';
+import type { CasePersonProfile, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave, Section24BroughtForwardSet, CapitalLossesBroughtForwardSet } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError } from '../../kit';
 import { cashAccountSummary } from '../cashAccounts';
 import { CashAccountForm } from '../components/CashAccountForm';
 import { PropertyForm } from '../components/PropertyForm';
-import { Section24BroughtForwardForm } from '../components/Section24BroughtForwardForm';
+import { InvestmentForm } from '../components/InvestmentForm';
+import { InvestmentSales } from '../components/InvestmentSales';
+import { PropertySale } from '../components/PropertySale';
+import { investmentSummary, salesFor } from '../investments';
+import { BroughtForwardForm } from '../components/BroughtForwardForm';
 import { formatMoney } from '../../format';
-import { propertySummary } from '../properties';
+import { propertySaleFor, propertySummary } from '../properties';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 
@@ -22,18 +26,28 @@ interface Props {
   incomes?: IncomeWithDetails[];
   /** The case's profiles, for Section 24 finance costs brought forward (FAT-80). */
   profiles?: CasePersonProfile[];
+  /** General investment accounts (FAT-89), and the open scenario and the case's events, for each one's sales. */
+  investments?: Investment[];
+  scenario?: Scenario | null;
+  events?: ScenarioEvent[];
+  /** The case's first tax year, the default first year of a sale. */
+  caseStartTaxYear?: number;
   reload: () => void;
 }
 
 /**
- * The Assets section: cash accounts (FAT-73) and property (FAT-78), each owned by one client or jointly; pension
- * pots are under Pensions. Investments and other assets arrive in Phase 5.
+ * The Assets section: cash accounts (FAT-73), property (FAT-78) and general investment accounts (FAT-89), each owned
+ * by one client or jointly; pension pots are under Pensions. ISAs and other investments arrive in Phase 5.
  */
-export function AssetsPanel({ caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], profiles = [], reload }: Props) {
+export function AssetsPanel({
+  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], profiles = [], investments = [], scenario = null, events = [],
+  caseStartTaxYear = Number(valuationDate.slice(0, 4)), reload,
+}: Props) {
   const repo = useRepository();
-  const [open, setOpen] = useState<string | 'new-cash' | 'new-property' | 's24' | null>(null);
+  const [open, setOpen] = useState<string | 'new-cash' | 'new-property' | 'new-investment' | 's24' | 'cgt-bf' | null>(null);
   const [deleting, setDeleting] = useState<CashAccount | null>(null);
   const [deletingProperty, setDeletingProperty] = useState<Property | null>(null);
+  const [deletingInvestment, setDeletingInvestment] = useState<Investment | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const clients = people.filter((p) => p.isClient && !p.archivedAt && !p.dateOfDeath);
 
@@ -55,12 +69,39 @@ export function AssetsPanel({ caseId, clientId, valuationDate, people, cashAccou
       setActionError(toRepositoryError(e).message);
     }
   }
+  async function saveInvestment(id: string | null, values: InvestmentSave) {
+    await repo.investments.save(id, values);
+    reload();
+  }
+  async function removeInvestment(i: Investment) {
+    setActionError(null);
+    try {
+      await repo.investments.delete(i.id);
+      setOpen(null);
+      reload();
+    } catch (e) {
+      setActionError(toRepositoryError(e).message);
+    }
+  }
+  async function saveSale(id: string | null, values: ScenarioEventSave) {
+    await repo.scenarioEvents.save(id, values);
+    reload();
+  }
+  async function deleteSale(id: string) {
+    await repo.scenarioEvents.delete(id);
+    reload();
+  }
   const rentsOf = (p: Property) => incomes.filter((i) => i.rental?.propertyAssetId === p.id);
   async function saveBroughtForward(values: Section24BroughtForwardSet) {
     await repo.profiles.setSection24BroughtForward(values);
     reload();
   }
   const broughtForward = clients.map((c) => ({ c, amount: profiles.find((p) => p.personId === c.id)?.section24FinanceCostsBf ?? 0 }));
+  async function saveLossesBroughtForward(values: CapitalLossesBroughtForwardSet) {
+    await repo.profiles.setCapitalLossesBroughtForward(values);
+    reload();
+  }
+  const lossesBroughtForward = clients.map((c) => ({ c, amount: profiles.find((p) => p.personId === c.id)?.capitalLossesBf ?? 0 }));
 
   async function remove(a: CashAccount) {
     setActionError(null);
@@ -79,6 +120,7 @@ export function AssetsPanel({ caseId, clientId, valuationDate, people, cashAccou
         <div className="flex flex-wrap gap-2">
           <Button type="button" onClick={() => setOpen('new-cash')}>Add cash account</Button>
           <Button type="button" variant="secondary" onClick={() => setOpen('new-property')}>Add property</Button>
+          <Button type="button" variant="secondary" onClick={() => setOpen('new-investment')}>Add investment account</Button>
         </div>
       ) : (
         <p className="text-sm text-ink-muted">Add the clients under People first; assets are owned by clients.</p>
@@ -99,8 +141,58 @@ export function AssetsPanel({ caseId, clientId, valuationDate, people, cashAccou
         </div>
       )}
 
-      {cashAccounts.length === 0 && properties.length === 0 && open === null && clients.length > 0 && (
-        <p className="text-sm text-ink-muted">No assets added yet. Add each current account, savings account and cash ISA, with its balance and interest rate, and each property: the home, second homes and lets.</p>
+      {open === 'new-investment' && (
+        <div className="rounded-xl border border-brand">
+          <p className="px-4 pt-3 text-sm font-medium text-ink">New general investment account</p>
+          <InvestmentForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add investment account" onSave={(v) => saveInvestment(null, v)} onDone={() => setOpen(null)} />
+        </div>
+      )}
+
+      {cashAccounts.length === 0 && properties.length === 0 && investments.length === 0 && open === null && clients.length > 0 && (
+        <p className="text-sm text-ink-muted">No assets added yet. Add each current account, savings account and cash ISA, with its balance and interest rate; each property: the home, second homes and lets; and each general investment account, with its base cost.</p>
+      )}
+
+      {investments.length > 0 && (
+        <section aria-label="Investments" className="pt-2">
+          <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">Investments</h3>
+          <ul className="space-y-2.5">
+            {investments.map((i) => {
+              const label = `${i.name} investment account`;
+              const isOpen = open === i.id;
+              const sales = scenario ? salesFor(events, scenario.id, i.id) : [];
+              return (
+                <li key={i.id} aria-label={label} className={`rounded-xl border ${isOpen ? 'border-brand' : 'border-line'}`}>
+                  <button
+                    type="button" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : 'Edit'} ${label}`}
+                    onClick={() => setOpen(isOpen ? null : i.id)}
+                    className="flex w-full items-start justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm"
+                  >
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium text-ink">{i.name}</span>
+                        <Badge tone="neutral">GIA</Badge>
+                        {i.owners.length > 1 && <Badge tone="neutral">Joint</Badge>}
+                      </span>
+                      <span className="mt-0.5 block text-ink-muted">{investmentSummary(i, people)}</span>
+                    </span>
+                  </button>
+                  {isOpen && (
+                    <InvestmentForm
+                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={i}
+                      label={`Edit ${label}`} onSave={(v) => saveInvestment(i.id, v)} onDone={() => setOpen(null)}
+                      extra={(
+                        <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeletingInvestment(i)} aria-label={`Delete ${label}`}>
+                          Delete
+                        </Button>
+                      )}
+                    />
+                  )}
+                  {scenario && <InvestmentSales scenario={scenario} investment={i} caseStartTaxYear={caseStartTaxYear} people={people} sales={sales} onSave={saveSale} onDelete={deleteSale} />}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
       {properties.length > 0 && (
@@ -139,6 +231,12 @@ export function AssetsPanel({ caseId, clientId, valuationDate, people, cashAccou
                       )}
                     />
                   )}
+                  {scenario && (
+                    <PropertySale
+                      scenario={scenario} property={p} caseStartTaxYear={caseStartTaxYear} people={people}
+                      sale={propertySaleFor(events, scenario.id, p.id)} onSave={saveSale} onDelete={deleteSale}
+                    />
+                  )}
                 </li>
               );
             })}
@@ -157,7 +255,7 @@ export function AssetsPanel({ caseId, clientId, valuationDate, people, cashAccou
               </span>
             </button>
             {open === 's24' && (
-              <Section24BroughtForwardForm caseId={caseId} clientId={clientId} people={clients} profiles={profiles} onSave={saveBroughtForward} onDone={() => setOpen(null)} />
+              <BroughtForwardForm kind="section24" caseId={caseId} clientId={clientId} people={clients} profiles={profiles} onSave={saveBroughtForward} onDone={() => setOpen(null)} />
             )}
           </div>
         </section>
@@ -204,11 +302,37 @@ export function AssetsPanel({ caseId, clientId, valuationDate, people, cashAccou
         </section>
       )}
 
+      {(properties.length > 0 || investments.length > 0) && (
+        <section aria-label="Capital gains" className="pt-2">
+          <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">Capital gains</h3>
+          <div className={`rounded-xl border ${open === 'cgt-bf' ? 'border-brand' : 'border-line'}`}>
+            <button
+              type="button" aria-expanded={open === 'cgt-bf'} aria-label={`${open === 'cgt-bf' ? 'Close' : 'Edit'} capital losses brought forward`}
+              onClick={() => setOpen(open === 'cgt-bf' ? null : 'cgt-bf')}
+              className="flex w-full items-start justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm"
+            >
+              <span className="min-w-0">
+                <span className="font-medium text-ink">Capital losses brought forward</span>
+                <span className="mt-0.5 block text-ink-muted">
+                  {lossesBroughtForward.map(({ c, amount }) => `${c.firstName} ${amount > 0 ? formatMoney(amount) : 'none'}`).join(' · ')}
+                </span>
+              </span>
+            </button>
+            {open === 'cgt-bf' && (
+              <BroughtForwardForm kind="capitalLosses" caseId={caseId} clientId={clientId} people={clients} profiles={profiles} onSave={saveLossesBroughtForward} onDone={() => setOpen(null)} />
+            )}
+          </div>
+        </section>
+      )}
+
       <p className="pt-3 text-sm text-ink-muted">
         Each account earns interest on its balance at the start of each tax year, at its own rate or the cash interest setting. The interest stays in the account, and each owner’s share is their savings income: taxed after their other income, with the starting rate for savings and the personal savings allowance, or tax-free in a cash ISA. Paying in and taking money out come in Phase 5. Pension pots are under Pensions.
       </p>
       <p className="text-sm text-ink-muted">
-        Each property grows at its own rate or the property growth setting. Rent from it is added under Income and split between its owners by their shares. The purchase price is kept for capital gains tax on a sale, which comes later, as do selling, mortgages and inheritance tax.
+        Each property grows at its own rate or the property growth setting. Rent from it is added under Income and split between its owners by their shares. A sale belongs to the scenario: the purchase price, its costs and improvements are the base cost for capital gains tax, less private residence relief for the time it was the main home. Mortgages and inheritance tax come later.
+      </p>
+      <p className="text-sm text-ink-muted">
+        Each general investment account grows at its own total return or the investment return setting, less its charges. Its yield is each owner’s dividend income, reinvested or paid out; reinvested income adds to the base cost. Sales belong to the scenario: each takes its share of the base cost, and each owner pays capital gains tax on their gains for the year, from their cash reserve. ISAs and other investments come in Phase 5.
       </p>
 
       <ConfirmDialog
@@ -220,12 +344,20 @@ export function AssetsPanel({ caseId, clientId, valuationDate, people, cashAccou
         onConfirm={() => deleting && remove(deleting)}
       />
       <ConfirmDialog
+        open={deletingInvestment !== null}
+        onOpenChange={(o) => !o && setDeletingInvestment(null)}
+        title={`Delete ${deletingInvestment?.name ?? 'the investment account'}?`}
+        description={`It is removed from this case and every scenario in it${deletingInvestment && events.some((e) => e.investmentId === deletingInvestment.id) ? ', with its sales in every scenario' : ''}. Clones of the case keep their own copy.`}
+        confirmLabel="Delete investment account"
+        onConfirm={() => deletingInvestment && removeInvestment(deletingInvestment)}
+      />
+      <ConfirmDialog
         open={deletingProperty !== null}
         onOpenChange={(o) => !o && setDeletingProperty(null)}
         title={`Delete ${deletingProperty?.name ?? 'the property'}?`}
         description={deletingProperty && rentsOf(deletingProperty).length > 0
           ? 'It has rental income under Income, which must be deleted first.'
-          : 'It is removed from this case and every scenario in it. Clones of the case keep their own copy.'}
+          : `It is removed from this case and every scenario in it${events.some((e) => e.propertyId === deletingProperty?.id) ? ', with its sales' : ''}. Clones of the case keep their own copy.`}
         confirmLabel="Delete property"
         onConfirm={() => deletingProperty && removeProperty(deletingProperty)}
       />

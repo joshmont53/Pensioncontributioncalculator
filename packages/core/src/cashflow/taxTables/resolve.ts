@@ -130,6 +130,10 @@ export function resolveTaxYears(
       const last = from === undefined ? prev!.values[key] : from;
       if (projection.kind === 'sum') {
         sums.push(key); // needs this year's values of the keys it sums
+      } else if (projection.kind === 'rpiPlus') {
+        // set each September from the previous March's RPI: the assumed RPI for the year before (FAT-87)
+        values[key] = indexRate('rpi', assumptions, year - 1) + projection.plus;
+        provenance[key] = { status: 'projected', rule: projection.plus ? `RPI (year before) + ${Number((projection.plus * 100).toFixed(4))}%` : 'RPI (year before)' };
       } else if (projection.kind === 'flat' || typeof last !== 'number') {
         values[key] = last;
         provenance[key] = { status: 'projected', rule: 'unchanged' };
@@ -154,4 +158,13 @@ export function resolveTaxYears(
 /** The tax table values for one tax year (2026 = 2026/27). */
 export function resolveTaxYear(year: number, assumptions?: ProjectionAssumptions, pinned?: PinnedValue): ResolvedTaxYear {
   return resolveTaxYears(year, assumptions, pinned).at(-1)!;
+}
+
+/**
+ * A key's published value for a year before the tables start (FAT-87: the
+ * student loan interest rates set in September 2025, which 2026/27 blends
+ * with). Adviser overrides don't reach these years.
+ */
+export function publishedTaxValue(key: TaxKey, year: number): TaxValue {
+  return published(key, year).value;
 }

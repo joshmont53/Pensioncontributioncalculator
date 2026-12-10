@@ -5,8 +5,9 @@ import {
   incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
   dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
-  propertyGrowthRate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear,
+  propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
+  capitalGainsTax, cgtSettings,
 } from '@calc/core/cashflow';
 
 // FAT-53: no hard-coded values. Every setting, changed at every level, must
@@ -40,7 +41,8 @@ function testValue(key: ConfigKey, current: number): number {
   switch (d.unit) {
     case 'flag': return 1 - current;
     case 'age': return current < d.max ? current + 1 : current - 1;
-    case 'months': return current + 1.5 <= d.max ? current + 1.5 : current - 1.5;
+    case 'years': return current < d.max ? current + 1 : current - 1;
+    case 'months': { const step = d.integer ? 1 : 1.5; return current + step <= d.max ? current + step : current - step; }
     case 'rate': {
       const step = d.kind === 'economic' ? 0.03 : 0.05;
       return Number((current + step <= d.max ? current + step : current - step).toFixed(6));
@@ -100,6 +102,8 @@ function expectedMoves(drivers: Driver[]): Set<string> {
   for (const k of TAX_KEYS) {
     const p = def(k).projection;
     if (def(k).knownTo < LAST && p.kind === 'index' && drivers.includes(p.by)) moved.add(k);
+    // student loan interest follows RPI for the year before (FAT-87)
+    if (def(k).knownTo < LAST && p.kind === 'rpiPlus' && drivers.includes('rpi')) moved.add(k);
   }
   for (const k of TAX_KEYS) {
     const p = def(k).projection;
@@ -352,6 +356,28 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     const rates = ratesFromConfig(years);
     return years.map((y) => propertyGrowthRate({ growthRate: null }, y.year, rates));
   },
+  // sale costs on a sale with no rate of its own, and relief on a home lived in for its first five years, every year (FAT-90)
+  propertySale: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    return years.map((y) => [
+      saleCostsRate({ saleCostsRate: null }, y.year, rates),
+      privateResidenceRelief({
+        use: 'buy_to_let', purchaseDate: '2010-04-06', periods: [{ fromDate: '2010-04-06', toDate: '2015-04-06' }], disposalDate: disposalDate(y.year),
+        finalPeriodMonths: settingNumber(y, 'cgt.prrFinalPeriodMonths'),
+      }).fraction,
+    ]);
+  },
+  // a £20,000 gain on £30,000 of taxable income, straddling the basic rate band, every year (FAT-91)
+  capitalGainsTax: (overrides) =>
+    resolve(overrides, LAST).years.map((y) =>
+      capitalGainsTax({ gains: [20_000], lossesBroughtForward: 0, taxableIncome: 30_000, basicRateLimit: incomeTaxSettings(y).basicRateLimit }, cgtSettings(y)).tax),
+  // the growth rate of a general investment account with no rate of its own, every year (FAT-89)
+  investment: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    return years.map((y) => investmentGrowthRate({ growthRate: null }, y.year, rates));
+  },
   // £1,000 a month rent with £2,000 of expenses, rising with rental growth, voids from the setting, every year
   rentalIncome: (overrides) => {
     const years = resolve(overrides, LAST).years;
@@ -399,6 +425,40 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
       id: 'g', personId: 'p', assetId: null, employmentIncomeId: null, method: 'gift_aid', employeeBasis: 'amount', employeeValue: 800, employeeAmountIsNet: true,
       employerBasis: null, employerValue: null, frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'none', escalationRate: null,
     }], y.year, y.year, () => 0, settingNumber(y, 'incomeTax.basicRate')).gross),
+  // Three people's loans run through every year, the balances carried on (FAT-86, FAT-87):
+  //  - a loan on every plan, through self-assessment on £150,000 earned and £2,100 unearned (just over the
+  //    unearned income threshold), each written off by its term during the run (first due 2035 less the term),
+  //    and an older Plan 1 written off at 65 (born 1975, so in 2040/41);
+  //  - Plan 2 on £40,000 (between the interest thresholds, so the lowest rate, margin and upper threshold count);
+  //  - Plan 2 before repayments are due (the highest rate).
+  studentLoans: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const people: { loans: StudentLoanFacts[]; earned: number; unearned: number; trading: boolean }[] = [
+      {
+        loans: [
+          ...(['plan_1', 'plan_2', 'plan_4', 'plan_5', 'postgraduate'] as const).map((plan) => ({
+            id: plan, personId: 'p', plan, balance: 500_000, balanceAsAt: '2026-04-06', firstRepaymentTaxYear: 2035 - ({ plan_1: 25, plan_2: 30, plan_4: 30, plan_5: 40, postgraduate: 30 })[plan], firstLoanBeforeCutoff: false,
+          })),
+        ],
+        earned: 150_000, unearned: 2_100, trading: true,
+      },
+      { loans: [{ id: 'older', personId: 'p', plan: 'plan_1', balance: 500_000, balanceAsAt: '2026-04-06', firstRepaymentTaxYear: 2000, firstLoanBeforeCutoff: true }], earned: 30_000, unearned: 0, trading: true },
+      { loans: [{ id: 'p2', personId: 'p', plan: 'plan_2', balance: 500_000, balanceAsAt: '2026-04-06', firstRepaymentTaxYear: 2020, firstLoanBeforeCutoff: false }], earned: 40_000, unearned: 0, trading: true },
+      { loans: [{ id: 'studying', personId: 'p', plan: 'plan_2', balance: 50_000, balanceAsAt: '2026-04-06', firstRepaymentTaxYear: 2100, firstLoanBeforeCutoff: false }], earned: 0, unearned: 0, trading: false },
+    ];
+    return people.map((who) => {
+      let states: StudentLoanStates = initialStudentLoanStates(who.loans);
+      return years.map((y, i) => {
+        const r = studentLoansForYear({
+          loans: who.loans, states, year: y.year, dateOfBirth: '1975-06-15', finalYear: false,
+          income: { jobs: [], earned: who.earned, unearned: who.unearned, reliefAtSourceGross: 0, hasTradingOrPropertyIncome: { trading: who.trading, property: false }, higherRateReliefToClaim: false },
+          repayment: studentLoanSettings(y), balance: studentLoanBalanceSettings(y, i > 0 ? years[i - 1] : null),
+        });
+        states = r.states;
+        return r.balances.map((b) => [b.interest, b.repayment, b.writtenOff, b.closing]);
+      });
+    });
+  },
 };
 
 describe('which calculations use each setting', () => {

@@ -38,6 +38,8 @@ export const CasePersonProfileSchema = z.object({
   smallPotsTaken: z.number().int(),
   /** Residential finance costs not yet given Section 24 relief before the case, carried forward (FAT-80). */
   section24FinanceCostsBf: z.number(),
+  /** Allowable capital losses not yet used before the case, carried forward (FAT-91). */
+  capitalLossesBf: z.number(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -109,3 +111,15 @@ export const Section24BroughtForwardSetSchema = z.object({
     .max(MAX_MONEY, 'The finance costs brought forward are too large'),
 });
 export type Section24BroughtForwardSet = z.input<typeof Section24BroughtForwardSetSchema>;
+
+/** Sets a person's capital losses brought forward from before the case (FAT-91). Only this column is written. */
+export const CapitalLossesBroughtForwardSetSchema = z.object({
+  caseId: id,
+  clientId: id,
+  personId: id,
+  capitalLossesBf: z
+    .number({ error: 'Enter the losses brought forward, or 0' })
+    .min(0, 'The losses brought forward can’t be negative')
+    .max(MAX_MONEY, 'The losses brought forward are too large'),
+});
+export type CapitalLossesBroughtForwardSet = z.input<typeof CapitalLossesBroughtForwardSetSchema>;

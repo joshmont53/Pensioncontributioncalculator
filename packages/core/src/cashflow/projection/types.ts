@@ -1,3 +1,4 @@
+import type { StudentLoanBalanceYear } from '../studentLoans/balance.js';
 import type { MpaaStatus } from '../dcPension/mpaa.js';
 // The engine's output contract, version 1 (FAT-43, decision A).
 // `project(caseFacts, scenario, config)` (Phase 2) returns a Projection. The
@@ -15,9 +16,14 @@ import type { DividendTaxResult, DividendTaxSettings } from '../tax/dividends.js
 import type { PropertyTaxResult, PropertyTaxSettings } from '../tax/property.js';
 import type { Section24Result } from '../property/section24.js';
 import type { AllowanceSplit } from '../tax/stacked.js';
+import type { CgtResult, CgtSettings } from '../tax/cgt.js';
 import type { GiftAidYear } from '../contributions/giftAid.js';
+import type { StudentLoanYear } from '../studentLoans/repayment.js';
 import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
+import type { IncomeTreatment, InvestmentOwner, InvestmentWrapper } from '../schemas/investments.js';
+import type { SaleResult } from '../investments/gia.js';
+import type { PropertySaleResult } from '../property/sale.js';
 
 export interface PersonYear {
   personId: string;
@@ -33,9 +39,44 @@ export interface PersonYear {
   taxDetail?: PersonTaxDetail;
   /** Set from the tax year the money purchase annual allowance is triggered (FAT-70), for Phase 4's contribution checks. */
   mpaa?: MpaaStatus;
+  /** Each student loan still running at the start of the year: interest, repayment, write-off and balance (FAT-87). */
+  studentLoans?: StudentLoanBalanceYear[];
+  /** Their share of each sale this year, from an investment (FAT-89) or of a property (FAT-90), with its gain or loss. */
+  capitalGains?: CapitalGainYear[];
+  /**
+   * Capital gains tax this year (FAT-91), when they made a gain or loss or had losses brought forward; the working is in
+   * `taxDetail.capitalGainsTax`. Kept apart from `tax`, so it isn't in net income: it's paid from their cash reserve.
+   */
+  capitalGainsTax?: number;
+}
+
+/** A person's share of one sale: from an investment (FAT-89) or of a property (FAT-90). */
+export interface CapitalGainYear {
+  investmentId?: string;
+  propertyId?: string;
+  assetId: string;
+  saleId: string;
+  /**
+   * Their share of the proceeds (for a property, after sale costs: what they receive), of the base cost, and of the
+   * gain after any private residence relief (negative: an allowable loss).
+   */
+  proceeds: number;
+  cost: number;
+  gain: number;
+  /** Property sales: their share of the gain before relief, and of the relief (FAT-90). */
+  gainBeforeRelief?: number;
+  relief?: number;
+  /** The base cost isn't known (no purchase price), so no gain is worked out: gain is 0. */
+  costUnknown?: boolean;
 }
 
 export interface PersonTaxDetail {
+  /**
+   * Capital gains tax (FAT-91): gains, losses, the annual exempt amount, the rates and the losses carried forward, with
+   * each disposal in the order of `PersonYear.capitalGains`.
+   */
+  capitalGainsTax?: CgtResult;
+  capitalGainsTaxSettings?: CgtSettings;
   /** Income tax on non-savings income (with the part of the allowance set against it). */
   incomeTax: IncomeTaxResult;
   /** The income tax settings used (allowance, taper limit, bands), for the tax-band visual. */
@@ -77,6 +118,8 @@ export interface PersonTaxDetail {
     reliefAtSource?: { paid: number; gross: number; basicRateAdded: number; higherRate: number };
     giftAid?: { paid: number; gross: number; claimedByCharity: number; higherRate: number };
   };
+  /** Student loan repayments (FAT-86): the basis (self-assessment or PAYE) and why, the income repaid on, and each loan's part. In `tax`. */
+  studentLoan?: StudentLoanYear;
 }
 
 /** One asset (cash, ISA, GIA, pension, property, ...) for one year. */
@@ -106,6 +149,30 @@ export interface AssetYear {
   cashAccount?: CashAccountAssetDetail;
   /** A property (FAT-78): its growth is the revaluation above. Not liquid. */
   property?: PropertyAssetDetail;
+  /** An investment (FAT-89): its income, sales and the pool's cost. Sales are the transfers out (to the owners' cash reserves). */
+  investment?: InvestmentAssetDetail;
+}
+
+export interface InvestmentAssetDetail {
+  investmentId: string;
+  wrapper: InvestmentWrapper;
+  /** The growth rate (a total return) used this year, and where it came from; the charge and yield. */
+  growthRate: number;
+  rateSource: 'setting' | 'own';
+  chargeRate: number;
+  yieldRate: number;
+  incomeTreatment: IncomeTreatment;
+  /** The section 104 pool's cost at the start and end of the year. */
+  openingCost: number;
+  closingCost: number;
+  /** This year's sales, in order, each with the cost it took and its gain. */
+  sales: SaleResult[];
+  /** The year's income, how much was paid out (the withdrawals above) and how much stayed in (and added to the cost). */
+  income: number;
+  paidOut: number;
+  reinvested: number;
+  /** Who owns it this year, and their shares (income, sales and gains are split the same way). */
+  owners: InvestmentOwner[];
 }
 
 export interface PropertyAssetDetail {
@@ -116,6 +183,8 @@ export interface PropertyAssetDetail {
   rateSource: 'setting' | 'own';
   /** Who owns it this year, and their shares (rent is split the same way). */
   owners: PropertyOwner[];
+  /** Sold at the start of this year (FAT-90): the price, costs, base cost, relief and gain. Its value is then nil. */
+  sale?: PropertySaleResult & { saleId: string };
 }
 
 export interface CashAccountAssetDetail {
@@ -157,8 +226,10 @@ export interface LiabilityYear {
 export interface HouseholdYear {
   /** Income not drawn from a modelled asset: earnings, State/DB pensions, annuities, rent, gifts received. */
   externalIncome: number;
-  /** Σ person tax. */
+  /** Σ person tax (income tax, NI and student loan repayments). */
   tax: number;
+  /** Σ person capital gains tax (FAT-91), paid from the cash reserves. */
+  capitalGainsTax: number;
   /** Spending incl. loan repayments and premiums (not contributions to assets). */
   outgoings: number;
   /** Σ asset contributions. */
@@ -190,6 +261,8 @@ export interface AuditLine {
   cashAccountId?: string;
   /** The property a line comes from (FAT-78). */
   propertyId?: string;
+  /** The investment a line comes from (FAT-89). */
+  investmentId?: string;
   /** The annuity a line comes from (FAT-65). */
   annuityId?: string;
   /** The defined contribution pension a line comes from (FAT-67). */

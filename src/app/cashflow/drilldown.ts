@@ -3,7 +3,7 @@
 // lines, tax from each person's tax detail. No components here, so Vite can
 // hot-reload the screens.
 
-import { statePensionScheme, type Annuity, type DividendTaxResult, type PropertyTaxResult, type SavingsTaxResult, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear } from '@calc/core/cashflow';
+import { statePensionScheme, type Annuity, type DividendTaxResult, type PropertyTaxResult, type SavingsTaxResult, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear, type AssetYear } from '@calc/core/cashflow';
 import { formatPounds, formatRate } from '../format';
 import { INCOME_TYPE_LABELS, TAX_TREATMENT, type IncomeKind } from './labels';
 
@@ -29,6 +29,8 @@ export interface IncomeSourceRow {
   cashAccountId?: string;
   /** The property a rental row comes from (FAT-78). */
   propertyId?: string;
+  /** The investment a dividend row comes from (FAT-89). */
+  investmentId?: string;
 }
 
 /** How an income rose this year, e.g. "Salary growth 3.5%". */
@@ -65,7 +67,7 @@ export function incomeSourceRows(
 ): IncomeSourceRow[] {
   const order = new Map(year.people.map((p, i) => [p.personId, i]));
   return year.lines
-    .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId || l.dcPensionId || l.cashAccountId) && l.personId)
+    .filter((l) => l.category === 'income' && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId || l.dcPensionId || l.cashAccountId || l.investmentId) && l.personId)
     .map((l): IncomeSourceRow => {
       if (l.cashAccountId) {
         // the engine names the account in the line: "Savings interest: Nationwide", "Cash ISA interest: Marcus"
@@ -77,6 +79,17 @@ export function incomeSourceRows(
           lineId: l.id, personId: l.personId!, incomeType: kind, category: isa ? 'Cash ISA interest' : 'Savings interest',
           description: `${l.label.replace(/^[^:]*: /, '')}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`, amount: l.amount,
           treatment: TAX_TREATMENT[kind], escalation: acct ? `Interest ${formatRate(acct.interestRate)}, stays in the account` : 'Stays in the account', cashAccountId: l.cashAccountId,
+        };
+      }
+      if (l.investmentId) {
+        // the engine names the account in the line: "Dividends: Share portfolio"
+        const inv = year.assets.find((a) => a.investment?.investmentId === l.investmentId)?.investment;
+        const share = inv && inv.owners.length > 1 ? inv.owners.find((o) => o.personId === l.personId)?.share : undefined;
+        return {
+          lineId: l.id, personId: l.personId!, incomeType: 'investment_dividends', category: 'Dividends (investments)',
+          description: `${l.label.replace(/^[^:]*: /, '')}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`, amount: l.amount,
+          treatment: TAX_TREATMENT.investment_dividends,
+          escalation: inv ? `Yield ${formatRate(inv.yieldRate)}, ${inv.incomeTreatment === 'reinvest' ? 'reinvested' : 'paid out'}` : '—', investmentId: l.investmentId,
         };
       }
       if (l.dcPensionId) {
@@ -167,6 +180,74 @@ export function nonSavingsText(year: ProjectionYear, rows: IncomeSourceRow[], pe
   if (used.length === 0) return null;
   const total = used.reduce((t, [, v]) => t + v, 0);
   return `${used.map(([label, v]) => `${label} ${formatPounds(v / k)}`).join(' + ')} = ${formatPounds(total / k)} non-savings income`;
+}
+
+/** One owner's share of one investment (FAT-89) or property (FAT-90) sale, for the "Asset sales" rows under the income sources. */
+export interface CapitalSourceRow {
+  id: string;
+  personId: string;
+  kind: 'investment' | 'property';
+  /** The investment or property sold. */
+  sourceId: string;
+  /** "Share portfolio (joint, 50% share)" */
+  description: string;
+  /** Their share of what the sale brought in (for a property, after sale costs). */
+  proceeds: number;
+  /** Their share of the base cost; null when it isn't known. */
+  cost: number | null;
+  /** After any private residence relief; negative is a loss. */
+  gain: number;
+  /** Property sales: the gain before relief, the relief and the share relieved. */
+  gainBeforeRelief?: number;
+  relief?: number;
+  reliefFraction?: number;
+  /** Capital gains tax (FAT-91): this gain's share of the annual exempt amount and of the tax; absent with no gain worked out. */
+  exemptUsed?: number;
+  cgt?: number;
+}
+
+/**
+ * Investment and property sales this year, one row per owner per sale, in the people's order. Capital, not income: they're
+ * shown apart from the income rows and never counted in gross income. Capital gains tax on the gains comes with FAT-91.
+ */
+export function capitalSourceRows(year: ProjectionYear): CapitalSourceRow[] {
+  return year.people.flatMap((py) => (py.capitalGains ?? []).map((g, i): CapitalSourceRow => {
+    const d = py.taxDetail?.capitalGainsTax?.disposals[i];
+    const asset = year.assets.find((a) => a.assetId === g.assetId);
+    const owners: { personId: string; share: number }[] = asset?.investment?.owners ?? asset?.property?.owners ?? [];
+    const share = owners.length > 1 ? owners.find((o) => o.personId === py.personId)?.share : undefined;
+    const property = g.propertyId != null;
+    return {
+      id: `${g.saleId}:${py.personId}`, personId: py.personId,
+      kind: property ? 'property' : 'investment',
+      sourceId: (property ? g.propertyId : g.investmentId) ?? g.assetId,
+      description: `${asset?.label ?? (property ? 'Property' : 'Investment')}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`,
+      proceeds: g.proceeds, cost: g.costUnknown ? null : g.cost, gain: g.gain,
+      ...(property ? { gainBeforeRelief: g.gainBeforeRelief, relief: g.relief, reliefFraction: asset?.property?.sale?.prr.fraction } : {}),
+      ...(d && !g.costUnknown ? { exemptUsed: d.exemptUsed, cgt: d.tax } : {}),
+    };
+  }));
+}
+
+/**
+ * "Gain £40,000 less private residence relief £30,000 (75%) = £10,000 (cost £200,000); £3,000 of the annual exempt
+ * amount; CGT £1,260"
+ */
+export function capitalSourceNote(r: CapitalSourceRow, money: (v: number) => string): string {
+  const base = gainNote(r, money);
+  if (r.cost == null || r.gain <= 0 || r.cgt == null) return base;
+  return `${base}; ${money(r.exemptUsed ?? 0)} of the annual exempt amount; CGT ${money(r.cgt)}`;
+}
+
+function gainNote(r: CapitalSourceRow, money: (v: number) => string): string {
+  if (r.cost == null) return 'No purchase price, so the gain isn’t known';
+  const gainOrLoss = (v: number) => (v >= 0 ? `Gain ${money(v)}` : `Loss ${money(-v)}`);
+  const cost = ` (cost ${money(r.cost)})`;
+  if (r.relief && r.gainBeforeRelief != null) {
+    const pct = r.reliefFraction != null ? ` (${formatRate(Math.round(r.reliefFraction * 1000) / 1000)})` : '';
+    return `${gainOrLoss(r.gainBeforeRelief)} less private residence relief ${money(Math.abs(r.relief))}${pct} = ${money(r.gain)}${cost}`;
+  }
+  return `${gainOrLoss(r.gain)}${cost}`;
 }
 
 /**
@@ -421,4 +502,13 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
     gross: p.grossIncome, nonSavingsTo, propertyTo, savingsTo, taxedTo, zones, taper, thresholds, property: pt, propertyRates, savings: st, dividends: dt, taxFreeParts,
     extensions, adjustedNetIncome, rates: { basic: s.basicRate, higher: s.higherRate, additional: s.additionalRate }, end,
   };
+}
+
+/**
+ * Whether an asset is worth a card in a year's Assets & liabilities tab: it had a value at some point in the year or
+ * something moved through it. One that reached nil in an earlier year (sold, drawn down) isn't.
+ */
+export function assetActiveInYear(a: Pick<AssetYear, 'opening' | 'closing' | 'growth' | 'charges' | 'contributions' | 'withdrawals' | 'transfersIn' | 'transfersOut'>): boolean {
+  const PENNY = 0.005; // not-config: display rounding, not a figure
+  return [a.opening, a.closing, a.growth, a.charges, a.contributions, a.withdrawals, a.transfersIn, a.transfersOut].some((v) => Math.abs(v) >= PENNY);
 }

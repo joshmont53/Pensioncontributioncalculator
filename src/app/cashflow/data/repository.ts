@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import {
   AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideSchema, AssumptionOverrideUpdateSchema, checkOverrideValue,
   type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
-  AgeAtDeathSetSchema, CasePersonProfileSchema, PensionAllowancesSetSchema, Section24BroughtForwardSetSchema, type AgeAtDeathSet, type Section24BroughtForwardSet, type CasePersonProfile, type PensionAllowancesSet,
+  AgeAtDeathSetSchema, CasePersonProfileSchema, PensionAllowancesSetSchema, Section24BroughtForwardSetSchema, CapitalLossesBroughtForwardSetSchema, type AgeAtDeathSet, type Section24BroughtForwardSet, type CapitalLossesBroughtForwardSet, type CasePersonProfile, type PensionAllowancesSet,
   EmploymentDetailsSchema, IncomeSaveSchema, IncomeSchema, RentalDetailsSchema, SelfEmploymentDetailsSchema, type IncomeSave, type IncomeWithDetails,
   CaseCloneSchema, CaseCreateSchema, CaseSchema, CaseUpdateSchema,
   ClientCreateSchema, ClientOpenSchema, ClientSchema, ClientUpdateSchema,
@@ -14,9 +14,11 @@ import {
   DbPensionSaveSchema, DbPensionSchema, type DbPension, type DbPensionSave,
   AnnuitySaveSchema, AnnuitySchema, type Annuity, type AnnuitySave,
   ContributionSaveSchema, ContributionSchema, type Contribution, type ContributionSave,
+  StudentLoanSaveSchema, StudentLoanSchema, type StudentLoan, type StudentLoanSave,
   AssetOwnershipSchema, AssetSchema, DcPensionDetailsSchema, DcPensionSaveSchema, dcPensionFromRows, type DcPension, type DcPensionSave,
   CashAccountSaveSchema, CashDetailsSchema, cashAccountFromRows, type CashAccount, type CashAccountSave,
-  PropertyDetailsSchema, PropertySaveSchema, propertyFromRows, type Property, type PropertySave,
+  PropertyDetailsSchema, PropertyResidencePeriodRowSchema, PropertySaveSchema, propertyFromRows, type Property, type PropertySave,
+  InvestmentDetailsSchema, InvestmentSaveSchema, investmentFromRows, type Investment, type InvestmentSave,
   ScenarioEventSaveSchema, ScenarioEventSchema, type ScenarioEvent, type ScenarioEventSave,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate,
   type Client, type ClientCreate, type ClientOpen, type ClientUpdate,
@@ -147,16 +149,32 @@ function toCashAccount(row: Record<string, unknown>): CashAccount {
 }
 
 const PROPERTY_SELECT =
-  '*, asset_ownership!asset_ownership_asset_id_owner_id_fkey(*), property_details!property_details_asset_id_owner_id_fkey(*)';
+  '*, asset_ownership!asset_ownership_asset_id_owner_id_fkey(*), property_details!property_details_asset_id_owner_id_fkey(*), property_residence_periods!property_residence_periods_asset_id_owner_id_fkey(*)';
 
 /** A property asset row with its embedded owners and details, as the combined record (FAT-78). */
 function toProperty(row: Record<string, unknown>): Property {
-  const { asset_ownership: owners, property_details: details, ...asset } = row;
+  const { asset_ownership: owners, property_details: details, property_residence_periods: periods, ...asset } = row;
   const list = (v: unknown) => (Array.isArray(v) ? v : v ? [v] : []) as object[];
   const [d] = list(details);
   const ownerRows = list(owners);
   if (!d || ownerRows.length === 0) throw new RepositoryError('validation', 'A property record is incomplete.');
-  return propertyFromRows(AssetSchema.parse(camelize(asset)), ownerRows.map((o) => AssetOwnershipSchema.parse(camelize(o))), PropertyDetailsSchema.parse(camelize(d)));
+  return propertyFromRows(
+    AssetSchema.parse(camelize(asset)), ownerRows.map((o) => AssetOwnershipSchema.parse(camelize(o))), PropertyDetailsSchema.parse(camelize(d)),
+    list(periods).map((r) => PropertyResidencePeriodRowSchema.parse(camelize(r))),
+  );
+}
+
+const INVESTMENT_SELECT =
+  '*, asset_ownership!asset_ownership_asset_id_owner_id_fkey(*), investment_details!investment_details_asset_id_owner_id_fkey(*)';
+
+/** An investment asset row with its embedded owners and details, as the combined record (FAT-89). */
+function toInvestment(row: Record<string, unknown>): Investment {
+  const { asset_ownership: owners, investment_details: details, ...asset } = row;
+  const list = (v: unknown) => (Array.isArray(v) ? v : v ? [v] : []) as object[];
+  const [d] = list(details);
+  const ownerRows = list(owners);
+  if (!d || ownerRows.length === 0) throw new RepositoryError('validation', 'An investment record is incomplete.');
+  return investmentFromRows(AssetSchema.parse(camelize(asset)), ownerRows.map((o) => AssetOwnershipSchema.parse(camelize(o))), InvestmentDetailsSchema.parse(camelize(d)));
 }
 
 export function createCashFlowRepository(db: Db = getSupabase()) {
@@ -388,6 +406,19 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
               .single(),
           );
         }),
+      /** Sets the capital losses brought forward from before the case (FAT-91); only that column is written. */
+      setCapitalLossesBroughtForward: (input: CapitalLossesBroughtForwardSet): Promise<CasePersonProfile> =>
+        run(async () => {
+          const v = validate(CapitalLossesBroughtForwardSetSchema, input);
+          return one(
+            CasePersonProfileSchema,
+            await db
+              .from('case_person_profiles')
+              .upsert(snakeize(v) as never, { onConflict: 'case_id,person_id' })
+              .select()
+              .single(),
+          );
+        }),
     },
 
     /** Income facts (FAT-20). An income and its type's details are saved together, atomically. */
@@ -535,6 +566,29 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
         }),
     },
 
+    /** Student loans (FAT-86): one per plan per person per case. The engine works out the repayments. */
+    studentLoans: {
+      /** Every case's student loans, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<StudentLoan[]> =>
+        run(async () => rows(StudentLoanSchema, await db.from('student_loans').select('*').order('created_at').order('id'))),
+      listByCase: (caseId: string): Promise<StudentLoan[]> =>
+        run(async () => rows(StudentLoanSchema, await db.from('student_loans').select('*').eq('case_id', caseId).order('created_at').order('id'))),
+      /** Creates (id null) or replaces a student loan (every field is saved). */
+      save: (id: string | null, input: StudentLoanSave): Promise<StudentLoan> =>
+        run(async () => {
+          const v = snakeize(validate(StudentLoanSaveSchema, input));
+          return id
+            ? one(StudentLoanSchema, await db.from('student_loans').update(v as never).eq('id', id).select().single())
+            : one(StudentLoanSchema, await db.from('student_loans').insert(v as never).select().single());
+        }),
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('student_loans').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
     /**
      * Defined contribution pensions (FAT-67): several per person per case. Each is an asset (category pension) with
      * one owner and its details, read and written together. The engine projects the fund.
@@ -638,7 +692,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
           if (error) throw fromDatabaseError(error);
           return (data ?? []).map((r) => toProperty(r as Record<string, unknown>));
         }),
-      /** Creates (id null) or replaces a property, its owners and its details (every field is saved), in one transaction. */
+      /** Creates (id null) or replaces a property, its owners, its details and its residence periods (every field is saved), in one transaction; its sales are kept. */
       save: (id: string | null, input: PropertySave): Promise<Property> =>
         run(async () => {
           const v = validate(PropertySaveSchema, input);
@@ -646,7 +700,8 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
             p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
             p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.value, valueAsAt: v.valueAsAt, growthRate: v.growthRate, notes: v.notes }) as never,
             p_owners: v.owners.map((o) => snakeize(o)) as never,
-            p_details: snakeize({ propertyUse: v.propertyUse, purchasePrice: v.purchasePrice, purchaseDate: v.purchaseDate, purchaseCosts: v.purchaseCosts, jointTenancy: v.jointTenancy, annualFinanceCosts: v.annualFinanceCosts }) as never,
+            p_details: snakeize({ propertyUse: v.propertyUse, purchasePrice: v.purchasePrice, purchaseDate: v.purchaseDate, purchaseCosts: v.purchaseCosts, capitalImprovements: v.capitalImprovements, jointTenancy: v.jointTenancy, annualFinanceCosts: v.annualFinanceCosts }) as never,
+            p_periods: v.residencePeriods.map((r) => snakeize(r)) as never,
           }));
           const { data, error } = await db.from('assets').select(PROPERTY_SELECT).eq('id', saved.id).single();
           if (error) throw fromDatabaseError(error);
@@ -657,6 +712,47 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
         run(async () => {
           const { data, error } = await db.from('assets').delete().eq('id', id).eq('category', 'property').select('id');
           if (error?.code === '23503') throw new RepositoryError('invalid_reference', 'This property has rental income. Delete the rent (under Income) first.', [], error);
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /**
+     * Investments (FAT-89: general investment accounts): several per case, owned by one person or jointly. Each is an
+     * asset (category investment) with its owners and details, read and written together. Sales are scenario events.
+     */
+    investments: {
+      /** Every case's investments, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<Investment[]> =>
+        run(async () => {
+          const { data, error } = await db.from('assets').select(INVESTMENT_SELECT).eq('category', 'investment').order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toInvestment(r as Record<string, unknown>));
+        }),
+      listByCase: (caseId: string): Promise<Investment[]> =>
+        run(async () => {
+          const { data, error } = await db.from('assets').select(INVESTMENT_SELECT).eq('case_id', caseId).eq('category', 'investment').order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toInvestment(r as Record<string, unknown>));
+        }),
+      /** Creates (id null) or replaces an investment, its owners and its details (every field is saved), in one transaction. */
+      save: (id: string | null, input: InvestmentSave): Promise<Investment> =>
+        run(async () => {
+          const v = validate(InvestmentSaveSchema, input);
+          const saved = one(AssetSchema, await db.rpc('save_investment', {
+            p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
+            p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.value, valueAsAt: v.valueAsAt, growthRate: v.growthRate, annualCharge: v.annualCharge, notes: v.notes }) as never,
+            p_owners: v.owners.map((o) => snakeize(o)) as never,
+            p_details: snakeize({ wrapper: v.wrapper, baseCost: v.baseCost, yieldRate: v.yieldRate, incomeTreatment: v.incomeTreatment }) as never,
+          }));
+          const { data, error } = await db.from('assets').select(INVESTMENT_SELECT).eq('id', saved.id).single();
+          if (error) throw fromDatabaseError(error);
+          return toInvestment(data as Record<string, unknown>);
+        }),
+      /** Deletes the investment; its owners, details and sales go with it. */
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('assets').delete().eq('id', id).eq('category', 'investment').select('id');
           if (error) throw fromDatabaseError(error);
           if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
         }),

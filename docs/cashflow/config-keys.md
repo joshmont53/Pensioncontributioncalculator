@@ -4,7 +4,7 @@
 
 Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
 
-112 settings.
+128 settings.
 
 ## Economic assumptions
 
@@ -14,7 +14,7 @@ Every value below can be overridden as an adviser default, for a case, or for a 
 | `economic.rpi` | RPI inflation | 3% from 2026/27; same as CPI inflation from 2030/31 | About CPI + 1% until RPI’s method is aligned with CPIH from February 2030; the same as CPI from 2030/31 | -20% to 20% | Tax table projection; Income escalation; Defined benefit pensions; Annuities in payment |
 | `economic.earnings` | Average earnings growth | 3.5% from 2026/27 | Long-run earnings growth assumption | -20% to 20% | Tax table projection; Income escalation |
 | `economic.salaryGrowth` | Salary growth | 3.5% from 2026/27 | In line with average earnings growth | -20% to 20% | Income escalation |
-| `economic.investmentReturn` | Investment return (ISA, GIA) | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Phase 5: asset growth |
+| `economic.investmentReturn` | Investment return (ISA, GIA) | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Investments; planned: Phase 5: ISAs and other investments |
 | `economic.pensionReturn` | Pension fund return | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Defined contribution pensions |
 | `economic.cashReturn` | Cash interest | 3% from 2026/27 | Adviser assumption | -20% to 20% | Cash accounts |
 | `economic.propertyGrowth` | Property growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Property |
@@ -22,6 +22,7 @@ Every value below can be overridden as an adviser default, for a case, or for a 
 | `economic.businessGrowth` | Business value growth | 2% from 2026/27 | Adviser assumption | -20% to 20% | Phase 5: asset growth |
 | `economic.tripleLockMinimum` | Triple lock minimum increase | 2.5% from 2026/27 | Triple lock policy | -20% to 20% | Tax table projection |
 | `economic.rentalVoidMonths` | Rental void months | 0 months from 2026/27 | Adviser assumption (agreed 2026-12-08): no void unless the adviser enters one | 0 months to 12 months | Rental income |
+| `economic.propertySaleCosts` | Property sale costs | 2% from 2026/27 | Adviser assumption (agreed 2026-12-09) | 0% to 20% | Property sales |
 
 ## Tax figures
 
@@ -105,15 +106,16 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `cgt.annualExemptAmount` | Annual exempt amount | £ a year | £0 to £100,000,000 | yes | Phase 3h: capital gains |
-| `cgt.basicRate` | Rate within the basic rate band | rate | 0% to 100% |  | Phase 3h: capital gains |
-| `cgt.higherRate` | Rate above the basic rate band | rate | 0% to 100% |  | Phase 3h: capital gains |
-| `cgt.badrRate` | Business Asset Disposal Relief rate | rate | 0% to 100% |  | Phase 3h: capital gains |
-| `cgt.badrLifetimeLimit` | Business Asset Disposal Relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 3h: capital gains |
-| `cgt.investorsReliefRate` | Investors' relief rate | rate | 0% to 100% |  | Phase 3h: capital gains |
-| `cgt.investorsReliefLifetimeLimit` | Investors' relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 3h: capital gains |
-| `cgt.foundersReliefRate` | Founders' relief rate | rate | 0% to 100% |  | Phase 3h: capital gains |
-| `cgt.foundersReliefLifetimeLimit` | Founders' relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 3h: capital gains |
+| `cgt.annualExemptAmount` | Annual exempt amount | £ a year | £0 to £100,000,000 | yes | Capital gains tax |
+| `cgt.basicRate` | Rate within the basic rate band | rate | 0% to 100% |  | Capital gains tax |
+| `cgt.higherRate` | Rate above the basic rate band | rate | 0% to 100% |  | Capital gains tax |
+| `cgt.badrRate` | Business Asset Disposal Relief rate | rate | 0% to 100% |  | Phase 5: business assets, reliefs on their disposal |
+| `cgt.badrLifetimeLimit` | Business Asset Disposal Relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 5: business assets, reliefs on their disposal |
+| `cgt.investorsReliefRate` | Investors' relief rate | rate | 0% to 100% |  | Phase 5: business assets, reliefs on their disposal |
+| `cgt.investorsReliefLifetimeLimit` | Investors' relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 5: business assets, reliefs on their disposal |
+| `cgt.foundersReliefRate` | Founders' relief rate | rate | 0% to 100% |  | Phase 5: business assets, reliefs on their disposal |
+| `cgt.prrFinalPeriodMonths` | Private residence relief: final period of ownership | months | 0 months to 120 months, whole |  | Property sales |
+| `cgt.foundersReliefLifetimeLimit` | Founders' relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 5: business assets, reliefs on their disposal |
 
 ### Inheritance tax
 
@@ -184,11 +186,25 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `studentLoans.plan1Threshold` | Plan 1 repayment threshold | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
-| `studentLoans.plan2Threshold` | Plan 2 repayment threshold | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
-| `studentLoans.plan4Threshold` | Plan 4 repayment threshold | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
-| `studentLoans.plan5Threshold` | Plan 5 repayment threshold | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
-| `studentLoans.postgraduateThreshold` | Postgraduate loan repayment threshold | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
-| `studentLoans.repaymentRate` | Repayment rate (plans 1, 2, 4, 5) | rate | 0% to 100% |  | Phase 3g: student loans |
-| `studentLoans.postgraduateRepaymentRate` | Postgraduate repayment rate | rate | 0% to 100% |  | Phase 3g: student loans |
-| `studentLoans.unearnedIncomeThreshold` | Unearned income ignored unless over | £ a year | £0 to £100,000,000 | yes | Phase 3g: student loans |
+| `studentLoans.plan1Threshold` | Plan 1 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loans |
+| `studentLoans.plan2Threshold` | Plan 2 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loans |
+| `studentLoans.plan4Threshold` | Plan 4 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loans |
+| `studentLoans.plan5Threshold` | Plan 5 repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loans |
+| `studentLoans.postgraduateThreshold` | Postgraduate loan repayment threshold | £ a year | £0 to £100,000,000 | yes | Student loans |
+| `studentLoans.repaymentRate` | Repayment rate (plans 1, 2, 4, 5) | rate | 0% to 100% |  | Student loans |
+| `studentLoans.postgraduateRepaymentRate` | Postgraduate repayment rate | rate | 0% to 100% |  | Student loans |
+| `studentLoans.unearnedIncomeThreshold` | Unearned income ignored unless over | £ a year | £0 to £100,000,000 | yes | Student loans |
+| `studentLoans.plan1InterestRate` | Plan 1 interest rate (set each 1 September) | rate | 0% to 100% |  | Student loans |
+| `studentLoans.plan2InterestRateMin` | Plan 2 interest rate: lowest, on income at or below the threshold (set each 1 September) | rate | 0% to 100% |  | Student loans |
+| `studentLoans.plan2InterestRateMax` | Plan 2 interest rate: highest, while studying and on the highest incomes (set each 1 September) | rate | 0% to 100% |  | Student loans |
+| `studentLoans.plan2InterestMargin` | Plan 2 interest: most added to the lowest rate, on a sliding scale by income | rate | 0% to 100% |  | Student loans |
+| `studentLoans.plan2InterestUpperThreshold` | Plan 2 interest: income from which the most is added | £ a year | £0 to £100,000,000 | yes | Student loans |
+| `studentLoans.plan4InterestRate` | Plan 4 interest rate (set each 1 September) | rate | 0% to 100% |  | Student loans |
+| `studentLoans.plan5InterestRate` | Plan 5 interest rate (set each 1 September) | rate | 0% to 100% |  | Student loans |
+| `studentLoans.postgraduateInterestRate` | Postgraduate Loan interest rate (set each 1 September) | rate | 0% to 100% |  | Student loans |
+| `studentLoans.plan1WriteOffYears` | Plan 1 written off after (first loan on or after 1 September 2006) | years | 1 year to 100 years, whole |  | Student loans |
+| `studentLoans.plan2WriteOffYears` | Plan 2 written off after | years | 1 year to 100 years, whole |  | Student loans |
+| `studentLoans.plan4WriteOffYears` | Plan 4 written off after | years | 1 year to 100 years, whole |  | Student loans |
+| `studentLoans.plan5WriteOffYears` | Plan 5 written off after | years | 1 year to 100 years, whole |  | Student loans |
+| `studentLoans.postgraduateWriteOffYears` | Postgraduate Loan written off after | years | 1 year to 100 years, whole |  | Student loans |
+| `studentLoans.writeOffAge` | Older Plan 1 and Plan 4 loans written off at age | age | 16 to 100, whole |  | Student loans |

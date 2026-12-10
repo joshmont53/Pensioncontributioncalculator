@@ -1,0 +1,51 @@
+{
+  "id": "projection-062",
+  "title": "Final repayment year: Plan 2 with £500 left, £40,000 salary, the repayment capped",
+  "phase": "3g",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1995-06-15"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 40000
+      }
+    ],
+    "studentLoans": [
+      {
+        "id": "plan2",
+        "person": "ann",
+        "plan": "plan_2",
+        "balance": 500,
+        "firstRepaymentTaxYear": 2019
+      }
+    ]
+  },
+  "expected": {
+    "ann.studentLoanRepayments": 525.4,
+    "ann.totalTax": 8205.8,
+    "ann.netIncome": 31794.2,
+    "plan2.interest": 25.4,
+    "plan2.repaymentBeforeCap": 955.35,
+    "plan2.repayment": 525.4,
+    "plan2.closing": 0,
+    "plan2.repaidInFull": 1
+  },
+  "workings": [
+    "Interest as projection-060: £500 × 5.0801% = £25.40, so £525.40 is owed.",
+    "The income would repay £955.35, but the repayment is capped at what's owed: £525.40. The other £429.95 would be refunded, so isn't taken.",
+    "Closing £0: repaid in full. Total tax £5,486 + £2,194.40 + £525.40 = £8,205.80; net income £31,794.20."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md. Income tax: personal allowance £12,570, basic rate band £37,700 at 20%; dividend allowance £500, dividend ordinary rate 10.75%. Class 1 primary: threshold £12,570, upper earnings limit £50,270, 8% / 2%. Student loans (gov.uk 'Repaying your student loan', 2026/27): thresholds Plan 1 £26,900, Plan 2 £29,385, Postgraduate £21,000; 9% (6% Postgraduate); unearned income counts, in full, only if over £2,000, and then repayment is through self-assessment (Education (Student Loans) (Repayment) Regulations 2009 reg 29; CSLM16035); PAYE takes each job on its own. Interest (SLC 'How interest is calculated', DfE announcement 10 August 2026): set 1 September 2025 Plan 1 3.2%, Plan 2 3.2% to 6.2%, Postgraduate 6.2%; set 1 September 2026 Plan 1 4.1%, Plan 2 4.1% to 6% (capped), Postgraduate 6% (capped); Plan 2 adds up to 3% by income between £29,385 and £52,885. A tax year's rate is 5/12 of the September before and 7/12 of this September's, charged on the opening balance (decided with the adviser, FAT-87). Write-off (gov.uk): Plan 1 25 years after the first April due, or at 65 for a first loan before 1 September 2006.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-09"
+  }
+}

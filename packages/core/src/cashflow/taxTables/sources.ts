@@ -60,6 +60,11 @@ export const SOURCES = {
     url: 'https://www.gov.uk/government/publications/rates-and-allowances-pension-schemes/pension-schemes-rates',
     checked: CHECKED,
   },
+  prrFinalPeriod: {
+    title: 'Private residence relief (HS283): final period exemption of 9 months from 6 April 2020 (TCGA 1992 s223)',
+    url: 'https://www.gov.uk/government/publications/private-residence-relief-hs283-self-assessment-helpsheet',
+    checked: '2026-12-09',
+  },
   minimumPensionAge: {
     title: 'Increasing normal minimum pension age (55 to 57 from 6 April 2028, Finance Act 2022)',
     url: 'https://www.gov.uk/government/publications/increasing-normal-minimum-pension-age',
@@ -125,6 +130,13 @@ export const SOURCES = {
     url: 'https://www.gov.uk/government/publications/budget-2025-document/budget-2025-html',
     checked: CHECKED,
   },
+  slcInterestPlan1: { title: 'SLC: How interest is calculated, Plan 1', url: 'https://www.gov.uk/guidance/how-interest-is-calculated-plan-1', checked: '2026-12-08' },
+  slcInterestPlan2: { title: 'SLC: How interest is calculated, Plan 2 (sliding scale, thresholds and cap)', url: 'https://www.gov.uk/guidance/how-interest-is-calculated-plan-2', checked: '2026-12-08' },
+  slcInterestPlan4: { title: 'SLC: How interest is calculated, Plan 4', url: 'https://www.gov.uk/guidance/how-interest-is-calculated-plan-4', checked: '2026-12-08' },
+  slcInterestPlan5: { title: 'SLC: How interest is calculated, Plan 5', url: 'https://www.gov.uk/guidance/how-interest-is-calculated-plan-5', checked: '2026-12-08' },
+  slcInterestPostgraduate: { title: 'SLC: How interest is calculated, Postgraduate Loan', url: 'https://www.gov.uk/guidance/how-interest-is-calculated-postgraduate-loan', checked: '2026-12-08' },
+  repayingWhatYouPay: { title: 'Repaying your student loan: how much you repay (current interest rates)', url: 'https://www.gov.uk/repaying-your-student-loan/what-you-pay', checked: '2026-12-08' },
+  studentLoanWriteOff: { title: 'Repaying your student loan: when your student loan gets written off or cancelled', url: 'https://www.gov.uk/repaying-your-student-loan/when-your-student-loan-gets-written-off-or-cancelled', checked: '2026-12-08' },
   studentLoanRepayment: {
     title: 'Tell HMRC about a student or postgraduate loan in your tax return (unearned income over £2,000)',
     url: 'https://www.gov.uk/guidance/tell-hmrc-about-a-student-loan-in-your-tax-return',

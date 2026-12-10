@@ -38,7 +38,7 @@ export function findZeroCrossings(points: { month: number; advantage: number }[]
 
 // Year-1 effective loan rate, already computed by the engine — the anchor every preset
 // "gap" is measured against, so gaps mean the same thing for Plan 2 (income-linked sliding
-// scale) and Plan 5 (flat RPI) alike.
+// scale) and Plan 5 alike. It's the rate set in the start year's September.
 export function yearOneLoanRatePct(result: StudentLoanResult): number {
   return result.isValid ? result.yearly[0].loanInterestRatePct : 0;
 }

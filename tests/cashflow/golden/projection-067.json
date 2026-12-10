@@ -1,0 +1,83 @@
+{
+  "id": "projection-067",
+  "title": "GIA partial disposal straddling the bands: £60,000 sold from £100,000 (cost £40,000) on a £40,000 salary",
+  "phase": "3h",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1970-06-15"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 40000
+      }
+    ],
+    "investments": [
+      {
+        "id": "gia",
+        "value": 100000,
+        "baseCost": 40000,
+        "growthRate": 0.05,
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ]
+      }
+    ],
+    "scenarioChoices": [
+      {
+        "type": "investment_sale",
+        "investment": "gia",
+        "year": 2026,
+        "params": {
+          "sell": "amount",
+          "amount": 60000,
+          "endTaxYear": null,
+          "increase": "none",
+          "increaseRate": null
+        }
+      }
+    ]
+  },
+  "expected": {
+    "gia.opening": 100000,
+    "gia.sold": 60000,
+    "gia.costOfSales": 24000,
+    "gia.gain": 36000,
+    "gia.growth": 2000,
+    "gia.closing": 42000,
+    "gia.baseCost": 16000,
+    "ann.saleProceeds": 60000,
+    "ann.capitalGains": 36000,
+    "ann.annualExemptAmountUsed": 3000,
+    "ann.taxableGains": 33000,
+    "ann.cgtBasicRateBandLeft": 10270,
+    "ann.cgtBasicRateTax": 1848.6,
+    "ann.cgtHigherRateTax": 5455.2,
+    "ann.capitalGainsTax": 7303.8,
+    "ann.incomeTax": 5486,
+    "ann.nationalInsurance": 2194.4,
+    "ann.totalTax": 7680.4,
+    "ann.netIncome": 32319.6,
+    "household.capitalGainsTax": 7303.8
+  },
+  "workings": [
+    "The sale is at the start of the year, from the value entered (£100,000; no growth before it). It takes the pool's cost in proportion: £40,000 × £60,000 ÷ £100,000 = £24,000 (TCGA 1992 s42). Gain £60,000 − £24,000 = £36,000. The pool is left with £16,000.",
+    "The £40,000 left grows 5%: £2,000; closing £42,000.",
+    "Income: £40,000 − £12,570 = £27,430 taxable at 20% = £5,486. NI (£40,000 − £12,570) × 8% = £2,194.40. Total tax £7,680.40; net income £32,319.60.",
+    "CGT: £36,000 − £3,000 annual exempt amount = £33,000 taxable. Basic rate band left after income: £37,700 − £27,430 = £10,270 at 18% = £1,848.60; the other £22,730 at 24% = £5,455.20. CGT £7,303.80, kept apart from the tax on income and paid from the cash reserve."
+  ],
+  "source": "Hand calculation from the rates in docs/cashflow/tax-tables.md. Income tax 2026/27 and 2027/28: personal allowance £12,570, basic rate band £37,700 at 20%, higher rate 40%. Class 1 primary: £12,570 to £50,270 at 8%, 2% above. Capital gains tax (TCGA 1992 ss1H, 2, 3, 4; HMRC HS284 and CG21500+): annual exempt amount £3,000; 18% within the basic rate band left after taxable income, 24% above; this year's losses come off in full, losses brought forward only down to the annual exempt amount (s2(2), s3(5)). Rules agreed with the adviser for FAT-89 to FAT-91 (9 Dec 2026).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-10"
+  }
+}

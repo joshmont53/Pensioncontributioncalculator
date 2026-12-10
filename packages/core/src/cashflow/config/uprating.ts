@@ -80,6 +80,7 @@ export function describeShippedUprating(key: string): string | null {
   const after = ` after ${taxYearLabel(d.knownTo)}`;
   const p = d.projection;
   if (p.kind === 'flat') return `Unchanged${after}`;
+  if (p.kind === 'rpiPlus') return `Follows RPI for the year before${p.plus ? ` + ${Number((p.plus * 100).toFixed(4))}%` : ''}${after}`; // not-config: decimal places shown
   if (p.kind === 'sum') return `${p.of.map((k) => configKeyDef(k)?.label ?? k).join(' + ')}${after}`;
   const by = p.by === 'tripleLock' ? 'the triple lock' : p.by === 'earnings' ? 'earnings' : p.by.toUpperCase();
   return `Rises with ${by}${after}`;

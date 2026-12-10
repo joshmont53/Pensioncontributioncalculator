@@ -88,6 +88,7 @@ const calls = (r: CashFlowRepository): Calls => ({
       caseId: ID, clientId: ID, personId: ID2, lsaUsed: 1, lsdbaUsed: 1, pensionProtection: 'ip2014', protectedAmount: 1_400_000, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: '2022-05-01', smallPotsTaken: 1,
     }),
     setSection24BroughtForward: () => r.profiles.setSection24BroughtForward({ caseId: ID, clientId: ID, personId: ID2, section24FinanceCostsBf: 1 }),
+    setCapitalLossesBroughtForward: () => r.profiles.setCapitalLossesBroughtForward({ caseId: ID, clientId: ID, personId: ID2, capitalLossesBf: 1 }),
   },
   incomes: {
     listAll: () => r.incomes.listAll(),
@@ -110,6 +111,12 @@ const calls = (r: CashFlowRepository): Calls => ({
     listByCase: () => r.contributions.listByCase(ID),
     save: () => r.contributions.save(null, { caseId: ID, clientId: ID, personId: ID2, assetId: ID, method: 'relief_at_source', employeeBasis: 'amount', employeeValue: 1 }),
     delete: () => r.contributions.delete(ID),
+  },
+  studentLoans: {
+    listAll: () => r.studentLoans.listAll(),
+    listByCase: () => r.studentLoans.listByCase(ID),
+    save: () => r.studentLoans.save(null, { caseId: ID, clientId: ID, personId: ID2, plan: 'plan_2', balance: 1, balanceAsAt: '2026-11-01', firstRepaymentTaxYear: 2020 }),
+    delete: () => r.studentLoans.delete(ID),
   },
   annuities: {
     listAll: () => r.annuities.listAll(),
@@ -134,6 +141,12 @@ const calls = (r: CashFlowRepository): Calls => ({
     listByCase: () => r.properties.listByCase(ID),
     save: () => r.properties.save(null, { caseId: ID, clientId: ID, name: 'Live check', propertyUse: 'buy_to_let', value: 1, valueAsAt: '2026-11-01', owners: [{ personId: ID2, share: 1 }] }),
     delete: () => r.properties.delete(ID),
+  },
+  investments: {
+    listAll: () => r.investments.listAll(),
+    listByCase: () => r.investments.listByCase(ID),
+    save: () => r.investments.save(null, { caseId: ID, clientId: ID, name: 'Live check', value: 1, valueAsAt: '2026-11-01', baseCost: 1, owners: [{ personId: ID2, share: 1 }] }),
+    delete: () => r.investments.delete(ID),
   },
   scenarioEvents: {
     listAll: () => r.scenarioEvents.listAll(),
@@ -185,6 +198,23 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
     ['properties.save (joint tenants, with purchase details, FAT-78)', () => repo.properties.save(ID, {
       caseId: ID, clientId: ID, name: 'Live check', propertyUse: 'main_residence', value: 1, valueAsAt: '2026-11-01', growthRate: 0.02,
       purchasePrice: 1, purchaseDate: '2010-01-01', purchaseCosts: 1, jointTenancy: true, annualFinanceCosts: 1, owners: [{ personId: ID, share: 0.5 }, { personId: ID2, share: 0.5 }],
+    })],
+    ['investments.save (joint, paid out, FAT-89)', () => repo.investments.save(ID, {
+      caseId: ID, clientId: ID, name: 'Live check', value: 1, valueAsAt: '2026-11-01', baseCost: 1, growthRate: 0.05, annualCharge: 0.005, yieldRate: 0.02,
+      incomeTreatment: 'distribute', owners: [{ personId: ID, share: 0.6 }, { personId: ID2, share: 0.4 }],
+    })],
+    ['scenarioEvents.save (investment sale, FAT-89)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'investment_sale', investmentId: ID2, triggerValue: 2027,
+      params: { sell: 'amount', amount: 1, endTaxYear: 2030, increase: 'cpi', increaseRate: null },
+    })],
+    ['properties.save (improvements and periods lived in, FAT-90)', () => repo.properties.save(ID, {
+      caseId: ID, clientId: ID, name: 'Live check', propertyUse: 'buy_to_let', value: 1, valueAsAt: '2026-11-01',
+      purchasePrice: 1, purchaseDate: '2010-01-01', purchaseCosts: 1, capitalImprovements: 1, owners: [{ personId: ID, share: 1 }],
+      residencePeriods: [{ fromDate: '2010-01-01', toDate: '2015-01-01' }, { fromDate: '2020-01-01', toDate: null }],
+    })],
+    ['scenarioEvents.save (property sale, FAT-90)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'property_sale', propertyId: ID2, triggerValue: 2030,
+      params: { price: 1, saleCostsRate: 0.015 },
     })],
     ['incomes.save (rental, a room in the home, as a yield, FAT-78, FAT-79, FAT-163)', () => repo.incomes.save(null, {
       caseId: ID, clientId: ID, personId: null, incomeType: 'rental', amount: 1, frequency: 'monthly', escalationType: 'rental',

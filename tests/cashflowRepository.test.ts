@@ -314,7 +314,7 @@ describe('scenarios', () => {
 describe('profiles (FAT-48)', () => {
   const profileRow = {
     id: P2, owner_id: OWNER, case_id: CASE, client_id: CLIENT, person_id: P1, age_at_death: 92,
-    lsa_used: 0, lsdba_used: 0, pension_protection: 'none', protected_amount: null, protected_lsa: null, protected_lsdba: null, mpaa_triggered_on: null, small_pots_taken: 0, section24_finance_costs_bf: 0, created_at: TS, updated_at: TS,
+    lsa_used: 0, lsdba_used: 0, pension_protection: 'none', protected_amount: null, protected_lsa: null, protected_lsdba: null, mpaa_triggered_on: null, small_pots_taken: 0, section24_finance_costs_bf: 0, capital_losses_bf: 0, created_at: TS, updated_at: TS,
   };
 
   it('sets an age at death by upserting on case and person', async () => {
@@ -345,6 +345,13 @@ describe('profiles (FAT-48)', () => {
     const saved = await repo.profiles.setSection24BroughtForward({ caseId: CASE, clientId: CLIENT, personId: P1, section24FinanceCostsBf: 2_500 });
     expect(saved).toMatchObject({ ageAtDeath: 92, section24FinanceCostsBf: 2_500 });
     expect(calls[0].chain[0]).toEqual(['upsert', [{ case_id: CASE, client_id: CLIENT, person_id: P1, section24_finance_costs_bf: 2_500 }, { onConflict: 'case_id,person_id' }]]);
+  });
+
+  it('sets the capital losses brought forward by upserting only its column (FAT-91)', async () => {
+    const { repo, calls } = fakeDb(ok({ ...profileRow, capital_losses_bf: 12_000 }));
+    const saved = await repo.profiles.setCapitalLossesBroughtForward({ caseId: CASE, clientId: CLIENT, personId: P1, capitalLossesBf: 12_000 });
+    expect(saved).toMatchObject({ ageAtDeath: 92, capitalLossesBf: 12_000 });
+    expect(calls[0].chain[0]).toEqual(['upsert', [{ case_id: CASE, client_id: CLIENT, person_id: P1, capital_losses_bf: 12_000 }, { onConflict: 'case_id,person_id' }]]);
   });
 
   it('refuses a negative Section 24 figure without calling the database', async () => {
