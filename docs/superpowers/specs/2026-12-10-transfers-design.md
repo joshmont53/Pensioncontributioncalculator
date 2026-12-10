@@ -125,4 +125,4 @@ Phase 3 is about the features existing and being right. The screens should work 
 
 ## Jira
 
-FAT-168 gets five subtasks, one per section above. Each subtask stops for the adviser's review before the next starts.
+FAT-168's subtasks, one per section above: FAT-172 (plans a scenario creates), FAT-173 (the transfer event, pension to pension, charges and fees), FAT-174 (investments), FAT-175 (cash and bonds), FAT-176 (checklist and sign-off). Each one stops for the adviser's review before the next starts.
