@@ -1,12 +1,30 @@
 // Investment bonds and their withdrawals (FAT-93), for the Assets section. No components here, so Vite can hot-reload.
 
-import { BOND_WRAPPER_LABELS, bondStartDate, eventParams, isBondWithdrawal, longDate, taxYearLabel, type Bond, type Person, type ScenarioEvent } from '@calc/core/cashflow';
+import { BOND_WRAPPER_LABELS, bondStartDate, eventParams, isBondWithdrawal, longDate, resolveYearConfig, taxYearLabel, type AssumptionOverride, type Bond, type Person, type ScenarioEvent } from '@calc/core/cashflow';
 import { formatMoney } from '../format';
 import { ownersText } from './cashAccounts';
 
 const pct = (r: number) => `${Number((r * 100).toFixed(2))}%`; // not-config: as a percentage, to 2 decimal places
 
 export { BOND_WRAPPER_LABELS };
+
+/** The withdrawal allowance's terms from the settings: a share of each premium a policy year, for so many years. */
+export interface BondAllowanceTerms {
+  rate: number;
+  years: number;
+  /** "5%", for the wording. */
+  rateText: string;
+}
+
+/**
+ * The allowance terms in a tax year, from the settings with the case's and scenario's overrides (`bonds.allowanceRate`,
+ * `bonds.allowanceYears`). With no overrides given, the tax tables' values.
+ */
+export function bondAllowanceTerms(year: number, overrides: readonly AssumptionOverride[] = [], caseId?: string, scenarioId?: string): BondAllowanceTerms {
+  const v = resolveYearConfig(year, { overrides: [...overrides], caseId, scenarioId }).values;
+  const rate = Number(v['bonds.allowanceRate']);
+  return { rate, years: Number(v['bonds.allowanceYears']), rateText: pct(rate) };
+}
 
 /**
  * One line for the list: "£120,000 (1 June 2026) · started 1 July 2020 · premiums £100,000 in 20 segments · £10,000 withdrawn

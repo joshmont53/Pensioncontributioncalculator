@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { BOND_WRAPPERS, BondSaveSchema, type Bond, type BondSave, type BondWrapper, type Person } from '@calc/core/cashflow';
+import type { BondAllowanceTerms } from '../bonds';
 import { Button, Field, InlineForm, Input, NativeSelect } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
@@ -89,10 +90,12 @@ interface Props {
   onDone: () => void;
   label: string;
   extra?: ReactNode;
+  /** The withdrawal allowance's terms from the settings, for the wording. */
+  allowance: BondAllowanceTerms;
 }
 
 /** Add or edit an investment bond, in place in the Assets section (FAT-93). Same rules as the asset tables. */
-export function BondForm({ caseId, clientId, valuationDate, people, record, onSave, onDone, label, extra }: Props) {
+export function BondForm({ caseId, clientId, valuationDate, people, record, onSave, onDone, label, extra, allowance }: Props) {
   const [fields, setFields] = useState<Fields>(() => fromRecord(record, people, valuationDate));
   const [errors, setErrors] = useState<Errors>({});
   const [premiumErrors, setPremiumErrors] = useState<PremiumErrors>([]);
@@ -179,7 +182,7 @@ export function BondForm({ caseId, clientId, valuationDate, people, record, onSa
       <fieldset className="space-y-2" aria-describedby="bond-premiums-hint">
         <legend className="text-sm font-medium text-ink">Premiums paid</legend>
         <p id="bond-premiums-hint" className="text-xs text-ink-muted">
-          The first premium (when the bond started) and any top-ups, each with the segments it bought. Each premium builds up its own 5% withdrawal allowance for 20 policy years.
+          The first premium (when the bond started) and any top-ups, each with the segments it bought. Each premium builds up its own {allowance.rateText} withdrawal allowance for {allowance.years} policy years (the settings).
         </p>
         {fields.premiums.map((p, i) => (
           <div key={i} className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_1fr_auto]">
@@ -205,8 +208,8 @@ export function BondForm({ caseId, clientId, valuationDate, people, record, onSa
         <legend className="text-sm font-medium text-ink">Before the valuation date</legend>
         <div className="grid gap-4 sm:grid-cols-3">
           {box('bond-withdrawn', 'withdrawalsToDate', 'Withdrawals to date (£, optional)', 'Part surrenders already taken, for the gain on a later surrender.')}
-          {box('bond-gains', 'gainsTaxed', 'Gains already taxed (£, optional)', 'From earlier chargeable events, such as withdrawals over the 5% allowance.')}
-          {box('bond-allowance', 'allowanceAvailable', '5% allowance available (£, optional)', 'From the provider’s statement, this policy year’s included. Blank: worked out from the premiums less the withdrawals, assuming no excess so far.')}
+          {box('bond-gains', 'gainsTaxed', 'Gains already taxed (£, optional)', `From earlier chargeable events, such as withdrawals over the ${allowance.rateText} allowance.`)}
+          {box('bond-allowance', 'allowanceAvailable', 'Withdrawal allowance available (£, optional)', 'From the provider’s statement, this policy year’s included. Blank: worked out from the premiums less the withdrawals, assuming no excess so far.')}
         </div>
       </fieldset>
 

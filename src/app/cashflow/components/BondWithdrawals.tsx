@@ -3,6 +3,7 @@ import {
   PLAN_INCREASE_TYPES, ScenarioEventSaveSchema, eventParams,
   type Bond, type BondWithdrawalBasis, type Person, type PlanIncreaseType, type ScenarioEvent, type ScenarioEventSave,
 } from '@calc/core/cashflow';
+import type { BondAllowanceTerms } from '../bonds';
 import { Button, ConfirmDialog, Field, InlineForm, Input, NativeSelect } from '../../kit';
 import { toRepositoryError } from '../data/errors';
 import { invalid } from '../formHelpers';
@@ -22,13 +23,15 @@ interface Props {
   withdrawals: ScenarioEvent[];
   onSave: (id: string | null, values: ScenarioEventSave) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
+  /** The withdrawal allowance's terms from the settings: the default rate and the wording. */
+  allowance: BondAllowanceTerms;
 }
 
 /**
  * A bond's withdrawals in the open scenario (FAT-93), under its row in the Assets section. The base scenario has them
  * too: a bond has no default withdrawal.
  */
-export function BondWithdrawals({ scenario, bond, caseStartTaxYear, people, withdrawals, onSave, onDelete }: Props) {
+export function BondWithdrawals({ scenario, bond, caseStartTaxYear, people, withdrawals, onSave, onDelete, allowance }: Props) {
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ScenarioEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +56,7 @@ export function BondWithdrawals({ scenario, bond, caseStartTaxYear, people, with
         {withdrawals.map((e) => (
           <li key={e.id} aria-label={withdrawalSummary(e)}>
             {editing === e.id ? (
-              <WithdrawalForm scenario={scenario} bond={bond} caseStartTaxYear={caseStartTaxYear} people={people} event={e} onSave={onSave} onDone={() => setEditing(null)} />
+              <WithdrawalForm scenario={scenario} bond={bond} caseStartTaxYear={caseStartTaxYear} people={people} allowance={allowance} event={e} onSave={onSave} onDone={() => setEditing(null)} />
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2 py-1">
                 <span className="text-ink">{withdrawalSummary(e)}</span>
@@ -66,7 +69,7 @@ export function BondWithdrawals({ scenario, bond, caseStartTaxYear, people, with
           </li>
         ))}
       </ul>
-      {editing === 'new' && <WithdrawalForm scenario={scenario} bond={bond} caseStartTaxYear={caseStartTaxYear} people={people} event={null} onSave={onSave} onDone={() => setEditing(null)} />}
+      {editing === 'new' && <WithdrawalForm scenario={scenario} bond={bond} caseStartTaxYear={caseStartTaxYear} people={people} allowance={allowance} event={null} onSave={onSave} onDone={() => setEditing(null)} />}
       {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
       <ConfirmDialog
         open={deleting !== null}
@@ -85,15 +88,15 @@ type Key = 'triggerValue' | 'basis' | 'amount' | 'rate' | 'endTaxYear' | 'increa
 const yearOf = (v: string) => (v === '' ? null : Number(v));
 const yearValue = (y: number | null | undefined) => (y == null ? '' : String(y));
 
-function WithdrawalForm({ scenario, bond, caseStartTaxYear, people, event, onSave, onDone }: {
-  scenario: Props['scenario']; bond: Bond; caseStartTaxYear: number; people: Props['people']; event: ScenarioEvent | null; onSave: Props['onSave']; onDone: () => void;
+function WithdrawalForm({ scenario, bond, caseStartTaxYear, people, allowance, event, onSave, onDone }: {
+  scenario: Props['scenario']; bond: Bond; caseStartTaxYear: number; people: Props['people']; allowance: BondAllowanceTerms; event: ScenarioEvent | null; onSave: Props['onSave']; onDone: () => void;
 }) {
   const current = event ? eventParams(event) : null;
   const p = (current?.ok && current.eventType === 'bond_withdrawal' ? current.params : {}) as Record<string, unknown>;
   const [basis, setBasis] = useState<BondWithdrawalBasis>((p.basis as BondWithdrawalBasis) ?? 'premiums');
   const [firstYear, setFirstYear] = useState(yearValue(event?.triggerValue ?? caseStartTaxYear));
   const [amount, setAmount] = useState(p.amount == null ? '' : String(p.amount));
-  const [rate, setRate] = useState(p.rate == null ? (event ? '' : '5') : percentInput(p.rate as number));
+  const [rate, setRate] = useState(p.rate == null ? (event ? '' : percentInput(allowance.rate)) : percentInput(p.rate as number));
   const [endYear, setEndYear] = useState(yearValue(p.endTaxYear as number | null));
   const [increase, setIncrease] = useState<PlanIncreaseType>((p.increase as PlanIncreaseType) ?? 'none');
   const [increaseRate, setIncreaseRate] = useState(percentInput((p.increaseRate as number | null) ?? null));
@@ -165,7 +168,7 @@ function WithdrawalForm({ scenario, bond, caseStartTaxYear, people, event, onSav
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
         {premiums
-          ? box('withdrawal-rate', 'rate', 'Share of the premiums (% a year)', rate, setRate, '5% a year is the allowance: no tax now, until it’s used up.')
+          ? box('withdrawal-rate', 'rate', 'Share of the premiums (% a year)', rate, setRate, `${allowance.rateText} a year is the allowance: no tax now, until it’s used up.`)
           : box('withdrawal-amount', 'amount', 'Amount (£)', amount, setAmount, 'The first year’s amount. If there’s less left, what’s left is taken.')}
         {!premiums && (
           <Field id="withdrawal-increase" label="Increases" error={errors.increase}>
@@ -177,7 +180,7 @@ function WithdrawalForm({ scenario, bond, caseStartTaxYear, people, event, onSav
         {!premiums && increase === 'fixed' && box('withdrawal-increase-rate', 'increaseRate', 'Increase (% a year)', increaseRate, setIncreaseRate)}
       </div>
       <p className="text-sm text-ink-muted">
-        Taken evenly across the segments, and paid to the owners’ cash reserves by their shares. Each year’s withdrawals are set against the 5% allowance built up so far; anything over it is a chargeable gain at the end of the policy year, and the allowance starts again.
+        Taken evenly across the segments, and paid to the owners’ cash reserves by their shares. Each year’s withdrawals are set against the {allowance.rateText} allowance built up so far; anything over it is a chargeable gain at the end of the policy year, and the allowance starts again.
       </p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </InlineForm>

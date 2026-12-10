@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Bond, BondSave, CasePersonProfile, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave, Section24BroughtForwardSet, CapitalLossesBroughtForwardSet } from '@calc/core/cashflow';
+import type { AssumptionOverride, Bond, BondSave, CasePersonProfile, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave, Section24BroughtForwardSet, CapitalLossesBroughtForwardSet } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError } from '../../kit';
 import { cashAccountSummary } from '../cashAccounts';
 import { CashAccountForm } from '../components/CashAccountForm';
@@ -8,7 +8,7 @@ import { InvestmentForm } from '../components/InvestmentForm';
 import { InvestmentSales } from '../components/InvestmentSales';
 import { BondForm } from '../components/BondForm';
 import { BondWithdrawals } from '../components/BondWithdrawals';
-import { BOND_WRAPPER_LABELS, bondSummary, withdrawalsFor } from '../bonds';
+import { BOND_WRAPPER_LABELS, bondAllowanceTerms, bondSummary, withdrawalsFor } from '../bonds';
 import { PropertySale } from '../components/PropertySale';
 import { investmentSummary, salesFor } from '../investments';
 import { BroughtForwardForm } from '../components/BroughtForwardForm';
@@ -33,6 +33,8 @@ interface Props {
   investments?: Investment[];
   /** Investment bonds (FAT-93), with their withdrawals in the open scenario. */
   bonds?: Bond[];
+  /** The settings' overrides, for the bond allowance's terms (FAT-93). */
+  overrides?: AssumptionOverride[];
   scenario?: Scenario | null;
   events?: ScenarioEvent[];
   /** The case's first tax year, the default first year of a sale. */
@@ -46,7 +48,7 @@ interface Props {
  * arrive in Phase 5.
  */
 export function AssetsPanel({
-  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], profiles = [], investments = [], bonds = [], scenario = null, events = [],
+  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], profiles = [], investments = [], bonds = [], overrides = [], scenario = null, events = [],
   caseStartTaxYear = Number(valuationDate.slice(0, 4)), reload,
 }: Props) {
   const repo = useRepository();
@@ -90,6 +92,8 @@ export function AssetsPanel({
       setActionError(toRepositoryError(e).message);
     }
   }
+  // the bond withdrawal allowance in the first tax year, from the settings with this case's and scenario's overrides
+  const allowance = bondAllowanceTerms(caseStartTaxYear, overrides, caseId, scenario?.id);
   async function saveBond(id: string | null, values: BondSave) {
     await repo.bonds.save(id, values);
     reload();
@@ -173,7 +177,7 @@ export function AssetsPanel({
       {open === 'new-bond' && (
         <div className="rounded-xl border border-brand">
           <p className="px-4 pt-3 text-sm font-medium text-ink">New investment bond</p>
-          <BondForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add investment bond" onSave={(v) => saveBond(null, v)} onDone={() => setOpen(null)} />
+          <BondForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add investment bond" allowance={allowance} onSave={(v) => saveBond(null, v)} onDone={() => setOpen(null)} />
         </div>
       )}
 
@@ -251,7 +255,7 @@ export function AssetsPanel({
                   {isOpen && (
                     <BondForm
                       caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={b}
-                      label={`Edit ${label}`} onSave={(v) => saveBond(b.id, v)} onDone={() => setOpen(null)}
+                      label={`Edit ${label}`} allowance={allowance} onSave={(v) => saveBond(b.id, v)} onDone={() => setOpen(null)}
                       extra={(
                         <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeletingBond(b)} aria-label={`Delete ${label}`}>
                           Delete
@@ -259,7 +263,7 @@ export function AssetsPanel({
                       )}
                     />
                   )}
-                  {scenario && <BondWithdrawals scenario={scenario} bond={b} caseStartTaxYear={caseStartTaxYear} people={people} withdrawals={withdrawals} onSave={saveSale} onDelete={deleteSale} />}
+                  {scenario && <BondWithdrawals scenario={scenario} bond={b} caseStartTaxYear={caseStartTaxYear} people={people} withdrawals={withdrawals} allowance={allowance} onSave={saveSale} onDelete={deleteSale} />}
                 </li>
               );
             })}
@@ -407,7 +411,7 @@ export function AssetsPanel({
         Each general investment account grows at its own total return or the investment return setting, less its charges. Its yield is each owner’s dividend income, reinvested or paid out; reinvested income adds to the base cost. Sales belong to the scenario: each takes its share of the base cost, and each owner pays capital gains tax on their gains for the year, from their cash reserve. ISAs and other investments come in Phase 5.
       </p>
       <p className="text-sm text-ink-muted">
-        Each investment bond grows at its own rate or the investment return setting, less its charges, with no income to tax. Withdrawals belong to the scenario and are taken on 6 April: each premium builds up a 5% allowance a policy year for 20 years, and what isn’t used carries forward. Withdrawals over it are chargeable gains (taxed from FAT-95). The owners are the lives assured: the bond ends on the last one’s death.
+        Each investment bond grows at its own rate or the investment return setting, less its charges, with no income to tax. Withdrawals belong to the scenario and are taken on 6 April: each premium builds up a {allowance.rateText} allowance a policy year for {allowance.years} years (the settings), and what isn’t used carries forward. Withdrawals over it are chargeable gains (taxed from FAT-95). The owners are the lives assured: the bond ends on the last one’s death.
       </p>
 
       <ConfirmDialog

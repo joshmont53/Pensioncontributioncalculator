@@ -6,7 +6,7 @@ import { bondSummary, withdrawalSummary } from '../src/app/cashflow/bonds';
 import { bondWithdrawalRows } from '../src/app/cashflow/drilldown';
 import { chartRows } from '../src/app/cashflow/projection';
 import { formatPounds } from '../src/app/format';
-import { fakeRepository, makeBond, makeCase, makeClient, makePerson, makeProfile, makeScenario, makeScenarioEvent, type FakeData } from './cashflow/fakeRepository';
+import { fakeRepository, makeBond, makeCase, makeOverride, makeClient, makePerson, makeProfile, makeScenario, makeScenarioEvent, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
 
 // FAT-93: investment bonds in the Assets section, their withdrawals in the open scenario, and the bond's year in the
@@ -72,7 +72,7 @@ describe('the Assets section', () => {
     set('Premium 2: amount (£)', '50000');
     set('Premium 2: segments', '50');
     set('Withdrawals to date (£, optional)', '20,000');
-    set('5% allowance available (£, optional)', '42,500');
+    set('Withdrawal allowance available (£, optional)', '42,500');
     fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add bond' }));
     await waitFor(() => expect(fake.db.bonds).toHaveLength(1));
     expect(fake.db.bonds[0]).toMatchObject({
@@ -120,6 +120,22 @@ describe('the Assets section', () => {
     fireEvent.click(within(item).getByRole('button', { name: /^Delete/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Delete withdrawal' }));
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(0));
+  });
+
+  it('the wording and the default rate follow the allowance settings', async () => {
+    const bond = makeBond(model, ann.id);
+    const overrides = [
+      makeOverride({ scope: 'case', caseId: model.id, key: 'bonds.allowanceRate', value: 0.04 }),
+      makeOverride({ scope: 'case', caseId: model.id, key: 'bonds.allowanceYears', value: 25 }),
+    ];
+    renderCashFlow(`${at}/assets`, fakeRepository(data({ bonds: [bond], overrides })));
+    const group = await screen.findByRole('group', { name: `Withdrawals from Investment bond in ${base.name}` });
+    expect(screen.getByText(/builds up a 4% allowance a policy year for 25 years/)).toBeTruthy();
+    fireEvent.click(within(group).getByRole('button', { name: 'Add withdrawal' }));
+    expect((screen.getByLabelText('Share of the premiums (% a year)') as HTMLInputElement).value).toBe('4');
+    expect(screen.getByText('4% a year is the allowance: no tax now, until it’s used up.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Investment bond investment bond' }));
+    expect(screen.getByText(/its own 4% withdrawal allowance for 25 policy years/)).toBeTruthy();
   });
 
   it('deleting the bond deletes its withdrawals', async () => {

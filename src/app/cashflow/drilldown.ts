@@ -247,7 +247,7 @@ export function bondWithdrawalRows(year: ProjectionYear, money: (v: number) => s
     const asset = year.assets.find((a) => a.assetId === w.assetId);
     const b = asset?.bond;
     const share = b && b.owners.length > 1 ? b.owners.find((o) => o.personId === py.personId)?.share : undefined;
-    const rate = b ? formatRate(b.allowance.rate) : '5%';
+    const rate = b ? formatRate(b.allowance.rate) : 'the';
     const note = w.withdrawalId === 'death' ? 'Paid out after the last life assured’s death; the gain is worked out from FAT-94'
       : b && b.allowance.excess > 0 ? `The bond’s withdrawals are ${money(b.allowance.excess)} over the ${rate} allowance: a chargeable event gain (taxed from FAT-95)`
         : `Within the ${rate} allowance: no tax now`;
