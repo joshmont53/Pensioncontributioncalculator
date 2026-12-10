@@ -501,6 +501,8 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         /** VCT, EIS and SEIS (FAT-98): the relief this year took off income tax, and the relief withdrawn on early sales (in income tax). */
         [`${k}.ventureRelief`]: p.taxDetail?.ventureCapital?.applied ?? 0,
         [`${k}.ventureReliefWithdrawn`]: p.ventureReliefWithdrawn ?? 0,
+        /** Gifts, inheritances and protection payouts received (FAT-99): not income, paid into the cash reserve. */
+        [`${k}.capitalInflows`]: (p.capitalInflows ?? []).reduce((t, x) => t + x.amount, 0),
         [`${k}.capitalGains`]: cgt?.gains ?? 0,
         [`${k}.capitalLosses`]: cgt?.losses ?? 0,
         [`${k}.capitalLossesBroughtForwardUsed`]: cgt?.broughtForwardUsed ?? 0,

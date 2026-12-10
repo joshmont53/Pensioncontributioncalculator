@@ -30,6 +30,7 @@ import type { SaleResult } from '../investments/gia.js';
 import type { BondAllowanceYear, BondChargeableEvent, BondEventKind, BondWithdrawalResult } from '../investments/bonds.js';
 import type { BondOwner, BondWrapper } from '../schemas/bonds.js';
 import type { PropertySaleResult } from '../property/sale.js';
+import type { CapitalInflowType } from '../schemas/incomes.js';
 
 export interface PersonYear {
   personId: string;
@@ -61,6 +62,11 @@ export interface PersonYear {
   lisaWithdrawalCharge?: number;
   /** New VCT, EIS and SEIS subscriptions this year (FAT-98), from their net income, at the start of the year. */
   ventureSubscriptions?: VentureSubscriptionYear[];
+  /**
+   * Gifts, inheritances and protection payouts received this year (FAT-99): capital, not income, so they're kept out of
+   * `grossIncome` and tax, and paid into their cash reserve.
+   */
+  capitalInflows?: CapitalInflowYear[];
   /** VCT, EIS and SEIS relief claimed this year (FAT-98), on this year's subscriptions or carried back from next year's; also on `taxDetail.ventureCapital`. */
   ventureRelief?: VentureReliefYear;
   /** Relief withdrawn on VCT, EIS and SEIS shares sold inside their holding period (FAT-98): income tax, in `tax`. */
@@ -338,8 +344,10 @@ export interface LiabilityYear {
 
 /** Household cash for the year: where money came from and where it went. */
 export interface HouseholdYear {
-  /** Income not drawn from a modelled asset: earnings, State/DB pensions, annuities, rent, gifts received. */
+  /** Income not drawn from a modelled asset: earnings, State/DB pensions, annuities, rent. */
   externalIncome: number;
+  /** Σ gifts, inheritances and protection payouts received (FAT-99): money in, but not income. */
+  capitalInflows: number;
   /** Σ person tax (income tax, NI and student loan repayments). */
   tax: number;
   /** Σ person capital gains tax (FAT-91), paid from the cash reserves. */
@@ -417,6 +425,10 @@ export interface Projection {
 
 /** A new VCT, EIS or SEIS subscription in a year (FAT-98). */
 export interface VentureSubscriptionYear { lotId: string; assetId: string; scheme: VentureScheme; amount: number }
+
+/** A gift, inheritance or protection payout received in the year (FAT-99). */
+export interface CapitalInflowYear { incomeId: string; incomeType: CapitalInflowType; description: string | null; amount: number }
+
 
 /** A sale from a VCT, EIS or SEIS holding (FAT-98). */
 export interface VentureSaleYear { assetId: string; saleId: string; proceeds: number; withdrawn: number; exempt: boolean }

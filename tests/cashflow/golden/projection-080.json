@@ -1,0 +1,31 @@
+{
+  "id": "projection-080",
+  "title": "A £100,000 inheritance isn't income: it's paid into the cash reserve untaxed",
+  "phase": "3j",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [{ "key": "ann", "dateOfBirth": "1970-06-15" }],
+    "incomes": [
+      { "person": "ann", "type": "employment", "amount": 30000 },
+      { "person": "ann", "type": "inheritance_received", "amount": 100000, "frequency": "one_off" }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 30000,
+    "ann.incomeTax": 3486,
+    "ann.nationalInsurance": 1394.4,
+    "ann.totalTax": 4880.4,
+    "ann.netIncome": 25119.6,
+    "ann.capitalInflows": 100000,
+    "ann.cashReserve": 125119.6
+  },
+  "workings": [
+    "Ann earns £30,000 and inherits £100,000 in 2026/27.",
+    "An inheritance isn't income, so it doesn't count in gross income and isn't taxed. Any inheritance tax is the estate's to pay, before Ann receives it.",
+    "Income tax on the salary: (£30,000 − £12,570) × 20% = £3,486. NI: (£30,000 − £12,570) × 8% = £1,394.40. Total £4,880.40; net income £25,119.60.",
+    "The cash reserve gets the net income and the inheritance: £25,119.60 + £100,000 = £125,119.60."
+  ],
+  "source": "Hand calculation. An inheritance is capital, not income, so outside income tax (ITTOIA 2005 charges income only). Income tax 2026/27: personal allowance £12,570, basic rate 20%. Class 1 primary: 8% from £12,570. Design agreed with the adviser for FAT-99 (10 Dec 2026).",
+  "signedOff": null
+}

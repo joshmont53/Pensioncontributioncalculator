@@ -131,8 +131,9 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
   // Lifetime ISA payments come out of take-home pay and the withdrawal charge out of the reserve, as CGT does (FAT-97)
   // new VCT, EIS and SEIS subscriptions come out of take-home pay too (FAT-98)
   const lisaOut = cash.lisaPaid + cash.lisaCharge + cash.subscribed;
-  const left = net - cash.kept - cash.paidIn - h.outgoings - cgtPaid - lisaOut;
-  const leftWithKept = net - h.outgoings - cash.paidIn - cgtPaid - lisaOut;
+  // gifts, inheritances and protection payouts aren't income, but are paid into the reserves (FAT-99)
+  const left = net + cash.inflows - cash.kept - cash.paidIn - h.outgoings - cgtPaid - lisaOut;
+  const leftWithKept = net + cash.inflows - h.outgoings - cash.paidIn - cgtPaid - lisaOut;
   const ages = agesText(year, people);
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
   // assets already at nil from an earlier year (sold, drawn down) get no card; one that reaches nil this year does
@@ -182,6 +183,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <Row label="Gross income" value={money(cash.gross)} />
               <Row label="Tax & NI" value={`-${money(h.tax)}`} />
               <Row label="Net income" kind="total" value={money(net)} valueColor={NET_BLUE} />
+              {cash.inflows > 0 && <Row label="Gifts, inheritances and payouts" note="not income" labelColor={GOOD} value={`+${money(cash.inflows)}`} valueColor={GOOD} />}
               <div className="h-2" />
               <Row label="Total outflows" note={h.outgoings > 0 ? 'Gift Aid donations; spending from Phase 4' : 'spending from Phase 4'} value={`-${money(h.outgoings)}`} />
               {cash.kept > 0 && <Row label="Interest kept in cash accounts" value={`-${money(cash.kept)}`} />}
@@ -204,7 +206,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
                 : <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No outflow records for this year. Spending arrives in Phase 4.</p>}
             </Card>
             <Card title="Surplus / shortfall">
-              <SurplusBox surplus={left} kept={cash.kept > 0} paidIn={cash.paidIn > 0} cgt={cgtPaid > 0} lisaPaid={cash.lisaPaid > 0} lisaCharge={cash.lisaCharge > 0} subscribed={cash.subscribed > 0} money={money} />
+              <SurplusBox surplus={left} kept={cash.kept > 0} paidIn={cash.paidIn > 0} cgt={cgtPaid > 0} lisaPaid={cash.lisaPaid > 0} lisaCharge={cash.lisaCharge > 0} subscribed={cash.subscribed > 0} inflows={cash.inflows > 0} money={money} />
               <div className="mt-3">
                 <Row label="Monthly equivalent" value={`${left >= 0 ? '+' : '-'}${money(Math.abs(left) / 12)}`} valueColor={left >= 0 ? GOOD : BAD} />
                 <div className="h-2" />
@@ -266,6 +268,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <Row label="Projected gross income" value={money(cash.gross)} />
               <Row label="Total tax & NI" value={`−${money(h.tax)}`} valueColor={BAD} />
               <Row label="Projected net income" kind="total" value={money(net)} valueColor={GOOD} />
+              {cash.inflows > 0 && <Row label="Gifts, inheritances and payouts" note="not income" value={`+${money(cash.inflows)}`} valueColor={GOOD} />}
               <Row label="Total outflows" note={h.outgoings > 0 ? 'Gift Aid donations; spending from Phase 4' : 'spending from Phase 4'} value={`−${money(h.outgoings)}`} />
               {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`−${money(cash.paidIn)}`} />}
               {cgtPaid > 0 && <Row label="Capital gains tax" note="on asset sales" value={`−${money(cgtPaid)}`} />}
@@ -277,7 +280,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               {leftWithKept > 0 && (
                 <div className="mt-3 rounded-lg border-[0.5px] border-[rgba(99,153,34,.3)] bg-[#EAF3DE] px-4 py-3.5 text-[12.5px] leading-[1.65] text-[#173404]">
                   <strong className="mb-1 flex items-center gap-1.5 text-[13px]"><CircleCheck className="size-3.5" aria-hidden /> Surplus — {money(leftWithKept)}</strong>
-                  Net income is {money(leftWithKept)} a year ({money(leftWithKept / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cgtPaid > 0 ? ' and capital gains tax' : ''}{cash.lisaPaid > 0 ? ' and Lifetime ISA payments' : ''}{cash.lisaCharge > 0 ? ' and the Lifetime ISA withdrawal charge' : ''}{cash.subscribed > 0 ? ' and VCT, EIS and SEIS subscriptions' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in the cash accounts; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
+                  {cash.inflows > 0 ? 'Net income, with gifts, inheritances and payouts,' : 'Net income'} is {money(leftWithKept)} a year ({money(leftWithKept / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cgtPaid > 0 ? ' and capital gains tax' : ''}{cash.lisaPaid > 0 ? ' and Lifetime ISA payments' : ''}{cash.lisaCharge > 0 ? ' and the Lifetime ISA withdrawal charge' : ''}{cash.subscribed > 0 ? ' and VCT, EIS and SEIS subscriptions' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in the cash accounts; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
                 </div>
               )}
             </Card>
@@ -731,13 +734,13 @@ function GiftAidRows({ year, name, money }: { year: ProjectionYear; name: (id: s
   );
 }
 
-function SurplusBox({ surplus, kept, paidIn = false, cgt = false, lisaPaid = false, lisaCharge = false, subscribed = false, money }: { surplus: number; kept: boolean; paidIn?: boolean; cgt?: boolean; lisaPaid?: boolean; lisaCharge?: boolean; subscribed?: boolean; money: (v: number) => string }) {
+function SurplusBox({ surplus, kept, paidIn = false, cgt = false, lisaPaid = false, lisaCharge = false, subscribed = false, inflows = false, money }: { surplus: number; kept: boolean; paidIn?: boolean; cgt?: boolean; lisaPaid?: boolean; lisaCharge?: boolean; subscribed?: boolean; inflows?: boolean; money: (v: number) => string }) {
   const ok = surplus >= 0;
   return (
     <div className="rounded-[10px] p-4 text-center" style={{ background: ok ? color.brandSoft : color.dangerSoft, color: ok ? color.brand : color.danger }}>
       <div className="mb-1.5 flex items-center justify-center gap-1 text-[13px] font-medium">{ok ? <><CircleCheck className="size-3.5" aria-hidden /> Surplus</> : <><TriangleAlert className="size-3.5" aria-hidden /> Shortfall</>}</div>
       <div className="text-[28px] font-bold tabular-nums">{ok ? '+' : '-'}{money(Math.abs(surplus))}</div>
-      <div className="mt-1.5 text-[11px] opacity-80">{`Net income${kept ? ', less interest kept in cash accounts' : ''}${paidIn ? ', less pension contributions paid' : ''}${cgt ? ', less capital gains tax' : ''}${lisaPaid ? ', less Lifetime ISA payments' : ''}${lisaCharge ? ', less the Lifetime ISA withdrawal charge' : ''}${subscribed ? ', less VCT, EIS and SEIS subscriptions' : ''}, vs total outflows`}</div>
+      <div className="mt-1.5 text-[11px] opacity-80">{`Net income${inflows ? ', plus gifts, inheritances and payouts' : ''}${kept ? ', less interest kept in cash accounts' : ''}${paidIn ? ', less pension contributions paid' : ''}${cgt ? ', less capital gains tax' : ''}${lisaPaid ? ', less Lifetime ISA payments' : ''}${lisaCharge ? ', less the Lifetime ISA withdrawal charge' : ''}${subscribed ? ', less VCT, EIS and SEIS subscriptions' : ''}, vs total outflows`}</div>
     </div>
   );
 }

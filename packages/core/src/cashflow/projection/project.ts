@@ -59,6 +59,7 @@ import { initialStudentLoanStates, studentLoanBalanceSettings, studentLoanBalanc
 import { pensionContributionsYear, type ContributionFacts, type ContributionYear, type EmploymentPay, type PensionContributionsYear } from '../contributions/pension.js';
 import type { Case } from '../schemas/cases.js';
 import type { EmploymentDetails, IncomeType, IncomeWithDetails, RentalDetails, SelfEmploymentDetails } from '../schemas/incomes.js';
+import { isCapitalInflow } from '../schemas/incomes.js';
 import type { Person } from '../schemas/people.js';
 import type { CasePersonProfile } from '../schemas/profiles.js';
 import type { Scenario } from '../schemas/scenarios.js';
@@ -80,7 +81,7 @@ import { eventParams, isBondWithdrawal, isDcWithdrawal, isInvestmentSale, isInve
 import { disposalDate, privateResidenceRelief, propertyBaseCost, propertySale, type PropertySaleFacts } from '../property/sale.js';
 import { applyScenarioChoices, type ScenarioChoice } from './choices.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
-import { incomeTaxSettings, type IncomeTaxResult } from '../tax/incomeTax.js';
+import { incomeTaxSettings, SCOTTISH_TAX_WARNING, type IncomeTaxResult } from '../tax/incomeTax.js';
 import { savingsTaxSettings, type SavingsTaxResult } from '../tax/savings.js';
 import { dividendTaxSettings, type DividendTaxResult } from '../tax/dividends.js';
 import { stackedIncomeTax, type AllowanceSplit } from '../tax/stacked.js';
@@ -104,7 +105,7 @@ import { settingFlag, settingNumber, settingNumberOrNull } from '../tax/settings
 import { tradingProfit } from '../tax/tradingAllowance.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 import { buildTimeline, type Timeline } from '../timeline.js';
-import type { AssetYear, AuditLine, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
+import type { AssetYear, AuditLine, CapitalInflowYear, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
 
 export type ProjectPerson = Pick<Person, 'id' | 'firstName' | 'lastName' | 'dateOfBirth' | 'sex' | 'taxResidency' | 'isClient' | 'dateOfDeath' | 'archivedAt'>;
 
@@ -230,6 +231,8 @@ interface PersonPlan {
   ageAtDeath: { age: number; source: 'adviser' | 'ons' } | null;
   spa: StatePensionAge | null;
   incomes: ProjectIncome[];
+  /** Gifts, inheritances and protection payouts received (FAT-99): capital, not income. */
+  inflows: ProjectIncome[];
   statePension: StatePensionPlan | null;
   dbPensions: DbPensionPlan[];
   annuities: AnnuityFacts[];
@@ -445,7 +448,7 @@ function plan(facts: CaseFacts, warnings: string[]): PersonPlan[] {
     const override = facts.profiles.find((pr) => pr.personId === person.id)?.ageAtDeath ?? null;
     const ons = person.dateOfBirth && person.sex ? onsAgeAtDeath(person.dateOfBirth, person.sex, c.valuationDate) : null;
     const ageAtDeath = !person.dateOfBirth ? null : override != null ? { age: override, source: 'adviser' as const } : ons ? { age: ons.ageAtDeath, source: 'ons' as const } : null;
-    return { person, ageAtDeath, spa: person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null, incomes: [], statePension: null, dbPensions: [], annuities: [], dcPensions: [], contributions: [], giftAid: [], lisaContributions: [], studentLoans: [] };
+    return { person, ageAtDeath, spa: person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null, incomes: [], inflows: [], statePension: null, dbPensions: [], annuities: [], dcPensions: [], contributions: [], giftAid: [], lisaContributions: [], studentLoans: [] };
   });
 
   const byId = new Map(plans.map((p) => [p.person.id, p]));
@@ -458,6 +461,8 @@ function plan(facts: CaseFacts, warnings: string[]): PersonPlan[] {
       warnings.push(`An income (${label}) belongs to someone who has died or been archived, so it isn’t projected.`);
     } else if (!owner.person.isClient) {
       warnings.push(`An income (${label}) belongs to ${fullName(owner.person)}, who isn’t a client, so it isn’t projected.`);
+    } else if (isCapitalInflow(income.incomeType)) {
+      owner.inflows.push(income);
     } else {
       owner.incomes.push(income);
     }
@@ -560,6 +565,23 @@ interface Earnings { employment: number; selfEmployedProfits: number }
 const NO_EARNINGS: Earnings = { employment: 0, selfEmployedProfits: 0 };
 
 /** One person's incomes and tax for a year, and their earnings (for State Pension qualifying years). */
+/** A person's gifts, inheritances and protection payouts this year (FAT-99), with an audit line for each. */
+function capitalInflowsYear(p: PersonPlan, year: number, base: number, rates: RateLookup, lines: AuditLine[]): CapitalInflowYear[] {
+  const out: CapitalInflowYear[] = [];
+  for (const income of p.inflows) {
+    if (!isCapitalInflow(income.incomeType)) continue;
+    const amount = incomeInYear(income, year, base, rates).total;
+    if (amount <= 0) continue;
+    out.push({ incomeId: income.id, incomeType: income.incomeType, description: income.description, amount });
+    lines.push({
+      id: `${year}:inflow:${income.id}`, category: 'income', personId: p.person.id, incomeId: income.id, amount,
+      label: `${INCOME_WORDS[income.incomeType]}${income.description ? `: ${income.description}` : ''}`,
+      explanation: `${incomeText(income, year, base, rates)}. Not income, so not taxed: paid into the cash reserve.`,
+    });
+  }
+  return out;
+}
+
 function personYear(
   p: PersonPlan, year: number, age: number | null, base: number, rates: RateLookup, cfg: Parameters<typeof incomeTaxSettings>[0], lines: AuditLine[],
   pensions: PensionIncome, savings: SavingsIncome, rental: RentalIncome = NO_RENTAL, section24Bf = 0, loans: StudentLoanContext = NO_LOANS,
@@ -1140,6 +1162,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   const choices = applyScenarioChoices(facts, scenario, (id) => byPerson.get(id) ?? 'Someone', warnings);
   const plans = plan(choices.facts, warnings);
   const clients = plans.filter((p) => p.person.isClient);
+  // once for the case, with the chart (FAT-99); each year's tax notes say it too
+  if (clients.some((p) => p.person.taxResidency === 'scotland')) warnings.push(SCOTTISH_TAX_WARNING);
 
   const timeline: Timeline = buildTimeline(base, plans.map((p) => ({
     id: p.person.id, dateOfBirth: p.person.dateOfBirth, isClient: p.person.isClient, ageAtDeath: p.ageAtDeath?.age ?? null,
@@ -2296,7 +2320,10 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const vSales = ventureSales.get(id) ?? [];
       const withVenture = { ...withIsa, ...(subs.length > 0 ? { ventureSubscriptions: subs } : {}), ...(vSales.length > 0 ? { ventureSales: vSales } : {}) };
       const withShares = shares.length > 0 ? { ...withVenture, bondWithdrawals: shares } : withVenture;
-      const withGains = bondGains.length > 0 ? { ...withShares, bondGains } : withShares;
+      const withBondGains = bondGains.length > 0 ? { ...withShares, bondGains } : withShares;
+      // gifts, inheritances and protection payouts (FAT-99): not income, paid into the cash reserve
+      const inflows = capitalInflowsYear(p, year, base, rates, lines);
+      const withGains = inflows.length > 0 ? { ...withBondGains, capitalInflows: inflows } : withBondGains;
       return m && taxYearOf(m.triggeredOn) <= year ? { ...withGains, mpaa: m } : withGains;
     });
 
@@ -2340,14 +2367,15 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const lisaPaid = lisaYears.get(p.person.id)?.paid ?? 0;
       const lisaCharge = py.lisaWithdrawalCharge ?? 0;
       const subscribed = (py.ventureSubscriptions ?? []).reduce((t, x) => t + x.amount, 0);
-      const net = py.netIncome - kept - outgoings - paid - cgt - lisaPaid - lisaCharge - subscribed;
+      const inflow = (py.capitalInflows ?? []).reduce((t, x) => t + x.amount, 0);
+      const net = py.netIncome + inflow - kept - outgoings - paid - cgt - lisaPaid - lisaCharge - subscribed;
       const contributions = Math.max(0, net);
       const withdrawals = Math.min(opening + proceeds, Math.max(0, -net));
       unfundedShortfall += Math.max(0, -net) - withdrawals;
       assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: proceeds, transfersOut: 0, closing: opening + proceeds + contributions - withdrawals });
       if (proceeds > 0) lines.push({ id: `${year}:asset:${assetId}:sale-proceeds`, category: 'asset', personId: p.person.id, assetId, amount: proceeds, label: 'Sale proceeds', explanation: 'From the sales of investments and property, and bond withdrawals, at the start of the year (see each one).' });
       const keptText = [interestKept > 0 ? `${formatMoney(interestKept)} of interest left in cash accounts` : '', incomeKept > 0 ? `${formatMoney(incomeKept)} of investment income reinvested` : ''].filter(Boolean).join(' and ');
-      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${outgoings > 0 ? ` and after ${formatMoney(outgoings)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''}${lisaPaid > 0 ? ` and after ${formatMoney(lisaPaid)} paid into Lifetime ISAs,` : ''}${lisaCharge > 0 ? ` and after the ${formatMoney(lisaCharge)} Lifetime ISA withdrawal charge,` : ''}${subscribed > 0 ? ` and after ${formatMoney(subscribed)} of VCT, EIS and SEIS subscriptions,` : ''} saved in the cash reserve.` });
+      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${inflow > 0 ? `, with ${formatMoney(inflow)} of gifts, inheritances and payouts received,` : ''}${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${outgoings > 0 ? ` and after ${formatMoney(outgoings)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''}${lisaPaid > 0 ? ` and after ${formatMoney(lisaPaid)} paid into Lifetime ISAs,` : ''}${lisaCharge > 0 ? ` and after the ${formatMoney(lisaCharge)} Lifetime ISA withdrawal charge,` : ''}${subscribed > 0 ? ` and after ${formatMoney(subscribed)} of VCT, EIS and SEIS subscriptions,` : ''} saved in the cash reserve.` });
       if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
     }
 
@@ -2603,6 +2631,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         // DC withdrawals are part of people's income, but come from an asset; so are savings interest, which stays in its
         // account, and investment income, reinvested or paid out of the account (FAT-89)
         externalIncome: sum(people, (p) => p.grossIncome) - sum([...draws.values()], (w) => w.taxFree + w.taxable) - sum([...savingsIncome.values()], (i) => i.taxable + i.taxFree + (i.dividends ?? 0) + (i.isaIncome ?? 0)),
+        capitalInflows: sum(people, (p) => (p.capitalInflows ?? []).reduce((t, x) => t + x.amount, 0)),
         tax: sum(people, (p) => p.tax),
         capitalGainsTax: sum(people, (p) => p.capitalGainsTax ?? 0),
         lisaWithdrawalCharge: sum(people, (p) => p.lisaWithdrawalCharge ?? 0),

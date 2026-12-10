@@ -328,8 +328,9 @@ function gainNote(r: CapitalSourceRow, money: (v: number) => string): string {
  * cash to spend or save; what was saved or drawn is the cash reserves' only.
  * `paidIn` is pension contributions; Lifetime ISA payments (`lisaPaid`) and
  * withdrawal charges (`lisaCharge`) are apart (FAT-97), and so are new VCT, EIS and SEIS subscriptions (`subscribed`, FAT-98).
+ * `inflows` is gifts, inheritances and protection payouts received (FAT-99): not income, but paid into the reserves.
  */
-export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; paidIn: number; lisaPaid: number; lisaCharge: number; subscribed: number; saved: number; drawn: number } {
+export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; paidIn: number; lisaPaid: number; lisaCharge: number; subscribed: number; inflows: number; saved: number; drawn: number } {
   const gross = year.people.reduce((t, p) => t + p.grossIncome, 0);
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
   const kept = year.lines.filter((l) => l.category === 'income' && l.cashAccountId).reduce((t, l) => t + l.amount, 0);
@@ -342,6 +343,7 @@ export function yearCash(year: ProjectionYear): { gross: number; tax: number; ne
     paidIn: Math.max(0, year.household.assetContributions - saved - year.household.externalContributions - lisaPaid - year.household.ventureSubscriptions),
     lisaPaid,
     subscribed: year.household.ventureSubscriptions,
+    inflows: year.household.capitalInflows,
     lisaCharge: year.household.lisaWithdrawalCharge,
     saved,
     drawn: reserves.reduce((t, a) => t + a.withdrawals, 0),

@@ -172,7 +172,7 @@ describe('types of income', () => {
     expect(y.lines.find((l) => l.label === 'Trading allowance')!.amount).toBe(1_000);
   });
 
-  it('a bonus is earnings; tax-free income, gifts and one-offs are income but not taxed', () => {
+  it('a bonus is earnings; tax-free income is income but not taxed; a gift isn’t income (FAT-99)', () => {
     const alex = person();
     const p = run(facts([alex], [
       income(alex.id, { amount: 40_000, escalationType: 'none', employment: { bonusAmount: 5_000 } }),
@@ -181,7 +181,8 @@ describe('types of income', () => {
     ], { [alex.id]: 90 }));
     expect(yearOf(p, 2026).people[0].grossIncome).toBe(46_200);
     expect(yearOf(p, 2026).people[0].tax).toBeCloseTo(32_430 * 0.2 + 32_430 * 0.08, 8);
-    expect(yearOf(p, 2027).people[0].grossIncome).toBe(56_200);
+    expect(yearOf(p, 2027).people[0].grossIncome).toBe(46_200);
+    expect(yearOf(p, 2027).people[0].capitalInflows?.[0].amount).toBe(10_000);
     expect(yearOf(p, 2027).people[0].tax).toBeCloseTo(yearOf(p, 2026).people[0].tax, 8);
   });
 
