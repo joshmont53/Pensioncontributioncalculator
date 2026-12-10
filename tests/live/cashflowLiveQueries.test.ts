@@ -154,6 +154,12 @@ const calls = (r: CashFlowRepository): Calls => ({
     save: () => r.bonds.save(null, { caseId: ID, clientId: ID, name: 'Live check', wrapper: 'onshore_bond', value: 1, valueAsAt: '2026-11-01', premiums: [{ date: '2020-01-01', amount: 1 }], owners: [{ personId: ID2, share: 1 }] }),
     delete: () => r.bonds.delete(ID),
   },
+  subscriptionLots: {
+    listAll: () => r.subscriptionLots.listAll(),
+    listByCase: () => r.subscriptionLots.listByCase(ID),
+    save: () => r.subscriptionLots.save(null, { caseId: ID, assetId: ID2, subscriptionDate: '2025-01-15', amount: 1, reliefRate: 0.3, reliefAmount: null, claimTaxYear: 2024 }),
+    delete: () => r.subscriptionLots.delete(ID),
+  },
   scenarioEvents: {
     listAll: () => r.scenarioEvents.listAll(),
     listByCase: () => r.scenarioEvents.listByCase(ID),
@@ -212,6 +218,13 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
     ['scenarioEvents.save (investment sale, FAT-89)', () => repo.scenarioEvents.save(null, {
       caseId: ID, scenarioId: ID, eventType: 'investment_sale', investmentId: ID2, triggerValue: 2027,
       params: { sell: 'amount', amount: 1, endTaxYear: 2030, increase: 'cpi', increaseRate: null },
+    })],
+    ['investments.save (an EIS holding, FAT-98)', () => repo.investments.save(ID, {
+      caseId: ID, clientId: ID, name: 'Live check', wrapper: 'eis', value: 1, valueAsAt: '2026-11-01', owners: [{ personId: ID, share: 1 }],
+    })],
+    ['scenarioEvents.save (new subscription carried back, FAT-98)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'investment_subscription', investmentId: ID2, triggerValue: 2027,
+      params: { amount: 1, endTaxYear: 2030, increase: 'none', increaseRate: null, carryBack: true },
     })],
     ['properties.save (improvements and periods lived in, FAT-90)', () => repo.properties.save(ID, {
       caseId: ID, clientId: ID, name: 'Live check', propertyUse: 'buy_to_let', value: 1, valueAsAt: '2026-11-01',
