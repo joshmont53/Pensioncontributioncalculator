@@ -9,6 +9,7 @@
 - **Engine:** transfers are worked out each year after the opening values and before DC withdrawals and growth. A pure module turns them into per-pot flows; `growDcPot` takes those flows, and `project.ts` wires them in.
 - **New figures:** `transferCharges`, `adviserFees` and `adviserFeesFromCash`. The transfers invariant becomes: out = in + charges + fees taken from the transfer.
 - **Scope:** FAT-174 and FAT-175 widen the same event to investments, cash and bonds. This plan allows DC to DC only.
+- **Destinations:** the receiving plan can be any of the holder's pots the scenario sees: an existing case plan (e.g. consolidating two existing pensions into one of them) or a new plan the scenario creates. Only a block transfer needs a new plan.
 
 **Tech Stack:** TypeScript, Zod, Supabase (Postgres, PL/pgSQL), React, vitest and Testing Library.
 
@@ -25,6 +26,7 @@
 - **Money must not appear or vanish.** Transfers out = transfers in + `transferCharges` + `adviserFees` (fees taken from the transfer). A fee paid from cash is an outgoing from the holder's cash reserve.
 - **A transfer that loses something valuable is never silent.** Warnings are listed in Task 3.
 - **Deaths:** everything a death triggers goes in the year of death. An inherited pot can't be transferred.
+- **Any plan can receive** (the adviser, 2026-12-10). The destination can be an existing plan or a new one. Nothing outside a block transfer may require the target to be a scenario plan.
 - **Screens** need to work and be clear, not polished. Follow the existing sale and withdrawal forms.
 - **Commits** end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No push.
 
@@ -91,7 +93,7 @@ Also a fake-repository test: `scenarios.duplicate` remaps a transfer's `assetId`
 - [ ] **Step 2: Run** `npx vitest run tests/cashflowTransfers.test.ts`. Expected: FAIL (`transfer` isn't an event type).
 
 - [ ] **Step 3: Write `supabase/tests/pension_transfers.sql`** in the style of `supabase/tests/scenario_plans.sql` (same header, `reset role; select 'pension transfers tests: ALL PASSED' as result;`). Cases:
-  - A transfer between two of Ann's pots saves.
+  - A transfer between two of Ann's existing (case) pots saves, and so does one into a new scenario plan of hers.
   - It's refused when:
     - `target_asset_id` is null;
     - source = target;
@@ -192,6 +194,10 @@ Also a fake-repository test: `scenarios.duplicate` remaps a transfer's `assetId`
   - **`two transfers asking for more than the pot`:** £50,000 from a £70,000 pot to new plan X, then £50,000 to new plan Y, in sort order. Y gets £20,000, with the warning "The transfer from Old to Y in 2026/27 asks for £50,000, but only £20,000 is left: £20,000 is moved." (Review Focus 1.)
   - **`a chain in one year`:** A to B, then B to C, both 'all', in 2026. B's opening value goes to C; A's money stays in B. (Review Focus 2.)
   - **`consolidation`:** three pots into one new plan. The receiver's `transfers` has three `in` entries, and `transfersIn` is their sum.
+  - **`into an existing pot`:** Ann's existing pots: Old £40,000 (1% charge) and Main £100,000 (0.5% charge), both growing at 5%. Old moves everything into Main in 2027, with no costs.
+    - In 2027, Main's opening value is its own 2026 closing value. It then has `transfersIn` equal to Old's 2027 opening value, and grows and is charged on both together at Main's own rates.
+    - Old closes at 0.
+    - Main's withdrawal plan and contributions carry on as before.
 
 - [ ] **Step 2: Run** `npx vitest run tests/cashflowTransfers.test.ts`. Expected: the new tests FAIL.
 
@@ -330,7 +336,7 @@ Also a fake-repository test: `scenarios.duplicate` remaps a transfer's `assetId`
     - And "Transfer £20,000 to New SIPP in 2027/28".
   - **Under a pot in Consolidate:**
     - The group "Transfers from Old plan in Consolidate" has *Add transfer*.
-    - The form has *To* (only Ann's other pots the scenario sees, not Bob's or the pot itself), *Tax year*, *Transfer* (Everything / An amount), *Exit charge* (None / % / £), *Adviser fee* (None / % / £), *Fee paid from* (The transfer / Cash), *Months out of the market* and *Contributions follow the money* (shown for Everything, on by default).
+    - The form has *To*: Ann's other pots the scenario sees, existing case plans and the scenario's new plans alike (a test checks both are offered), but not Bob's or the pot itself. *Tax year*, *Transfer* (Everything / An amount), *Exit charge* (None / % / £), *Adviser fee* (None / % / £), *Fee paid from* (The transfer / Cash), *Months out of the market* and *Contributions follow the money* (shown for Everything, on by default).
     - *Block transfer* is shown only for Everything into a scenario plan from a pot with protected tax-free cash or pension age.
     - Saving calls `scenarioEvents.save(null, { eventType: 'transfer', assetId: old.id, targetAssetId: sipp.id, triggerValue: 2027, params: { amount: 'all', … } })`.
   - **DC pension form:** a *Guaranteed annuity rate* switch saves `hasGuaranteedAnnuityRate: true`. The row summary adds "guaranteed annuity rate".
