@@ -212,6 +212,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          scenario_id: string | null
           updated_at: string
           value_as_at: string
         }
@@ -229,6 +230,7 @@ export type Database = {
           name: string
           notes?: string | null
           owner_id?: string
+          scenario_id?: string | null
           updated_at?: string
           value_as_at: string
         }
@@ -245,6 +247,7 @@ export type Database = {
           name?: string
           notes?: string | null
           owner_id?: string
+          scenario_id?: string | null
           updated_at?: string
           value_as_at?: string
         }
@@ -269,6 +272,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "cases"
             referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "assets_scenario_fk"
+            columns: ["scenario_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "scenarios"
+            referencedColumns: ["id", "case_id"]
           },
         ]
       }
@@ -2105,6 +2115,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          scenario_id: string | null
           updated_at: string
           value_as_at: string
         }
@@ -2130,6 +2141,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          scenario_id: string | null
           updated_at: string
           value_as_at: string
         }
@@ -2160,6 +2172,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          scenario_id: string | null
           updated_at: string
           value_as_at: string
         }
@@ -2212,6 +2225,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          scenario_id: string | null
           updated_at: string
           value_as_at: string
         }
@@ -2243,6 +2257,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          scenario_id: string | null
           updated_at: string
           value_as_at: string
         }

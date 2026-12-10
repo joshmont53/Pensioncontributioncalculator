@@ -30,6 +30,11 @@ export const isoDate = z.iso.date({ error: 'Enter a valid date' });
 /** Timestamps come from the database; kept as strings. */
 export const timestamp = z.string();
 
+/** The scenario that created a plan (FAT-172), which only it sees; null for the case's own plans. */
+export const scenarioPlanId = id.nullable().default(null);
+/** A plan a scenario creates starts at nil: its money comes from transfers (FAT-172). */
+export const SCENARIO_PLAN_NIL = 'A new plan in a scenario starts at nil: its money comes from transfers';
+
 export const requiredText = (label: string) =>
   z.string({ error: `${label} is required` }).trim().min(1, `${label} is required`);
 

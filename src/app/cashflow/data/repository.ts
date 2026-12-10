@@ -659,7 +659,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
             p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
             p_asset: snakeize({
               caseId: v.caseId, clientId: v.clientId, name: v.provider, currentValue: v.fundValue, valueAsAt: v.valueAsAt,
-              growthRate: v.growthRate, annualCharge: v.annualCharge,
+              growthRate: v.growthRate, annualCharge: v.annualCharge, scenarioId: v.scenarioId,
             }) as never,
             p_person_id: v.personId,
             p_details: snakeize({ pensionType: v.pensionType, crystallisedValue: v.crystallisedValue, tfcRate: v.tfcRate, protectedPensionAge: v.protectedPensionAge }) as never,
@@ -701,7 +701,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
           const v = validate(CashAccountSaveSchema, input);
           const saved = one(AssetSchema, await db.rpc('save_cash_account', {
             p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
-            p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.balance, valueAsAt: v.valueAsAt }) as never,
+            p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.balance, valueAsAt: v.valueAsAt, scenarioId: v.scenarioId }) as never,
             p_owners: v.owners.map((o) => snakeize(o)) as never,
             p_details: snakeize({ accountType: v.accountType, interestRate: v.interestRate, isCashIsa: v.isCashIsa }) as never,
           }));
@@ -785,7 +785,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
           const v = validate(InvestmentSaveSchema, input);
           const saved = one(AssetSchema, await db.rpc('save_investment', {
             p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
-            p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.value, valueAsAt: v.valueAsAt, growthRate: v.growthRate, annualCharge: v.annualCharge, notes: v.notes }) as never,
+            p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.value, valueAsAt: v.valueAsAt, growthRate: v.growthRate, annualCharge: v.annualCharge, notes: v.notes, scenarioId: v.scenarioId }) as never,
             p_owners: v.owners.map((o) => snakeize(o)) as never,
             p_details: snakeize({ wrapper: v.wrapper, baseCost: v.baseCost, yieldRate: v.yieldRate, incomeTreatment: v.incomeTreatment }) as never,
           }));
@@ -827,7 +827,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
           const v = validate(BondSaveSchema, input);
           const saved = one(AssetSchema, await db.rpc('save_bond', {
             p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
-            p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.value, valueAsAt: v.valueAsAt, growthRate: v.growthRate, annualCharge: v.annualCharge, notes: v.notes }) as never,
+            p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.value, valueAsAt: v.valueAsAt, growthRate: v.growthRate, annualCharge: v.annualCharge, notes: v.notes, scenarioId: v.scenarioId }) as never,
             p_owners: v.owners.map((o) => snakeize(o)) as never,
             p_details: snakeize({ wrapper: v.wrapper, withdrawalsToDate: v.withdrawalsToDate, gainsTaxed: v.gainsTaxed, allowanceAvailable: v.allowanceAvailable }) as never,
             p_premiums: v.premiums.map((p) => snakeize({ premiumDate: p.date, amount: p.amount, segments: p.segments })) as never,

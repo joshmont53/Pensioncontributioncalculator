@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, isoDate, requiredText, timestamp } from './common.js';
+import { id, isoDate, requiredText, SCENARIO_PLAN_NIL, scenarioPlanId, timestamp } from './common.js';
 import type { Asset, AssetOwnership } from './dcPensions.js';
 import { INVESTMENT_CHARGE_LIMIT, INVESTMENT_GROWTH_LIMIT } from './investments.js';
 
@@ -87,6 +87,8 @@ export const BondSchema = z.object({
   /** One owner with share 1, or joint owners whose shares total 1. They're the lives assured. */
   owners: z.array(BondOwnerSchema).min(1),
   notes: z.string().nullable(),
+  /** The scenario that created it (FAT-172); null for the case's own. */
+  scenarioId: scenarioPlanId,
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -118,7 +120,7 @@ export const BondSaveSchema = z
         segments: z.number({ error: 'Enter the number of segments' }).int('The number of segments must be a whole number')
           .min(1, 'There must be at least 1 segment').max(BOND_SEGMENTS_MAX, `There can be at most ${BOND_SEGMENTS_MAX.toLocaleString('en-GB')} segments`).default(1),
       }))
-      .min(1, 'Enter the premium paid'),
+      .default([]),
     withdrawalsToDate: money('the withdrawals to date').default(0),
     gainsTaxed: money('the gains already taxed').default(0),
     allowanceAvailable: money('the allowance available').nullable().default(null),
@@ -126,8 +128,12 @@ export const BondSaveSchema = z
       .array(z.object({ personId: id, share: z.number({ error: 'Enter the share' }).gt(0, 'Each share must be more than 0%').max(1, 'A share can’t be more than 100%') }))
       .min(1, 'Choose who owns it'),
     notes: z.string().max(2000, 'Notes must be 2,000 characters or fewer').nullish().transform((v) => (v?.trim() ? v.trim() : null)), // not-config(not a tax figure): column limit
+    scenarioId: scenarioPlanId,
   })
   .superRefine((v, ctx) => {
+    // a bond in the case's facts needs its premiums; one a scenario creates has none, its money comes from a transfer (FAT-172)
+    if (!v.scenarioId && v.premiums.length === 0) ctx.addIssue({ code: 'custom', path: ['premiums'], message: 'Enter the premium paid' });
+    if (v.scenarioId && (v.value !== 0 || v.premiums.length > 0)) ctx.addIssue({ code: 'custom', path: [v.value !== 0 ? 'value' : 'premiums'], message: SCENARIO_PLAN_NIL });
     const total = v.owners.reduce((t, o) => t + o.share, 0);
     if (v.owners.length > 0 && Math.abs(total - 1) > SHARE_TOLERANCE) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'The shares must add up to 100%' });
     if (new Set(v.owners.map((o) => o.personId)).size !== v.owners.length) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'Each owner can only be listed once' });
@@ -154,6 +160,6 @@ export function bondFromRows(
       .map((p) => ({ date: p.premiumDate, amount: p.amount, segments: p.segments })),
     withdrawalsToDate: d.withdrawalsToDate, gainsTaxed: d.gainsTaxed, allowanceAvailable: d.allowanceAvailable,
     owners: [...owners].sort((x, y) => y.share - x.share || x.personId.localeCompare(y.personId)).map((o) => ({ personId: o.personId, share: o.share })),
-    notes: a.notes, createdAt: a.createdAt, updatedAt: a.updatedAt,
+    notes: a.notes, scenarioId: a.scenarioId, createdAt: a.createdAt, updatedAt: a.updatedAt,
   };
 }

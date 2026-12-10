@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, isoDate, requiredText, timestamp } from './common.js';
+import { id, isoDate, requiredText, SCENARIO_PLAN_NIL, scenarioPlanId, timestamp } from './common.js';
 import type { Asset, AssetOwnership } from './dcPensions.js';
 
 // FAT-89: general investment accounts (GIAs). Several per case, owned by one
@@ -92,6 +92,8 @@ export const InvestmentSchema = z.object({
   /** One owner with share 1, or joint owners whose shares total 1. */
   owners: z.array(InvestmentOwnerSchema).min(1),
   notes: z.string().nullable(),
+  /** The scenario that created it (FAT-172); null for the case's own. */
+  scenarioId: scenarioPlanId,
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -122,8 +124,11 @@ export const InvestmentSaveSchema = z
       .array(z.object({ personId: id, share: z.number({ error: 'Enter the share' }).gt(0, 'Each share must be more than 0%').max(1, 'A share can’t be more than 100%') }))
       .min(1, 'Choose who owns it'),
     notes: z.string().max(2000, 'Notes must be 2,000 characters or fewer').nullish().transform((v) => (v?.trim() ? v.trim() : null)), // not-config(not a tax figure): column limit
+    scenarioId: scenarioPlanId,
   })
   .superRefine((v, ctx) => {
+    if (v.scenarioId && isVentureWrapper(v.wrapper)) ctx.addIssue({ code: 'custom', path: ['wrapper'], message: 'A scenario can’t create a VCT, EIS or SEIS holding: their shares can’t be transferred' });
+    if (v.scenarioId && (v.value !== 0 || (v.baseCost ?? 0) !== 0)) ctx.addIssue({ code: 'custom', path: [v.value !== 0 ? 'value' : 'baseCost'], message: SCENARIO_PLAN_NIL });
     const total = v.owners.reduce((t, o) => t + o.share, 0);
     if (v.owners.length > 0 && Math.abs(total - 1) > SHARE_TOLERANCE) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'The shares must add up to 100%' });
     if (new Set(v.owners.map((o) => o.personId)).size !== v.owners.length) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'Each owner can only be listed once' });
@@ -140,6 +145,6 @@ export function investmentFromRows(a: Asset, owners: readonly Pick<AssetOwnershi
     valueAsAt: a.valueAsAt, growthRate: a.growthRate, annualCharge: a.annualCharge, baseCost: d.baseCost, yieldRate: d.yieldRate,
     incomeTreatment: d.incomeTreatment,
     owners: [...owners].sort((x, y) => y.share - x.share || x.personId.localeCompare(y.personId)).map((o) => ({ personId: o.personId, share: o.share })),
-    notes: a.notes, createdAt: a.createdAt, updatedAt: a.updatedAt,
+    notes: a.notes, scenarioId: a.scenarioId, createdAt: a.createdAt, updatedAt: a.updatedAt,
   };
 }

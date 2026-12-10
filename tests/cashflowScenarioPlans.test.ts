@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { BondSaveSchema, CashAccountSaveSchema, DcPensionSaveSchema, InvestmentSaveSchema } from '@calc/core/cashflow';
+import { fakeRepository, makeCase, makeClient, makeContribution, makeDcPension, makePerson, makeScenario, makeScenarioEvent } from './cashflow/fakeRepository';
+
+// FAT-172: a scenario can create plans (a pension, cash account, ISA, GIA or bond). They start at nil: their money comes
+// from transfers (FAT-173 onwards). Design: docs/superpowers/specs/2026-12-10-transfers-design.md, section 1.
+
+const CASE = '00000000-0000-4000-8000-0000000000c1';
+const CLIENT = '00000000-0000-4000-8000-0000000000c2';
+const SCENARIO = '00000000-0000-4000-8000-0000000000c3';
+const ANN = '00000000-0000-4000-8000-0000000000c4';
+const NIL = 'A new plan in a scenario starts at nil: its money comes from transfers';
+const base = { caseId: CASE, clientId: CLIENT, valueAsAt: '2026-06-01' };
+const owners = [{ personId: ANN, share: 1 }];
+const messages = (r: { success: boolean; error?: { issues: { message: string }[] } }) => (r.success ? [] : r.error!.issues.map((i) => i.message));
+
+describe('saving a plan a scenario creates', () => {
+  it('a case plan has no scenario', () => {
+    const r = DcPensionSaveSchema.parse({ ...base, personId: ANN, provider: 'Aviva', fundValue: 50_000 });
+    expect(r.scenarioId).toBeNull();
+  });
+
+  it('a pension starts at nil', () => {
+    expect(DcPensionSaveSchema.parse({ ...base, personId: ANN, provider: 'New SIPP', fundValue: 0, scenarioId: SCENARIO }).scenarioId).toBe(SCENARIO);
+    expect(messages(DcPensionSaveSchema.safeParse({ ...base, personId: ANN, provider: 'New SIPP', fundValue: 1_000, scenarioId: SCENARIO }))).toContain(NIL);
+  });
+
+  it('a cash account starts at nil', () => {
+    expect(CashAccountSaveSchema.safeParse({ ...base, name: 'Saver', balance: 0, owners, scenarioId: SCENARIO }).success).toBe(true);
+    expect(messages(CashAccountSaveSchema.safeParse({ ...base, name: 'Saver', balance: 10, owners, scenarioId: SCENARIO }))).toContain(NIL);
+  });
+
+  it('an investment starts at nil, with no base cost, and isn’t a VCT, EIS or SEIS', () => {
+    expect(InvestmentSaveSchema.safeParse({ ...base, name: 'New ISA', wrapper: 'isa', value: 0, owners, scenarioId: SCENARIO }).success).toBe(true);
+    expect(InvestmentSaveSchema.safeParse({ ...base, name: 'New GIA', wrapper: 'gia', value: 0, baseCost: 0, owners, scenarioId: SCENARIO }).success).toBe(true);
+    expect(messages(InvestmentSaveSchema.safeParse({ ...base, name: 'New GIA', wrapper: 'gia', value: 0, baseCost: 500, owners, scenarioId: SCENARIO }))).toContain(NIL);
+    expect(messages(InvestmentSaveSchema.safeParse({ ...base, name: 'New VCT', wrapper: 'vct', value: 0, owners, scenarioId: SCENARIO })))
+      .toContain('A scenario can’t create a VCT, EIS or SEIS holding: their shares can’t be transferred');
+  });
+
+  it('a bond has no premiums in a scenario, and needs one otherwise', () => {
+    expect(BondSaveSchema.safeParse({ ...base, name: 'New bond', wrapper: 'onshore_bond', value: 0, owners, scenarioId: SCENARIO }).success).toBe(true);
+    expect(messages(BondSaveSchema.safeParse({ ...base, name: 'New bond', wrapper: 'onshore_bond', value: 0, owners, scenarioId: SCENARIO, premiums: [{ date: '2020-01-01', amount: 1_000 }] }))).toContain(NIL);
+    expect(messages(BondSaveSchema.safeParse({ ...base, name: 'Old bond', wrapper: 'onshore_bond', value: 1_000, owners }))).toContain('Enter the premium paid');
+  });
+});
+
+describe('the fake repository, like the database', () => {
+  const household = makeClient({ name: 'Smith household' });
+  const ann = makePerson(household.id, { firstName: 'Ann', isClient: true });
+  const model = makeCase(household.id);
+  const consolidate = makeScenario(model.id, { name: 'Consolidate', isBase: false });
+  const sipp = makeDcPension(model, ann.id, { provider: 'New SIPP', fundValue: 0, scenarioId: consolidate.id });
+  const paid = makeContribution(model, { personId: ann.id, method: 'relief_at_source', assetId: sipp.id, employeeBasis: 'amount', employeeValue: 100, employeeAmountIsNet: true });
+  const draw = makeScenarioEvent(consolidate, { eventType: 'dc_drawdown', params: {}, personId: ann.id, dcPensionId: sipp.id, triggerKind: 'age', triggerValue: 60 });
+  const fake = () => fakeRepository({ clients: [household], people: [ann], cases: [model], scenarios: [consolidate], dcPensions: [sipp], contributions: [paid], scenarioEvents: [draw] });
+
+  it('keeps a plan’s scenario', async () => {
+    const { repo } = fake();
+    await expect(repo.dcPensions.save(sipp.id, { ...sipp, scenarioId: null })).rejects.toThrow('A plan’s scenario can’t change.');
+  });
+
+  it('duplicating a scenario copies its plans, with their contributions and its events', async () => {
+    const { repo, db } = fake();
+    const copy = await repo.scenarios.duplicate(consolidate.id, { name: 'Consolidate (copy)' });
+    const copied = db.dcPensions.find((x) => x.scenarioId === copy.id)!;
+    expect(copied.provider).toBe('New SIPP');
+    expect(copied.id).not.toBe(sipp.id);
+    expect(db.contributions.filter((x) => x.assetId === copied.id)).toHaveLength(1);
+    expect(db.scenarioEvents.find((x) => x.scenarioId === copy.id)!.dcPensionId).toBe(copied.id);
+    expect(db.scenarioEvents.find((x) => x.scenarioId === consolidate.id)!.dcPensionId).toBe(sipp.id);
+  });
+});
