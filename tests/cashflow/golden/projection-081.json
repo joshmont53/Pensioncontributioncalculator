@@ -26,5 +26,8 @@
     "NI is on earnings only: (£30,000 − £12,570) × 8% = £1,394.40. Total £5,880.40; net income £29,119.60, all into the cash reserve."
   ],
   "source": "Hand calculation. Other taxable income is non-savings income for income tax (ITA 2007 s10), not earnings for Class 1 NI (SSCBA 1992 s3). Income tax 2026/27: personal allowance £12,570, basic rate 20%. Class 1 primary: 8% from £12,570. Design agreed with the adviser for FAT-99 (10 Dec 2026).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-10"
+  }
 }

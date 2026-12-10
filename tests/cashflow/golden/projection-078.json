@@ -33,5 +33,8 @@
     "The £20,000 comes from her net income: £28,605.60 − £20,000 = £8,605.60 into the cash reserve. The VCT has no growth here, so it closes at £20,000."
   ],
   "source": "Hand calculation. VCT relief: 30% of up to £200,000 subscribed in a tax year, a tax reduction no more than the income tax due (ITA 2007 ss261-263, s27). Income tax 2026/27: personal allowance £12,570, basic rate 20%. Class 1 primary: 8% from £12,570. Design agreed with the adviser for FAT-98 (10 Dec 2026).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-10"
+  }
 }

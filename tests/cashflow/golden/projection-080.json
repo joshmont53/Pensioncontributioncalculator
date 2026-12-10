@@ -27,5 +27,8 @@
     "The cash reserve gets the net income and the inheritance: £25,119.60 + £100,000 = £125,119.60."
   ],
   "source": "Hand calculation. An inheritance is capital, not income, so outside income tax (ITTOIA 2005 charges income only). Income tax 2026/27: personal allowance £12,570, basic rate 20%. Class 1 primary: 8% from £12,570. Design agreed with the adviser for FAT-99 (10 Dec 2026).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-10"
+  }
 }

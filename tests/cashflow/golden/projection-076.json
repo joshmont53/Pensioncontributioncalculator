@@ -37,5 +37,8 @@
     "No tax relief on the payment: income tax (£35,000 − £12,570) × 20% = £4,486; NI (£35,000 − £12,570) × 8% = £1,794.40; total £6,280.40, net income £28,719.60. The £4,000 comes out of that net income before the surplus goes to the cash reserve; the bonus isn't income."
   ],
   "source": "Hand calculation. Lifetime ISA (Individual Savings Account Regulations 1998, SI 1998/1870, Part 2 as amended for Lifetime ISAs; gov.uk/lifetime-isa): up to £4,000 a year paid in from 18 until 50, a 25% government bonus. Income tax 2028/29: personal allowance £12,570 and basic rate band £37,700 (frozen to 2030/31), basic rate 20%. Class 1 primary: 8% from £12,570 to £50,270. Rules agreed with the adviser for FAT-97 (10 Dec 2026): payments and bonus at the end of the year; ages on 6 April.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-10"
+  }
 }
