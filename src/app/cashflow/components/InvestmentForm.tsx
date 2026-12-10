@@ -6,6 +6,7 @@ import { toRepositoryError } from '../data/errors';
 import { fieldErrors, invalid } from '../formHelpers';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
 import { INCOME_TREATMENT_LABELS, ventureTermsText } from '../investments';
+import { ScenarioPlanSwitch, type ScenarioPlanTarget } from './ScenarioPlanSwitch';
 
 const JOINT = 'joint';
 
@@ -23,6 +24,8 @@ type Fields = {
   owner: string;
   /** The first client's share when joint, %. */
   firstShare: string;
+  /** A new plan in the open scenario (FAT-172): no value or base cost of its own, its money comes from transfers. */
+  scenarioPlan: boolean;
 };
 type ErrorKey = keyof InvestmentSave | 'firstShare';
 type Errors = Partial<Record<ErrorKey, string>>;
@@ -44,11 +47,16 @@ function fromRecord(i: Investment | undefined, people: Person[], valuationDate: 
     incomeTreatment: i?.incomeTreatment ?? 'reinvest',
     owner: joint ? JOINT : i?.owners[0]?.personId ?? (people.length === 1 ? people[0].id : ''),
     firstShare: first ? percentInput(first.share) : '50',
+    scenarioPlan: i?.scenarioId != null,
   };
 }
 
-/** Form values → what is saved. Blank growth uses the investment return setting; blank charges and yield are none. */
-function toSave(f: Fields, people: Person[], caseId: string, clientId: string, notes: string | null): InvestmentSave {
+/**
+ * Form values → what is saved. Blank growth uses the investment return setting; blank charges and yield are none. A
+ * scenario's new account is saved at nil, with that scenario.
+ */
+function toSave(f: Fields, people: Person[], caseId: string, clientId: string, notes: string | null, scenarioId: string | null): InvestmentSave {
+  const nil = scenarioId != null;
   // an ISA, Lifetime ISA, VCT, EIS or SEIS holding: one owner, no base cost (a venture holding's subscriptions carry it)
   const joint = f.owner === JOINT && !isOneOwnerWrapper(f.wrapper);
   const share = parsePercent(f.firstShare) as number;
@@ -59,15 +67,16 @@ function toSave(f: Fields, people: Person[], caseId: string, clientId: string, n
     caseId, clientId,
     name: f.name,
     wrapper: f.wrapper,
-    value: parseMoney(f.value) as number,
+    value: nil ? 0 : (parseMoney(f.value) as number),
     valueAsAt: f.valueAsAt,
-    baseCost: hasNoBaseCost(f.wrapper) ? undefined : (parseMoney(f.baseCost) as number),
+    baseCost: hasNoBaseCost(f.wrapper) ? undefined : nil ? 0 : (parseMoney(f.baseCost) as number),
     growthRate: parsePercent(f.growthRate) ?? null,
     annualCharge: parsePercent(f.annualCharge) ?? null,
     yieldRate: parsePercent(f.yieldRate) ?? 0,
     incomeTreatment: f.incomeTreatment,
     owners,
     notes,
+    scenarioId,
   };
 }
 
@@ -84,13 +93,15 @@ interface Props {
   extra?: ReactNode;
   /** The VCT, EIS and SEIS terms in the case's first year (FAT-98), for the note. */
   venture?: VentureSettings;
+  /** The open scenario: an account added can be new in it. */
+  scenario?: ScenarioPlanTarget | null;
 }
 
 /**
  * Add or edit a general investment account (FAT-89) or a stocks and shares ISA (FAT-167), in place in the Assets section.
  * Same rules as the asset tables. The account type can't be changed once saved.
  */
-export function InvestmentForm({ caseId, clientId, valuationDate, people, record, onSave, onDone, label, extra, venture }: Props) {
+export function InvestmentForm({ caseId, clientId, valuationDate, people, record, onSave, onDone, label, extra, venture, scenario = null }: Props) {
   const [fields, setFields] = useState<Fields>(() => fromRecord(record, people, valuationDate));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
@@ -114,7 +125,8 @@ export function InvestmentForm({ caseId, clientId, valuationDate, people, record
     const errs: Errors = {};
     const share = parsePercent(fields.firstShare);
     if (joint && (share == null || Number.isNaN(share) || share <= 0 || share >= 1)) errs.firstShare = 'Enter a share between 0% and 100%';
-    const values = toSave({ ...fields, firstShare: errs.firstShare ? '50' : fields.firstShare }, people, caseId, clientId, record?.notes ?? null);
+    const scenarioId = record ? record.scenarioId : fields.scenarioPlan && scenario ? scenario.id : null;
+    const values = toSave({ ...fields, firstShare: errs.firstShare ? '50' : fields.firstShare }, people, caseId, clientId, record?.notes ?? null, scenarioId);
     const parsed = InvestmentSaveSchema.safeParse(values);
     Object.assign(errs, parsed.success ? {} : fieldErrors<ErrorKey>(parsed.error.issues));
     if (!fields.owner) errs.owners = 'Choose who owns it';
@@ -133,12 +145,19 @@ export function InvestmentForm({ caseId, clientId, valuationDate, people, record
     }
   }
 
+  // a scenario can't create a VCT, EIS or SEIS holding: their shares can't be transferred
+  const wrappers = fields.scenarioPlan && !record ? INVESTMENT_WRAPPERS.filter((w) => !isVentureWrapper(w)) : INVESTMENT_WRAPPERS;
+  const setScenarioPlan = (v: boolean) => setFields((f) => ({ ...f, scenarioPlan: v, wrapper: v && isVentureWrapper(f.wrapper) ? 'gia' : f.wrapper }));
+
   return (
     <InlineForm label={label} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={record ? 'Save changes' : 'Add investment'} extra={extra}>
+      {scenario && (!record || fields.scenarioPlan) && (
+        <ScenarioPlanSwitch id="investment-scenario-plan" scenario={scenario} checked={fields.scenarioPlan} onChange={setScenarioPlan} readOnly={Boolean(record)} />
+      )}
       <div className="grid gap-4 sm:grid-cols-3">
         <Field id="investment-wrapper" label="Account type" error={errors.wrapper} hint={record ? 'Can’t be changed once saved.' : scheme ? (venture ? ventureTermsText(scheme, venture) : undefined) : fields.wrapper === 'lisa' ? 'Tax-free, with a government bonus on payments in (add them under Contributions). Some withdrawals are charged: see the sale form.' : isa ? 'Tax-free: no tax on the income, no capital gain on sales.' : undefined}>
           <NativeSelect id="investment-wrapper" value={fields.wrapper} disabled={!!record} onChange={(e) => set('wrapper', e.target.value as InvestmentWrapper)}>
-            {INVESTMENT_WRAPPERS.map((w) => <option key={w} value={w}>{INVESTMENT_WRAPPER_LABELS[w]}</option>)}
+            {wrappers.map((w) => <option key={w} value={w}>{INVESTMENT_WRAPPER_LABELS[w]}</option>)}
           </NativeSelect>
         </Field>
         {box('investment-name', 'name', 'Provider or account name', undefined, 'text')}
@@ -156,11 +175,11 @@ export function InvestmentForm({ caseId, clientId, valuationDate, people, record
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      {!fields.scenarioPlan && <div className="grid gap-4 sm:grid-cols-3">
         {box('investment-value', 'value', 'Value (£)', 'Used as the value at the start of the first tax year.')}
         {box('investment-as-at', 'valueAsAt', 'As at', undefined, 'date')}
         {!hasNoBaseCost(fields.wrapper) && box('investment-cost', 'baseCost', 'Base cost (£)', 'What the holdings cost, as the pooled cost on the valuation date: for capital gains tax on sales.')}
-      </div>
+      </div>}
 
       <div className="grid gap-4 sm:grid-cols-3">
         {box('investment-growth', 'growthRate', 'Growth (% a year, optional)', 'A total return, the yield included. Blank: the investment return setting.')}

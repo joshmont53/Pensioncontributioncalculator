@@ -35,8 +35,9 @@ export function bondSummary(b: Pick<Bond, 'value' | 'valueAsAt' | 'premiums' | '
   const segments = b.premiums.reduce((t, p) => t + p.segments, 0);
   return [
     `${formatMoney(b.value)} (${longDate(b.valueAsAt)})`,
-    `started ${longDate(bondStartDate(b))}`,
-    `${b.premiums.length > 1 ? `${b.premiums.length} premiums` : 'premium'} ${formatMoney(paid)} in ${segments} segment${segments === 1 ? '' : 's'}`,
+    // a scenario's new bond (FAT-172) has no premiums: its money comes from transfers
+    b.premiums.length === 0 ? 'no premiums: its money comes from transfers' : `started ${longDate(bondStartDate(b))}`,
+    b.premiums.length === 0 ? '' : `${b.premiums.length > 1 ? `${b.premiums.length} premiums` : 'premium'} ${formatMoney(paid)} in ${segments} segment${segments === 1 ? '' : 's'}`,
     b.withdrawalsToDate > 0 ? `${formatMoney(b.withdrawalsToDate)} withdrawn to date` : '',
     b.gainsTaxed > 0 ? `${formatMoney(b.gainsTaxed)} of gains already taxed` : '',
     b.growthRate == null ? 'growth at the investment return setting' : `growth ${pct(b.growthRate)} a year`,

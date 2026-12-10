@@ -31,3 +31,6 @@ export const scenarioPath = (caseId: string, scenarioId: string) => `/cash-flow/
 export const yearPath = (caseId: string, scenarioId: string, year: number) => `${scenarioPath(caseId, scenarioId)}/years/${year}`;
 /** A fact section of the workspace on a page of its own (FAT-153), e.g. …/people. */
 export const sectionPath = (caseId: string, scenarioId: string, section: 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'liabilities') => `${scenarioPath(caseId, scenarioId)}/${section}`;
+
+/** The badge on a plan the open scenario created (FAT-172). */
+export const newInText = (scenarioName: string) => `New in ${scenarioName}`;

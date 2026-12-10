@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { INVESTMENT_WRAPPER_LABELS, isVentureWrapper } from '@calc/core/cashflow';
 import type { AssumptionOverride, Bond, BondSave, CasePersonProfile, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, SubscriptionLot, SubscriptionLotSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave, Section24BroughtForwardSet, CapitalLossesBroughtForwardSet } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError } from '../../kit';
+import { newInText } from '../scenarios';
 import { cashAccountSummary } from '../cashAccounts';
 import { CashAccountForm } from '../components/CashAccountForm';
 import { PropertyForm } from '../components/PropertyForm';
@@ -171,7 +172,7 @@ export function AssetsPanel({
       {open === 'new-cash' && (
         <div className="rounded-xl border border-brand">
           <p className="px-4 pt-3 text-sm font-medium text-ink">New cash account</p>
-          <CashAccountForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add cash account" onSave={(v) => save(null, v)} onDone={() => setOpen(null)} />
+          <CashAccountForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} scenario={scenario} label="Add cash account" onSave={(v) => save(null, v)} onDone={() => setOpen(null)} />
         </div>
       )}
 
@@ -185,14 +186,14 @@ export function AssetsPanel({
       {open === 'new-investment' && (
         <div className="rounded-xl border border-brand">
           <p className="px-4 pt-3 text-sm font-medium text-ink">New general investment account</p>
-          <InvestmentForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add investment account" venture={venture} onSave={(v) => saveInvestment(null, v)} onDone={() => setOpen(null)} />
+          <InvestmentForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} scenario={scenario} label="Add investment account" venture={venture} onSave={(v) => saveInvestment(null, v)} onDone={() => setOpen(null)} />
         </div>
       )}
 
       {open === 'new-bond' && (
         <div className="rounded-xl border border-brand">
           <p className="px-4 pt-3 text-sm font-medium text-ink">New investment bond</p>
-          <BondForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add investment bond" allowance={allowance} onSave={(v) => saveBond(null, v)} onDone={() => setOpen(null)} />
+          <BondForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} scenario={scenario} label="Add investment bond" allowance={allowance} onSave={(v) => saveBond(null, v)} onDone={() => setOpen(null)} />
         </div>
       )}
 
@@ -222,13 +223,14 @@ export function AssetsPanel({
                         <span className="font-medium text-ink">{i.name}</span>
                         <Badge tone="neutral">{scheme ? INVESTMENT_WRAPPER_LABELS[scheme] : i.wrapper === 'lisa' ? 'LISA' : i.wrapper === 'isa' ? 'ISA' : 'GIA'}</Badge>
                         {i.owners.length > 1 && <Badge tone="neutral">Joint</Badge>}
+                        {i.scenarioId && scenario && <Badge tone="neutral">{newInText(scenario.name)}</Badge>}
                       </span>
                       <span className="mt-0.5 block text-ink-muted">{investmentSummary(i, people, lots)}</span>
                     </span>
                   </button>
                   {isOpen && (
                     <InvestmentForm
-                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={i}
+                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={i} scenario={scenario}
                       label={`Edit ${label}`} venture={venture} onSave={(v) => saveInvestment(i.id, v)} onDone={() => setOpen(null)}
                       extra={(
                         <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeletingInvestment(i)} aria-label={`Delete ${label}`}>
@@ -272,13 +274,14 @@ export function AssetsPanel({
                         <span className="font-medium text-ink">{b.name}</span>
                         <Badge tone="neutral">{BOND_WRAPPER_LABELS[b.wrapper]}</Badge>
                         {b.owners.length > 1 && <Badge tone="neutral">Joint</Badge>}
+                        {b.scenarioId && scenario && <Badge tone="neutral">{newInText(scenario.name)}</Badge>}
                       </span>
                       <span className="mt-0.5 block text-ink-muted">{bondSummary(b, people)}</span>
                     </span>
                   </button>
                   {isOpen && (
                     <BondForm
-                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={b}
+                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={b} scenario={scenario}
                       label={`Edit ${label}`} allowance={allowance} onSave={(v) => saveBond(b.id, v)} onDone={() => setOpen(null)}
                       extra={(
                         <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeletingBond(b)} aria-label={`Delete ${label}`}>
@@ -380,13 +383,14 @@ export function AssetsPanel({
                         <span className="font-medium text-ink">{a.name}</span>
                         {a.isCashIsa && <Badge tone="neutral">Cash ISA</Badge>}
                         {a.owners.length > 1 && <Badge tone="neutral">Joint</Badge>}
+                        {a.scenarioId && scenario && <Badge tone="neutral">{newInText(scenario.name)}</Badge>}
                       </span>
                       <span className="mt-0.5 block text-ink-muted">{cashAccountSummary(a, people)}</span>
                     </span>
                   </button>
                   {isOpen && (
                     <CashAccountForm
-                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={a}
+                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={a} scenario={scenario}
                       label={`Edit ${label}`} onSave={(v) => save(a.id, v)} onDone={() => setOpen(null)}
                       extra={(
                         <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeleting(a)} aria-label={`Delete ${label}`}>

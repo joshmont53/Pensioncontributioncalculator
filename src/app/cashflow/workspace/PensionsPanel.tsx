@@ -21,6 +21,7 @@ import { PensionContributions } from '../components/PensionContributions';
 import { contributionsFor } from '../contributions';
 import { PensionAllowancesForm } from '../components/PensionAllowancesForm';
 import { allowanceSummary } from '../lumpSumAllowance';
+import { newInText } from '../scenarios';
 import { choiceFor } from '../scenarioChoices';
 import { statePensionSummary } from '../statePensions';
 
@@ -147,7 +148,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
   );
 
   /** A record's row; it opens into its form. */
-  const row = (id: string, label: string, title: string, badge: string | null, summary: string, form: ReactNode, below: ReactNode = null) => {
+  const row = (id: string, label: string, title: string, badge: string | null | (string | null)[], summary: string, form: ReactNode, below: ReactNode = null) => {
     const isOpen = open === id;
     return (
       <li key={id} aria-label={label} className={`rounded-xl border ${isOpen ? 'border-brand' : 'border-line'}`}>
@@ -159,7 +160,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
           <span className="min-w-0">
             <span className="flex flex-wrap items-center gap-2">
               <span className="font-medium text-ink">{title}</span>
-              {badge && <Badge tone="neutral">{badge}</Badge>}
+              {[badge].flat().map((b) => b && <Badge key={b} tone="neutral">{b}</Badge>)}
             </span>
             <span className="mt-0.5 block text-ink-muted">{summary}</span>
           </span>
@@ -209,7 +210,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
       {open === 'new-dc' && (
         <div className="rounded-xl border border-brand">
           <p className="px-4 pt-3 text-sm font-medium text-ink">New defined contribution pension</p>
-          <DcPensionForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add defined contribution pension" onSave={(v) => saveDc(null, v)} onDone={() => setOpen(null)} />
+          <DcPensionForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add defined contribution pension" scenario={scenario} onSave={(v) => saveDc(null, v)} onDone={() => setOpen(null)} />
         </div>
       )}
 
@@ -256,9 +257,9 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
               })}
               {dcPensions.filter((d) => d.personId === personId).map((d) => {
                 const label = `${d.provider} pension, ${nameOf(personId)}`;
-                return row(d.id, label, d.provider, 'Defined contribution', dcPensionSummary(d), person && (
+                return row(d.id, label, d.provider, ['Defined contribution', d.scenarioId && scenario ? newInText(scenario.name) : null], dcPensionSummary(d), person && (
                   <DcPensionForm
-                    caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={[person]} record={d}
+                    caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={[person]} record={d} scenario={scenario}
                     label={`Edit ${label}`} onSave={(v) => saveDc(d.id, v)} onDone={() => setOpen(null)} extra={deleteButton(label, { kind: 'dc', record: d })}
                   />
                 ), person && (

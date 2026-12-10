@@ -6,6 +6,7 @@ import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
 import { fieldErrors, invalid } from '../formHelpers';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
+import { ScenarioPlanSwitch, type ScenarioPlanTarget } from './ScenarioPlanSwitch';
 
 const JOINT = 'joint';
 
@@ -20,6 +21,8 @@ type Fields = {
   owner: string;
   /** The first client's share of a joint account, %. */
   firstShare: string;
+  /** A new plan in the open scenario (FAT-172): no balance of its own, its money comes from transfers. */
+  scenarioPlan: boolean;
 };
 type ErrorKey = keyof CashAccountSave | 'firstShare';
 type Errors = Partial<Record<ErrorKey, string>>;
@@ -36,11 +39,12 @@ function fromRecord(a: CashAccount | undefined, people: Person[], valuationDate:
     interestRate: percentInput(a?.interestRate ?? null),
     owner: joint ? JOINT : a?.owners[0]?.personId ?? (people.length === 1 ? people[0].id : ''),
     firstShare: first ? percentInput(first.share) : '50',
+    scenarioPlan: a?.scenarioId != null,
   };
 }
 
-/** Form values → what is saved. A blank interest rate uses the cash interest setting. */
-function toSave(f: Fields, people: Person[], caseId: string, clientId: string): CashAccountSave {
+/** Form values → what is saved. A blank interest rate uses the cash interest setting. A scenario's new account is saved at nil, with that scenario. */
+function toSave(f: Fields, people: Person[], caseId: string, clientId: string, scenarioId: string | null): CashAccountSave {
   const share = parsePercent(f.firstShare);
   const owners = f.owner === JOINT
     ? [{ personId: people[0].id, share: share as number }, { personId: people[1].id, share: 1 - (share as number) }]
@@ -49,11 +53,12 @@ function toSave(f: Fields, people: Person[], caseId: string, clientId: string): 
     caseId, clientId,
     name: f.name,
     accountType: f.accountType,
-    balance: parseMoney(f.balance) as number,
+    balance: scenarioId != null ? 0 : (parseMoney(f.balance) as number),
     valueAsAt: f.valueAsAt,
     interestRate: parsePercent(f.interestRate) ?? null,
     isCashIsa: f.tax === 'isa',
     owners,
+    scenarioId,
   };
 }
 
@@ -68,10 +73,12 @@ interface Props {
   onDone: () => void;
   label: string;
   extra?: ReactNode;
+  /** The open scenario: an account added can be new in it. */
+  scenario?: ScenarioPlanTarget | null;
 }
 
 /** Add or edit a cash account, in place in the Assets section (FAT-73). Same rules as the asset tables. */
-export function CashAccountForm({ caseId, clientId, valuationDate, people, record, onSave, onDone, label, extra }: Props) {
+export function CashAccountForm({ caseId, clientId, valuationDate, people, record, onSave, onDone, label, extra, scenario = null }: Props) {
   const [fields, setFields] = useState<Fields>(() => fromRecord(record, people, valuationDate));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +98,8 @@ export function CashAccountForm({ caseId, clientId, valuationDate, people, recor
     const errs: Errors = {};
     const share = parsePercent(fields.firstShare);
     if (joint && (share == null || Number.isNaN(share) || share <= 0 || share >= 1)) errs.firstShare = 'Enter a share between 0% and 100%';
-    const values = toSave({ ...fields, firstShare: errs.firstShare ? '50' : fields.firstShare }, people, caseId, clientId);
+    const scenarioId = record ? record.scenarioId : fields.scenarioPlan && scenario ? scenario.id : null;
+    const values = toSave({ ...fields, firstShare: errs.firstShare ? '50' : fields.firstShare }, people, caseId, clientId, scenarioId);
     const parsed = CashAccountSaveSchema.safeParse(values);
     Object.assign(errs, parsed.success ? {} : fieldErrors<ErrorKey>(parsed.error.issues));
     if (!fields.owner) errs.owners = 'Choose who owns it';
@@ -126,9 +134,13 @@ export function CashAccountForm({ caseId, clientId, valuationDate, people, recor
         </Field>
       </div>
 
+      {scenario && (!record || fields.scenarioPlan) && (
+        <ScenarioPlanSwitch id="cash-scenario-plan" scenario={scenario} checked={fields.scenarioPlan} onChange={(v) => set('scenarioPlan', v)} readOnly={Boolean(record)} />
+      )}
+
       <div className="grid gap-4 sm:grid-cols-3">
-        {box('cash-balance', 'balance', 'Balance (£)', 'Used as the balance at the start of the first tax year.')}
-        {box('cash-as-at', 'valueAsAt', 'As at', undefined, 'date')}
+        {!fields.scenarioPlan && box('cash-balance', 'balance', 'Balance (£)', 'Used as the balance at the start of the first tax year.')}
+        {!fields.scenarioPlan && box('cash-as-at', 'valueAsAt', 'As at', undefined, 'date')}
         {box('cash-rate', 'interestRate', 'Interest (% a year, optional)', 'Gross (AER). Blank: the cash interest setting.')}
       </div>
 
