@@ -31,10 +31,13 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
 const at = `/cash-flow/cases/${model.id}/scenarios/${base.id}`;
 const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const form = () => screen.getByRole('form');
+/** FAT-187: Add pension opens the panel; the tile picks the type. */
 async function addPot() {
   fireEvent.click(within(await screen.findByRole('region', { name: 'Pensions' })).getByRole('button', { name: 'Add pension' }));
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Defined contribution pension' }));
+  fireEvent.click(within(screen.getByRole('group', { name: 'What are you adding?' })).getByRole('button', { name: /^Defined contribution/ }));
 }
+const pick = (group: string, option: string) => fireEvent.click(within(screen.getByRole('group', { name: group })).getByRole('button', { name: option }));
+const save = (name = 'Add pension') => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
 
 describe('helpers', () => {
   it('summarise a pot', () => {
@@ -49,34 +52,34 @@ describe('the Pensions section', () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/pensions`, fake);
     await addPot();
-    set('Whose pension', ann.id);
-    set('Provider or scheme', 'Acme SIPP');
+    pick('Whose pension', 'Ann');
+    set('Provider', 'Acme SIPP');
     expect((screen.getByLabelText('Pension type') as HTMLSelectElement).value).toBe('personal');
     set('Pension type', 'sipp');
-    set('Fund value (£)', '250,000');
-    expect((screen.getByLabelText('As at') as HTMLInputElement).value).toBe('2026-06-01');
-    set('Of which crystallised (£)', '40000');
-    set('Growth (% a year, optional)', '6');
-    set('Charges (% a year, optional)', '0.75');
-    set('Protected tax-free cash (%, optional)', '40');
+    set('Fund value', '250,000');
+    expect((screen.getByLabelText('Valued at') as HTMLInputElement).value).toBe('2026-06-01');
+    set('Of which crystallised (in drawdown) (optional)', '40000');
+    set('Growth a year (optional)', '6');
+    set('Annual charge', '0.75');
+    set('Tax-free cash rate (optional)', '40');
     set('Protected pension age (optional)', '55');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add pension' }));
+    save();
     await waitFor(() => expect(fake.db.dcPensions).toHaveLength(1));
     expect(fake.db.dcPensions[0]).toMatchObject({
       personId: ann.id, provider: 'Acme SIPP', pensionType: 'sipp', tfcRate: 0.4, fundValue: 250_000, valueAsAt: '2026-06-01', crystallisedValue: 40_000,
       growthRate: 0.06, annualCharge: 0.0075, protectedPensionAge: 55,
     });
-    expect((await screen.findByRole('listitem', { name: 'Acme SIPP pension, Ann Smith' })).textContent).toContain('Defined contribution');
+    expect((await screen.findByRole('button', { name: 'Open SIPP, Ann Smith' })).textContent).toContain('Defined contribution · Acme SIPP');
   });
 
   it('blanks mean none: no crystallised part, the setting’s growth, no charge', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/pensions`, fake);
     await addPot();
-    set('Whose pension', ann.id);
-    set('Provider or scheme', 'Workplace');
-    set('Fund value (£)', '80000');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add pension' }));
+    pick('Whose pension', 'Ann');
+    set('Provider', 'Workplace');
+    set('Fund value', '80000');
+    save();
     await waitFor(() => expect(fake.db.dcPensions).toHaveLength(1));
     expect(fake.db.dcPensions[0]).toMatchObject({ pensionType: 'personal', crystallisedValue: 0, growthRate: null, annualCharge: null, tfcRate: null, protectedPensionAge: null });
   });
@@ -85,17 +88,17 @@ describe('the Pensions section', () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/pensions`, fake);
     await addPot();
-    set('Whose pension', ann.id);
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add pension' }));
-    await waitFor(() => expect(screen.getByLabelText('Provider or scheme').getAttribute('aria-invalid')).toBe('true'));
-    expect(screen.getByLabelText('Fund value (£)').getAttribute('aria-invalid')).toBe('true');
-    set('Provider or scheme', 'Acme SIPP');
-    set('Fund value (£)', '100000');
-    set('Of which crystallised (£)', '100001');
-    set('Growth (% a year, optional)', '25');
-    set('Protected tax-free cash (%, optional)', '120');
+    pick('Whose pension', 'Ann');
+    save();
+    await waitFor(() => expect(screen.getByLabelText('Provider').getAttribute('aria-invalid')).toBe('true'));
+    expect(screen.getByLabelText('Fund value').getAttribute('aria-invalid')).toBe('true');
+    set('Provider', 'Acme SIPP');
+    set('Fund value', '100000');
+    set('Of which crystallised (in drawdown) (optional)', '100001');
+    set('Growth a year (optional)', '25');
+    set('Tax-free cash rate (optional)', '120');
     set('Protected pension age (optional)', '65');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add pension' }));
+    save();
     expect(await within(form()).findByText('The crystallised amount can’t be more than the fund value')).toBeTruthy();
     expect(within(form()).getByText('Growth must be 20% or less')).toBeTruthy();
     expect(within(form()).getByText('The protected tax-free cash can’t be more than 100%')).toBeTruthy();
@@ -107,15 +110,15 @@ describe('the Pensions section', () => {
     const pot = makeDcPension(model, ann.id);
     const fake = fakeRepository(data({ dcPensions: [pot] }));
     renderCashFlow(`${at}/pensions`, fake);
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Acme SIPP pension, Ann Smith' }));
-    expect((screen.getByLabelText('Whose pension') as HTMLSelectElement).disabled).toBe(true);
-    set('Fund value (£)', '210000');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Personal pension, Ann Smith' }));
+    expect(within(screen.getByRole('group', { name: 'Whose pension' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Ann']);
+    set('Fund value', '210000');
+    save('Save changes');
     await waitFor(() => expect(fake.db.dcPensions[0].fundValue).toBe(210_000));
     expect(fake.db.dcPensions[0].id).toBe(pot.id);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Acme SIPP pension, Ann Smith' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Acme SIPP pension, Ann Smith' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Personal pension, Ann Smith' }));
+    save('Delete');
     expect((await screen.findByRole('alertdialog')).textContent).toContain('Delete the Acme SIPP pension?');
     fireEvent.click(screen.getByRole('button', { name: 'Delete pension' }));
     await waitFor(() => expect(fake.db.dcPensions).toHaveLength(0));

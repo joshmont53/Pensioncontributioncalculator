@@ -33,8 +33,13 @@ const form = () => screen.getByRole('form');
 const section = () => screen.findByRole('region', { name: 'Pensions' });
 async function addAnnuity() {
   fireEvent.click(within(await section()).getByRole('button', { name: 'Add pension' }));
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Annuity being paid' }));
+  fireEvent.click(within(screen.getByRole('group', { name: 'What are you adding?' })).getByRole('button', { name: /^Annuity/ }));
 }
+const pick = (group: string, option: string) => fireEvent.click(within(screen.getByRole('group', { name: group })).getByRole('button', { name: option }));
+const save = (name = 'Add pension') => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+const pills = (group: string) => within(screen.getByRole('group', { name: group })).getAllByRole('button').map((b) => b.textContent);
+const pressed = (group: string) => within(screen.getByRole('group', { name: group })).getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+
 
 describe('helpers', () => {
   it('summarise an annuity', () => {
@@ -52,38 +57,38 @@ describe('the Pensions section', () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/pensions`, fake);
     await addAnnuity();
-    set('Who receives it', ann.id);
+    pick('Who receives it', 'Ann');
     set('Provider', 'Acme Life');
-    set('Amount being paid (£ a year)', '6,000');
+    set('Amount a year', '6,000');
     expect((screen.getByLabelText('As at') as HTMLInputElement).value).toBe('2026-06-01');
-    expect((screen.getByLabelText('Increases') as HTMLSelectElement).value).toBe('none');
-    set('Increases', 'rpi');
+    expect(pressed('Increases')).toEqual(['None']);
+    pick('Increases', 'RPI');
     set(/^Capped at/, '5');
-    set('Guarantee period (years, optional)', '5');
+    set('Guarantee period (years) (optional)', '5');
     // the joint-life list leaves out the annuitant
-    expect(within(screen.getByLabelText('Joint life: paid on to')).queryByRole('option', { name: 'Ann Smith' })).toBeNull();
-    set('Joint life: paid on to', bob.id);
-    set('Share paid on (%)', '50');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add annuity' }));
+    expect(pills('Joint life: paid on to')).toEqual(['No one', 'Bob']);
+    pick('Joint life: paid on to', 'Bob');
+    set('At', '50');
+    save();
     await waitFor(() => expect(fake.db.annuities).toHaveLength(1));
     expect(fake.db.annuities[0]).toMatchObject({
       personId: ann.id, provider: 'Acme Life', annualAmount: 6_000, amountAsAt: '2026-06-01', increaseType: 'rpi', increaseRate: null, increaseCap: 0.05,
       endDate: null, guaranteeYears: 5, jointLifePersonId: bob.id, jointLifeRate: 0.5,
     });
-    expect((await screen.findByRole('listitem', { name: 'Acme Life annuity, Ann Smith' })).textContent).toContain('50% to Bob Smith');
+    expect((await screen.findByRole('button', { name: 'Open Acme Life, Ann Smith' })).textContent).toContain('50% to Bob Smith');
   });
 
   it('a fixed-rate, fixed-term annuity', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/pensions`, fake);
     await addAnnuity();
-    set('Who receives it', ann.id);
+    pick('Who receives it', 'Ann');
     set('Provider', 'Term Co');
-    set('Amount being paid (£ a year)', '2400');
-    set('Increases', 'fixed');
-    set('Rate a year (%)', '3');
-    set('End date (fixed-term only)', '2031-10-31');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add annuity' }));
+    set('Amount a year', '2400');
+    pick('Increases', 'Fixed');
+    set('Rate', '3');
+    set('Ends on (optional)', '2031-10-31');
+    save();
     await waitFor(() => expect(fake.db.annuities).toHaveLength(1));
     expect(fake.db.annuities[0]).toMatchObject({ increaseType: 'fixed', increaseRate: 0.03, increaseCap: null, endDate: '2031-10-31', jointLifePersonId: null, jointLifeRate: null });
   });
@@ -92,16 +97,16 @@ describe('the Pensions section', () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/pensions`, fake);
     await addAnnuity();
-    set('Who receives it', ann.id);
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add annuity' }));
+    pick('Who receives it', 'Ann');
+    save();
     await waitFor(() => expect(screen.getByLabelText('Provider').getAttribute('aria-invalid')).toBe('true'));
-    expect(screen.getByLabelText('Amount being paid (£ a year)').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText('Amount a year').getAttribute('aria-invalid')).toBe('true');
     // then the rules between fields
     set('Provider', 'Acme Life');
-    set('Amount being paid (£ a year)', '6000');
-    set('End date (fixed-term only)', '2026-01-01');
-    set('Joint life: paid on to', bob.id);
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add annuity' }));
+    set('Amount a year', '6000');
+    set('Ends on (optional)', '2026-01-01');
+    pick('Joint life: paid on to', 'Bob');
+    save();
     expect(await within(form()).findByText('The end date must be after the amount’s date')).toBeTruthy();
     expect(within(form()).getByText('Enter the share paid on to them')).toBeTruthy();
     expect(fake.db.annuities).toHaveLength(0);
@@ -111,15 +116,15 @@ describe('the Pensions section', () => {
     const a = makeAnnuity(model, ann.id);
     const fake = fakeRepository(data({ annuities: [a] }));
     renderCashFlow(`${at}/pensions`, fake);
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Acme Life annuity, Ann Smith' }));
-    expect((screen.getByLabelText('Who receives it') as HTMLSelectElement).disabled).toBe(true);
-    set('Amount being paid (£ a year)', '6500');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Acme Life, Ann Smith' }));
+    expect(pills('Who receives it')).toEqual(['Ann']);
+    set('Amount a year', '6500');
+    save('Save changes');
     await waitFor(() => expect(fake.db.annuities[0].annualAmount).toBe(6_500));
     expect(fake.db.annuities[0].id).toBe(a.id);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Acme Life annuity, Ann Smith' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Acme Life annuity, Ann Smith' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Acme Life, Ann Smith' }));
+    save('Delete');
     fireEvent.click(await screen.findByRole('button', { name: 'Delete annuity' }));
     await waitFor(() => expect(fake.db.annuities).toHaveLength(0));
   });
@@ -140,7 +145,7 @@ describe('under Income', () => {
     fireEvent.click(row);
     await waitFor(() => expect(screen.getByTestId('path').textContent).toBe(`${at}/pensions`));
     expect(screen.getByTestId('search').textContent).toBe(`?pension=${a.id}`);
-    expect(await screen.findByRole('form', { name: 'Edit Acme Life annuity, Ann Smith' })).toBeTruthy();
+    expect(await screen.findByRole('form', { name: 'Edit Acme Life, Ann Smith' })).toBeTruthy();
   });
 });
 

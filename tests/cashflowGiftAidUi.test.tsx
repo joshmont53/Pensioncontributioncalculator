@@ -33,9 +33,14 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
   profiles: [makeProfile(model, ann.id, { ageAtDeath: 90 })], dcPensions: [{ ...pot }], incomes: [{ ...job }], ...over,
 });
 const at = `/cash-flow/cases/${model.id}/scenarios/${base.id}`;
-const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const gifts = async () => within(await screen.findByRole('group', { name: 'Ann Smith’s Gift Aid donations' }));
-const submit = (label = 'Add donation') => fireEvent.click(within(screen.getByRole('form', { name: 'Gift Aid donation by Ann Smith' })).getByRole('button', { name: label }));
+const dialog = () => within(screen.getByRole('dialog'));
+const set = (label: string | RegExp, value: string) => fireEvent.change(dialog().getByLabelText(label), { target: { value } });
+const pick = (group: string, option: string) => fireEvent.click(within(dialog().getByRole('group', { name: group })).getByRole('button', { name: option }));
+const addGift = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Add contribution' }));
+  fireEvent.click(within(dialog().getByRole('group', { name: 'What are you adding?' })).getByRole('button', { name: /^Gift Aid donation/ }));
+};
+const submit = (label = 'Add Gift Aid donation') => fireEvent.click(dialog().getByRole('button', { name: label }));
 
 const donation = (over = {}) => makeContribution(model, { personId: ann.id, method: 'gift_aid', charityName: 'Oxfam', employeeBasis: 'amount', employeeValue: 20, employeeAmountIsNet: true, frequency: 'monthly', ...over });
 
@@ -65,55 +70,49 @@ describe('summaries', () => {
 });
 
 describe('the Contributions section', () => {
-  it('lists pension contributions as read-only rows that open the pot in Pensions', async () => {
-    const c = makeContribution(model, { personId: ann.id, assetId: pot.id, method: 'net_pay', employmentIncomeId: job.id, employeeBasis: 'percent', employeeValue: 0.05 });
-    renderCashFlow(`${at}/contributions`, fakeRepository(data({ contributions: [c] })));
-    const pension = within(await screen.findByRole('group', { name: 'Ann Smith’s pension contributions' }));
-    expect(pension.getByText('Net pay 5% of salary · through NHS · every year · stops when the job does')).toBeTruthy();
-    fireEvent.click(pension.getByRole('button', { name: /^Open Net pay 5% of salary.*in Pensions$/ }));
-    expect(await screen.findByRole('heading', { name: 'Pensions' })).toBeTruthy();
-  });
-
   it('adds a Gift Aid donation: £20 a month to Oxfam', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/contributions`, fake);
-    const g = await gifts();
-    expect(g.getByText('None.')).toBeTruthy();
-    fireEvent.click(g.getByRole('button', { name: 'Add Gift Aid donation for Ann Smith' }));
+    await addGift();
+    for (const t of ['To', 'How much', 'When and growth']) expect(dialog().getByRole('region', { name: t })).toBeTruthy();
+    expect(within(dialog().getByRole('group', { name: 'Who gives' })).getByRole('button', { name: 'Ann' }).getAttribute('aria-pressed')).toBe('true');
     set('Charity', 'Oxfam');
-    set('Amount paid (£)', '20');
+    set('Amount paid', '20');
+    expect(dialog().getByText('Net: the charity claims basic rate tax on top')).toBeTruthy();
     submit();
     await waitFor(() => expect(fake.repo.contributions.save).toHaveBeenCalledWith(null, expect.objectContaining({
       personId: ann.id, method: 'gift_aid', charityName: 'Oxfam', assetId: null, employmentIncomeId: null,
       employeeBasis: 'amount', employeeValue: 20, employeeAmountIsNet: true, frequency: 'monthly', employerBasis: null, escalationType: 'none',
     })));
-    expect(await g.findByText('Gift Aid £20 a month to Oxfam · every year · no increase')).toBeTruthy();
+    const row = within(await screen.findByRole('button', { name: 'Open Gift Aid to Oxfam, Ann Smith' }));
+    expect(row.getByText('Gift Aid £20 a month to Oxfam · every year · no increase')).toBeTruthy();
+    expect(row.getByText('£240 a year')).toBeTruthy();
   });
 
   it('says what’s missing', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/contributions`, fake);
-    fireEvent.click((await gifts()).getByRole('button', { name: 'Add Gift Aid donation for Ann Smith' }));
+    await addGift();
     submit();
-    expect(await screen.findByText('Enter the charity')).toBeTruthy();
-    expect(screen.getByText('Enter the contribution')).toBeTruthy();
-    set('Paid', 'one_off');
+    expect(await dialog().findByText('Enter the charity')).toBeTruthy();
+    expect(dialog().getByText('Enter the contribution')).toBeTruthy();
+    pick('How often', 'One-off');
     set('Charity', 'RNLI');
-    set('Amount paid (£)', '500');
+    set('Amount paid', '500');
     submit();
-    expect(await screen.findByText('Enter the year it’s paid')).toBeTruthy();
+    expect(await dialog().findByText('Enter the year it’s paid')).toBeTruthy();
     expect(fake.repo.contributions.save).not.toHaveBeenCalled();
   });
 
   it('edits and deletes', async () => {
     const fake = fakeRepository(data({ contributions: [donation()] }));
     renderCashFlow(`${at}/contributions`, fake);
-    const g = await gifts();
-    fireEvent.click(g.getByRole('button', { name: 'Edit Gift Aid £20 a month to Oxfam · every year · no increase' }));
-    set('Amount paid (£)', '25');
-    submit('Save donation');
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Gift Aid to Oxfam, Ann Smith' }));
+    set('Amount paid', '25');
+    submit('Save changes');
     await waitFor(() => expect(fake.db.contributions[0].employeeValue).toBe(25));
-    fireEvent.click(await g.findByRole('button', { name: 'Delete Gift Aid £25 a month to Oxfam · every year · no increase' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Gift Aid to Oxfam, Ann Smith' }));
+    fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete donation' }));
     await waitFor(() => expect(fake.db.contributions).toHaveLength(0));
   });

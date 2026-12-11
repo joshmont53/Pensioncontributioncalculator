@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type FormEvent, type ReactNode } from 'react';
 import { cn } from '../components/ui/utils';
 import { Button } from './Button';
 
@@ -69,5 +69,39 @@ export function SubCard({
       {form && <div className="mt-3 rounded-[10px] bg-surface-muted p-3">{form}</div>}
       {children}
     </section>
+  );
+}
+
+/**
+ * The inline form in a sub-card's grey box, as on the boards: its fields, then Save and Cancel, and Delete on the
+ * right when it edits a saved item. A submit while saving is ignored.
+ */
+export function SubForm({ label, onSubmit, onCancel, saving = false, onDelete, deleteLabel = 'Delete', children }: {
+  label: string;
+  onSubmit: (e: FormEvent) => void;
+  onCancel: () => void;
+  saving?: boolean;
+  onDelete?: () => void;
+  deleteLabel?: string;
+  children: ReactNode;
+}) {
+  const submit = (e: FormEvent) => {
+    if (saving) {
+      e.preventDefault();
+      return;
+    }
+    onSubmit(e);
+  };
+  return (
+    <form aria-label={label} noValidate onSubmit={submit} className="space-y-3">
+      {children}
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <Button type="submit" size="sm" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+        <Button type="button" size="sm" variant="secondary" onClick={onCancel} disabled={saving}>Cancel</Button>
+        {onDelete && (
+          <Button type="button" size="sm" variant="secondary" className="ml-auto border-danger-line text-danger" onClick={onDelete} disabled={saving}>{deleteLabel}</Button>
+        )}
+      </div>
+    </form>
   );
 }

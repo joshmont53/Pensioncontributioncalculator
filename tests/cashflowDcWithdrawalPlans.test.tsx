@@ -36,8 +36,18 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
   profiles: [makeProfile(model, ann.id, { ageAtDeath: 90 })], dcPensions: [{ ...pot }], ...over,
 });
 const at = (s = base) => `/cash-flow/cases/${model.id}/scenarios/${s.id}`;
-const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const plansBox = async (scenarioName = 'Base') => within(await screen.findByRole('group', { name: `Withdrawals from Acme SIPP in ${scenarioName}` }));
+const set = (label: string | RegExp, value: string) => fireEvent.change(within(screen.getByRole('region', { name: 'Withdrawals in each scenario' })).getByLabelText(label), { target: { value } });
+const card = () => within(screen.getByRole('region', { name: 'Withdrawals in each scenario' }));
+/** Opens the pot's panel, and its withdrawals card on the scenario's pill. */
+const plansBox = async (scenarioName = 'Base') => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Open Personal pension, Ann Smith' }));
+  if ((within(card().getByRole('group', { name: 'Scenario' })).getByRole('button', { name: scenarioName })).getAttribute('aria-pressed') !== 'true') {
+    fireEvent.click(within(card().getByRole('group', { name: 'Scenario' })).getByRole('button', { name: scenarioName }));
+  }
+  return card();
+};
+const pick = (group: string, option: string) => fireEvent.click(within(card().getByRole('group', { name: group })).getByRole('button', { name: option }));
+const saveForm = () => fireEvent.click(within(card().getByRole('form')).getByRole('button', { name: 'Save' }));
 const drawdown = (s = base, params: Record<string, unknown> = {}) => makeScenarioEvent(s, {
   eventType: 'dc_drawdown', personId: ann.id, dcPensionId: pot.id, triggerKind: 'age', triggerValue: 60,
   params: { crystallise: 'all', crystalliseAmount: null, annualIncome: 20_000, endAge: null, increase: 'none', increaseRate: null, ...params },
@@ -62,31 +72,31 @@ describe('under each pot in Pensions', () => {
     renderCashFlow(`${at()}/pensions`, fake);
     const box = await plansBox();
     fireEvent.click(box.getByRole('button', { name: 'Add withdrawal' }));
-    set('Type', 'dc_small_pot');
-    expect(screen.queryByLabelText('Crystallise when it starts')).toBeNull();
-    expect(screen.queryByLabelText('End age (optional)')).toBeNull();
-    expect(screen.getByText(/A personal pension counts towards the 3 small pots allowed in a lifetime/)).toBeTruthy();
-    set('Age', '61');
-    fireEvent.click(within(screen.getByRole('form', { name: 'Base: withdrawal from Acme SIPP' })).getByRole('button', { name: 'Add withdrawal' }));
+    pick('Type', 'Small pot');
+    expect(card().queryByRole('group', { name: 'Crystallise when it starts' })).toBeNull();
+    expect(card().queryByLabelText(/Ends at age/)).toBeNull();
+    expect(card().getByText('Small pot: the whole pot as one lump sum, 25% tax-free; up to three in a lifetime.')).toBeTruthy();
+    set('Starts at age', '61');
+    saveForm();
     await waitFor(() => expect(fake.repo.scenarioEvents.save).toHaveBeenCalledWith(null, expect.objectContaining({
       eventType: 'dc_small_pot', dcPensionId: pot.id, triggerKind: 'age', triggerValue: 61, params: {},
     })));
-    expect(await box.findByText('Small pot lump sum at 61: the whole pot in one payment, a quarter of it tax-free')).toBeTruthy();
+    expect(await card().findByText('Small pot lump sum at 61: the whole pot in one payment, a quarter of it tax-free')).toBeTruthy();
   });
 
   it('the base scenario has withdrawals too: adds a drawdown plan', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at()}/pensions`, fake);
     const box = await plansBox();
-    expect(box.getByText('None: the pot just grows.')).toBeTruthy();
+    expect(box.getByText('None in Base.')).toBeTruthy();
     fireEvent.click(box.getByRole('button', { name: 'Add withdrawal' }));
-    expect((screen.getByLabelText('Type') as HTMLSelectElement).value).toBe('dc_drawdown');
-    set('Start age', '60');
-    set('End age (optional)', '75');
-    set('Income a year (£, optional)', '20,000');
-    set('Increases', 'fixed');
-    set('Increase (% a year)', '2');
-    fireEvent.click(within(screen.getByRole('form', { name: 'Base: withdrawal from Acme SIPP' })).getByRole('button', { name: 'Add withdrawal' }));
+    expect(within(card().getByRole('group', { name: 'Type' })).getByRole('button', { name: 'Drawdown' }).getAttribute('aria-pressed')).toBe('true');
+    set('Starts at age', '60');
+    set(/^Ends at age/, '75');
+    set(/^Income a year/, '20,000');
+    pick('Increases', 'Fixed rate');
+    set('Increase a year', '2');
+    saveForm();
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(1));
     expect(fake.db.scenarioEvents[0]).toMatchObject({
       scenarioId: base.id, eventType: 'dc_drawdown', personId: ann.id, dcPensionId: pot.id, triggerKind: 'age', triggerValue: 60,
@@ -99,23 +109,25 @@ describe('under each pot in Pensions', () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at()}/pensions`, fake);
     fireEvent.click((await plansBox()).getByRole('button', { name: 'Add withdrawal' }));
-    set('Type', 'dc_ufpls');
-    expect(screen.queryByLabelText('Crystallise when it starts')).toBeNull();
-    set('Start age', '57');
-    set('Amount a year (£)', '10000');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add withdrawal' }));
+    pick('Type', 'Lump sums (UFPLS)');
+    expect(card().queryByRole('group', { name: 'Crystallise when it starts' })).toBeNull();
+    set('Starts at age', '57');
+    set('Amount a year', '10000');
+    saveForm();
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(1));
     expect(fake.db.scenarioEvents[0]).toMatchObject({ eventType: 'dc_ufpls', triggerValue: 57, params: { annualAmount: 10_000, endAge: null, increase: 'none', increaseRate: null } });
 
-    fireEvent.click((await plansBox()).getByRole('button', { name: 'Add withdrawal' }));
-    set('Type', 'dc_tfc_only');
-    expect(screen.queryByLabelText('End age (optional)')).toBeNull();
-    expect(screen.queryByLabelText('Income a year (£, optional)')).toBeNull();
-    expect(screen.queryByLabelText('Amount a year (£)')).toBeNull();
-    set('Start age', '58');
-    set('Crystallise when it starts', 'amount');
-    set('Amount to crystallise (£)', '40000');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add withdrawal' }));
+    await waitFor(() => expect(card().queryByRole('form')).toBeNull());
+    fireEvent.click(card().getByRole('button', { name: 'Add withdrawal' }));
+    pick('Type', 'Tax-free cash only');
+    expect(card().queryByLabelText(/Ends at age/)).toBeNull();
+    expect(card().queryByLabelText(/Income a year/)).toBeNull();
+    expect(card().queryByLabelText('Amount a year')).toBeNull();
+    expect(within(card().getByRole('group', { name: 'Crystallise when it starts' })).queryByRole('button', { name: 'None' })).toBeNull();
+    set('Starts at age', '58');
+    pick('Crystallise when it starts', 'An amount');
+    set('Amount to crystallise', '40000');
+    saveForm();
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(2));
     expect(fake.db.scenarioEvents[1]).toMatchObject({ eventType: 'dc_tfc_only', triggerValue: 58, params: { crystallise: 'amount', crystalliseAmount: 40_000 } });
   });
@@ -124,17 +136,17 @@ describe('under each pot in Pensions', () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at()}/pensions`, fake);
     fireEvent.click((await plansBox()).getByRole('button', { name: 'Add withdrawal' }));
-    set('Start age', '60');
-    set('End age (optional)', '55');
-    set('Crystallise when it starts', 'none');
-    set('Increases', 'fixed');
-    const form = () => within(screen.getByRole('form'));
-    fireEvent.click(form().getByRole('button', { name: 'Add withdrawal' }));
+    set('Starts at age', '60');
+    set(/^Ends at age/, '55');
+    pick('Crystallise when it starts', 'None');
+    pick('Increases', 'Fixed rate');
+    const form = () => within(card().getByRole('form'));
+    saveForm();
     expect(await form().findByText('Enter the income a year, or something to crystallise')).toBeTruthy();
     expect(form().getByText('Enter the increase')).toBeTruthy();
     expect(form().getByText('The end age can’t be before the start age')).toBeTruthy();
-    set('Start age', '30');
-    fireEvent.click(form().getByRole('button', { name: 'Add withdrawal' }));
+    set('Starts at age', '30');
+    saveForm();
     expect(await form().findByText('The start age must be 40 or more')).toBeTruthy();
     expect(fake.db.scenarioEvents).toHaveLength(0);
   });
@@ -145,13 +157,14 @@ describe('under each pot in Pensions', () => {
     renderCashFlow(`${at()}/pensions`, fake);
     const summary = 'Drawdown from 60: crystallise the whole pot, then £20,000 a year';
     fireEvent.click((await plansBox()).getByRole('button', { name: `Edit ${summary}` }));
-    expect((screen.getByLabelText('Income a year (£, optional)') as HTMLInputElement).value).toBe('20000');
-    set('Income a year (£, optional)', '25000');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Save withdrawal' }));
+    expect((card().getByLabelText(/^Income a year/) as HTMLInputElement).value).toBe('20000');
+    set(/^Income a year/, '25000');
+    saveForm();
     await waitFor(() => expect(fake.db.scenarioEvents[0].params).toMatchObject({ annualIncome: 25_000 }));
     expect(fake.db.scenarioEvents[0].id).toBe(plan.id);
 
-    fireEvent.click((await plansBox()).getByRole('button', { name: 'Delete Drawdown from 60: crystallise the whole pot, then £25,000 a year' }));
+    fireEvent.click(await card().findByRole('button', { name: 'Edit Drawdown from 60: crystallise the whole pot, then £25,000 a year' }));
+    fireEvent.click(within(card().getByRole('form')).getByRole('button', { name: 'Delete' }));
     expect((await screen.findByRole('alertdialog')).textContent).toContain('It’s removed from Base only.');
     fireEvent.click(screen.getByRole('button', { name: 'Delete withdrawal' }));
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(0));
@@ -160,14 +173,16 @@ describe('under each pot in Pensions', () => {
   it('each scenario has its own plans', async () => {
     renderCashFlow(`${at(early)}/pensions`, data({ scenarioEvents: [drawdown(base)] }));
     const box = await plansBox('Retire early');
-    expect(box.getByText('None: the pot just grows.')).toBeTruthy();
+    expect(box.getByText('None in Retire early.')).toBeTruthy();
+    fireEvent.click(within(box.getByRole('group', { name: 'Scenario' })).getByRole('button', { name: 'Base' }));
+    expect(card().getByText(/^Drawdown from 60/)).toBeTruthy();
   });
 
   it('deleting the pot says its withdrawals go too, and removes them', async () => {
     const fake = fakeRepository(data({ scenarioEvents: [drawdown(base), drawdown(early)] }));
     renderCashFlow(`${at()}/pensions`, fake);
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Acme SIPP pension, Ann Smith' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Acme SIPP pension, Ann Smith' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Personal pension, Ann Smith' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
     expect((await screen.findByRole('alertdialog')).textContent).toContain('with its withdrawals in every scenario');
     fireEvent.click(screen.getByRole('button', { name: 'Delete pension' }));
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(0));

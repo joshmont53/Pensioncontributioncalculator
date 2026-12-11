@@ -110,25 +110,44 @@ describe('the Assets section', () => {
     expect(await screen.findByText('15 January 2025 · £10,000 · 30% relief, £3,000 claimed 2024/25 · clock ends 15 January 2030')).toBeTruthy();
   });
 
-  it('adds a new EIS subscription carried back', async () => {
+  it('adds a new EIS subscription carried back, on Contributions (FAT-187)', async () => {
     const fake = fakeRepository(data({ investments: [eis] }));
-    renderCashFlow(`${at}/assets`, fake);
-    const subs = within(await screen.findByRole('group', { name: 'New subscriptions to Seedrs in Base' }));
-    fireEvent.click(subs.getByRole('button', { name: 'Add new subscription' }));
-    set('Amount (£)', '10000');
-    set('First tax year', '2027');
-    fireEvent.click(screen.getByLabelText('Carry back to the previous year'));
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add new subscription' }));
+    renderCashFlow(`${at}/contributions`, fake);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add contribution' }));
+    const panel = within(screen.getByRole('dialog'));
+    fireEvent.click(within(panel.getByRole('group', { name: 'What are you adding?' })).getByRole('button', { name: /^VCT, EIS or SEIS/ }));
+    for (const s of ['Into', 'How much', 'When', 'In which scenarios']) expect(panel.getByRole('region', { name: s })).toBeTruthy();
+    expect(panel.getByText('Saved once for each scenario ticked; change one later without changing the others.')).toBeTruthy();
+    fireEvent.click(within(panel.getByRole('group', { name: 'Type' })).getByRole('button', { name: 'EIS' }));
+    expect((panel.getByLabelText('Holding') as HTMLSelectElement).value).toBe(eis.id);
+    fireEvent.change(panel.getByLabelText('Amount a year'), { target: { value: '10000' } });
+    fireEvent.change(panel.getByLabelText('First tax year'), { target: { value: '2027' } });
+    fireEvent.click(panel.getByRole('switch', { name: 'Carry back to the previous year (EIS, SEIS)' }));
+    expect(panel.getByRole('switch', { name: 'Base' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(panel.getByRole('button', { name: 'Add VCT, EIS or SEIS' }));
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(1));
-    expect(fake.db.scenarioEvents[0]).toMatchObject({ eventType: 'investment_subscription', investmentId: eis.id, triggerValue: 2027, params: { amount: 10_000, carryBack: true } });
-    expect(await screen.findByText('Subscribe £10,000 in 2027/28 · carried back')).toBeTruthy();
+    expect(fake.db.scenarioEvents[0]).toMatchObject({ scenarioId: base.id, eventType: 'investment_subscription', investmentId: eis.id, triggerValue: 2027, params: { amount: 10_000, carryBack: true } });
+    const row = within(await screen.findByRole('button', { name: 'Open Into Seedrs, Ann Smith' }));
+    expect(row.getByText('Subscribe £10,000 in 2027/28 · carried back')).toBeTruthy();
+    expect(row.getByText('Every scenario')).toBeTruthy();
   });
 
   it('a VCT has no carry-back', async () => {
-    renderCashFlow(`${at}/assets`, fakeRepository(data({ investments: [vct] })));
-    const subs = within(await screen.findByRole('group', { name: 'New subscriptions to Octopus in Base' }));
-    fireEvent.click(subs.getByRole('button', { name: 'Add new subscription' }));
-    expect(screen.queryByLabelText('Carry back to the previous year')).toBeNull();
+    renderCashFlow(`${at}/contributions`, fakeRepository(data({ investments: [vct, eis] })));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add contribution' }));
+    const panel = within(screen.getByRole('dialog'));
+    fireEvent.click(within(panel.getByRole('group', { name: 'What are you adding?' })).getByRole('button', { name: /^VCT, EIS or SEIS/ }));
+    fireEvent.click(within(panel.getByRole('group', { name: 'Type' })).getByRole('button', { name: 'VCT' }));
+    expect([...(panel.getByLabelText('Holding') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['Octopus']);
+    expect(panel.queryByRole('switch', { name: /Carry back/ })).toBeNull();
+  });
+
+  it('Assets lists what is paid into a holding, with a link to Contributions', async () => {
+    renderCashFlow(`${at}/assets`, fakeRepository(data({ investments: [vct], scenarioEvents: [subscribe(vct.id, 2026, 20_000)] })));
+    const paid = within(await screen.findByRole('group', { name: 'Paid into Octopus' }));
+    expect(paid.getByText('Base: Subscribe £20,000 in 2026/27')).toBeTruthy();
+    fireEvent.click(paid.getByRole('button', { name: 'Edit on Contributions' }));
+    expect(await screen.findByRole('heading', { name: 'Edit: Into Octopus' })).toBeTruthy();
   });
 });
 

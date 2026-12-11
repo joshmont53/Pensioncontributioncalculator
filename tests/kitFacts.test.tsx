@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { ChoicePills, Field, InlineForm, MoneyInput, MoreDetail, PageHeader, PanelSection, RecordGroup, RecordPanel, RecordRow, ScenarioTabs, StepPage, SubCard, TypeTiles, ViewSwitch } from '../src/app/kit';
+import { ChoiceField, ChoicePills, Field, PercentInput, InlineForm, MoneyInput, MoreDetail, PageHeader, PanelSection, RecordGroup, RecordPanel, RecordRow, ScenarioTabs, StepPage, SubCard, TypeTiles, ViewSwitch } from '../src/app/kit';
 import { MemoryRouter } from 'react-router';
 
 // FAT-184: the shared pieces of the restyled facts pages.
@@ -368,5 +368,36 @@ describe('SubCard (FAT-187, boards FactPensions and FactPeople)', () => {
     expect(pills.getByRole('button', { name: 'Base' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(pills.getByRole('button', { name: 'Retire at 58' }));
     expect(onScenario).toHaveBeenCalledWith('r');
+  });
+});
+
+describe('form pieces for the pension and contribution panels (FAT-187)', () => {
+  it('PercentInput shows % after the box', () => {
+    render(<PercentInput id="p" aria-label="Charge" value="0.6" onChange={vi.fn()} />);
+    expect(screen.getByLabelText('Charge').parentElement?.textContent).toContain('%');
+  });
+
+  it('ChoiceField labels its pills, with a hint, or the error instead', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<ChoiceField id="who" label="Whose pension" options={[{ value: 'a', label: 'Ann' }, { value: 'b', label: 'Bob' }]} value={null} onChange={onChange} hint="The member" />);
+    expect(screen.getByText('Whose pension')).toBeTruthy();
+    expect(screen.getByText('The member')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Whose pension' })).getByRole('button', { name: 'Bob' }));
+    expect(onChange).toHaveBeenCalledWith('b');
+    rerender(<ChoiceField id="who" label="Whose pension" options={[{ value: 'a', label: 'Ann' }]} value={null} onChange={onChange} hint="The member" error="Choose whose pension it is" />);
+    expect(screen.queryByText('The member')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Whose pension' }).getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('Choose whose pension it is').id).toBe('who-error');
+  });
+});
+
+describe('TypeTiles can grey a tile out (FAT-187)', () => {
+  it('a disabled tile can’t be picked', () => {
+    const onChange = vi.fn();
+    render(<TypeTiles options={[{ value: 'dc', label: 'Defined contribution' }, { value: 'sp', label: 'State Pension', disabled: true }]} value={null} onChange={onChange} />);
+    const tile = screen.getByRole('button', { name: /State Pension/ }) as HTMLButtonElement;
+    expect(tile.disabled).toBe(true);
+    fireEvent.click(tile);
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

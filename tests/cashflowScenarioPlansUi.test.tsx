@@ -30,36 +30,39 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
 });
 const at = (s: { id: string }) => `/cash-flow/cases/${model.id}/scenarios/${s.id}`;
 const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const NEW_IN = /A new plan in Consolidate/;
+const NEW_IN = /A new plan in the open scenario \(Consolidate\)/;
 
 describe('adding a plan in a scenario', () => {
   it('saves a SIPP ticked as new in Consolidate at nil, with the scenario, and badges its row', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at(consolidate)}/pensions`, fake);
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Pensions' })).getByRole('button', { name: 'Add pension' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Defined contribution pension' }));
-    set('Whose pension', ann.id);
-    set('Provider or scheme', 'New SIPP');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add pension' }));
+    const panel = within(screen.getByRole('dialog'));
+    fireEvent.click(within(panel.getByRole('group', { name: 'What are you adding?' })).getByRole('button', { name: /^Defined contribution/ }));
+    fireEvent.click(within(panel.getByRole('group', { name: 'Whose pension' })).getByRole('button', { name: 'Ann' }));
+    set('Provider', 'New SIPP');
     set('Pension type', 'sipp');
+    fireEvent.click(panel.getByRole('button', { name: 'More detail ▾' }));
     fireEvent.click(screen.getByRole('switch', { name: NEW_IN }));
-    expect(screen.queryByLabelText('Fund value (£)')).toBeNull();
-    expect(screen.queryByLabelText('Of which crystallised (£)')).toBeNull();
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add pension' }));
+    expect(screen.queryByLabelText('Fund value')).toBeNull();
+    expect(screen.queryByLabelText(/Of which crystallised/)).toBeNull();
+    fireEvent.click(panel.getByRole('button', { name: 'Add pension' }));
     await waitFor(() => expect(fake.repo.dcPensions.save).toHaveBeenCalledWith(null, expect.objectContaining({
       provider: 'New SIPP', fundValue: 0, crystallisedValue: 0, scenarioId: consolidate.id,
     })));
-    const row = await screen.findByRole('listitem', { name: 'New SIPP pension, Ann Smith' });
+    const row = await screen.findByRole('button', { name: 'Open SIPP, Ann Smith' });
     expect(within(row).getByText('New in Consolidate')).toBeTruthy();
   });
 
   it('shows the tick box read-only when editing', async () => {
     const fake = fakeRepository(data({ dcPensions: [{ ...newSipp }] }));
     renderCashFlow(`${at(consolidate)}/pensions`, fake);
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit New SIPP pension, Ann Smith' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open SIPP, Ann Smith' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More detail ▾' }));
     const sw = screen.getByRole('switch', { name: NEW_IN });
     expect(sw.getAttribute('aria-checked')).toBe('true');
     expect((sw as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByLabelText('Fund value (£)')).toBeNull();
+    expect(screen.queryByLabelText('Fund value')).toBeNull();
   });
 
   it('leaves VCT, EIS and SEIS out of the account types for a new scenario investment', async () => {
@@ -115,18 +118,23 @@ describe('which scenario lists it', () => {
   it('isn’t listed in the base scenario', async () => {
     const fake = fakeRepository(data({ dcPensions: [{ ...newSipp }] }));
     renderCashFlow(`${at(base)}/pensions`, fake);
-    await screen.findByRole('region', { name: 'Pensions' });
-    expect(screen.queryByRole('listitem', { name: 'New SIPP pension, Ann Smith' })).toBeNull();
+    await screen.findByRole('heading', { level: 1, name: 'Pensions' });
+    expect(screen.queryByRole('button', { name: 'Open SIPP, Ann Smith' })).toBeNull();
   });
 
   it('takes contributions in its own scenario', async () => {
     const fake = fakeRepository(data({ dcPensions: [{ ...newSipp }] }));
-    renderCashFlow(`${at(consolidate)}/pensions`, fake);
-    const b = within(await screen.findByRole('group', { name: 'Contributions into New SIPP' }));
-    fireEvent.click(b.getByRole('button', { name: 'Add contribution' }));
-    set('How it’s paid', 'relief_at_source');
-    set('Amount (£)', '400');
-    fireEvent.click(within(screen.getByRole('form', { name: 'Contribution into New SIPP' })).getByRole('button', { name: 'Add contribution' }));
+    renderCashFlow(`${at(consolidate)}/contributions`, fake);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add contribution' }));
+    const panel = within(screen.getByRole('dialog'));
+    fireEvent.click(within(panel.getByRole('group', { name: 'What are you adding?' })).getByRole('button', { name: /^Pension contribution/ }));
+    fireEvent.click(within(panel.getByRole('group', { name: 'Whose' })).getByRole('button', { name: 'Ann' }));
+    expect((panel.getByLabelText('Pension') as HTMLSelectElement).value).toBe(newSipp.id);
+    fireEvent.click(within(panel.getByRole('group', { name: 'Method' })).getByRole('button', { name: 'Relief at source' }));
+    fireEvent.change(panel.getByLabelText('Paid through'), { target: { value: '' } });
+    fireEvent.change(panel.getByLabelText('Employee'), { target: { value: '400' } });
+    fireEvent.click(panel.getByRole('button', { name: 'Add pension contribution' }));
     await waitFor(() => expect(fake.repo.contributions.save).toHaveBeenCalledWith(null, expect.objectContaining({ assetId: newSipp.id })));
   });
+
 });

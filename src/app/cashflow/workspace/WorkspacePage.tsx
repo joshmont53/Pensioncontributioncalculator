@@ -256,6 +256,10 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const openPension = (id: string) => {
     if (c && scenario) navigate(withChartState(sectionPath(c.id, scenario.id, 'pensions'), { pension: id }));
   };
+  // FAT-187: a pension's contributions are edited on the Contributions page
+  const openContribution = (to: { id: string } | { potId: string }) => {
+    if (c && scenario) navigate(withChartState(sectionPath(c.id, scenario.id, 'contributions'), 'id' in to ? { contribution: to.id } : { contribution: 'new', pot: to.potId }));
+  };
   const incomePanel = c && (
     <IncomePanel
       caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} people={data.people} incomes={data.incomes} properties={data.properties}
@@ -265,19 +269,22 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const pensionsPanel = c && (
     <PensionsPanel
       key={pensionParam ?? ''} caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} caseStartTaxYear={c.startTaxYear} people={data.people}
-      statePensions={data.statePensions} dbPensions={data.dbPensions} annuities={data.annuities} dcPensions={data.dcPensions} contributions={data.contributions} incomes={data.incomes} scenario={scenario} events={data.events} initialOpen={pensionParam} reload={state.reload}
+      statePensions={data.statePensions} dbPensions={data.dbPensions} annuities={data.annuities} dcPensions={data.dcPensions} contributions={data.contributions} incomes={data.incomes} scenario={scenario} events={data.events} initialOpen={pensionParam}
+      scenarios={data.scenarios} everyDcPension={loaded.dcPensions} onOpenContribution={openContribution} reload={state.reload}
     />
   );
 
   const contributionsPanel = c && (
     <ContributionsPanel
       caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} people={data.people} contributions={data.contributions} dcPensions={data.dcPensions} incomes={data.incomes}
-      onOpenPension={openPension} investments={data.investments} overrides={data.overrides} scenarioId={scenario?.id ?? null} reload={state.reload}
+      investments={data.investments} overrides={data.overrides} scenario={scenario} scenarios={data.scenarios} events={data.events}
+      initial={{ contribution: search.get('contribution'), pot: search.get('pot') }} key={`${search.get('contribution') ?? ''}:${search.get('pot') ?? ''}`} reload={state.reload}
     />
   );
 
   const assetsPanel = c && (
-    <AssetsPanel caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people} cashAccounts={data.cashAccounts} properties={data.properties} incomes={data.incomes} investments={data.investments} subscriptionLots={data.subscriptionLots} bonds={data.bonds} dcPensions={data.dcPensions} overrides={data.overrides} scenario={scenario} events={data.events} caseStartTaxYear={c.startTaxYear} reload={state.reload} />
+    <AssetsPanel caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people} cashAccounts={data.cashAccounts} properties={data.properties} incomes={data.incomes} investments={data.investments} subscriptionLots={data.subscriptionLots} bonds={data.bonds} dcPensions={data.dcPensions} overrides={data.overrides} scenario={scenario} events={data.events} caseStartTaxYear={c.startTaxYear}
+      scenarios={data.scenarios} contributions={data.contributions} onOpenContribution={(id) => openContribution({ id })} reload={state.reload} />
   );
 
   const liabilitiesPanel = c && (
@@ -290,8 +297,8 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     if (!scenario) return <NotFound what="Scenario" back={{ to: casePath(c.id), label: `Back to ${c.name}` }} />;
     if (view === 'income') return incomePanel;
     if (view === 'assets') return <SectionPage title="Assets" description={`${c.name}: property and cash accounts; pension pots are under Pensions. The chart updates when you save.`}>{assetsPanel}</SectionPage>;
-    if (view === 'pensions') return <SectionPage title="Pensions" description={`${c.name}: State Pension, other guaranteed pension income and pension pots. The chart updates when you save.`}>{pensionsPanel}</SectionPage>;
-    if (view === 'contributions') return <SectionPage title="Contributions" description={`${c.name}: pension contributions and Gift Aid donations. The chart updates when you save.`}>{contributionsPanel}</SectionPage>;
+    if (view === 'pensions') return pensionsPanel;
+    if (view === 'contributions') return contributionsPanel;
     if (view === 'section') {
       const placeholder = laterSection(sectionParam);
       if (!placeholder?.later) return <NotFound what="Page" back={{ to: scenarioPath(c.id, scenario.id) + keepMoney, label: 'Back to the cash flow' }} />;

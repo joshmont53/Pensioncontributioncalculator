@@ -152,7 +152,7 @@ describe('on the client in People', () => {
 
   it('Pensions no longer has the allowances row: it says they are under People', async () => {
     renderCashFlow(pensionsAt, fakeRepository(data()));
-    expect(await screen.findByText(/Pension allowances are recorded on each client under People/)).toBeTruthy();
+    expect(await screen.findByText('Lump sum allowances, protections, the MPAA date and small pots taken are set on each person (People).')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit Pension allowances, Ann Smith' })).toBeNull();
   });
 });

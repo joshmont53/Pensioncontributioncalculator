@@ -3,72 +3,100 @@ import {
   DeferStatePensionParamsSchema, TAX_FREE_CASH_CHOICES, TakeDbPensionParamsSchema, eventParams,
   type DbPension, type ScenarioEvent, type ScenarioEventSave, type StatePension, type TaxFreeCashChoice,
 } from '@calc/core/cashflow';
-import { Button, Field, InlineForm, Input, NativeSelect } from '../../kit';
+import { ChoiceField, Field, NativeSelect, SubCard, SubForm } from '../../kit';
+import { formatMoney } from '../../format';
+import { dbStartAge } from '../dbPensions';
+import { PanelInput } from './panelFields';
 import { toRepositoryError } from '../data/errors';
-import { fieldErrors, invalid } from '../formHelpers';
+import { fieldErrors } from '../formHelpers';
 import { parseMoney } from '../incomes';
-import { dbChoiceSummary, stateChoiceSummary } from '../scenarioChoices';
+import { choiceFor, deferralText } from '../scenarioChoices';
 
-const TAX_FREE_CASH_LABELS: Record<TaxFreeCashChoice, string> = { none: 'None', maximum: 'The most allowed', amount: 'An amount' };
+const TAX_FREE_CASH_OPTIONS: { value: TaxFreeCashChoice; label: string }[] = TAX_FREE_CASH_CHOICES.map((c) => ({ value: c, label: { none: 'None', maximum: 'Maximum', amount: 'An amount' }[c] }));
 const whole = (t: string) => (t.trim() === '' ? null : /^\d+$/.test(t.trim()) ? Number(t) : Number.NaN);
+const upperFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 type Target = { kind: 'state'; record: StatePension } | { kind: 'db'; record: DbPension };
+type ScenarioRef = { id: string; name: string; caseId: string; isBase: boolean };
 
 interface Props {
-  scenario: { id: string; name: string; caseId: string };
+  /** The case's scenarios, one pill each. */
+  scenarios: ScenarioRef[];
+  /** The scenario shown first: the open one. */
+  scenarioId: string;
   target: Target;
-  /** This scenario's choice about the record, if it has one. */
-  event: ScenarioEvent | null;
-  /** Saves (id null: new) or removes the choice. */
+  /** The case's scenario events: each scenario's choice about the record is picked out. */
+  events: ScenarioEvent[];
+  /** Saves (id null: new) or removes a choice. */
   onSave: (id: string | null, values: ScenarioEventSave) => Promise<void>;
   onClear: (id: string) => Promise<void>;
 }
 
+/** A choice as a sub-card item: "At 62 and 6 months, maximum tax-free cash", "Deferred 2 years". */
+function choiceText(target: Target, event: ScenarioEvent): string {
+  const p = eventParams(event);
+  if (!p.ok) return `Can’t be read (${p.reason})`;
+  if (p.eventType === 'defer_state_pension') return upperFirst(deferralText(p.params.deferralYears));
+  if (p.eventType === 'take_db_pension' && target.kind === 'db') {
+    const t = p.params;
+    const cash = t.taxFreeCash === 'none' ? 'no tax-free cash' : t.taxFreeCash === 'maximum' ? 'maximum tax-free cash' : `${formatMoney(t.taxFreeCashAmount ?? 0)} tax-free cash`;
+    return `At ${dbStartAge({ ...target.record, ...t })}, ${cash}`;
+  }
+  return 'Can’t be read';
+}
+
 /**
- * A scenario's choice about one pension (FAT-159), under its record in the
- * Pensions section: what this scenario does, against the record's default,
- * with Change and Use default. Not shown for the base scenario.
+ * A pension's choice in each scenario (FAT-159; a sub-card from FAT-187): when a DB scheme is taken, or how long the
+ * State Pension is deferred. Base uses the record's own figures, so it has no choice.
  */
-export function PensionChoice({ scenario, target, event, onSave, onClear }: Props) {
+export function PensionChoice({ scenarios, scenarioId, target, events, onSave, onClear }: Props) {
+  const [sel, setSel] = useState(scenarios.some((s) => s.id === scenarioId) ? scenarioId : scenarios[0]?.id ?? '');
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const summary = target.kind === 'state' ? stateChoiceSummary(scenario.name, target.record, event) : dbChoiceSummary(scenario.name, target.record, event);
-  const what = target.kind === 'state' ? 'State Pension' : target.record.schemeName;
+  const scenario = scenarios.find((s) => s.id === sel);
+  if (!scenario) return null;
+  const event = choiceFor(events, scenario.id, target.record);
 
   async function clear() {
     setError(null);
     try {
       await onClear(event!.id);
+      setEditing(false);
     } catch (e) {
       setError(toRepositoryError(e).message);
     }
   }
 
+  const props = { scenario, event, onSave, onDone: () => setEditing(false), onDelete: event ? clear : undefined };
   return (
-    <div className="border-t border-line px-4 py-3 text-sm" aria-label={`${scenario.name} choice for ${what}`}>
-      {!editing && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className={event ? 'font-medium text-ink' : 'text-ink-muted'}>{summary}</span>
-          <span className="flex gap-2">
-            <Button type="button" size="sm" variant="secondary" onClick={() => setEditing(true)}>Change for {scenario.name}</Button>
-            {event && <Button type="button" size="sm" variant="secondary" onClick={clear}>Use default</Button>}
-          </span>
-        </div>
-      )}
-      {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
-      {editing && (target.kind === 'state'
-        ? <StateChoiceForm scenario={scenario} record={target.record} event={event} onSave={onSave} onDone={() => setEditing(false)} />
-        : <DbChoiceForm scenario={scenario} record={target.record} event={event} onSave={onSave} onDone={() => setEditing(false)} />)}
-    </div>
+    <SubCard
+      title={target.kind === 'state' ? 'Deferral in each scenario' : 'When it’s taken, in each scenario'}
+      addLabel="Set for this scenario"
+      adding={editing}
+      addDisabled={scenario.isBase && !editing}
+      onAdd={() => setEditing(!editing)}
+      scenarios={scenarios}
+      scenarioId={sel}
+      onScenario={(id) => { setSel(id); setEditing(false); setError(null); }}
+      items={event ? [{ key: event.id, text: choiceText(target, event), editLabel: `Edit ${scenario.name}`, onEdit: () => setEditing(true) }] : []}
+      empty={scenario.isBase ? 'Base uses the pension’s own figures above.' : `None in ${scenario.name}.`}
+      form={editing && (target.kind === 'state'
+        ? <StateChoiceForm key={sel} record={target.record} {...props} />
+        : <DbChoiceForm key={sel} record={target.record} {...props} />)}
+    >
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
+    </SubCard>
   );
 }
 
 interface FormProps<R> {
-  scenario: { id: string; name: string; caseId: string };
+  scenario: ScenarioRef;
   record: R;
   event: ScenarioEvent | null;
   onSave: (id: string | null, values: ScenarioEventSave) => Promise<void>;
   onDone: () => void;
+  /** Removes the choice: the scenario goes back to the record's own figures. */
+  onDelete?: () => void;
 }
 
 function useSubmit(onSave: () => Promise<void>, onDone: () => void) {
@@ -89,7 +117,7 @@ function useSubmit(onSave: () => Promise<void>, onDone: () => void) {
   return { saving, error, run };
 }
 
-function StateChoiceForm({ scenario, record, event, onSave, onDone }: FormProps<StatePension>) {
+function StateChoiceForm({ scenario, record, event, onSave, onDone, onDelete }: FormProps<StatePension>) {
   const current = event ? eventParams(event) : null;
   const [deferral, setDeferral] = useState(String(current?.ok && current.eventType === 'defer_state_pension' ? current.params.deferralYears : record.deferralYears));
   const [errors, setErrors] = useState<{ deferralYears?: string }>({});
@@ -105,18 +133,16 @@ function StateChoiceForm({ scenario, record, event, onSave, onDone }: FormProps<
     if (r.success) void run();
   }
   return (
-    <InlineForm label={`${scenario.name}: State Pension`} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel="Save choice">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="choice-deferral" label={`Years to defer in ${scenario.name}`} error={errors.deferralYears} hint={`The record’s default: ${record.deferralYears}.`}>
-          <Input id="choice-deferral" inputMode="numeric" value={deferral} onChange={(e) => setDeferral(e.target.value)} {...invalid('choice-deferral', errors.deferralYears)} />
-        </Field>
+    <SubForm label={`${scenario.name}: State Pension`} onSubmit={submit} onCancel={onDone} saving={saving} onDelete={onDelete} deleteLabel="Use the pension’s own figures">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <PanelInput id="choice-deferral" label="Years to defer" kind="num" value={deferral} onChange={setDeferral} error={errors.deferralYears} hint={`The pension’s own: ${record.deferralYears}.`} />
       </div>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    </InlineForm>
+    </SubForm>
   );
 }
 
-function DbChoiceForm({ scenario, record, event, onSave, onDone }: FormProps<DbPension>) {
+function DbChoiceForm({ scenario, record, event, onSave, onDone, onDelete }: FormProps<DbPension>) {
   const current = event ? eventParams(event) : null;
   const start = current?.ok && current.eventType === 'take_db_pension' ? current.params : record;
   const [ageYears, setAgeYears] = useState(start.startAgeYears == null ? '' : String(start.startAgeYears));
@@ -143,28 +169,21 @@ function DbChoiceForm({ scenario, record, event, onSave, onDone }: FormProps<DbP
   }
   const noFactor = record.commutationFactor == null;
   return (
-    <InlineForm label={`${scenario.name}: ${record.schemeName}`} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel="Save choice">
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field id="choice-start" label={`Taken at (age) in ${scenario.name}`} error={errors.startAgeYears} hint={`Blank: the normal retirement age (${record.normalRetirementAge}).`}>
-          <Input id="choice-start" inputMode="numeric" value={ageYears} onChange={(e) => setAgeYears(e.target.value)} {...invalid('choice-start', errors.startAgeYears)} />
-        </Field>
+    <SubForm label={`${scenario.name}: ${record.schemeName}`} onSubmit={submit} onCancel={onDone} saving={saving} onDelete={onDelete} deleteLabel="Use the pension’s own figures">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <PanelInput id="choice-start" label="Taken at (age)" kind="num" value={ageYears} onChange={setAgeYears} error={errors.startAgeYears} hint={`Blank: the normal retirement age (${record.normalRetirementAge}).`} />
         <Field id="choice-start-months" label="and months">
           <NativeSelect id="choice-start-months" value={ageMonths} onChange={(e) => setAgeMonths(e.target.value)} disabled={ageYears.trim() === ''}>
             {Array.from({ length: 12 }, (_, m) => <option key={m} value={m}>{m}</option>)}
           </NativeSelect>
         </Field>
-        <Field id="choice-tfc" label="Tax-free cash" error={errors.taxFreeCash} hint={noFactor ? 'Add the commutation factor to the scheme to take cash.' : undefined}>
-          <NativeSelect id="choice-tfc" value={cash} onChange={(e) => setCash(e.target.value as TaxFreeCashChoice)} disabled={noFactor}>
-            {TAX_FREE_CASH_CHOICES.map((c) => <option key={c} value={c}>{TAX_FREE_CASH_LABELS[c]}</option>)}
-          </NativeSelect>
-        </Field>
-        {cash === 'amount' && (
-          <Field id="choice-tfc-amount" label="Amount (£)" error={errors.taxFreeCashAmount}>
-            <Input id="choice-tfc-amount" inputMode="decimal" value={cashAmount} onChange={(e) => setCashAmount(e.target.value)} {...invalid('choice-tfc-amount', errors.taxFreeCashAmount)} />
-          </Field>
-        )}
+        <div className="sm:col-span-2">
+          <ChoiceField id="choice-tfc" label="Tax-free cash" options={noFactor ? TAX_FREE_CASH_OPTIONS.filter((o) => o.value === 'none') : TAX_FREE_CASH_OPTIONS} value={cash} onChange={setCash} error={errors.taxFreeCash}
+            hint={noFactor ? 'Add the commutation factor to the scheme to take cash.' : undefined} />
+        </div>
+        {cash === 'amount' && <PanelInput id="choice-tfc-amount" label="Amount" kind="money" value={cashAmount} onChange={setCashAmount} error={errors.taxFreeCashAmount} />}
       </div>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    </InlineForm>
+    </SubForm>
   );
 }

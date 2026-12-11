@@ -33,15 +33,26 @@ export function Field({ id, label, error, hint, optional = false, children }: { 
   );
 }
 
-/** A £ amount box, the £ shown inside before the figure (the facts boards, FAT-186). */
-export const MoneyInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function MoneyInput({ className, ...props }, ref) {
+/** A box with a unit inside it, before or after the figure (the facts boards: "£ 150,000", "0.6 %"). */
+const AffixInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { prefix?: string; suffix?: string }>(function AffixInput({ className, prefix, suffix, ...props }, ref) {
   return (
     <div className={cn(
       'flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand/20',
       'has-[input[aria-invalid=true]]:border-danger', className,
     )}>
-      <span aria-hidden="true" className="text-sm text-ink-muted">£</span>
+      {prefix && <span aria-hidden="true" className="text-sm text-ink-muted">{prefix}</span>}
       <input ref={ref} inputMode="decimal" className="h-full min-w-0 flex-1 bg-transparent text-sm text-ink tabular-nums outline-none" {...props} />
+      {suffix && <span aria-hidden="true" className="text-sm text-ink-muted">{suffix}</span>}
     </div>
   );
+});
+
+/** A £ amount box, the £ shown inside before the figure (the facts boards, FAT-186). */
+export const MoneyInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function MoneyInput(props, ref) {
+  return <AffixInput ref={ref} prefix="£" {...props} />;
+});
+
+/** A percentage box, the % shown inside after the figure (the facts boards, FAT-187). */
+export const PercentInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function PercentInput(props, ref) {
+  return <AffixInput ref={ref} suffix="%" {...props} />;
 });

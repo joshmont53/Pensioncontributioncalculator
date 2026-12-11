@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { INVESTMENT_WRAPPER_LABELS, isVentureWrapper } from '@calc/core/cashflow';
-import type { AssumptionOverride, Bond, DcPension, BondSave, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, SubscriptionLot, SubscriptionLotSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave } from '@calc/core/cashflow';
+import type { AssumptionOverride, Bond, Contribution, DcPension, BondSave, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, SubscriptionLot, SubscriptionLotSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError } from '../../kit';
 import { newInText } from '../scenarios';
 import { cashAccountSummary } from '../cashAccounts';
@@ -10,13 +10,14 @@ import { InvestmentForm } from '../components/InvestmentForm';
 import { InvestmentSales } from '../components/InvestmentSales';
 import { PlanTransfers } from '../components/PlanTransfers';
 import { bondTransferTargets, investmentTransferTargets, planWrapper, transfersFor } from '../transfers';
-import { NewSubscriptions } from '../components/NewSubscriptions';
+import { PaidIn } from '../components/PaidIn';
+import { contributionSummary } from '../contributions';
 import { SubscriptionLots } from '../components/SubscriptionLots';
 import { BondForm } from '../components/BondForm';
 import { BondWithdrawals } from '../components/BondWithdrawals';
 import { BOND_WRAPPER_LABELS, bondAllowanceTerms, bondSummary, withdrawalsFor } from '../bonds';
 import { PropertySale } from '../components/PropertySale';
-import { investmentSummary, lisaTerms, lotsFor, salesFor, subscriptionsFor, ventureTerms } from '../investments';
+import { investmentSummary, lisaTerms, lotsFor, salesFor, subscriptionSummary, subscriptionsFor, ventureTerms } from '../investments';
 import { propertySaleFor, propertySummary } from '../properties';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
@@ -45,6 +46,11 @@ interface Props {
   events?: ScenarioEvent[];
   /** The case's first tax year, the default first year of a sale. */
   caseStartTaxYear?: number;
+  /** The case's scenarios and Lifetime ISA payments, for what each holding lists as paid in (FAT-187). */
+  scenarios?: Scenario[];
+  contributions?: Contribution[];
+  /** Opens a payment on the Contributions page, where it's edited. */
+  onOpenContribution?: (id: string) => void;
   reload: () => void;
 }
 
@@ -55,7 +61,7 @@ interface Props {
  */
 export function AssetsPanel({
   caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], investments = [], subscriptionLots = [], bonds = [], dcPensions = [], overrides = [], scenario = null, events = [],
-  caseStartTaxYear = Number(valuationDate.slice(0, 4)), reload,
+  caseStartTaxYear = Number(valuationDate.slice(0, 4)), scenarios = [], contributions = [], onOpenContribution, reload,
 }: Props) {
   const repo = useRepository();
   const [open, setOpen] = useState<string | 'new-cash' | 'new-property' | 'new-investment' | 'new-bond' | 's24' | 'cgt-bf' | null>(null);
@@ -132,12 +138,14 @@ export function AssetsPanel({
   ];
   const planTransfers = (p: Investment | CashAccount | Bond) => scenario && (
     <PlanTransfers
-      scenario={scenario}
+      scenarios={[scenario]}
+      scenarioId={scenario.id}
+      title={`Transfers from ${p.name} in ${scenario.name}`}
       source={{ id: p.id, name: p.name, personId: p.owners.length === 1 ? p.owners[0].personId : null }}
-      targets={'premiums' in p ? bondTransferTargets(p, bonds, people, scenario.name) : investmentTransferTargets(p, investments, cashAccounts, scenario.name, dcPensions.filter((d) => d.scenarioId == null || d.scenarioId === scenario.id))}
+      targetsIn={() => 'premiums' in p ? bondTransferTargets(p, bonds, people, scenario.name) : investmentTransferTargets(p, investments, cashAccounts, scenario.name, dcPensions.filter((d) => d.scenarioId == null || d.scenarioId === scenario.id))}
       caseStartTaxYear={caseStartTaxYear}
       holders={people.filter((h) => p.owners.some((o) => o.personId === h.id))}
-      transfers={transfersFor(events, scenario.id, p.id)}
+      transfersIn={(id) => transfersFor(events, id, p.id)}
       summaryPlans={summaryPlans}
       noTargets={'premiums' in p
         ? 'None. To move it, add a bond for them first (new in this scenario), or one for the other client to assign it to.'
@@ -253,11 +261,16 @@ export function AssetsPanel({
                     />
                   )}
                   {scheme && <SubscriptionLots caseId={caseId} investment={i} scheme={scheme} lots={lots} caseStartTaxYear={caseStartTaxYear} terms={venture} onSave={saveLot} onDelete={deleteLot} />}
-                  {scheme && scenario && (
-                    <NewSubscriptions
-                      scenario={scenario} investment={i} scheme={scheme} caseStartTaxYear={caseStartTaxYear} people={people} subscriptions={subscriptionsFor(events, scenario.id, i.id)}
-                      terms={venture} onSave={saveSale} onDelete={deleteSale}
+                  {scheme && (
+                    <PaidIn
+                      name={i.name} onOpen={onOpenContribution}
+                      items={scenarios.filter((s) => !s.archivedAt).sort((a, b) => a.sortOrder - b.sortOrder)
+                        .flatMap((s) => subscriptionsFor(events, s.id, i.id).map((e) => ({ key: e.id, id: e.id, text: `${s.name}: ${subscriptionSummary(e)}` })))}
                     />
+                  )}
+                  {i.wrapper === 'lisa' && (
+                    <PaidIn name={i.name} onOpen={onOpenContribution}
+                      items={contributions.filter((c) => c.assetId === i.id).map((c) => ({ key: c.id, id: c.id, text: contributionSummary(c, incomes, caseStartTaxYear) }))} />
                   )}
                   {scenario && <InvestmentSales scenario={scenario} investment={i} caseStartTaxYear={caseStartTaxYear} people={people} sales={sales} onSave={saveSale} onDelete={deleteSale} lisa={i.wrapper === 'lisa' ? lisaTerms(caseStartTaxYear, overrides, caseId, scenario.id) : undefined} />}
                   {!scheme && planTransfers(i)}

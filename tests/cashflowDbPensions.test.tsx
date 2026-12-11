@@ -31,8 +31,15 @@ const form = () => screen.getByRole('form');
 const section = () => screen.findByRole('region', { name: 'Pensions' });
 async function addScheme() {
   fireEvent.click(within(await section()).getByRole('button', { name: 'Add pension' }));
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Defined benefit scheme' }));
+  fireEvent.click(within(screen.getByRole('group', { name: 'What are you adding?' })).getByRole('button', { name: /^Defined benefit/ }));
 }
+const pick = (group: string, option: string) => fireEvent.click(within(screen.getByRole('group', { name: group })).getByRole('button', { name: option }));
+const save = (name = 'Add pension') => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+/** Unfold a "More detail" section of the panel. */
+const more = (section: string) => fireEvent.click(within(screen.getByRole('region', { name: section })).getByRole('button', { name: 'More detail ▾' }));
+const pills = (group: string) => within(screen.getByRole('group', { name: group })).getAllByRole('button').map((b) => b.textContent);
+const pressed = (group: string) => within(screen.getByRole('group', { name: group })).getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+
 
 describe('helpers', () => {
   it('describe revaluation and increases', () => {
@@ -64,38 +71,39 @@ describe('the Pensions section', () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/pensions`, fake);
     await addScheme();
-    set('Whose pension', ann.id);
+    pick('Whose pension', 'Ann');
     set('Scheme name', 'Acme');
-    set('Pension at normal retirement age (£ a year)', '14,000');
+    set('Pension a year', '14,000');
     expect((screen.getByLabelText('As at') as HTMLInputElement).value).toBe('2026-06-01');
     set('Taken at (age)', '62');
-    set('Early retirement reduction (% a year)', '4');
-    set('Revaluation until it starts', 'fixed');
-    set(/^Rate a year/, '2.5');
-    set('Tax-free cash', 'maximum');
+    set('Early retirement reduction a year', '4');
+    pick('Revaluation before it’s paid', 'Fixed');
+    set('Rate', '2.5');
+    more('Tax-free cash, death and transfer value');
+    pick('Tax-free cash', 'Maximum');
     set('Commutation factor', '12');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add scheme' }));
+    save();
     await waitFor(() => expect(fake.db.dbPensions).toHaveLength(1));
     expect(fake.db.dbPensions[0]).toMatchObject({
       personId: ann.id, schemeName: 'Acme', annualPension: 14_000, inPayment: false, startAgeYears: 62, startAgeMonths: 0,
       revaluationType: 'fixed', revaluationRate: 0.025, revaluationCap: null, increaseType: 'cpi', increaseRate: null, increaseCap: 0.025,
       earlyRetirementFactor: 0.04, lateRetirementFactor: 0, commutationFactor: 12, taxFreeCash: 'maximum', taxFreeCashAmount: null,
     });
-    expect((await screen.findByRole('listitem', { name: 'Acme, Ann Smith' })).textContent).toContain('taken at 62 on 15 June 2032');
+    expect((await screen.findByRole('button', { name: 'Open Acme, Ann Smith' })).textContent).toContain('taken at 62 on 15 June 2032');
   });
 
   it('a pension being paid hides the start, revaluation and tax-free cash', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/pensions`, fake);
     await addScheme();
-    set('Whose pension', ann.id);
+    pick('Whose pension', 'Ann');
     set('Scheme name', 'Old job');
     fireEvent.click(screen.getByLabelText('Already being paid'));
     expect(screen.queryByLabelText('Taken at (age)')).toBeNull();
-    expect(screen.queryByLabelText('Revaluation until it starts')).toBeNull();
-    expect(screen.queryByLabelText('Tax-free cash')).toBeNull();
-    set('Pension being paid (£ a year)', '8000');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add scheme' }));
+    expect(screen.queryByRole('group', { name: 'Revaluation before it’s paid' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Tax-free cash' })).toBeNull();
+    set('Pension a year', '8000');
+    save();
     await waitFor(() => expect(fake.db.dbPensions).toHaveLength(1));
     expect(fake.db.dbPensions[0]).toMatchObject({ inPayment: true, startAgeYears: null, taxFreeCash: 'none', annualPension: 8_000 });
   });
@@ -104,15 +112,16 @@ describe('the Pensions section', () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/pensions`, fake);
     await addScheme();
-    set('Whose pension', ann.id);
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add scheme' }));
+    pick('Whose pension', 'Ann');
+    save();
     await waitFor(() => expect(screen.getByLabelText('Scheme name').getAttribute('aria-invalid')).toBe('true'));
-    expect(screen.getByLabelText('Pension at normal retirement age (£ a year)').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText('Pension a year').getAttribute('aria-invalid')).toBe('true');
     // then the rules between fields
     set('Scheme name', 'Acme');
-    set('Pension at normal retirement age (£ a year)', '14000');
-    set('Tax-free cash', 'amount');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add scheme' }));
+    set('Pension a year', '14000');
+    more('Tax-free cash, death and transfer value');
+    pick('Tax-free cash', 'An amount');
+    save();
     expect(await within(form()).findByText('Enter the commutation factor to take tax-free cash')).toBeTruthy();
     expect(within(form()).getByText('Enter the tax-free cash')).toBeTruthy();
     expect(fake.db.dbPensions).toHaveLength(0);
@@ -122,15 +131,15 @@ describe('the Pensions section', () => {
     const d = makeDbPension(model, ann.id, { schemeName: 'Acme' });
     const fake = fakeRepository(data({ dbPensions: [d] }));
     renderCashFlow(`${at}/pensions`, fake);
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Acme, Ann Smith' }));
-    expect((screen.getByLabelText('Whose pension') as HTMLSelectElement).disabled).toBe(true);
-    set('Pension at normal retirement age (£ a year)', '12000');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Acme, Ann Smith' }));
+    expect(pills('Whose pension')).toEqual(['Ann']);
+    set('Pension a year', '12000');
+    save('Save changes');
     await waitFor(() => expect(fake.db.dbPensions[0].annualPension).toBe(12_000));
     expect(fake.db.dbPensions[0].id).toBe(d.id);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Acme, Ann Smith' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Acme, Ann Smith' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Acme, Ann Smith' }));
+    save('Delete');
     fireEvent.click(await screen.findByRole('button', { name: 'Delete scheme' }));
     await waitFor(() => expect(fake.db.dbPensions).toHaveLength(0));
   });

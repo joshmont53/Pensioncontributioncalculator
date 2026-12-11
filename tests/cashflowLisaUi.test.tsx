@@ -106,37 +106,47 @@ describe('the Assets section', () => {
 });
 
 describe('the Contributions section', () => {
-  const payments = async () => within(await screen.findByRole('group', { name: 'Ann Smith’s Lifetime ISA payments' }));
+  const dialog = () => within(screen.getByRole('dialog'));
+  const addPayment = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Add contribution' }));
+    fireEvent.click(within(dialog().getByRole('group', { name: 'What are you adding?' })).getByRole('button', { name: /^Lifetime ISA payment/ }));
+  };
 
   it('adds a payment into a LISA: £4,000 a year', async () => {
     const fake = fakeRepository(data({ investments: [lisa] }));
     renderCashFlow(`${at}/contributions`, fake);
-    const g = await payments();
-    expect(g.getByText('None.')).toBeTruthy();
-    expect(within(await screen.findByRole('group', { name: 'Bob Smith’s Lifetime ISA payments' })).getByText('None. Add a Lifetime ISA under Assets first.')).toBeTruthy();
-    fireEvent.click(g.getByRole('button', { name: 'Add Lifetime ISA payment for Ann Smith' }));
-    expect(screen.getByText('Paid from take-home pay, with no tax relief. The government adds a 25% bonus, on up to £4,000 a year, from 18 until 50.')).toBeTruthy();
-    expect(screen.queryByLabelText(/employer/i)).toBeNull();
-    set('Amount paid (£)', '4000');
-    set('Paid', 'annual');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add payment' }));
+    await addPayment();
+    fireEvent.click(within(dialog().getByRole('group', { name: 'Whose' })).getByRole('button', { name: 'Ann' }));
+    expect((dialog().getByLabelText('Lifetime ISA') as HTMLSelectElement).value).toBe(lisa.id);
+    expect(dialog().getByText('Up to £4,000 a year, from 18 to 50. 25% bonus added.')).toBeTruthy();
+    expect(dialog().queryByLabelText(/employer/i)).toBeNull();
+    fireEvent.change(dialog().getByLabelText('Amount'), { target: { value: '4000' } });
+    expect(within(dialog().getByRole('group', { name: 'How often' })).getByRole('button', { name: 'Each year' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(dialog().getByRole('button', { name: 'Add Lifetime ISA payment' }));
     await waitFor(() => expect(fake.repo.contributions.save).toHaveBeenCalledWith(null, expect.objectContaining({
       personId: ann.id, method: 'personal_no_relief', assetId: lisa.id, charityName: null, employmentIncomeId: null,
       employeeBasis: 'amount', employeeValue: 4_000, employeeAmountIsNet: false, frequency: 'annual', employerBasis: null,
     })));
-    expect(await g.findByText('Lifetime ISA payment £4,000 a year · every year · no increase')).toBeTruthy();
-    expect(g.getByText('Into Moneybox')).toBeTruthy();
-    expect(within(screen.getByRole('group', { name: 'Ann Smith’s pension contributions' })).queryByText(/Lifetime ISA/)).toBeNull();
+    const row = within(await screen.findByRole('button', { name: 'Open Into Moneybox, Ann Smith' }));
+    expect(row.getByText('Lifetime ISA payment £4,000 a year · every year · no increase')).toBeTruthy();
   });
 
   it('warns when the holder is too old for the payments to go in', async () => {
     const old = { ...ann, dateOfBirth: '1973-03-01' };
     const fake = fakeRepository(data({ people: [old, { ...bob }], investments: [lisa], contributions: [payIn(4_000)] }));
     renderCashFlow(`${at}/contributions`, fake);
-    const g = await payments();
-    expect(g.getByText(/None of these payments will be paid in: Ann is 53 on 6 April 2026/)).toBeTruthy();
-    fireEvent.click(g.getByRole('button', { name: 'Add Lifetime ISA payment for Ann Smith' }));
-    expect(within(screen.getByRole('form')).getByText(/None of these payments will be paid in/)).toBeTruthy();
+    const row = within(await screen.findByRole('button', { name: 'Open Into Moneybox, Ann Smith' }));
+    expect(row.getByText(/None of these payments will be paid in: Ann is 53 on 6 April 2026/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Into Moneybox, Ann Smith' }));
+    expect(dialog().getByText(/None of these payments will be paid in/)).toBeTruthy();
+  });
+
+  it('Assets lists the payments into it, with a link to Contributions', async () => {
+    renderCashFlow(`${at}/assets`, fakeRepository(data({ investments: [lisa], contributions: [payIn(4_000)] })));
+    const paid = within(await screen.findByRole('group', { name: 'Paid into Moneybox' }));
+    expect(paid.getByText('Lifetime ISA payment £4,000 a year · every year · no increase')).toBeTruthy();
+    fireEvent.click(paid.getByRole('button', { name: 'Edit on Contributions' }));
+    expect(await screen.findByRole('heading', { name: 'Edit: Into Moneybox' })).toBeTruthy();
   });
 });
 

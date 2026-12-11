@@ -1,6 +1,6 @@
 // Contribution screen helpers: pension contributions (FAT-82), Gift Aid (FAT-83) and Lifetime ISA payments (FAT-97). No components, so Vite can hot-reload.
 
-import { ageOn6April, CONTRIBUTION_METHOD_LABELS, taxYearLabel, type Contribution, type IncomeWithDetails, type LisaSettings } from '@calc/core/cashflow';
+import { ageOn6April, CONTRIBUTION_METHOD_LABELS, PAYMENTS_PER_YEAR, taxYearLabel, type Contribution, type IncomeWithDetails, type LisaSettings } from '@calc/core/cashflow';
 import { PER_FREQUENCY } from './labels';
 import { formatMoney, formatRate } from '../format';
 import { incomeYearsText, riseText } from './incomes';
@@ -91,4 +91,22 @@ export function lisaAgeNote(
   }
   if (ok.length === years.length) return null;
   return { level: 'some', text: `Only the payments from ${taxYearLabel(ok[0])} to ${taxYearLabel(ok[ok.length - 1])} will be paid in: ${rule}, taking ${person.firstName}’s age on 6 April.` }; // not-config: the date in words
+}
+
+/**
+ * A payment's first-year amount a year, for the Contributions page's rows (FAT-187): £ amounts as entered, a % of
+ * salary on the job's pay. Null when it can't be worked out (a % with no job). A one-off is its amount.
+ */
+export function contributionYearly(c: Contribution, incomes: readonly IncomeWithDetails[]): number | null {
+  const job = c.employmentIncomeId ? incomes.find((i) => i.id === c.employmentIncomeId) : null;
+  const pay = job ? job.amount * PAYMENTS_PER_YEAR[job.frequency] : null;
+  let total = 0;
+  for (const [basis, value] of [[c.employeeBasis, c.employeeValue], [c.employerBasis, c.employerValue]] as const) {
+    if (basis == null || value == null) continue;
+    if (basis === 'percent') {
+      if (pay == null) return null;
+      total += pay * value;
+    } else total += value * PAYMENTS_PER_YEAR[c.frequency];
+  }
+  return total;
 }
