@@ -305,6 +305,11 @@ A fact section after Assets (`?panel=liabilities`, or `…/scenarios/:id/liabili
 - **Under each bond**, after its withdrawals, the same group. *To* lists bonds with the same owners (a surrender) and the other client's bonds new in the scenario with no premiums, labelled "Bob bond (assign to Bob)". There's no *Transfer* choice: a bond always moves whole. A surrender adds *Segments bought* (blank: as many as were held). An assignment has no *Exit charge*, *Months out of the market* or *Fee paid from* (the fee comes from cash). The summaries read "Surrender to move to New bond in 2027/28 · 20 segments" and "Assign to Bob bond in 2027/28".
 - **In the year drill-down**, the bond card has *Surrendered to move to {bond}* (a chargeable event, with the exit charge and what's paid in) and *Premium from {bond}* (the new premium and its segments), or *Assigned to {bond}* and *Assigned from {bond}*; the surrender isn't shown again as a withdrawal and *Passes on at death* leaves the moves out. Cash paid into an ISA reads *Paid into {ISA}* and *Paid in from {account}*.
 
+## Bed and SIPP (FAT-177)
+
+- **Under a GIA**, *To* also lists its holders' DC pensions, existing or new in the scenario, labelled "Aviva SIPP (new in Move, Bed and SIPP)". *Transfer* offers *The most that gets tax relief* or *An amount*, the net contribution ("The net contribution: the provider adds basic rate tax…"). The summary reads "Bed and SIPP £8,000 net into Aviva SIPP in 2026/27".
+- **In the year drill-down**, the GIA card has *Bed and SIPP into {pension}* (with the gain) and, if it paid the tax, *Sold for the capital gains tax*. Every pension card now has a *Contributions* row, and the contributions list names it: "Aviva SIPP, Bed and SIPP from Share portfolio".
+
 ## Gifts, inheritances and protection payouts (FAT-99)
 
 - **The income form** offers *Gift received*, *Inheritance received* and *Protection payout*, each with "Not income: shown apart on the chart and paid into the cash reserve." The payout's hint adds that group income protection through payroll is taxable, so goes in as *Other taxable income*; both *Other* types say "Confirm the tax treatment with the client."
