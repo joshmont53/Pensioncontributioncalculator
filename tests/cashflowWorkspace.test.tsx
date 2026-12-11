@@ -216,11 +216,11 @@ describe('section pages', () => {
     await open(`${at}/people`);
     const page = within(screen.getByRole('region', { name: 'People' }));
     expect(page.getByText('46 · born 15 Jun 1980 · to age 90')).toBeTruthy();
-    fireEvent.click(page.getByRole('button', { name: 'Edit Ann Smith' }));
-    const box = within(page.getByRole('region', { name: 'Ann in Model 2026' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(page.getByRole('button', { name: 'Open Ann Smith' }));
+    const box = within(within(screen.getByRole('dialog', { name: 'Ann Smith' })).getByRole('region', { name: 'Ann in Model 2026' }));
     expect(box.getByText('68, on 15 Jun 2048')).toBeTruthy(); // born after 5 April 1978: 68 (Pensions Act 2007)
     expect(box.getByText('90 (set by you)')).toBeTruthy();
-    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

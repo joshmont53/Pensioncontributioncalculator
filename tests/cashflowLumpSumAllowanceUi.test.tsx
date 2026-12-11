@@ -4,11 +4,11 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { PensionAllowancesSetSchema } from '@calc/core/cashflow';
 import { allowanceSummary } from '../src/app/cashflow/lumpSumAllowance';
 import {
-  fakeRepository, makeCase, makeClient, makeDbPension, makeDcPension, makePerson, makeProfile, makeScenario, type FakeData,
+  fakeRepository, makeCase, makeClient, makeDcPension, makePerson, makeProfile, makeScenario, type FakeData,
 } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
 
-// FAT-69 and FAT-70: each client's pension allowances (lump sum allowances, MPAA trigger), edited from a row in the Pensions section.
+// FAT-69 and FAT-70: each client's pension allowances (lump sum allowances, MPAA trigger), edited on the client's panel on the People page (FAT-186; it was a row in Pensions).
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
@@ -33,9 +33,13 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
   clients: [{ ...household }], people: [{ ...ann }], cases: [{ ...model }], scenarios: [{ ...base }],
   profiles: [makeProfile(model, ann.id, { ageAtDeath: 90 })], dcPensions: [{ ...pot }], ...over,
 });
-const at = `/cash-flow/cases/${model.id}/scenarios/${base.id}/pensions`;
+const at = `/cash-flow/cases/${model.id}/scenarios/${base.id}/people`;
+const pensionsAt = `/cash-flow/cases/${model.id}/scenarios/${base.id}/pensions`;
 const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const openRow = async () => fireEvent.click(await screen.findByRole('button', { name: 'Edit Pension allowances, Ann Smith' }));
+const openRow = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Open Ann Smith' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Pension allowances before 2026/27' }));
+};
 const form = () => within(screen.getByRole('form', { name: 'Pension allowances, Ann Smith' }));
 
 describe('the schema', () => {
@@ -76,7 +80,7 @@ describe('summaries', () => {
   });
 });
 
-describe('in the Pensions section', () => {
+describe('on the client in People', () => {
   it('records what was used before and a fixed protection, keeping the age at death', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(at, fake);
@@ -134,8 +138,8 @@ describe('in the Pensions section', () => {
       profiles: [makeProfile(model, ann.id, { ageAtDeath: 90, pensionProtection: 'enhanced', protectedLsa: 640_000, protectedLsdba: 1_800_000 })],
     }));
     renderCashFlow(at, fake);
-    expect(await screen.findByText('Enhanced protection: £640,000 and £1,800,000, none used yet')).toBeTruthy();
     await openRow();
+    expect(await screen.findByText('Enhanced protection: £640,000 and £1,800,000, none used yet')).toBeTruthy();
     expect((screen.getByLabelText('Lump Sum Allowance (£)') as HTMLInputElement).value).toBe('640000');
     set('Lump Sum and Death Benefit Allowance (£)', '500,000');
     fireEvent.click(form().getByRole('button', { name: 'Save allowances' }));
@@ -145,13 +149,9 @@ describe('in the Pensions section', () => {
     await waitFor(() => expect(fake.db.profiles[0]).toMatchObject({ protectedLsa: 640_000, protectedLsdba: 1_700_000 }));
   });
 
-  it('shows for clients with a DC pot or a DB scheme not yet paid, not for State Pension or a scheme being paid only', async () => {
-    const paid = makeDbPension(model, ann.id, { inPayment: true });
-    renderCashFlow(at, fakeRepository(data({ dcPensions: [], dbPensions: [paid] })));
-    expect(await screen.findByRole('listitem', { name: /Ann Smith/ })).toBeTruthy();
+  it('Pensions no longer has the allowances row: it says they are under People', async () => {
+    renderCashFlow(pensionsAt, fakeRepository(data()));
+    expect(await screen.findByText(/Pension allowances are recorded on each client under People/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit Pension allowances, Ann Smith' })).toBeNull();
-    cleanup();
-    renderCashFlow(at, fakeRepository(data({ dcPensions: [], dbPensions: [makeDbPension(model, ann.id)] })));
-    expect(await screen.findByRole('button', { name: 'Edit Pension allowances, Ann Smith' })).toBeTruthy();
   });
 });

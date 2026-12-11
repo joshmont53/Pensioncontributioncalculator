@@ -111,18 +111,20 @@ describe('scenario timeline', () => {
   it('an override saved on the People page moves the chart; "Use ONS default" clears it', async () => {
     const fake = renderCashFlow(`${at()}/people`, data());
     const people = within(await screen.findByRole('region', { name: 'People' }));
-    fireEvent.click(people.getByRole('button', { name: 'Edit Ann Smith' }));
-    fireEvent.change(people.getByLabelText('Age at death for Ann'), { target: { value: '99' } });
-    fireEvent.click(people.getByRole('button', { name: 'Save age at death for Ann' }));
+    fireEvent.click(people.getByRole('button', { name: 'Open Ann Smith' }));
+    const panel = within(screen.getByRole('dialog', { name: 'Ann Smith' }));
+    fireEvent.change(panel.getByLabelText('Age at death for Ann'), { target: { value: '99' } });
+    fireEvent.click(panel.getByRole('button', { name: 'Save age at death for Ann' }));
     expect(fake.repo.profiles.setAgeAtDeath).toHaveBeenCalledWith({ caseId: model.id, clientId: household.id, personId: ann.id, ageAtDeath: 99 });
-    await waitFor(() => expect(people.getByText('99 (set by you)')).toBeTruthy());
+    await waitFor(() => expect(panel.getByText('99 (set by you)')).toBeTruthy());
+    fireEvent.click(panel.getByRole('button', { name: 'Cancel' }));
     // the chart, a click away in the sidebar, runs to the year Ann turns 99
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Plan' })).getByRole('link', { name: 'Cash flow' }));
     await waitFor(() => expect(lastYear()).toBe(taxYearLabel(2064))); // turns 99 on 6 Apr 2064
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Facts' })).getByRole('link', { name: /^People/ }));
-    fireEvent.click(within(await screen.findByRole('region', { name: 'People' })).getByRole('button', { name: 'Edit Ann Smith' }));
+    fireEvent.click(within(await screen.findByRole('region', { name: 'People' })).getByRole('button', { name: 'Open Ann Smith' }));
 
-    const again = within(screen.getByRole('region', { name: 'People' }));
+    const again = within(screen.getByRole('dialog', { name: 'Ann Smith' }));
     fireEvent.click(again.getByRole('button', { name: 'Use ONS default for Ann' }));
     await waitFor(() => expect(fake.repo.profiles.setAgeAtDeath).toHaveBeenLastCalledWith(expect.objectContaining({ personId: ann.id, ageAtDeath: null })));
     await waitFor(() => expect(again.getByText(`${annOns} (ONS)`)).toBeTruthy());

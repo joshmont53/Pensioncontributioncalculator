@@ -15,9 +15,12 @@ interface Props {
   people: Person[];
   relationships: Relationship[];
   reload: () => void;
+  /** On a person's panel (FAT-186): only the relationships they're in. */
+  personId?: string;
 }
 
-export function RelationshipsSection({ clientId, people, relationships, reload }: Props) {
+export function RelationshipsSection({ clientId, people, relationships: all, reload, personId }: Props) {
+  const relationships = personId ? all.filter((r) => r.personId === personId || r.relatedPersonId === personId) : all;
   const repo = useRepository();
   const [actionError, setActionError] = useState<string | null>(null);
   /** Runs an action; on success reloads the page data, on failure shows why. */
@@ -93,7 +96,7 @@ export function RelationshipsSection({ clientId, people, relationships, reload }
         onOpenChange={(o) => !o && setEditing(null)}
         clientId={clientId}
         people={people}
-        relationships={relationships}
+        relationships={all}
         relationship={editing === 'new' || editing === null ? undefined : editing}
         onSave={async (values) => {
           if (editing === 'new' || editing === null) await repo.relationships.create(values);

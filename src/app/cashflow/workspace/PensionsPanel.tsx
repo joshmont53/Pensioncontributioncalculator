@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type {
-  Annuity, AnnuitySave, CasePersonProfile, Contribution, ContributionSave, IncomeWithDetails, DcPension, DcPensionSave, DbPension, DbPensionSave, PensionAllowancesSet, Person, Scenario, ScenarioEvent, ScenarioEventSave,
+  Annuity, AnnuitySave, Contribution, ContributionSave, IncomeWithDetails, DcPension, DcPensionSave, DbPension, DbPensionSave, Person, Scenario, ScenarioEvent, ScenarioEventSave,
   StatePension, StatePensionSave,
 } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError, Menu, MenuItem, MenuNote } from '../../kit';
@@ -21,8 +21,6 @@ import { DcTransfers } from '../components/DcTransfers';
 import { transfersFor } from '../transfers';
 import { PensionContributions } from '../components/PensionContributions';
 import { contributionsFor } from '../contributions';
-import { PensionAllowancesForm } from '../components/PensionAllowancesForm';
-import { allowanceSummary } from '../lumpSumAllowance';
 import { newInText } from '../scenarios';
 import { choiceFor } from '../scenarioChoices';
 import { statePensionSummary } from '../statePensions';
@@ -43,8 +41,6 @@ interface Props {
   contributions?: Contribution[];
   /** The case's incomes: each pot holder's employments, to pay contributions through. */
   incomes?: IncomeWithDetails[];
-  /** The case's person profiles: each client's lump sum allowances (FAT-69). */
-  profiles?: CasePersonProfile[];
   /** The open scenario and the case's scenario choices (FAT-159): a scenario other than the base can change a pension's default choice. */
   scenario?: Scenario | null;
   events?: ScenarioEvent[];
@@ -70,7 +66,7 @@ type Deleting = { kind: 'state'; record: StatePension } | { kind: 'db'; record: 
  * and defined contribution pots (FAT-67).
  * Grouped by person; each record opens into its form in place.
  */
-export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYear = Number(valuationDate.slice(0, 4)), people, statePensions, dbPensions = [], annuities = [], dcPensions = [], contributions = [], incomes = [], profiles = [], scenario = null, events = [], initialOpen = null, reload }: Props) {
+export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYear = Number(valuationDate.slice(0, 4)), people, statePensions, dbPensions = [], annuities = [], dcPensions = [], contributions = [], incomes = [], scenario = null, events = [], initialOpen = null, reload }: Props) {
   const repo = useRepository();
   const [open, setOpen] = useState<string | 'new-state' | 'new-db' | 'new-annuity' | 'new-dc' | null>(initialOpen);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
@@ -133,10 +129,6 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
     reload();
   }
 
-  async function saveAllowances(values: PensionAllowancesSet) {
-    await repo.profiles.setPensionAllowances(values);
-    reload();
-  }
 
   async function remove(d: Deleting) {
     setActionError(null);
@@ -289,13 +281,6 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
                   </>
                 ));
               })}
-              {person?.isClient && !person.archivedAt && !person.dateOfDeath && (dcPensions.some((d) => d.personId === personId) || dbPensions.some((d) => d.personId === personId && !d.inPayment)) && (() => {
-                const profile = profiles.find((x) => x.personId === personId);
-                const label = `Pension allowances, ${nameOf(personId)}`;
-                return row(`allowances:${personId}`, label, 'Pension allowances', null, allowanceSummary(profile), (
-                  <PensionAllowancesForm caseId={caseId} clientId={clientId} personId={personId} name={nameOf(personId)} profile={profile} onSave={saveAllowances} onDone={() => setOpen(null)} />
-                ));
-              })()}
             </ul>
           </section>
         );
@@ -305,7 +290,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
         {scenario?.isBase && (statePensions.length > 0 || dbPensions.some((d) => !d.inPayment)) && (
           <>The base scenario uses each pension’s own choices. To try a different deferral or retirement age, open another scenario: its choices show under each pension. </>
         )}
-        The income each pension and annuity pays is worked out in the projection and shown under Income. It’s taxed as income, with no National Insurance; tax-free cash isn’t taxed. Pension pots grow in the projection; their year-by-year values are in the year drill-down. Contributions under a pot are paid in at the end of each year, in every scenario; one paid through an employment stops when the employment does. Money is taken from a pot by the withdrawals under it, which belong to the scenario: drawdown, UFPLS, tax-free cash only or a small pot lump sum, from an age. Tax-free cash from all of a client’s pensions is limited by their lump sum allowance, in the order it’s paid, and their first drawdown income or UFPLS triggers the money purchase annual allowance. Buying an annuity with a pension pot is a scenario decision, from Phase 7.
+        Pension allowances are recorded on each client under People. The income each pension and annuity pays is worked out in the projection and shown under Income. It’s taxed as income, with no National Insurance; tax-free cash isn’t taxed. Pension pots grow in the projection; their year-by-year values are in the year drill-down. Contributions under a pot are paid in at the end of each year, in every scenario; one paid through an employment stops when the employment does. Money is taken from a pot by the withdrawals under it, which belong to the scenario: drawdown, UFPLS, tax-free cash only or a small pot lump sum, from an age. Tax-free cash from all of a client’s pensions is limited by their lump sum allowance, in the order it’s paid, and their first drawdown income or UFPLS triggers the money purchase annual allowance. Buying an annuity with a pension pot is a scenario decision, from Phase 7.
       </p>
 
       <ConfirmDialog

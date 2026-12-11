@@ -105,20 +105,21 @@ describe('property in the Assets section', () => {
     expect(row.textContent).toContain('£6,000 mortgage interest a year');
   });
 
-  it('records each client’s finance costs brought forward (FAT-80)', async () => {
+  it('records each client’s finance costs brought forward (FAT-80), on the client in People (FAT-186)', async () => {
     const fake = fakeRepository(data({ properties: [joint()] }));
-    renderCashFlow(`${at}/assets`, fake);
-    const edit = await screen.findByRole('button', { name: 'Edit finance costs brought forward' });
-    expect(edit.textContent).toContain('Ann none · Bob none');
-    fireEvent.click(edit);
-    set('Ann Smith (£)', '-5');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    renderCashFlow(`${at}/people`, fake);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Ann Smith' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Brought forward from before 2026/27' }));
+    expect(screen.getByText('Finance costs none · Capital losses none')).toBeTruthy();
+    const f = () => within(screen.getByRole('form', { name: 'Finance costs brought forward' }));
+    fireEvent.change(f().getByLabelText('Ann Smith (£)'), { target: { value: '-5' } });
+    fireEvent.click(f().getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('The finance costs brought forward can’t be negative')).toBeTruthy();
-    set('Ann Smith (£)', '2,500');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.change(f().getByLabelText('Ann Smith (£)'), { target: { value: '2,500' } });
+    fireEvent.click(f().getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fake.db.profiles.find((p) => p.personId === ann.id)?.section24FinanceCostsBf).toBe(2_500));
     expect(fake.db.profiles.find((p) => p.personId === bob.id)?.section24FinanceCostsBf).toBe(0);
-    expect((await screen.findByRole('button', { name: 'Edit finance costs brought forward' })).textContent).toContain('Ann £2,500 · Bob none');
+    expect(await screen.findByText('Finance costs £2,500 · Capital losses none')).toBeTruthy();
   });
 
   it('joint tenants own equal shares: no share to enter', async () => {

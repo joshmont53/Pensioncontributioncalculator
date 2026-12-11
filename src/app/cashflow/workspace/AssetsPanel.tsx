@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { INVESTMENT_WRAPPER_LABELS, isVentureWrapper } from '@calc/core/cashflow';
-import type { AssumptionOverride, Bond, DcPension, BondSave, CasePersonProfile, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, SubscriptionLot, SubscriptionLotSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave, Section24BroughtForwardSet, CapitalLossesBroughtForwardSet } from '@calc/core/cashflow';
+import type { AssumptionOverride, Bond, DcPension, BondSave, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, SubscriptionLot, SubscriptionLotSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError } from '../../kit';
 import { newInText } from '../scenarios';
 import { cashAccountSummary } from '../cashAccounts';
@@ -17,8 +17,6 @@ import { BondWithdrawals } from '../components/BondWithdrawals';
 import { BOND_WRAPPER_LABELS, bondAllowanceTerms, bondSummary, withdrawalsFor } from '../bonds';
 import { PropertySale } from '../components/PropertySale';
 import { investmentSummary, lisaTerms, lotsFor, salesFor, subscriptionsFor, ventureTerms } from '../investments';
-import { BroughtForwardForm } from '../components/BroughtForwardForm';
-import { formatMoney } from '../../format';
 import { propertySaleFor, propertySummary } from '../properties';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
@@ -33,8 +31,6 @@ interface Props {
   /** Properties (FAT-78), and the case's incomes (to show each property's rent). */
   properties?: Property[];
   incomes?: IncomeWithDetails[];
-  /** The case's profiles, for Section 24 finance costs brought forward (FAT-80). */
-  profiles?: CasePersonProfile[];
   /** General investment accounts (FAT-89), and the open scenario and the case's events, for each one's sales. */
   investments?: Investment[];
   /** VCT, EIS and SEIS holdings' existing subscriptions (FAT-98). */
@@ -58,7 +54,7 @@ interface Props {
  * arrive in Phase 5.
  */
 export function AssetsPanel({
-  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], profiles = [], investments = [], subscriptionLots = [], bonds = [], dcPensions = [], overrides = [], scenario = null, events = [],
+  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], investments = [], subscriptionLots = [], bonds = [], dcPensions = [], overrides = [], scenario = null, events = [],
   caseStartTaxYear = Number(valuationDate.slice(0, 4)), reload,
 }: Props) {
   const repo = useRepository();
@@ -160,16 +156,6 @@ export function AssetsPanel({
     reload();
   }
   const rentsOf = (p: Property) => incomes.filter((i) => i.rental?.propertyAssetId === p.id);
-  async function saveBroughtForward(values: Section24BroughtForwardSet) {
-    await repo.profiles.setSection24BroughtForward(values);
-    reload();
-  }
-  const broughtForward = clients.map((c) => ({ c, amount: profiles.find((p) => p.personId === c.id)?.section24FinanceCostsBf ?? 0 }));
-  async function saveLossesBroughtForward(values: CapitalLossesBroughtForwardSet) {
-    await repo.profiles.setCapitalLossesBroughtForward(values);
-    reload();
-  }
-  const lossesBroughtForward = clients.map((c) => ({ c, amount: profiles.find((p) => p.personId === c.id)?.capitalLossesBf ?? 0 }));
 
   async function remove(a: CashAccount) {
     setActionError(null);
@@ -373,23 +359,6 @@ export function AssetsPanel({
               );
             })}
           </ul>
-          <div className={`mt-2.5 rounded-xl border ${open === 's24' ? 'border-brand' : 'border-line'}`}>
-            <button
-              type="button" aria-expanded={open === 's24'} aria-label={`${open === 's24' ? 'Close' : 'Edit'} finance costs brought forward`}
-              onClick={() => setOpen(open === 's24' ? null : 's24')}
-              className="flex w-full items-start justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm"
-            >
-              <span className="min-w-0">
-                <span className="font-medium text-ink">Finance costs brought forward (Section 24)</span>
-                <span className="mt-0.5 block text-ink-muted">
-                  {broughtForward.map(({ c, amount }) => `${c.firstName} ${amount > 0 ? formatMoney(amount) : 'none'}`).join(' · ')}
-                </span>
-              </span>
-            </button>
-            {open === 's24' && (
-              <BroughtForwardForm kind="section24" caseId={caseId} clientId={clientId} people={clients} profiles={profiles} onSave={saveBroughtForward} onDone={() => setOpen(null)} />
-            )}
-          </div>
         </section>
       )}
 
@@ -436,34 +405,11 @@ export function AssetsPanel({
         </section>
       )}
 
-      {(properties.length > 0 || investments.length > 0) && (
-        <section aria-label="Capital gains" className="pt-2">
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">Capital gains</h3>
-          <div className={`rounded-xl border ${open === 'cgt-bf' ? 'border-brand' : 'border-line'}`}>
-            <button
-              type="button" aria-expanded={open === 'cgt-bf'} aria-label={`${open === 'cgt-bf' ? 'Close' : 'Edit'} capital losses brought forward`}
-              onClick={() => setOpen(open === 'cgt-bf' ? null : 'cgt-bf')}
-              className="flex w-full items-start justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm"
-            >
-              <span className="min-w-0">
-                <span className="font-medium text-ink">Capital losses brought forward</span>
-                <span className="mt-0.5 block text-ink-muted">
-                  {lossesBroughtForward.map(({ c, amount }) => `${c.firstName} ${amount > 0 ? formatMoney(amount) : 'none'}`).join(' · ')}
-                </span>
-              </span>
-            </button>
-            {open === 'cgt-bf' && (
-              <BroughtForwardForm kind="capitalLosses" caseId={caseId} clientId={clientId} people={clients} profiles={profiles} onSave={saveLossesBroughtForward} onDone={() => setOpen(null)} />
-            )}
-          </div>
-        </section>
-      )}
-
       <p className="pt-3 text-sm text-ink-muted">
         Each account earns interest on its balance at the start of each tax year, at its own rate or the cash interest setting. The interest stays in the account, and each owner’s share is their savings income: taxed after their other income, with the starting rate for savings and the personal savings allowance, or tax-free in a cash ISA. Paying in and taking money out come in Phase 5. Pension pots are under Pensions.
       </p>
       <p className="text-sm text-ink-muted">
-        Each property grows at its own rate or the property growth setting. Rent from it is added under Income and split between its owners by their shares. A sale belongs to the scenario: the purchase price, its costs and improvements are the base cost for capital gains tax, less private residence relief for the time it was the main home. Mortgages and inheritance tax come later.
+        Each property grows at its own rate or the property growth setting. Rent from it is added under Income and split between its owners by their shares. A sale belongs to the scenario: the purchase price, its costs and improvements are the base cost for capital gains tax, less private residence relief for the time it was the main home. Mortgages and inheritance tax come later. Brought-forward figures (finance costs and capital losses) are recorded on each client under People.
       </p>
       <p className="text-sm text-ink-muted">
         Each general investment account grows at its own total return or the investment return setting, less its charges. Its yield is each owner’s dividend income, reinvested or paid out; reinvested income adds to the base cost. Sales belong to the scenario: each takes its share of the base cost, and each owner pays capital gains tax on their gains for the year, from their cash reserve. ISAs and Lifetime ISAs grow the same way, tax-free: no tax on the income and no gain on a sale. Payments into a Lifetime ISA are added under Contributions. Other investments come in Phase 5.

@@ -58,10 +58,12 @@ interface Props {
   extra?: ReactNode;
   /** Shown above Save, e.g. the person's figures in this case. */
   children?: ReactNode;
+  /** In a RecordPanel: the panel's Save submits the form (FAT-186). */
+  formId?: string;
 }
 
 /** Add or edit a person, in place in the People panel. Same rules as the database: a client needs DOB and sex; at most two clients. */
-export function PersonForm({ clientId, people, person, onSave, onDone, extra, children }: Props) {
+export function PersonForm({ clientId, people, person, onSave, onDone, extra, children, formId }: Props) {
   const [fields, setFields] = useState<Fields>(fromPerson(person));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
@@ -104,6 +106,7 @@ export function PersonForm({ clientId, people, person, onSave, onDone, extra, ch
       saving={saving}
       submitLabel={person ? 'Save changes' : 'Add person'}
       extra={extra}
+      formId={formId}
     >
       <div className="flex items-start gap-3 rounded-lg border border-line p-3">
         <Switch id="person-is-client" checked={fields.isClient} onCheckedChange={(v) => set('isClient', v)} {...invalid('person-is-client', errors.isClient)} />

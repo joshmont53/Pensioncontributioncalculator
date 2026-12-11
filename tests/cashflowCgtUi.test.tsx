@@ -7,7 +7,7 @@ import { fakeRepository, makeCase, makeClient, makePerson, makeProfile, makeProp
 import { renderCashFlow } from './cashflow/renderCashFlow';
 
 // FAT-91: capital gains tax in the chart, the year panel, the drill-down (income sources, tax card, surplus) and the
-// capital losses brought forward in Assets.
+// capital losses brought forward, on each client in People (FAT-186).
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
@@ -88,25 +88,30 @@ describe('the year drill-down', () => {
 });
 
 describe('capital losses brought forward', () => {
-  it('are entered per client in Assets', async () => {
+  const openOn = async (name: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: `Open ${name}` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Brought forward from before 2026/27' }));
+    return within(screen.getByRole('form', { name: 'Capital losses brought forward' }));
+  };
+
+  it('are entered per client in People', async () => {
     const fake = fakeRepository(data({ properties: [flat] }));
-    renderCashFlow(`${at}/assets`, fake);
-    const section = within(await screen.findByRole('region', { name: 'Capital gains' }));
-    expect(section.getByText('Ann none · Bob none')).toBeTruthy();
-    fireEvent.click(section.getByRole('button', { name: 'Edit capital losses brought forward' }));
-    fireEvent.change(screen.getByLabelText('Ann Smith (£)'), { target: { value: '12,000' } });
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Save' }));
+    renderCashFlow(`${at}/people`, fake);
+    const f = await openOn('Ann Smith');
+    expect(screen.getByText('Finance costs none · Capital losses none')).toBeTruthy();
+    fireEvent.change(f.getByLabelText('Ann Smith (£)'), { target: { value: '12,000' } });
+    fireEvent.click(f.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fake.db.profiles.find((p) => p.personId === ann.id)?.capitalLossesBf).toBe(12_000));
     expect(fake.db.profiles.find((p) => p.personId === bob.id)?.capitalLossesBf).toBe(0);
-    expect(await screen.findByText('Ann £12,000 · Bob none')).toBeTruthy();
+    expect(await screen.findByText('Finance costs none · Capital losses £12,000')).toBeTruthy();
   });
 
   it('refuses a negative figure', async () => {
     const fake = fakeRepository(data({ properties: [flat] }));
-    renderCashFlow(`${at}/assets`, fake);
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Capital gains' })).getByRole('button', { name: 'Edit capital losses brought forward' }));
-    fireEvent.change(screen.getByLabelText('Ann Smith (£)'), { target: { value: '-5' } });
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Save' }));
+    renderCashFlow(`${at}/people`, fake);
+    const f = await openOn('Ann Smith');
+    fireEvent.change(f.getByLabelText('Ann Smith (£)'), { target: { value: '-5' } });
+    fireEvent.click(f.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('The losses brought forward can’t be negative')).toBeTruthy();
   });
 });

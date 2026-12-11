@@ -169,11 +169,12 @@ describe('client page (the workspace)', () => {
     await loaded();
     fireEvent.click(await sidebar().findByRole('link', { name: /^People/ }));
     const page = within(await screen.findByRole('region', { name: 'People' }));
-    expect(page.getByRole('listitem', { name: 'Ann Smith' })).toBeTruthy();
-    expect(page.getByRole('listitem', { name: 'Bob Smith' })).toBeTruthy();
-    expect(page.getByText('Ann Smith is the civil partner of Bob Smith')).toBeTruthy();
+    expect(page.getByRole('button', { name: 'Open Bob Smith' })).toBeTruthy();
     expect(path()).toMatch(/\/people$/);
     expect(screen.queryByRole('dialog')).toBeNull();
+    // relationships are on each person's panel (FAT-186)
+    fireEvent.click(page.getByRole('button', { name: 'Open Ann Smith' }));
+    expect(within(screen.getByRole('dialog', { name: 'Ann Smith' })).getByText('Ann Smith is the civil partner of Bob Smith')).toBeTruthy();
   });
 
   it('stays on the client, with empty sections, when there is no case yet', async () => {
@@ -187,7 +188,7 @@ describe('client page (the workspace)', () => {
     const page = within(await screen.findByRole('region', { name: 'People' }));
     expect(path()).toBe(`${at}/people`);
     expect(page.getByText(/No people added yet/)).toBeTruthy();
-    expect(page.getByText('Add at least two people to record how they are related.')).toBeTruthy();
+    expect(page.getByRole('button', { name: 'Add person' })).toBeTruthy();
   });
 
   it('goes back to the client list from the top bar', async () => {
