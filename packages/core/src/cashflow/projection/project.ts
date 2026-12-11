@@ -73,6 +73,7 @@ import { UFPLS_PROTECTED_LUMP_SUM_LIMIT } from '../lumpSumAllowance/rules.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
 import { annuityInYear, annuityIsProjected, type AnnuityFacts } from '../annuity/income.js';
 import { dcGrowthRate, dcPotTotals, growDcPot, pensionAccessFrom, type DcPensionFacts, type DcPotParts, type PensionAccess } from '../dcPension/fund.js';
+import { investmentTransfersForYear, transferKind, transferOwnersOk, type InvestmentTransferFacts, type InvestmentTransferPlan, type InvestmentTransfersYear, type TransferPlanWrapper } from '../transfers/investmentTransfers.js';
 import { dcTransfersForYear, redirectedPot, transferChecks, type DcTransferFacts, type DcTransfersYear } from '../transfers/pensionTransfers.js';
 import { dcStepsForYear, isOccupationalPot, scheduleDcPlan, smallPotBlock, withdrawFromPot, type DcPlanFacts, type DcPlanSchedule, type DcWithdrawalYear } from '../dcPension/withdrawals.js';
 import {
@@ -1154,6 +1155,8 @@ function dcWithdrawalLines(
 }
 
 /** Projects a case under one scenario, year by year. */
+const SHARE_EPSILON = 0.000001; // not-config: an ownership share this small is none
+
 export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings: ProjectionSettings): Projection {
   const c = facts.caseRecord;
   if (scenario.caseId !== c.id) throw new Error('The scenario belongs to a different case');
@@ -1211,6 +1214,14 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   // the scenario's transfers between DC pensions (FAT-173): used in every scenario, the base included
   const dcPotFacts = new Map((choices.facts.dcPensions ?? []).map((d) => [d.id, d]));
   const transferFacts: DcTransferFacts[] = [];
+  const investmentTransferFacts: InvestmentTransferFacts[] = [];
+  /** An investment or cash account as a transfer sees it (FAT-174). */
+  function transferPlan(id: string): { name: string; wrapper: TransferPlanWrapper; owners: { personId: string; share: number }[] } | null {
+    const i = (choices.facts.investments ?? []).find((x) => x.id === id);
+    if (i) return { name: i.name, wrapper: i.wrapper, owners: i.owners };
+    const c = (choices.facts.cashAccounts ?? []).find((x) => x.id === id);
+    return c ? { name: c.name, wrapper: c.isCashIsa ? 'cash_isa' : 'cash', owners: c.owners } : null;
+  }
   for (const e of scenario.events ?? []) {
     if (!isTransfer(e.eventType)) continue;
     const r = eventParams(e);
@@ -1220,6 +1231,22 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     }
     const source = dcPotFacts.get(e.assetId);
     const target = dcPotFacts.get(e.targetAssetId);
+    // between investments, or a cash ISA and an ISA (FAT-174)
+    const s0 = transferPlan(e.assetId);
+    const t0 = transferPlan(e.targetAssetId);
+    if ((s0 || source) && (t0 || target) && !(source && target)) {
+      const params = r.params as TransferParams;
+      const kind = s0 && t0 ? transferKind(s0.wrapper, t0.wrapper, params.method) : null;
+      const name = s0?.name ?? source?.provider ?? 'a plan';
+      if (!kind || !s0 || !t0) {
+        warnings.push(`A transfer from ${name} isn’t used: these plans can’t be transferred between.`);
+      } else if (!transferOwnersOk(kind, s0.owners, t0.owners)) {
+        warnings.push(`The transfer from ${s0.name} to ${t0.name} isn’t used: the plans’ owners don’t allow it.`);
+      } else {
+        investmentTransferFacts.push({ id: e.id, sourceId: e.assetId, targetId: e.targetAssetId, year: e.triggerValue, sortOrder: e.sortOrder ?? 0, params });
+      }
+      continue;
+    }
     if (!source || !target) {
       warnings.push(`A transfer from ${source?.provider ?? 'a plan'} isn’t used: ${source ? 'its receiving plan' : 'the plan it’s from'} isn’t in this scenario.`);
       continue;
@@ -1690,6 +1717,69 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
     }
 
+    /** Each living client's Lifetime ISA payments this year (FAT-97): from their net income, at the end of the year. */
+    const lisaYears = new Map<string, LisaYear>();
+    const lisaS = lisaSettings(cfg);
+    for (const p of clients) {
+      if (p.lisaContributions.length === 0 || !isAlive(p, year)) continue;
+      const ly = lisaContributionsYear(p.lisaContributions, year, base, rates, ty.ages[p.person.id] ?? null, lisaS);
+      if (ly.payments.length === 0) continue;
+      lisaYears.set(p.person.id, { ...ly, payments: ly.payments.map((x) => ({ ...x, assetId: investmentAssetId(x.assetId) })) });
+      if (ly.warnings.length > 0) {
+        lines.push({ id: `${year}:note:${p.person.id}:lisa-not-paid-in`, category: 'note', personId: p.person.id, amount: ly.payments.reduce((t, x) => t + x.requested - x.paid, 0), label: 'Lifetime ISA payments not paid in', explanation: ly.warnings.join(' ') });
+        if (!lisaWarned.has(p.person.id)) {
+          lisaWarned.add(p.person.id);
+          warnings.push(`Some of ${fullName(p.person)}’s Lifetime ISA payments aren’t paid in from ${taxYearLabel(year)}: see that year’s notes.`);
+        }
+      }
+    }
+    // transfers between investments, and a cash ISA and an ISA (FAT-174), at the start of the year: each living client's ISA
+    // allowance less their Lifetime ISA payments is what a Bed and ISA can subscribe
+    const allowanceLeft = new Map<string, number>();
+    for (const p of clients) if (isAlive(p, year)) allowanceLeft.set(p.person.id, settingNumber(cfg, 'isa.annualLimit') - (lisaYears.get(p.person.id)?.paid ?? 0));
+    const ownersLiving = (owners: readonly { personId: string }[]) => owners.every((o) => { const q = clientsById.get(o.personId); return !!q && isAlive(q, year); });
+    const movablePlans: InvestmentTransferPlan[] = [
+      ...investments.filter((x) => ownersLiving(x.owners)).map((x): InvestmentTransferPlan => ({
+        // a Lifetime ISA that passed on a death is no longer one (FAT-97): it moves as an ISA
+        id: x.facts.id, assetId: x.assetId, label: x.facts.name, wrapper: x.facts.wrapper === 'lisa' && x.holder !== x.owners[0]?.personId ? 'isa' : x.facts.wrapper,
+        owners: x.owners.map((o) => ({ ...o })), value: x.value, cost: isTaxFreeWrapper(x.facts.wrapper) ? 0 : x.cost,
+      })),
+      ...cash.filter((x) => ownersLiving(x.owners)).map((x): InvestmentTransferPlan => ({
+        id: x.facts.id, assetId: x.assetId, label: x.facts.name, wrapper: x.facts.isCashIsa ? 'cash_isa' : 'cash', owners: x.owners.map((o) => ({ ...o })), value: x.balance, cost: 0,
+      })),
+    ];
+    const movablePlanIds = new Set(movablePlans.map((x) => x.id));
+    const investmentTransfersNow = investmentTransferFacts.filter((t) => {
+      if (t.year !== year || (movablePlanIds.has(t.sourceId) && movablePlanIds.has(t.targetId))) return true;
+      warnings.push(`A transfer from ${transferPlan(t.sourceId)?.name ?? 'a plan'} in ${taxYearLabel(year)} isn’t used: not every owner is a living client that year.`);
+      return false;
+    });
+    const invMoves: InvestmentTransfersYear = investmentTransfersForYear(year, investmentTransfersNow, movablePlans, {
+      allowanceLeft,
+      lisaCharge: (amount, personId) => lisaWithdrawalCharge(amount, { age: ty.ages[personId] ?? null, reason: 'other', dying: timeline.finalYear[personId] === year }, lisaS),
+      holderName: (personId) => { const q = clientsById.get(personId); return q ? fullName(q.person) : 'The client'; },
+    });
+    warnings.push(...invMoves.warnings);
+    const allFees = [...moves.fees, ...invMoves.fees];
+    for (const fee of invMoves.fees) if (fee.fromCash > 0) feesFromCash.set(fee.personId, (feesFromCash.get(fee.personId) ?? 0) + fee.fromCash);
+    for (const [personId, used] of invMoves.isaUsed) {
+      const lisaPaid = lisaYears.get(personId)?.paid ?? 0;
+      lines.push({
+        id: `${year}:note:${personId}:isa-allowance`, category: 'note', personId, amount: used + lisaPaid, label: 'ISA allowance',
+        explanation: `${formatMoney(used + lisaPaid)} of the ${formatMoney(settingNumber(cfg, 'isa.annualLimit'))} ISA allowance used: ${[lisaPaid > 0 ? `${formatMoney(lisaPaid)} by Lifetime ISA payments` : '', `${formatMoney(used)} by Bed and ISA`].filter(Boolean).join(' and ')}.`,
+      });
+    }
+    for (const [planId, entries] of invMoves.entries) {
+      for (const e of entries) {
+        if (e.direction !== 'out' || e.kind !== 'bed_and_isa' || !e.ownerId || (investments.find((x) => x.facts.id === planId)?.owners.length ?? 0) < 2) continue;
+        const owner = clientsById.get(e.ownerId);
+        lines.push({
+          id: `${year}:note:${e.ownerId}:bed-and-isa-share:${e.eventId}`, category: 'note', personId: e.ownerId, amount: e.gross, label: 'Bed and ISA from a joint account',
+          explanation: `Only ${owner ? fullName(owner.person) : 'the ISA owner'}’s share of ${transferPlan(planId)?.name ?? 'the account'} is sold: the ISA is theirs alone.`,
+        });
+      }
+    }
+
     // cash accounts: a year's interest on the balance at 6 April, which stays in the account; each owner's share is their savings income
     const savingsIncome = new Map<string, SavingsIncome>();
     const cashYears: AssetYear[] = [];
@@ -1697,7 +1787,11 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const f = acct.facts;
       const rate = cashInterestRate(f, year, rates);
       const source = f.interestRate == null ? 'the cash interest setting' : 'the account’s own rate';
-      const { interest, shares } = cashInterest(acct.balance, rate, acct.owners);
+      // this year's transfers (FAT-174) go first; money out of the market earns nothing
+      const opening = acct.balance;
+      const tf = invMoves.flows.get(f.id);
+      if (tf) acct.balance = acct.balance - tf.outValue + tf.inValue;
+      const { interest, shares } = cashInterest(Math.max(0, acct.balance - (tf?.outOfMarket ?? 0)), rate, acct.owners);
       const joint = acct.owners.length > 1;
       for (const sh of shares) {
         const owner = clientsById.get(sh.personId);
@@ -1716,9 +1810,12 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
       const label = f.name;
       cashYears.push({
-        assetId: acct.assetId, liquid: true, opening: acct.balance, growth: interest, charges: 0, contributions: 0, withdrawals: 0, transfersIn: 0, transfersOut: 0,
+        assetId: acct.assetId, liquid: true, opening, growth: interest, charges: 0, contributions: 0, withdrawals: 0, transfersIn: tf?.inValue ?? 0, transfersOut: tf?.outValue ?? 0,
         closing: acct.balance + interest, personId: joint ? undefined : acct.owners[0]?.personId, label,
-        cashAccount: { cashAccountId: f.id, accountType: f.accountType, isCashIsa: f.isCashIsa, interestRate: rate, rateSource: f.interestRate == null ? 'setting' : 'own', owners: acct.owners.map((o) => ({ ...o })) },
+        cashAccount: {
+          cashAccountId: f.id, accountType: f.accountType, isCashIsa: f.isCashIsa, interestRate: rate, rateSource: f.interestRate == null ? 'setting' : 'own', owners: acct.owners.map((o) => ({ ...o })),
+          ...(invMoves.entries.has(f.id) ? { transfers: invMoves.entries.get(f.id) } : {}),
+        },
       });
       if (year === base) {
         lines.push({
@@ -1735,11 +1832,11 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     // investments (FAT-89): sales at the start of the year, then income and growth on what's left
     const investmentYears: AssetYear[] = [];
     /** Each owner's sale proceeds this year, into their cash reserve. */
-    const saleProceeds = new Map<string, number>();
+    const saleProceeds = new Map<string, number>(invMoves.toCash);
     /** Each owner's investment income that stays in the accounts (reinvested). */
     const reinvestedIncome = new Map<string, number>();
     /** Each owner's share of this year's sales, with the gains (taxed from FAT-91). */
-    const capitalGains = new Map<string, CapitalGainYear[]>();
+    const capitalGains = new Map<string, CapitalGainYear[]>([...invMoves.gains].map(([k, v]) => [k, [...v]]));
     /** Each owner's share of this year's ISA sales (FAT-167): tax-free, no gain; a Lifetime ISA's with any charge (FAT-97). */
     const isaSales = new Map<string, IsaSaleShare[]>();
     /** Each person's Lifetime ISA withdrawal charges this year (FAT-97), paid from their cash reserve. */
@@ -1748,24 +1845,18 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const ventureSubs = new Map<string, VentureSubscriptionYear[]>();
     const ventureWithdrawn = new Map<string, number>();
     const ventureSales = new Map<string, VentureSaleYear[]>();
-    /** Each living client's Lifetime ISA payments this year (FAT-97): from their net income, at the end of the year. */
-    const lisaYears = new Map<string, LisaYear>();
-    const lisaS = lisaSettings(cfg);
-    for (const p of clients) {
-      if (p.lisaContributions.length === 0 || !isAlive(p, year)) continue;
-      const ly = lisaContributionsYear(p.lisaContributions, year, base, rates, ty.ages[p.person.id] ?? null, lisaS);
-      if (ly.payments.length === 0) continue;
-      lisaYears.set(p.person.id, { ...ly, payments: ly.payments.map((x) => ({ ...x, assetId: investmentAssetId(x.assetId) })) });
-      if (ly.warnings.length > 0) {
-        lines.push({ id: `${year}:note:${p.person.id}:lisa-not-paid-in`, category: 'note', personId: p.person.id, amount: ly.payments.reduce((t, x) => t + x.requested - x.paid, 0), label: 'Lifetime ISA payments not paid in', explanation: ly.warnings.join(' ') });
-        if (!lisaWarned.has(p.person.id)) {
-          lisaWarned.add(p.person.id);
-          warnings.push(`Some of ${fullName(p.person)}’s Lifetime ISA payments aren’t paid in from ${taxYearLabel(year)}: see that year’s notes.`);
-        }
-      }
-    }
     for (const inv of investments) {
       const f = inv.facts;
+      // this year's transfers (FAT-174) go first, before the sales: the value and base cost moved, and after a Bed and
+      // ISA from a joint account, the owners' new shares
+      const openingValue = inv.value;
+      const tf = invMoves.flows.get(f.id);
+      if (tf) {
+        inv.value += tf.inValue - tf.outValue;
+        inv.cost = (inv.cost ?? 0) + tf.inCost - tf.outCost;
+      }
+      const reshared = invMoves.owners.get(f.id);
+      if (reshared) inv.owners = reshared.filter((o) => o.share > SHARE_EPSILON);
       const living = (personId: string) => { const q = clientsById.get(personId); return !!q && isAlive(q, year); };
       const rate = investmentGrowthRate(f, year, rates);
       const charge = f.annualCharge ?? 0;
@@ -1813,7 +1904,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         });
         r = { ...after, opening: inv.value, openingCost, sales };
       } else {
-        r = investmentYear({ value: inv.value, cost: inv.cost }, due, { growth: rate, charge, yield: f.yieldRate }, reinvest ? 0 : livingShare);
+        r = investmentYear({ value: inv.value, cost: inv.cost }, due, { growth: rate, charge, yield: f.yieldRate }, reinvest ? 0 : livingShare, tf?.outOfMarket ?? 0);
       }
       /** Each venture sale's relief withdrawn and whether its gain is exempt, for the year record. */
       const ventureSaleInfo = new Map<string, { withdrawn: number; exempt: boolean }>();
@@ -1981,7 +2072,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         });
       }
       investmentYears.push({
-        assetId: inv.assetId, liquid: true, opening: r.opening, growth: r.growth, charges: r.charges, contributions: paidIn + bonus + subscribed, withdrawals: r.paidOut, transfersIn: 0, transfersOut: sold,
+        assetId: inv.assetId, liquid: true, opening: openingValue, growth: r.growth, charges: r.charges, contributions: paidIn + bonus + subscribed, withdrawals: r.paidOut,
+        transfersIn: tf?.inValue ?? 0, transfersOut: sold + (tf?.outValue ?? 0),
         closing: r.closing + paidIn + bonus, personId: joint ? undefined : inv.owners[0]?.personId, label: f.name,
         investment: {
           investmentId: f.id, wrapper: f.wrapper, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', chargeRate: charge, yieldRate: f.yieldRate,
@@ -1990,6 +2082,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           sales: isa ? r.sales.map((x) => ({ ...x, cost: 0, gain: 0, ...(lisa ? { charge: saleCharges.get(x.saleId) ?? 0 } : {}) }))
             : venture ? r.sales.map((x) => ({ ...x, ...(ventureSaleInfo.get(x.saleId) ?? { withdrawn: 0, exempt: false }) })) : r.sales,
           income: r.income, paidOut: r.paidOut, reinvested: r.reinvested, paidIn, bonus, ...(venture ? { subscribed } : {}), owners: inv.owners.map((o) => ({ ...o })),
+          ...(invMoves.entries.has(f.id) ? { transfers: invMoves.entries.get(f.id) } : {}),
         },
       });
     }
@@ -2446,6 +2539,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       // adviser fees on transfers paid from cash (FAT-173)
       const fees = feesFromCash.get(p.person.id) ?? 0;
       if (fees > 0) py.adviserFeesFromCash = fees;
+      const isaSubscribed = invMoves.isaUsed.get(p.person.id) ?? 0;
+      if (isaSubscribed > 0) py.isaSubscriptions = isaSubscribed;
       const net = py.netIncome + inflow - kept - outgoings - fees - paid - cgt - lisaPaid - lisaCharge - subscribed;
       const contributions = Math.max(0, net);
       const withdrawals = Math.min(opening + proceeds, Math.max(0, -net));
@@ -2732,10 +2827,11 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         capitalGainsTax: sum(people, (p) => p.capitalGainsTax ?? 0),
         lisaWithdrawalCharge: sum(people, (p) => p.lisaWithdrawalCharge ?? 0),
         ventureSubscriptions: sum(people, (p) => (p.ventureSubscriptions ?? []).reduce((t, x) => t + x.amount, 0)),
-        outgoings: sum([...giftAidByPerson.values()], (g) => g.paid) + sum(moves.fees, (x) => x.fromCash),
-        transferCharges: sum(moves.fees, (x) => x.exitCharge),
-        adviserFees: sum(moves.fees, (x) => x.fromTransfer),
-        adviserFeesFromCash: sum(moves.fees, (x) => x.fromCash),
+        outgoings: sum([...giftAidByPerson.values()], (g) => g.paid) + sum(allFees, (x) => x.fromCash),
+        // exit charges, and Lifetime ISA charges taken from investment transfers (FAT-174)
+        transferCharges: sum(allFees, (x) => x.exitCharge) + invMoves.lisaCharges,
+        adviserFees: sum(allFees, (x) => x.fromTransfer),
+        adviserFeesFromCash: sum(allFees, (x) => x.fromCash),
         assetContributions: sum(assets, (a) => a.contributions),
         // employer and relief at source top-ups (FAT-82) and the Lifetime ISA bonus (FAT-97)
         externalContributions: sum([...contributionsByPerson.values()], (c) => c.fromOthers) + sum([...lisaYears.values()], (l) => l.bonus),

@@ -1,3 +1,4 @@
+import type { InvestmentTransferYear } from '../transfers/investmentTransfers.js';
 import type { StudentLoanBalanceYear } from '../studentLoans/balance.js';
 import type { VentureReliefYear, VentureScheme } from '../investments/ventureCapital.js';
 import type { MpaaStatus } from '../dcPension/mpaa.js';
@@ -65,6 +66,8 @@ export interface PersonYear {
   ventureSubscriptions?: VentureSubscriptionYear[];
   /** Adviser fees on this year's transfers paid from their cash reserve (FAT-173), not from the money moved. */
   adviserFeesFromCash?: number;
+  /** Their Bed and ISA subscriptions this year (FAT-174), part of their ISA allowance. */
+  isaSubscriptions?: number;
   /**
    * Gifts, inheritances and protection payouts received this year (FAT-99): capital, not income, so they're kept out of
    * `grossIncome` and tax, and paid into their cash reserve.
@@ -273,6 +276,8 @@ export interface BondAssetDetail {
 
 export interface InvestmentAssetDetail {
   investmentId: string;
+  /** This year's transfers to and from other investments and cash ISAs (FAT-174), in order. */
+  transfers?: InvestmentTransferYear[];
   wrapper: InvestmentWrapper;
   /** The growth rate (a total return) used this year, and where it came from; the charge and yield. */
   growthRate: number;
@@ -312,6 +317,8 @@ export interface PropertyAssetDetail {
 
 export interface CashAccountAssetDetail {
   cashAccountId: string;
+  /** This year's transfers to and from investments (a cash ISA's, FAT-174), in order. */
+  transfers?: InvestmentTransferYear[];
   accountType: CashAccountType;
   isCashIsa: boolean;
   /** The interest rate used this year, and where it came from. */

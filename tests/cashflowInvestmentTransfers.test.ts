@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cashAccountAssetId, cashReserveId, checkInvariants, formatViolations, investmentAssetId, project,
+  type CashAccountFacts, type CaseFacts, type ContributionFacts, type InvestmentFacts, type ProjectIncome, type ProjectPerson, type Projection, type ScenarioChoice,
   ScenarioEventSaveSchema, investmentTransfersForYear, transferKind, transferOwnersOk,
   type InvestmentTransferFacts, type InvestmentTransferPlan, type TransferParams, type TransferPlanWrapper,
 } from '@calc/core/cashflow';
@@ -164,5 +166,116 @@ describe('a year’s investment transfers', () => {
     const cash = [...r.toCash.values()].reduce((t, v) => t + v, 0);
     const fees = r.fees.reduce((t, f) => t + f.exitCharge + f.fromTransfer, 0);
     expect(sum('outValue')).toBeCloseTo(sum('inValue') + cash + fees + r.lisaCharges, 6);
+  });
+});
+
+// In the projection (FAT-174 Task 3)
+
+const CASE = '00000000-0000-4000-8000-0000000000c1';
+const person = (id: string, firstName: string, dateOfBirth: string): ProjectPerson => ({
+  id, firstName, lastName: 'Smith', dateOfBirth, sex: 'female', taxResidency: 'ruk', isClient: true, dateOfDeath: null, archivedAt: null,
+});
+const salary = (personId: string, amount: number): ProjectIncome => ({
+  id: `salary-${personId}`, personId, incomeType: 'employment', description: null, amount, frequency: 'annual', startTaxYear: null, endTaxYear: null,
+  escalationType: 'none', escalationRate: null, employment: { bonusAmount: 0 }, selfEmployment: null,
+});
+const inv = (id: string, wrapper: InvestmentFacts['wrapper'], value: number, baseCost: number | null = null, over: Partial<InvestmentFacts> = {}): InvestmentFacts => ({
+  id, name: id, wrapper, value, valueAsAt: '2026-06-01', growthRate: 0, annualCharge: null, baseCost: baseCost ?? (wrapper === 'gia' ? value : null), yieldRate: 0,
+  incomeTreatment: 'reinvest', owners: [{ personId: 'p1', share: 1 }], ...over,
+} as InvestmentFacts);
+const cashIsa = (id: string, balance: number): CashAccountFacts => ({
+  id, name: id, accountType: 'easy_access', balance, valueAsAt: '2026-06-01', interestRate: 0.04, isCashIsa: true, owners: [{ personId: 'p1', share: 1 }],
+});
+const caseFacts = (people: ProjectPerson[], over: Partial<CaseFacts>): CaseFacts => ({
+  caseRecord: { id: CASE, startTaxYear: 2026, valuationDate: '2026-06-01' }, people,
+  profiles: people.map((x) => ({ personId: x.id, ageAtDeath: 90 })), incomes: [], ...over,
+});
+let seq = 0;
+const xfer = (from: string, to: string, year: number, params: Record<string, unknown>): ScenarioChoice => ({
+  id: `x${++seq}`, eventType: 'transfer', statePensionId: null, dbPensionId: null, assetId: from, targetAssetId: to, triggerKind: 'tax_year', triggerValue: year, sortOrder: seq, params,
+});
+const runP = (f: CaseFacts, events: ScenarioChoice[]): Projection => {
+  const p = project(f, { id: '00000000-0000-4000-8000-0000000000d2', caseId: CASE, isBase: false, events }, { overrides: [] });
+  const v = checkInvariants(p);
+  if (v.length) throw new Error(formatViolations(v));
+  return p;
+};
+const yr = (p: Projection, year: number) => p.years.find((x) => x.year === year)!;
+const asset = (p: Projection, year: number, id: string) => yr(p, year).assets.find((a) => a.assetId === investmentAssetId(id))!;
+const who = (p: Projection, year: number, pid = 'p1') => yr(p, year).people.find((x) => x.personId === pid)!;
+const ann75 = person('p1', 'Ann', '1975-04-06');
+
+describe('investment transfers in the projection', () => {
+  it('a Bed and ISA in 2026', () => {
+    const p = runP(caseFacts([ann75], { incomes: [salary('p1', 30_000)], investments: [inv('gia', 'gia', 50_000, 30_000), inv('isa', 'isa', 0)] }), [xfer('gia', 'isa', 2026, { amount: 20_000 })]);
+    expect(asset(p, 2026, 'gia').closing).toBeCloseTo(30_000, 6);
+    expect(asset(p, 2026, 'gia').investment!.closingCost).toBeCloseTo(18_000, 6);
+    expect(asset(p, 2026, 'isa').closing).toBeCloseTo(20_000, 6);
+    expect((who(p, 2026).capitalGains ?? []).reduce((t, g) => t + g.gain, 0)).toBeCloseTo(8_000, 6);
+    expect(who(p, 2026).capitalGainsTax).toBeCloseTo(900, 6);
+    expect(yr(p, 2026).lines.find((l) => l.id === '2026:note:p1:isa-allowance')?.explanation).toBe('£20,000.00 of the £20,000.00 ISA allowance used: £20,000.00 by Bed and ISA.');
+  });
+
+  it('Lifetime ISA payments use the allowance first', () => {
+    const young = person('p1', 'Ann', '1990-04-06');
+    const pay: ContributionFacts = {
+      id: 'c1', personId: 'p1', assetId: 'lisa', employmentIncomeId: null, method: 'personal_no_relief', employeeBasis: 'amount', employeeValue: 4_000,
+      employeeAmountIsNet: false, employerBasis: null, employerValue: null, frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'none', escalationRate: null,
+    } as ContributionFacts;
+    const p = runP(caseFacts([young], {
+      incomes: [salary('p1', 30_000)], contributions: [pay], investments: [inv('gia', 'gia', 50_000, 50_000), inv('isa', 'isa', 0), inv('lisa', 'lisa', 0)],
+    }), [xfer('gia', 'isa', 2026, { amount: 20_000 })]);
+    expect(asset(p, 2026, 'isa').closing).toBeCloseTo(16_000, 6);
+    expect(yr(p, 2026).assets.find((a) => a.assetId === cashReserveId('p1'))!.transfersIn).toBeCloseTo(4_000, 6);
+    expect(p.warnings.some((w) => w.includes('subscribes £16,000.00, what’s left of the ISA allowance'))).toBe(true);
+  });
+
+  it('a cash ISA to an ISA', () => {
+    const p = runP(caseFacts([ann75], { cashAccounts: [cashIsa('cash', 10_000)], investments: [inv('isa', 'isa', 0)] }), [xfer('cash', 'isa', 2026, { amount: 4_000 })]);
+    const c = yr(p, 2026).assets.find((a) => a.assetId === cashAccountAssetId('cash'))!;
+    expect(c.growth).toBeCloseTo(6_000 * 0.04, 6);
+    expect(c.closing).toBeCloseTo(6_000 * 1.04, 6);
+    expect(c.cashAccount!.transfers?.[0]).toMatchObject({ direction: 'out', gross: 4_000 });
+    expect(asset(p, 2026, 'isa').closing).toBeCloseTo(4_000, 6);
+  });
+
+  it('a Lifetime ISA at the charge-free age moves free; younger, it pays the charge', () => {
+    const at60 = runP(caseFacts([person('p1', 'Ann', '1966-04-06')], { investments: [inv('lisa', 'lisa', 8_000), inv('isa', 'isa', 0)] }), [xfer('lisa', 'isa', 2026, { amount: 'all' })]);
+    expect(asset(at60, 2026, 'isa').closing).toBeCloseTo(8_000, 6);
+    expect(yr(at60, 2026).household.transferCharges).toBe(0);
+    const at46 = runP(caseFacts([person('p1', 'Ann', '1980-04-06')], { investments: [inv('lisa', 'lisa', 8_000), inv('isa', 'isa', 0)] }), [xfer('lisa', 'isa', 2026, { amount: 'all' })]);
+    expect(asset(at46, 2026, 'isa').closing).toBeCloseTo(6_000, 6);
+    expect(yr(at46, 2026).household.transferCharges).toBeCloseTo(2_000, 6);
+  });
+
+  it('an adviser fee from cash on a joint GIA is shared', () => {
+    const bob = { ...person('p2', 'Bob', '1974-04-06'), sex: 'male' as const };
+    const joint = [{ personId: 'p1', share: 0.5 }, { personId: 'p2', share: 0.5 }];
+    const p = runP(caseFacts([ann75, bob], { investments: [inv('a', 'gia', 50_000, 30_000, { owners: joint }), inv('b', 'gia', 0, 0, { owners: joint })] }),
+      [xfer('a', 'b', 2026, { amount: 'all', adviserFee: { basis: 'amount', value: 1_000 }, feeFrom: 'cash' })]);
+    expect(who(p, 2026, 'p1').adviserFeesFromCash).toBe(500);
+    expect(who(p, 2026, 'p2').adviserFeesFromCash).toBe(500);
+    expect(asset(p, 2026, 'b').closing).toBeCloseTo(50_000, 6);
+  });
+
+  it('a plan part-owned by someone who isn’t a client isn’t transferred', () => {
+    const carol = { ...person('p3', 'Carol', '1990-04-06'), isClient: false };
+    const withCarol = [{ personId: 'p1', share: 0.5 }, { personId: 'p3', share: 0.5 }];
+    const p = runP(caseFacts([ann75, carol], { investments: [inv('gia', 'gia', 50_000, 50_000, { owners: withCarol }), inv('g2', 'gia', 0, 0, { owners: withCarol })] }),
+      [xfer('gia', 'g2', 2026, { amount: 1_000 })]);
+    expect(p.warnings).toContain('A transfer from gia in 2026/27 isn’t used: not every owner is a living client that year.');
+    expect(asset(p, 2026, 'g2').closing).toBe(0);
+  });
+
+  it('after a death the plans pass on, and their transfers carry on, as sales do', () => {
+    const bob = { ...person('p2', 'Bob', '1974-04-06'), sex: 'male' as const };
+    const p = runP(caseFacts([ann75, bob], { profiles: [{ personId: 'p1', ageAtDeath: 52 }, { personId: 'p2', ageAtDeath: 90 }], investments: [inv('a', 'isa', 50_000), inv('b', 'isa', 0)] }),
+      [xfer('a', 'b', 2028, { amount: 1_000 })]);
+    expect(asset(p, 2028, 'b').closing).toBeCloseTo(1_000, 6);
+  });
+
+  it('VCT, EIS and SEIS can’t be transferred', () => {
+    const p = runP(caseFacts([ann75], { investments: [inv('vct', 'vct', 10_000, 10_000), inv('gia', 'gia', 0)] }), [xfer('vct', 'gia', 2026, { amount: 'all' })]);
+    expect(p.warnings).toContain('A transfer from vct isn’t used: these plans can’t be transferred between.');
   });
 });
