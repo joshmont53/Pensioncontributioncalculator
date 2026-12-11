@@ -212,7 +212,7 @@ describe('rental income', () => {
     const fake = fakeRepository(data({ properties: [house] }));
     renderCashFlow(`${at}/income`, fake);
     fireEvent.click(within(await incomeSection()).getByRole('button', { name: 'Add income' }));
-    set('Type of income', 'rental');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rental income' })); // a type tile (FAT-186)
     expect(screen.queryByLabelText('Received by')).toBeNull();
     expect((screen.getByLabelText('How often') as HTMLSelectElement).value).toBe('monthly');
     expect((screen.getByLabelText('How it increases') as HTMLSelectElement).value).toBe('rental');
@@ -223,13 +223,13 @@ describe('rental income', () => {
     set('Amount (£)', '1,000');
     set('Void months a year (optional)', '1');
     set('Expenses a year (£, optional)', '2,000');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add income' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fake.db.incomes).toHaveLength(1));
     expect(fake.db.incomes[0]).toMatchObject({
       personId: null, incomeType: 'rental', amount: 1_000, frequency: 'monthly', escalationType: 'rental',
       rental: { propertyAssetId: house.id, voidMonths: 1, annualExpenses: 2_000 },
     });
-    const row = await within(await incomeSection()).findByRole('listitem', { name: /Mill Lane rent/ });
+    const row = await within(await incomeSection()).findByRole('button', { name: /^Open Mill Lane rent/ });
     expect(row.textContent).toContain('From 14 Mill Lane · 1 void month a year · £2,000 expenses a year');
   });
 
@@ -237,9 +237,9 @@ describe('rental income', () => {
     const fake = fakeRepository(data({ properties: [joint(), makeProperty(model, bob.id, { name: 'Flat 2' })] }));
     renderCashFlow(`${at}/income`, fake);
     fireEvent.click(within(await incomeSection()).getByRole('button', { name: 'Add income' }));
-    set('Type of income', 'rental');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rental income' })); // a type tile (FAT-186)
     set('Amount (£)', '900');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add income' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
     expect(await within(form()).findByText('Choose the property')).toBeTruthy();
     expect(fake.db.incomes).toHaveLength(0);
   });
@@ -249,7 +249,7 @@ describe('rental income', () => {
     const fake = fakeRepository(data({ properties: [house] }));
     renderCashFlow(`${at}/income`, fake);
     fireEvent.click(within(await incomeSection()).getByRole('button', { name: 'Add income' }));
-    set('Type of income', 'rental');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rental income' })); // a type tile (FAT-186)
     set('Rent given as', 'yield');
     expect(screen.queryByLabelText('Amount (£)')).toBeNull();
     expect(screen.queryByLabelText('How often')).toBeNull();
@@ -258,22 +258,22 @@ describe('rental income', () => {
     // £250,000 × 5%
     expect(screen.getByText(/^£12,500 a year on 14 Mill Lane’s £250,000 value/)).toBeTruthy();
     set('Gross yield (% a year)', '');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add income' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
     expect(await within(form()).findByText('Enter the yield')).toBeTruthy();
     set('Gross yield (% a year)', '5');
     set('Description (optional)', 'Mill Lane rent');
     set('Expenses a year (£, optional)', '1,500');
     set('How the expenses increase', 'cpi');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add income' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fake.db.incomes).toHaveLength(1));
     expect(fake.db.incomes[0]).toMatchObject({ amount: 0, frequency: 'annual', escalationType: 'cpi', rental: { propertyAssetId: house.id, grossYield: 0.05, annualExpenses: 1_500 } });
-    const row = await within(await incomeSection()).findByRole('listitem', { name: /Mill Lane rent/ });
+    const row = await within(await incomeSection()).findByRole('button', { name: /^Open Mill Lane rent/ });
     expect(row.textContent).toContain('5% gross yield on the property’s value');
     expect(row.textContent).toContain('rises with the property’s value');
     expect(row.textContent).toContain('£1,500 expenses a year, rises with CPI');
 
     // editing shows the yield back
-    fireEvent.click(within(row).getByRole('button'));
+    fireEvent.click(row);
     expect((screen.getByLabelText('Rent given as') as HTMLSelectElement).value).toBe('yield');
     expect((screen.getByLabelText('Gross yield (% a year)') as HTMLInputElement).value).toBe('5');
   });
@@ -283,26 +283,27 @@ describe('rental income', () => {
     const fake = fakeRepository(data({ properties: [joint(), home] }));
     renderCashFlow(`${at}/income`, fake);
     fireEvent.click(within(await incomeSection()).getByRole('button', { name: 'Add income' }));
-    set('Type of income', 'rental');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rental income' })); // a type tile (FAT-186)
     set('Property', fake.db.properties[0].id);
     expect(screen.queryByLabelText('Room in my home (a lodger)')).toBeNull();
     set('Property', home.id);
     fireEvent.click(screen.getByLabelText('Room in my home (a lodger)'));
     set('Description (optional)', 'Lodger');
     set('Amount (£)', '650');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add income' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fake.db.incomes).toHaveLength(1));
     expect(fake.db.incomes[0].rental).toMatchObject({ propertyAssetId: home.id, rentARoom: true });
-    const row = await within(await incomeSection()).findByRole('listitem', { name: /Lodger/ });
+    const row = await within(await incomeSection()).findByRole('button', { name: /^Open Lodger/ });
     expect(row.textContent).toContain('a room in the owners’ home (rent-a-room)');
   });
 
   it('only rent can rise with rental growth', async () => {
     renderCashFlow(`${at}/income`, data({ properties: [joint()] }));
     fireEvent.click(within(await incomeSection()).getByRole('button', { name: 'Add income' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Employment' }));
     const ways = () => [...(screen.getByLabelText('How it increases') as HTMLSelectElement).options].map((o) => o.value);
     expect(ways()).not.toContain('rental');
-    set('Type of income', 'rental');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Rental income' })); // a type tile (FAT-186)
     expect(ways()).toContain('rental');
   });
 });

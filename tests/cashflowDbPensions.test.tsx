@@ -146,9 +146,9 @@ describe('under Income', () => {
   it('shows each scheme as a row from Pensions, which opens the record', async () => {
     const d = makeDbPension(model, ann.id, { schemeName: 'Acme' });
     renderCashFlow(`${at}/income`, data({ dbPensions: [d] }));
-    const row = await screen.findByRole('listitem', { name: 'Acme, Ann Smith' });
+    const row = await screen.findByRole('button', { name: 'Open Acme, Ann Smith, in Pensions' }); // FAT-186: the row is the button
     expect(row.textContent).toContain('From 2035/36 · £10,000 a year at 65');
-    fireEvent.click(within(row).getByRole('button', { name: 'Open Acme, Ann Smith, in Pensions' }));
+    fireEvent.click(row);
     await waitFor(() => expect(screen.getByTestId('path').textContent).toBe(`${at}/pensions`));
     expect(screen.getByTestId('search').textContent).toBe(`?pension=${d.id}`);
     expect(await screen.findByRole('form', { name: 'Edit Acme, Ann Smith' })).toBeTruthy();

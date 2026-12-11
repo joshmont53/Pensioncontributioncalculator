@@ -1,6 +1,7 @@
 import type {
   CaseStatus, Certainty, EscalationType, Frequency, HouseholdRole, IncomeType, RelationshipType, Sex, TaxResidency,
 } from '@calc/core/cashflow';
+import type { TypeTile } from '../kit/TypeTiles';
 
 // Display text for stored codes (cash flow screens).
 
@@ -66,6 +67,20 @@ export const INCOME_TYPE_LABELS: Record<IncomeType, string> = {
   inheritance_received: 'Inheritance received',
   protection_payout: 'Protection payout',
 };
+
+/** "What are you adding?" on the Income page (FAT-186, board FactIncome), in the board's groups and order. */
+export const INCOME_TYPE_TILES: TypeTile<IncomeType>[] = [
+  { value: 'employment', label: 'Employment', group: 'Earnings' },
+  { value: 'self_employment', label: 'Self-employment', group: 'Earnings' },
+  { value: 'partnership', label: 'Partnership', group: 'Earnings' },
+  { value: 'company_dividend', label: 'Dividends from my company', group: 'Investment and property' },
+  { value: 'rental', label: 'Rental income', group: 'Investment and property' },
+  { value: 'other_taxable', label: 'Other taxable income', group: 'Other' },
+  { value: 'other_tax_free', label: 'Other tax-free income', group: 'Other' },
+  { value: 'gift_received', label: 'Gift received', group: 'Money received' },
+  { value: 'inheritance_received', label: 'Inheritance', group: 'Money received' },
+  { value: 'protection_payout', label: 'Protection payout', group: 'Money received' },
+];
 
 /** Help under the amount, by type. */
 export const INCOME_TYPE_NOTES: Partial<Record<IncomeType, string>> = {

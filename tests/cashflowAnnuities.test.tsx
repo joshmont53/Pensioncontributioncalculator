@@ -135,9 +135,9 @@ describe('under Income', () => {
   it('shows each annuity as a row from Pensions, which opens the record', async () => {
     const a = makeAnnuity(model, ann.id);
     renderCashFlow(`${at}/income`, data({ annuities: [a] }));
-    const row = await screen.findByRole('listitem', { name: 'Acme Life annuity, Ann Smith' });
+    const row = await screen.findByRole('button', { name: 'Open Acme Life annuity, Ann Smith, in Pensions' }); // FAT-186: the row is the button
     expect(row.textContent).toContain('Being paid · £6,000 a year (1 June 2026) · level · for life');
-    fireEvent.click(within(row).getByRole('button', { name: 'Open Acme Life annuity, Ann Smith, in Pensions' }));
+    fireEvent.click(row);
     await waitFor(() => expect(screen.getByTestId('path').textContent).toBe(`${at}/pensions`));
     expect(screen.getByTestId('search').textContent).toBe(`?pension=${a.id}`);
     expect(await screen.findByRole('form', { name: 'Edit Acme Life annuity, Ann Smith' })).toBeTruthy();

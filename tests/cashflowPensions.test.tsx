@@ -157,9 +157,9 @@ describe('under Income', () => {
   it('shows each State Pension as a row from Pensions, which opens the record', async () => {
     const sp = makeStatePension(model, ann.id, { qualifyingYears: 35, qualifyingYearsAsAt: '2026-06-01' });
     renderCashFlow(`${at}/income`, data({ statePensions: [sp] }));
-    const row = await screen.findByRole('listitem', { name: 'State Pension, Ann Smith' });
+    const row = await screen.findByRole('button', { name: 'Open State Pension, Ann Smith, in Pensions' }); // FAT-186: the row is the button
     expect(row.textContent).toContain('From 2028/29 · 35 qualifying years to 1 June 2026');
-    fireEvent.click(within(row).getByRole('button', { name: 'Open State Pension, Ann Smith, in Pensions' }));
+    fireEvent.click(row);
     await waitFor(() => expect(screen.getByTestId('path').textContent).toBe(`${at}/pensions`));
     expect(screen.getByTestId('search').textContent).toBe(`?pension=${sp.id}`);
     expect(await screen.findByRole('form', { name: 'Edit State Pension, Ann Smith' })).toBeTruthy();

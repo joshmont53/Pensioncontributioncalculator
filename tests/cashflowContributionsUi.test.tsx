@@ -133,10 +133,10 @@ describe('under each pot in Pensions', () => {
     const fake = fakeRepository(data({ contributions: [c] }));
     renderCashFlow(`${at}/income`, fake);
     const income = () => screen.findByRole('region', { name: 'Income' });
-    fireEvent.click(within(await income()).getByRole('button', { name: 'Edit NHS, Ann Smith' }));
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Delete NHS, Ann Smith' }));
+    fireEvent.click(within(await income()).getByRole('button', { name: 'Open NHS, Ann Smith' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete income' }));
-    expect(await within(await income()).findByText(/This employment has pension contributions paid through it/)).toBeTruthy();
+    expect(await within(screen.getByRole('dialog')).findByText(/This employment has pension contributions paid through it/)).toBeTruthy(); // in the panel (FAT-186)
     expect(fake.db.incomes).toHaveLength(1);
   });
 });

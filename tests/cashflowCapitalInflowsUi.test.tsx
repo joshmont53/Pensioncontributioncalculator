@@ -100,9 +100,8 @@ describe('the income form', () => {
   it('offers a protection payout, with its hint', async () => {
     renderCashFlow(`${cashFlowAt}/income`, data({ incomes: [] }));
     fireEvent.click(within(await screen.findByRole('region', { name: 'Income' })).getByRole('button', { name: 'Add income' }));
-    const type = screen.getByLabelText('Type of income') as HTMLSelectElement;
-    expect([...type.options].find((o) => o.value === 'protection_payout')?.textContent).toBe('Protection payout');
-    fireEvent.change(type, { target: { value: 'protection_payout' } });
+    // a type tile (FAT-186)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Protection payout' }));
     expect(screen.getByText(/Group income protection paid through payroll is taxable: use Other taxable income/)).toBeTruthy();
     expect((screen.getByLabelText('How it increases') as HTMLSelectElement).value).toBe('none');
   });

@@ -140,9 +140,10 @@ describe('section pages', () => {
   it('Income is a page; the chart shows the change after saving there', async () => {
     const fake = await open(`${at}/income`);
     const page = within(screen.getByRole('region', { name: 'Income' }));
-    fireEvent.click(page.getByRole('button', { name: 'Edit Acme Ltd, Ann Smith' }));
-    fireEvent.change(page.getByLabelText('Amount (£)'), { target: { value: '80000' } });
-    fireEvent.click(within(page.getByRole('form', { name: 'Edit Acme Ltd, Ann Smith' })).getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(page.getByRole('button', { name: 'Open Acme Ltd, Ann Smith' }));
+    const panel = within(screen.getByRole('dialog', { name: 'Acme Ltd, Ann Smith' }));
+    fireEvent.change(panel.getByLabelText('Amount (£)'), { target: { value: '80000' } });
+    fireEvent.click(panel.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fake.db.incomes[0].amount).toBe(80_000));
 
     fireEvent.click(plan().getByRole('link', { name: 'Cash flow' }));
