@@ -1990,6 +1990,28 @@ export type Database = {
           },
         ]
       }
+      view_preferences: {
+        Row: {
+          owner_id: string
+          updated_at: string
+          view: string
+          view_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          owner_id?: string
+          updated_at?: string
+          view: string
+          view_key: string
+        }
+        Update: {
+          owner_id?: string
+          updated_at?: string
+          view?: string
+          view_key?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -2323,6 +2345,21 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "scenarios"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      set_view_preference: {
+        Args: { p_view: string; p_view_key: string }
+        Returns: {
+          owner_id: string
+          updated_at: string
+          view: string
+          view_key: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "view_preferences"
           isOneToOne: true
           isSetofReturn: false
         }

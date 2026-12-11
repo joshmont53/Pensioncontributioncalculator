@@ -565,3 +565,25 @@ describe('incomes (FAT-20)', () => {
     expect((await rejection(repo.incomes.delete(INC))).code).toBe('not_found');
   });
 });
+
+describe('viewPreferences (FAT-184)', () => {
+  const prefRow = { owner_id: OWNER, view_key: 'facts.income', view: 'table', updated_at: TS };
+
+  it('saves through set_view_preference', async () => {
+    const { repo, calls } = fakeDb(ok(prefRow));
+    expect(await repo.viewPreferences.set('facts.income', 'table')).toEqual({ ownerId: OWNER, viewKey: 'facts.income', view: 'table', updatedAt: TS });
+    expect(calls).toEqual([{ target: 'rpc:set_view_preference', chain: [['args', [{ p_view_key: 'facts.income', p_view: 'table' }]]] }]);
+  });
+
+  it('lists the adviser\'s saved views', async () => {
+    const { repo, calls } = fakeDb(ok([prefRow]));
+    expect((await repo.viewPreferences.list()).map((p) => [p.viewKey, p.view])).toEqual([['facts.income', 'table']]);
+    expect(calls[0].target).toBe('from:view_preferences');
+  });
+
+  it.each([['facts.income', 'diagram'], ['Facts Income', 'table'], ['', 'cards']])('refuses %j / %j before calling the database', async (key, view) => {
+    const { repo, calls } = fakeDb();
+    expect((await rejection(repo.viewPreferences.set(key, view as 'cards'))).code).toBe('validation');
+    expect(calls).toEqual([]);
+  });
+});

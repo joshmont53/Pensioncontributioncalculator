@@ -44,6 +44,10 @@ const calls = (r: CashFlowRepository): Calls => ({
     list: () => r.clientOpens.list(),
     markOpened: () => r.clientOpens.markOpened(ID),
   },
+  viewPreferences: {
+    list: () => r.viewPreferences.list(),
+    set: () => r.viewPreferences.set('facts.income', 'cards'),
+  },
   people: {
     listAll: () => r.people.listAll({ includeArchived: true }),
     listByClient: () => r.people.listByClient(ID, { includeArchived: true }),
