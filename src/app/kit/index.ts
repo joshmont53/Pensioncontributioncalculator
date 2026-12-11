@@ -6,6 +6,8 @@ export { Badge, badgeStyles } from './Badge';
 export { Card, CardHeader, cardClass } from './Card';
 export { SegmentedControl, SegmentedLinks, type SegmentLink, type SegmentOption } from './Segmented';
 export { ViewSwitch } from './ViewSwitch';
+export { PageHeader } from './PageHeader';
+export { RecordGroup, RecordRow } from './RecordList';
 export type { ViewMode } from '@calc/core';
 export { TabLinks, TabList, type TabItem, type TabLinkItem } from './Tabs';
 export { DataTable, Th, Td, Tr } from './Table';
