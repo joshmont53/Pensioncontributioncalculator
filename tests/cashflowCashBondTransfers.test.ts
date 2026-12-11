@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ScenarioEventSaveSchema, TransferParamsSchema, bondTransferKind, cashAccountAssetId, checkInvariants, formatViolations, investmentAssetId, investmentTransfersForYear, project,
+  ScenarioEventSaveSchema, TransferParamsSchema, bondTransferKind, bondTransfersForYear, type BondTransferPlan, cashAccountAssetId, checkInvariants, formatViolations, investmentAssetId, investmentTransfersForYear, project,
   transferKind, transferOwnersOk,
   type CashAccountFacts, type CaseFacts, type InvestmentFacts, type InvestmentTransferFacts, type InvestmentTransferPlan, type ProjectIncome, type ProjectPerson,
   type Projection, type ScenarioChoice, type TransferParams, type TransferPlanWrapper,
@@ -155,5 +155,65 @@ describe('cash transfers in the projection', () => {
       [xfer('saver', 'isa', 2026, { amount: 10_000 })]);
     const saver = yr(p, 2026).assets.find((a) => a.assetId === cashAccountAssetId('saver'))!;
     expect(saver.cashAccount!.owners).toEqual([{ personId: 'p1', share: 1 / 3 }, { personId: 'p2', share: 2 / 3 }].map((o) => ({ ...o, share: expect.closeTo(o.share, 9) })));
+  });
+});
+
+const bondPlan = (id: string, value: number, segments = 100, owners = one(ANN)): BondTransferPlan => ({ id, assetId: `asset:${id}`, label: id, owners, value, segments });
+const runBonds = (plans: BondTransferPlan[], transfers: InvestmentTransferFacts[]) =>
+  bondTransfersForYear(2026, transfers, plans, { holderName: (id) => (id === ANN ? 'Ann Smith' : 'Bob Smith') });
+
+describe('a year’s bond transfers', () => {
+  it('a surrender pays what the provider pays out, less a fee from it, into the receiving bond', () => {
+    const r = runBonds([bondPlan('a', 100_000), bondPlan('b', 0, 0)],
+      [move('a', 'b', { method: 'surrender', exitCharge: { basis: 'rate', value: 0.01 }, adviserFee: { basis: 'amount', value: 1_000 } })]);
+    expect(r.surrenders.get('a')).toMatchObject({ gross: 100_000, exitCharge: 1_000, fromTransfer: 1_000 });
+    expect(r.premiums.get('b')).toEqual([expect.objectContaining({ amount: 98_000, segments: 100, from: 'a' })]);
+    expect(r.entries.get('a')?.[0]).toMatchObject({ direction: 'out', kind: 'bond_surrender', gross: 100_000, arrives: 98_000 });
+    expect(r.entries.get('b')?.[0]).toMatchObject({ direction: 'in', arrives: 98_000 });
+    expect(r.fees).toEqual([{ eventId: expect.any(String), personId: ANN, exitCharge: 1_000, fromTransfer: 1_000, fromCash: 0 }]);
+  });
+
+  it('the new premium buys the segments asked for', () => {
+    const r = runBonds([bondPlan('a', 50_000), bondPlan('b', 0, 0)], [move('a', 'b', { method: 'surrender', segments: 20 })]);
+    expect(r.premiums.get('b')?.[0].segments).toBe(20);
+  });
+
+  it('an assignment moves the whole policy, with no costs', () => {
+    const r = runBonds([bondPlan('a', 80_000), bondPlan('b', 0, 0, one(BOB))], [move('a', 'b', { method: 'assign_to_spouse' })]);
+    expect(r.assignments.get('a')).toEqual({ eventId: expect.any(String), targetId: 'b' });
+    expect(r.surrenders.size).toBe(0);
+    expect(r.entries.get('b')?.[0]).toMatchObject({ direction: 'in', kind: 'bond_assign', gross: 80_000, arrives: 80_000 });
+  });
+
+  it('an assignment’s adviser fee is paid from cash, and an exit charge isn’t used', () => {
+    const r = runBonds([bondPlan('a', 80_000), bondPlan('b', 0, 0, one(BOB))],
+      [move('a', 'b', { method: 'assign_to_spouse', adviserFee: { basis: 'amount', value: 500 }, exitCharge: { basis: 'amount', value: 100 } })]);
+    expect(r.fees).toEqual([{ eventId: expect.any(String), personId: ANN, exitCharge: 0, fromTransfer: 0, fromCash: 500 }]);
+    expect(r.warnings).toContain('Ann Smith’s assignment of a to b in 2026/27 can’t take the adviser fee from the bond (that would be a withdrawal): the £500.00 is paid from cash.');
+    expect(r.warnings).toContain('Ann Smith’s assignment of a to b in 2026/27 has no exit charge: the one entered isn’t used.');
+  });
+
+  it('a bond is moved once a year', () => {
+    const r = runBonds([bondPlan('a', 50_000), bondPlan('b', 0, 0), bondPlan('c', 0, 0)],
+      [move('a', 'b', { method: 'surrender' }), move('a', 'c', { method: 'surrender' })]);
+    expect(r.premiums.has('c')).toBe(false);
+    expect(r.warnings).toContain('The transfer from a to c in 2026/27 isn’t used: a has already been moved that year.');
+  });
+
+  it('a bond that receives money and is surrendered the same year moves only its opening value', () => {
+    const r = runBonds([bondPlan('a', 50_000), bondPlan('b', 30_000), bondPlan('c', 0, 0)],
+      [move('a', 'b', { method: 'surrender' }), move('b', 'c', { method: 'surrender' })]);
+    expect(r.surrenders.get('b')?.gross).toBe(30_000);
+    expect(r.premiums.get('b')?.[0].amount).toBe(50_000);
+    expect(r.premiums.get('c')?.[0].amount).toBe(30_000);
+  });
+
+  it('money in balances money out', () => {
+    const r = runBonds([bondPlan('a', 100_000), bondPlan('b', 0, 0), bondPlan('c', 60_000), bondPlan('d', 0, 0, one(BOB))],
+      [move('a', 'b', { method: 'surrender', exitCharge: { basis: 'rate', value: 0.02 }, adviserFee: { basis: 'rate', value: 0.01 } }), move('c', 'd', { method: 'assign_to_spouse' })]);
+    const out = [...r.entries.values()].flat().filter((e) => e.direction === 'out').reduce((t, e) => t + e.gross, 0);
+    const into = [...r.entries.values()].flat().filter((e) => e.direction === 'in').reduce((t, e) => t + e.arrives, 0);
+    const fees = r.fees.reduce((t, f) => t + f.exitCharge + f.fromTransfer, 0);
+    expect(out).toBeCloseTo(into + fees, 6);
   });
 });
