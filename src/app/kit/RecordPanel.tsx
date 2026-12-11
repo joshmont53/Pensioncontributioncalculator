@@ -9,10 +9,11 @@ import { Button } from './Button';
  * Cancel, and Archive / Delete when editing) stays put. In edit mode
  * `typeLabel` shows the record's type, which can't change. A click outside
  * doesn't close it, so a stray click can't lose what was typed; Cancel, ×
- * and Escape do.
+ * and Escape do. With `formId`, Save submits that form (an InlineForm with
+ * the same id); `notice` sits at the top of the body (FAT-186).
  */
 export function RecordPanel({
-  open, onOpenChange, kicker, title, typeLabel, saveLabel = 'Save', onSave, saving = false, onArchive, onDelete, children,
+  open, onOpenChange, kicker, title, typeLabel, saveLabel = 'Save', onSave, saving = false, onArchive, onDelete, formId, notice, children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -20,10 +21,12 @@ export function RecordPanel({
   title: string;
   typeLabel?: string;
   saveLabel?: string;
-  onSave: () => void;
+  onSave?: () => void;
   saving?: boolean;
   onArchive?: () => void;
   onDelete?: () => void;
+  formId?: string;
+  notice?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -40,6 +43,7 @@ export function RecordPanel({
           <SheetDescription className="sr-only">{title}</SheetDescription>
         </div>
         <div data-panel-body className="flex-1 overflow-y-auto px-6 py-5">
+          {notice && <div className="mb-5">{notice}</div>}
           {typeLabel && (
             <p className="mb-5 flex flex-wrap items-center gap-2">
               <Badge tone="brand">{typeLabel}</Badge>
@@ -49,7 +53,7 @@ export function RecordPanel({
           {children}
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-line px-6 py-4">
-          <Button onClick={onSave} disabled={saving}>{saving ? 'Saving…' : saveLabel}</Button>
+          <Button type={formId ? 'submit' : 'button'} form={formId} onClick={formId ? undefined : onSave} disabled={saving}>{saving ? 'Saving…' : saveLabel}</Button>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>Cancel</Button>
           {(onArchive || onDelete) && (
             <span className="ml-auto flex gap-2">

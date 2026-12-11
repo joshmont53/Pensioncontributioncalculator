@@ -22,12 +22,13 @@ export function RecordGroup({ title, total, children }: { title: string; total?:
 
 /** A record in a group: the whole row is one button that opens it. */
 export function RecordRow({
-  title, sub, tags, value, onSelect, selected = false,
-}: { title: ReactNode; sub?: ReactNode; tags?: string[]; value?: ReactNode; onSelect: () => void; selected?: boolean }) {
+  title, sub, tags, value, onSelect, selected = false, label,
+}: { label?: string; title: ReactNode; sub?: ReactNode; tags?: string[]; value?: ReactNode; onSelect: () => void; selected?: boolean }) {
   return (
     <button
       type="button"
       onClick={onSelect}
+      aria-label={label}
       aria-current={selected ? 'true' : undefined}
       className={cn(
         'flex w-full items-start justify-between gap-4 px-4 py-3 text-left outline-none transition-colors hover:bg-surface-muted focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-brand/30',

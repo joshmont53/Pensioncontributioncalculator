@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MoreDetail, PageHeader, RecordGroup, RecordPanel, RecordRow, ScenarioTabs, StepPage, TypeTiles, ViewSwitch } from '../src/app/kit';
+import { InlineForm, MoreDetail, PageHeader, RecordGroup, RecordPanel, RecordRow, ScenarioTabs, StepPage, TypeTiles, ViewSwitch } from '../src/app/kit';
 import { MemoryRouter } from 'react-router';
 
 // FAT-184: the shared pieces of the restyled facts pages.
@@ -247,5 +247,44 @@ describe('review fixes (kit)', () => {
     fireEvent.click(toggle);
     fireEvent.click(toggle);
     expect((screen.getByLabelText('Salary sacrifice') as HTMLInputElement).value).toBe('3000');
+  });
+});
+
+describe('panel forms (FAT-186)', () => {
+  it('InlineForm with formId has no buttons of its own and is submitted by the panel\'s Save', () => {
+    const submit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    render(
+      <RecordPanel open onOpenChange={vi.fn()} title="Edit X" formId="f1">
+        <InlineForm formId="f1" label="Edit X form" onSubmit={submit} onCancel={vi.fn()} submitLabel="Save changes"><input aria-label="Name" /></InlineForm>
+      </RecordPanel>,
+    );
+    const form = screen.getByRole('form', { name: 'Edit X form' });
+    expect(within(form).queryByRole('button', { name: /Save|Cancel/ })).toBeNull();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('InlineForm ignores a submit while saving', () => {
+    const submit = vi.fn();
+    render(<InlineForm label="F" onSubmit={submit} onCancel={vi.fn()} submitLabel="Save" saving><input aria-label="Name" /></InlineForm>);
+    fireEvent.submit(screen.getByRole('form', { name: 'F' }));
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it('RecordRow uses its label as the button\'s name', () => {
+    render(<RecordRow title="Ann Smith" sub="45" label="Open Ann Smith" onSelect={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Open Ann Smith' })).toBeTruthy();
+  });
+
+  it('RecordPanel shows its notice above the form', () => {
+    render(<RecordPanel open onOpenChange={vi.fn()} title="Bob" onSave={vi.fn()} notice={<p>Archived</p>}><input aria-label="Name" /></RecordPanel>);
+    const dialog = screen.getByRole('dialog', { name: 'Bob' });
+    const notice = within(dialog).getByText('Archived');
+    expect(notice.compareDocumentPosition(within(dialog).getByLabelText('Name')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('PageHeader puts the id on the heading', () => {
+    render(<PageHeader id="people-title" title="People" />);
+    expect(screen.getByRole('heading', { level: 1 }).id).toBe('people-title');
   });
 });
