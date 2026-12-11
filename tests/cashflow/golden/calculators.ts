@@ -135,13 +135,16 @@ const ProjectionYearInput = z.object({
     /** Null: the investment return setting. */
     growthRate: z.number().nullable().default(null),
     annualCharge: z.number().nullable().default(null),
-    premiums: z.array(z.object({ date: z.iso.date(), amount: z.number().gt(0), segments: z.number().int().min(1).default(1) })).min(1),
+    /** At least one, unless it's a bond the scenario creates (FAT-172), which starts with none. */
+    premiums: z.array(z.object({ date: z.iso.date(), amount: z.number().gt(0), segments: z.number().int().min(1).default(1) })),
     withdrawalsToDate: z.number().min(0).default(0),
     gainsTaxed: z.number().min(0).default(0),
     /** The provider's figure; null: worked out from the premiums. */
     allowanceAvailable: z.number().min(0).nullable().default(null),
     owners: z.array(z.object({ person: z.string(), share: z.number().gt(0).max(1) })).min(1),
-  })).default([]),
+    /** A plan the scenario creates (FAT-172): it belongs to the golden's scenario. */
+    scenarioPlan: z.boolean().default(false),
+  }).refine((b) => b.scenarioPlan || b.premiums.length > 0, 'a bond needs a premium, unless the scenario creates it')).default([]),
   /** State Pension records (FAT-63), at most one a person. */
   statePensions: z.array(z.object({
     person: z.string(),
@@ -245,6 +248,8 @@ const ProjectionYearInput = z.object({
     firstLoanBeforeCutoff: z.boolean().default(false),
   })).default([]),
   /** The scenario's pension choices (FAT-159, FAT-68, FAT-160); with any, the scenario isn't the base. */
+  /** Also run the case with no scenario choices (the base) and report every figure again as `base.<key>` (FAT-176). */
+  compareBase: z.boolean().default(false),
   scenarioChoices: z.array(z.discriminatedUnion('type', [
     z.object({ type: z.literal('defer_state_pension'), person: z.string(), deferralYears: z.number().int() }),
     z.object({
@@ -272,396 +277,7 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
    * the input with the shipped settings, and reports the fixture's tax year,
    * per person ("<key>.<line>") and for the household.
    */
-  'projection.year': (input, taxYear) => {
-    const v = ProjectionYearInput.parse(input);
-    const start = v.startTaxYear ?? taxYear;
-    const people = v.people.map((p) => ({
-      id: p.key, firstName: p.key, lastName: 'Golden', dateOfBirth: p.dateOfBirth, sex: p.sex, taxResidency: 'ruk' as const,
-      isClient: true, dateOfDeath: null, archivedAt: null,
-    }));
-    const properties = v.properties.map(({ owners, use, ...pr }) => ({
-      ...pr, name: pr.id, propertyUse: use, valueAsAt: pr.valueAsAt ?? `${start}-06-01`,
-      owners: owners.map((o) => {
-        if (!people.some((p) => p.id === o.person)) throw new Error(`Property ${pr.id} belongs to unknown person "${o.person}"`);
-        return { personId: o.person, share: o.share };
-      }),
-    }));
-    const incomes = v.incomes.map((i, n) => {
-      if (i.type === 'rental') {
-        if (!properties.some((pr) => pr.id === i.property)) throw new Error(`Rental income ${n + 1}: no property "${i.property}"`);
-        return {
-          id: `income-${n + 1}`, personId: null, incomeType: i.type, description: null, amount: i.amount, frequency: i.frequency,
-          startTaxYear: null, endTaxYear: null, escalationType: i.escalation, escalationRate: i.escalationRate, employment: null, selfEmployment: null,
-          rental: { propertyAssetId: i.property!, voidMonths: i.voidMonths, annualExpenses: i.expenses, rentARoom: i.rentARoom },
-        };
-      }
-      if (!people.some((p) => p.id === i.person)) throw new Error(`Income ${n + 1} belongs to unknown person "${i.person}"`);
-      return {
-        id: i.id ?? `income-${n + 1}`, personId: i.person, incomeType: i.type, description: null, amount: i.amount, frequency: i.frequency,
-        startTaxYear: null, endTaxYear: null, escalationType: i.escalation, escalationRate: i.escalationRate,
-        employment: i.type === 'employment' ? { bonusAmount: i.bonus } : null,
-        selfEmployment: i.type === 'self_employment' ? { usesTradingAllowance: i.usesTradingAllowance } : null,
-      };
-    });
-    const known = (what: string, person: string) => {
-      if (!people.some((p) => p.id === person)) throw new Error(`${what} belongs to unknown person "${person}"`);
-      return person;
-    };
-    const statePensions = v.statePensions.map(({ person, ...sp }) => ({ ...sp, id: `sp-${person}`, personId: known('A State Pension', person) }));
-    const dbPensions = v.dbPensions.map(({ person, ...d }) => ({ ...d, schemeName: d.id, personId: known(`Scheme ${d.id}`, person) }));
-    const annuities = v.annuities.map(({ person, ...a }) => ({ ...a, provider: a.id, personId: known(`Annuity ${a.id}`, person) }));
-    const dcPensions = v.dcPensions.map(({ person, scenarioPlan, ...d }) => ({ ...d, scenarioId: scenarioPlan ? 'scenario' : null, provider: d.id, valueAsAt: d.valueAsAt ?? `${start}-06-01`, personId: known(`Pot ${d.id}`, person) }));
-    const cashAccounts = v.cashAccounts.map(({ owners, ...c }) => ({
-      ...c, name: c.id, valueAsAt: c.valueAsAt ?? `${start}-06-01`, owners: owners.map((o) => ({ personId: known(`Account ${c.id}`, o.person), share: o.share })),
-    }));
-    const contributions = v.contributions.map((c, n) => {
-      // a pension pot, or (personal_no_relief, FAT-97) a Lifetime ISA
-      if (c.pot !== null && !dcPensions.some((d) => d.id === c.pot) && !v.investments.some((i) => i.id === c.pot && i.wrapper === 'lisa')) throw new Error(`Contribution ${n + 1}: no pot or Lifetime ISA "${c.pot}"`);
-      if (c.employment !== null && !incomes.some((i) => i.id === c.employment)) throw new Error(`Contribution ${n + 1}: no income "${c.employment}"`);
-      return {
-        id: `contribution-${n + 1}`, personId: known(`Contribution ${n + 1}`, c.person), assetId: c.pot, employmentIncomeId: c.employment, method: c.method,
-        charityName: c.charity, employeeBasis: c.basis, employeeValue: c.value, employeeAmountIsNet: c.net, employerBasis: c.employerBasis,
-        employerValue: c.employerValue, frequency: c.frequency, startTaxYear: null, endTaxYear: null, escalationType: 'none' as const, escalationRate: null,
-      };
-    });
-    const investments = v.investments.map(({ owners, scenarioPlan, ...i }) => {
-      if (i.wrapper === 'gia' && i.baseCost === null) throw new Error(`Investment ${i.id}: a GIA needs a baseCost`);
-      if (isOneOwnerWrapper(i.wrapper) && owners.length !== 1) throw new Error(`Investment ${i.id}: an ISA, VCT, EIS or SEIS holding has one owner`);
-      return {
-        ...i, name: i.id, baseCost: i.baseCost ?? 0, valueAsAt: i.valueAsAt ?? `${start}-06-01`, scenarioId: scenarioPlan ? 'scenario' : null,
-        owners: owners.map((o) => ({ personId: known(`Investment ${i.id}`, o.person), share: o.share })),
-      };
-    });
-    const bonds = v.bonds.map(({ owners, ...b }) => ({
-      ...b, name: b.id, valueAsAt: b.valueAsAt ?? `${start}-06-01`,
-      owners: owners.map((o) => ({ personId: known(`Bond ${b.id}`, o.person), share: o.share })),
-    }));
-    const studentLoans = v.studentLoans.map(({ person, ...l }) => ({ ...l, personId: known(`Student loan ${l.id}`, person), balanceAsAt: `${start}-04-05` }));
-    const subscriptionLots = v.subscriptionLots.map((l, n) => {
-      if (!investments.some((i) => i.id === l.investment && isVentureWrapper(i.wrapper))) throw new Error(`Subscription ${n + 1}: no VCT, EIS or SEIS holding "${l.investment}"`);
-      const { investment, ...rest } = l;
-      return { id: `lot-${n + 1}`, assetId: investment, ...rest };
-    });
-    const events: ScenarioChoice[] = v.scenarioChoices.map((c, n) => {
-      if (c.type === 'investment_sale' || c.type === 'investment_subscription') {
-        if (!investments.some((i) => i.id === c.investment)) throw new Error(`Choice ${n + 1}: no investment "${c.investment}"`);
-        return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, investmentId: c.investment, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
-      }
-      if (c.type === 'bond_withdrawal') {
-        if (!bonds.some((b) => b.id === c.bond)) throw new Error(`Choice ${n + 1}: no bond "${c.bond}"`);
-        return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, bondId: c.bond, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
-      }
-      if (c.type === 'transfer') {
-        // a DC pension (FAT-173), an investment or a cash account (FAT-174)
-        for (const plan of [c.from, c.to]) {
-          if (![...dcPensions, ...investments, ...cashAccounts].some((d) => d.id === plan)) throw new Error(`Choice ${n + 1}: no plan "${plan}"`);
-        }
-        return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, assetId: c.from, targetAssetId: c.to, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
-      }
-      if (c.type === 'property_sale') {
-        if (!properties.some((pr) => pr.id === c.property)) throw new Error(`Choice ${n + 1}: no property "${c.property}"`);
-        return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, propertyId: c.property, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: { price: c.price, saleCostsRate: c.saleCostsRate } };
-      }
-      if ('dcPension' in c) {
-        if (!dcPensions.some((d) => d.id === c.dcPension)) throw new Error(`Choice ${n + 1}: no pot "${c.dcPension}"`);
-        return {
-          id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, dcPensionId: c.dcPension,
-          triggerKind: 'age', triggerValue: c.age, sortOrder: n, params: c.params,
-        };
-      }
-      if (c.type === 'defer_state_pension') {
-        if (!statePensions.some((sp) => sp.personId === c.person)) throw new Error(`Choice ${n + 1}: "${c.person}" has no State Pension`);
-        return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: `sp-${c.person}`, dbPensionId: null, params: { deferralYears: c.deferralYears } };
-      }
-      if (!dbPensions.some((d) => d.id === c.dbPension)) throw new Error(`Choice ${n + 1}: no scheme "${c.dbPension}"`);
-      const { type, dbPension, ...params } = c;
-      return { id: `choice-${n + 1}`, eventType: type, statePensionId: null, dbPensionId: dbPension, params };
-    });
-    const projection = project(
-      {
-        caseRecord: { id: 'case', startTaxYear: start, valuationDate: `${start}-06-01` }, people, profiles: v.people.map((p) => ({
-          personId: p.key, ageAtDeath: p.ageAtDeath, lsaUsed: p.lsaUsed, lsdbaUsed: p.lsdbaUsed, mpaaTriggeredOn: p.mpaaTriggeredOn, smallPotsTaken: p.smallPotsTaken,
-          section24FinanceCostsBf: p.section24FinanceCostsBf, capitalLossesBf: p.capitalLossesBf,
-        })), incomes,
-        statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans,
-      },
-      { id: 'scenario', caseId: 'case', isBase: events.length === 0, events },
-      { overrides: [] },
-    );
-    const unread = projection.warnings.filter((w) => /couldn’t be read/.test(w));
-    if (unread.length) throw new Error(unread.join(' '));
-    const y = projection.years.find((x) => x.year === taxYear);
-    if (!y) throw new Error(`${taxYear} isn’t in the projection`);
-
-    /** A person's income of one kind in the year (audit line ids `<year>:income:<kind>:<id>`). */
-    const income = (person: string, kind: string) =>
-      y.lines.filter((l) => l.personId === person && l.id.startsWith(`${taxYear}:income:${kind}:`)).reduce((t, l) => t + l.amount, 0);
-    const out: Record<string, number> = {};
-    for (const p of y.people) {
-      const k = p.personId;
-      const it = p.taxDetail?.incomeTax;
-      const ni = p.taxDetail?.nationalInsurance;
-      const cgt = p.taxDetail?.capitalGainsTax;
-      const band = (name: string) => it?.bands.find((b) => b.band === name)?.tax ?? 0;
-      const st = p.taxDetail?.savingsTax;
-      const savingsBand = (name: string) => st?.bands.find((b) => b.band === name)?.tax ?? 0;
-      const dt = p.taxDetail?.dividendTax;
-      const dividendBand = (name: string) => dt?.bands.find((b) => b.band === name)?.tax ?? 0;
-      const pt = p.taxDetail?.propertyTax;
-      const propertyBand = (name: string) => pt?.bands.find((b) => b.band === name)?.tax ?? 0;
-      const s24 = p.taxDetail?.section24;
-      const relief = p.taxDetail?.relief;
-      const note = (name: string) => y.lines.find((l) => l.id === `${taxYear}:note:${k}:${name}`)?.amount ?? 0;
-      Object.assign(out, {
-        [`${k}.grossIncome`]: p.grossIncome,
-        [`${k}.tradingAllowance`]: y.lines.find((l) => l.personId === k && l.label === 'Trading allowance')?.amount ?? 0,
-        [`${k}.personalAllowance`]: it?.personalAllowance ?? 0,
-        [`${k}.taxableIncome`]: it?.taxableIncome ?? 0,
-        [`${k}.basicRateTax`]: band('basic'),
-        [`${k}.higherRateTax`]: band('higher'),
-        [`${k}.additionalRateTax`]: band('additional'),
-        /** Income tax on non-savings income only; savings tax is `savingsTax` (FAT-72, FAT-73), dividend tax `dividendTax` (FAT-76). */
-        [`${k}.incomeTax`]: it?.tax ?? 0,
-        [`${k}.savingsInterest`]: income(k, 'savings-interest'),
-        [`${k}.cashIsaInterest`]: income(k, 'cash-isa-interest'),
-        /** Personal allowance set against savings (what's left after non-savings income, unless ITA 2007 s25 sets it elsewhere). */
-        [`${k}.savingsPersonalAllowance`]: st?.personalAllowanceUsed ?? 0,
-        [`${k}.startingRateAvailable`]: st?.startingRate.available ?? 0,
-        [`${k}.startingRateAmount`]: st?.startingRate.amount ?? 0,
-        [`${k}.personalSavingsAllowance`]: st?.personalSavingsAllowance.allowance ?? 0,
-        [`${k}.personalSavingsAllowanceUsed`]: st?.personalSavingsAllowance.amount ?? 0,
-        [`${k}.savingsBasicRateTax`]: savingsBand('basic'),
-        [`${k}.savingsHigherRateTax`]: savingsBand('higher'),
-        [`${k}.savingsAdditionalRateTax`]: savingsBand('additional'),
-        [`${k}.savingsTax`]: st?.tax ?? 0,
-        // dividends (FAT-76): above savings; the bands are named for the main rates (basic = ordinary, higher = upper)
-        [`${k}.dividends`]: dt?.dividendIncome ?? 0,
-        /** Personal allowance set against dividends. */
-        [`${k}.dividendPersonalAllowance`]: dt?.personalAllowanceUsed ?? 0,
-        [`${k}.dividendAllowanceUsed`]: dt?.dividendAllowance.amount ?? 0,
-        [`${k}.dividendOrdinaryRateTax`]: dividendBand('basic'),
-        [`${k}.dividendUpperRateTax`]: dividendBand('higher'),
-        [`${k}.dividendAdditionalRateTax`]: dividendBand('additional'),
-        [`${k}.dividendTax`]: dt?.tax ?? 0,
-        // property (FAT-78, FAT-79, FAT-80): profit is rent less voids and expenses (not finance costs on a dwelling), the owner's share
-        [`${k}.rentalProfit`]: income(k, 'rental'),
-        /** Profit the property allowance or rent-a-room relief took away. */
-        [`${k}.propertyAllowance`]: note('property-allowance'),
-        [`${k}.rentARoomRelief`]: note('rent-a-room'),
-        /** Taxable property income, after the reliefs and losses. */
-        [`${k}.propertyIncome`]: pt?.propertyIncome ?? 0,
-        [`${k}.propertyPersonalAllowance`]: pt?.personalAllowanceUsed ?? 0,
-        [`${k}.propertyBasicRateTax`]: propertyBand('basic'),
-        [`${k}.propertyHigherRateTax`]: propertyBand('higher'),
-        [`${k}.propertyAdditionalRateTax`]: propertyBand('additional'),
-        /** Before the Section 24 reduction. */
-        [`${k}.propertyTax`]: pt?.tax ?? 0,
-        [`${k}.financeCosts`]: s24?.financeCosts ?? 0,
-        [`${k}.section24BroughtForward`]: s24?.broughtForward ?? 0,
-        [`${k}.section24Relieved`]: s24?.relieved ?? 0,
-        /** The reduction given, after capping at the tax due. */
-        [`${k}.section24Reduction`]: s24?.applied ?? 0,
-        [`${k}.section24CarriedForward`]: s24?.carriedForward ?? 0,
-        // contributions (FAT-82 to FAT-84): the relief each gives, already in the tax above
-        [`${k}.adjustedNetIncome`]: it?.adjustedNetIncome ?? 0,
-        [`${k}.basicRateBandExtension`]: p.taxDetail?.bandExtension?.total ?? 0,
-        [`${k}.salarySacrificed`]: relief?.salarySacrifice?.amount ?? 0,
-        [`${k}.salarySacrificeIncomeTaxSaved`]: relief?.salarySacrifice?.incomeTax ?? 0,
-        [`${k}.salarySacrificeNiSaved`]: relief?.salarySacrifice?.ni ?? 0,
-        [`${k}.netPayContributions`]: relief?.netPay?.amount ?? 0,
-        [`${k}.netPayIncomeTaxSaved`]: relief?.netPay?.incomeTax ?? 0,
-        [`${k}.reliefAtSourcePaid`]: relief?.reliefAtSource?.paid ?? 0,
-        [`${k}.reliefAtSourceTopUp`]: relief?.reliefAtSource?.basicRateAdded ?? 0,
-        [`${k}.reliefAtSourceGross`]: relief?.reliefAtSource?.gross ?? 0,
-        /** Relief beyond the basic rate, claimed through self-assessment (any personal allowance restored included). */
-        [`${k}.reliefAtSourceHigherRateRelief`]: relief?.reliefAtSource?.higherRate ?? 0,
-        [`${k}.giftAidPaid`]: relief?.giftAid?.paid ?? 0,
-        [`${k}.giftAidGross`]: relief?.giftAid?.gross ?? 0,
-        [`${k}.giftAidClaimedByCharity`]: relief?.giftAid?.claimedByCharity ?? 0,
-        [`${k}.giftAidHigherRateRelief`]: relief?.giftAid?.higherRate ?? 0,
-        [`${k}.giftAidCharge`]: p.taxDetail?.giftAid?.charge ?? 0,
-        // student loans (FAT-86 to FAT-88): the year's repayments (capped), the income repaid on and the basis
-        [`${k}.studentLoanRepayments`]: p.taxDetail?.studentLoan?.total ?? 0,
-        [`${k}.studentLoanIncome`]: p.taxDetail?.studentLoan?.income ?? 0,
-        /** 1 if repaid through self-assessment, 0 through PAYE (or no loan). */
-        [`${k}.studentLoanSelfAssessment`]: p.taxDetail?.studentLoan?.basis === 'self_assessment' ? 1 : 0,
-        [`${k}.class1`]: ni?.class1.total ?? 0,
-        [`${k}.class1AnnualMaximumReduction`]: ni?.class1.annualMaximumReduction ?? 0,
-        [`${k}.class4`]: ni?.class4.total ?? 0,
-        [`${k}.class4AnnualMaximumReduction`]: ni?.class4.annualMaximumReduction ?? 0,
-        [`${k}.nationalInsurance`]: ni?.total ?? 0,
-        [`${k}.totalTax`]: p.tax,
-        [`${k}.netIncome`]: p.netIncome,
-        [`${k}.statePension`]: income(k, 'state-pension'),
-        [`${k}.dbPension`]: income(k, 'db-pension'),
-        [`${k}.taxFreeCash`]: income(k, 'db-tax-free-cash'),
-        [`${k}.annuity`]: income(k, 'annuity'),
-        [`${k}.dcTaxFreeCash`]: income(k, 'dc-tax-free-cash'),
-        [`${k}.dcPension`]: income(k, 'dc-pension'),
-        /** Tax-free cash the Lump Sum Allowance covered this year (FAT-69). */
-        [`${k}.lumpSumAllowanceUsed`]: y.lines.find((l) => l.id === `${taxYear}:note:${k}:lump-sum-allowance`)?.amount ?? 0,
-        /** 1 from the tax year the MPAA is triggered (FAT-70). */
-        [`${k}.mpaaTriggered`]: p.mpaa ? 1 : 0,
-        [`${k}.cashReserve`]: y.assets.find((a) => a.assetId === cashReserveId(k))?.closing ?? 0,
-        /** Capital gains tax (FAT-91): their share of the sales, the gains and losses, and how they were taxed. */
-        [`${k}.saleProceeds`]: (p.capitalGains ?? []).reduce((t, g) => t + g.proceeds, 0),
-        /** Stocks and shares ISA (FAT-167): sales make no gain, the yield is tax-free income. */
-        [`${k}.isaSaleProceeds`]: (p.isaSales ?? []).reduce((t, x) => t + x.amount, 0),
-        [`${k}.isaIncome`]: income(k, 'isa-income'),
-        /** Lifetime ISAs (FAT-97): paid in from net income, the bonus, and the charge on withdrawals (kept apart from tax). */
-        [`${k}.lisaPaid`]: (p.lisaPayments ?? []).reduce((t, x) => t + x.paid, 0),
-        [`${k}.lisaBonus`]: (p.lisaPayments ?? []).reduce((t, x) => t + x.bonus, 0),
-        [`${k}.lisaWithdrawalCharge`]: p.lisaWithdrawalCharge ?? 0,
-        /** VCT, EIS and SEIS (FAT-98): the relief this year took off income tax, and the relief withdrawn on early sales (in income tax). */
-        [`${k}.ventureRelief`]: p.taxDetail?.ventureCapital?.applied ?? 0,
-        [`${k}.ventureReliefWithdrawn`]: p.ventureReliefWithdrawn ?? 0,
-        /** Gifts, inheritances and protection payouts received (FAT-99): not income, paid into the cash reserve. */
-        [`${k}.capitalInflows`]: (p.capitalInflows ?? []).reduce((t, x) => t + x.amount, 0),
-        [`${k}.capitalGains`]: cgt?.gains ?? 0,
-        [`${k}.capitalLosses`]: cgt?.losses ?? 0,
-        [`${k}.capitalLossesBroughtForwardUsed`]: cgt?.broughtForwardUsed ?? 0,
-        [`${k}.annualExemptAmountUsed`]: cgt?.exemptUsed ?? 0,
-        [`${k}.taxableGains`]: cgt?.taxableGains ?? 0,
-        [`${k}.cgtBasicRateBandLeft`]: cgt?.basicRateBandLeft ?? 0,
-        [`${k}.cgtBasicRateTax`]: cgt?.basic.tax ?? 0,
-        [`${k}.cgtHigherRateTax`]: cgt?.higher.tax ?? 0,
-        [`${k}.capitalGainsTax`]: p.capitalGainsTax ?? 0,
-        [`${k}.capitalLossesCarriedForward`]: cgt?.lossesCarriedForward ?? 0,
-      });
-      // investment bond gains (FAT-95), in a year with any
-      const bg = p.taxDetail?.bondGains;
-      if (bg) {
-        const slice = (name: string) => bg.slice.bands.find((b) => b.band === name)?.tax ?? 0;
-        Object.assign(out, {
-          [`${k}.bondGains`]: bg.gains,
-          [`${k}.bondGainsPersonalAllowance`]: bg.slice.personalAllowanceUsed,
-          [`${k}.bondGainsStartingRate`]: bg.slice.startingRate.amount,
-          [`${k}.bondGainsPersonalSavingsAllowance`]: bg.slice.personalSavingsAllowance.amount,
-          [`${k}.bondGainsBasicRateTax`]: slice('basic'),
-          [`${k}.bondGainsHigherRateTax`]: slice('higher'),
-          [`${k}.bondGainsAdditionalRateTax`]: slice('additional'),
-          [`${k}.bondGainsTaxBeforeRelief`]: bg.slice.tax,
-          [`${k}.topSlicingTotalLiability`]: bg.topSlicing.totalLiability,
-          [`${k}.topSlicingAnnualEquivalent`]: bg.topSlicing.annualEquivalent,
-          [`${k}.topSlicingSliceTax`]: bg.topSlicing.slice.tax,
-          [`${k}.topSlicingRelievedLiability`]: bg.topSlicing.relievedLiability,
-          [`${k}.topSlicingRelief`]: bg.topSlicing.relief,
-          [`${k}.bondDeficiencyRelief`]: bg.deficiency?.relief ?? 0,
-          [`${k}.bondTaxTreatedAsPaid`]: bg.taxTreatedAsPaid.amount,
-          [`${k}.bondTaxTreatedAsPaidUsed`]: bg.taxTreatedAsPaid.used,
-          /** Income tax on other income, with the gains in adjusted net income; then the year's total after the gains. */
-          [`${k}.otherIncomeTax`]: bg.otherIncomeTax,
-          [`${k}.totalIncomeTax`]: bg.totalIncomeTax,
-          /** What the gains add to the year's income tax (in `.totalTax`). */
-          [`${k}.bondGainsTax`]: bg.tax,
-        });
-      }
-    }
-    for (const l of studentLoans) {
-      const b = y.people.find((p) => p.personId === l.personId)?.studentLoans?.find((x) => x.loanId === l.id);
-      Object.assign(out, {
-        [`${l.id}.opening`]: b?.opening ?? 0,
-        /** The year's rate, as a percentage (5/12 of the rate set the September before, 7/12 of this September's). */
-        [`${l.id}.interestRatePercent`]: (b?.interestRate.rate ?? 0) * 100,
-        [`${l.id}.interest`]: b?.interest ?? 0,
-        /** What the income would repay before the cap. */
-        [`${l.id}.repaymentBeforeCap`]: b?.beforeCap ?? 0,
-        [`${l.id}.repayment`]: b?.repayment ?? 0,
-        [`${l.id}.writtenOff`]: b?.writtenOff ?? 0,
-        [`${l.id}.closing`]: b?.closing ?? 0,
-        /** 1 if repaid in full this year, written off, or cancelled on death. */
-        [`${l.id}.repaidInFull`]: b?.event === 'repaid' ? 1 : 0,
-        [`${l.id}.writtenOffThisYear`]: b?.event === 'written_off' ? 1 : 0,
-      });
-    }
-    for (const d of dcPensions) {
-      const a = y.assets.find((x) => x.assetId === dcPensionAssetId(d.id));
-      const line = (kind: string) => y.lines.find((l) => l.id === `${taxYear}:income:${kind}:${d.id}`)?.amount ?? 0;
-      Object.assign(out, {
-        [`${d.id}.opening`]: a?.opening ?? 0,
-        /** Paid in this year (FAT-82): by the client, the employer (salary sacrifice included) and the provider's top-up. */
-        [`${d.id}.contributions`]: a?.contributions ?? 0,
-        [`${d.id}.withdrawals`]: a?.withdrawals ?? 0,
-        /** Moved in from and out to other pots this year (FAT-173), before charges and fees for out. */
-        [`${d.id}.transfersIn`]: a?.transfersIn ?? 0,
-        [`${d.id}.transfersOut`]: a?.transfersOut ?? 0,
-        [`${d.id}.taxFreeCash`]: line('dc-tax-free-cash'),
-        [`${d.id}.taxable`]: line('dc-pension'),
-        [`${d.id}.crystallisedInYear`]: a?.dcPension?.crystallisedInYear ?? 0,
-        [`${d.id}.growth`]: a?.growth ?? 0,
-        [`${d.id}.charges`]: a?.charges ?? 0,
-        [`${d.id}.crystallised`]: a?.dcPension?.crystallised.closing ?? 0,
-        [`${d.id}.uncrystallised`]: a?.dcPension?.uncrystallised.closing ?? 0,
-        [`${d.id}.closing`]: a?.closing ?? 0,
-      });
-    }
-    for (const c of cashAccounts) {
-      const a = y.assets.find((x) => x.assetId === cashAccountAssetId(c.id));
-      Object.assign(out, { [`${c.id}.opening`]: a?.opening ?? 0, [`${c.id}.interest`]: a?.growth ?? 0, [`${c.id}.closing`]: a?.closing ?? 0 });
-    }
-    for (const i of investments) {
-      const a = y.assets.find((x) => x.assetId === investmentAssetId(i.id));
-      const sales = a?.investment?.sales ?? [];
-      Object.assign(out, {
-        [`${i.id}.opening`]: a?.opening ?? 0,
-        [`${i.id}.sold`]: sales.reduce((t, x) => t + x.sold, 0),
-        /** The section 104 pool's cost the sales took, and their gain (FAT-89). */
-        [`${i.id}.costOfSales`]: sales.reduce((t, x) => t + x.cost, 0),
-        [`${i.id}.gain`]: sales.reduce((t, x) => t + x.gain, 0),
-        [`${i.id}.growth`]: a?.growth ?? 0,
-        [`${i.id}.closing`]: a?.closing ?? 0,
-        [`${i.id}.baseCost`]: a?.investment?.closingCost ?? 0,
-        /** A Lifetime ISA's (FAT-97): paid in at the end of the year, and the bonus on it. */
-        [`${i.id}.paidIn`]: a?.investment?.paidIn ?? 0,
-        [`${i.id}.bonus`]: a?.investment?.bonus ?? 0,
-        /** A VCT, EIS or SEIS holding's new subscriptions this year (FAT-98). */
-        [`${i.id}.subscribed`]: a?.investment?.subscribed ?? 0,
-      });
-    }
-    for (const pr of properties) {
-      const sale = y.assets.find((x) => x.assetId === propertyAssetId(pr.id))?.property?.sale;
-      if (!sale) continue;
-      Object.assign(out, {
-        [`${pr.id}.salePrice`]: sale.price,
-        [`${pr.id}.saleCosts`]: sale.saleCosts,
-        [`${pr.id}.netProceeds`]: sale.netProceeds,
-        [`${pr.id}.baseCost`]: sale.cost ?? 0,
-        [`${pr.id}.gainBeforeRelief`]: sale.gainBeforeRelief ?? 0,
-        /** Private residence relief (FAT-90): the share of the gain relieved, as a percentage, and the relief. */
-        [`${pr.id}.prrPercent`]: sale.prr.fraction * 100,
-        [`${pr.id}.privateResidenceRelief`]: sale.relief,
-        [`${pr.id}.gain`]: sale.gain ?? 0,
-      });
-    }
-    for (const b of bonds) {
-      const a = y.assets.find((x) => x.assetId === bondAssetId(b.id));
-      const events = a?.bond?.events ?? [];
-      const shares = y.people.flatMap((p) => p.bondGains ?? []).filter((g) => g.bondId === b.id);
-      Object.assign(out, {
-        [`${b.id}.opening`]: a?.opening ?? 0,
-        [`${b.id}.withdrawn`]: (a?.bond?.withdrawals ?? []).reduce((t, w) => t + w.taken, 0),
-        [`${b.id}.allowanceAvailable`]: a?.bond?.allowance.available ?? 0,
-        [`${b.id}.excess`]: a?.bond?.allowance.excess ?? 0,
-        /** Chargeable event gains this year, and N for top-slicing (the first event's). */
-        [`${b.id}.gain`]: events.reduce((t, e) => t + e.gain, 0),
-        [`${b.id}.years`]: shares[0]?.years ?? 0,
-        [`${b.id}.growth`]: a?.growth ?? 0,
-        [`${b.id}.closing`]: a?.closing ?? 0,
-      });
-    }
-    out['household.capitalGainsTax'] = y.household.capitalGainsTax;
-    out['household.lisaWithdrawalCharge'] = y.household.lisaWithdrawalCharge;
-    out['household.externalIncome'] = y.household.externalIncome;
-    out['household.tax'] = y.household.tax;
-    /** Spending from household cash; Gift Aid donations are part of it (FAT-83). */
-    out['household.outgoings'] = y.household.outgoings;
-    out['household.transferCharges'] = y.household.transferCharges;
-    out['household.adviserFees'] = y.household.adviserFees;
-    out['household.adviserFeesFromCash'] = y.household.adviserFeesFromCash;
-    out['household.netIncome'] = y.people.reduce((t, p) => t + p.netIncome, 0);
-    out['household.cashReserves'] = y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.closing, 0);
-    return out;
-  },
+  'projection.year': (input, taxYear) => projectionYear(input, taxYear, false),
 
   /**
    * Income tax on bond gains with top-slicing relief (FAT-95), with the settings given in the input: HMRC's worked
@@ -732,3 +348,407 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
     };
   },
 };
+
+/**
+ * The whole projection engine (FAT-62) for one golden: the scenario, or with `asBase` the same case with no scenario
+ * choices and without the plans the scenario creates. With `compareBase`, the scenario's figures also carry the base's,
+ * as `base.<key>` (FAT-176).
+ */
+function projectionYear(input: unknown, taxYear: number, asBase: boolean): Record<string, number> {
+  const v = ProjectionYearInput.parse(input);
+
+  const start = v.startTaxYear ?? taxYear;
+  const people = v.people.map((p) => ({
+    id: p.key, firstName: p.key, lastName: 'Golden', dateOfBirth: p.dateOfBirth, sex: p.sex, taxResidency: 'ruk' as const,
+    isClient: true, dateOfDeath: null, archivedAt: null,
+  }));
+  const properties = v.properties.map(({ owners, use, ...pr }) => ({
+    ...pr, name: pr.id, propertyUse: use, valueAsAt: pr.valueAsAt ?? `${start}-06-01`,
+    owners: owners.map((o) => {
+      if (!people.some((p) => p.id === o.person)) throw new Error(`Property ${pr.id} belongs to unknown person "${o.person}"`);
+      return { personId: o.person, share: o.share };
+    }),
+  }));
+  const incomes = v.incomes.map((i, n) => {
+    if (i.type === 'rental') {
+      if (!properties.some((pr) => pr.id === i.property)) throw new Error(`Rental income ${n + 1}: no property "${i.property}"`);
+      return {
+        id: `income-${n + 1}`, personId: null, incomeType: i.type, description: null, amount: i.amount, frequency: i.frequency,
+        startTaxYear: null, endTaxYear: null, escalationType: i.escalation, escalationRate: i.escalationRate, employment: null, selfEmployment: null,
+        rental: { propertyAssetId: i.property!, voidMonths: i.voidMonths, annualExpenses: i.expenses, rentARoom: i.rentARoom },
+      };
+    }
+    if (!people.some((p) => p.id === i.person)) throw new Error(`Income ${n + 1} belongs to unknown person "${i.person}"`);
+    return {
+      id: i.id ?? `income-${n + 1}`, personId: i.person, incomeType: i.type, description: null, amount: i.amount, frequency: i.frequency,
+      startTaxYear: null, endTaxYear: null, escalationType: i.escalation, escalationRate: i.escalationRate,
+      employment: i.type === 'employment' ? { bonusAmount: i.bonus } : null,
+      selfEmployment: i.type === 'self_employment' ? { usesTradingAllowance: i.usesTradingAllowance } : null,
+    };
+  });
+  const known = (what: string, person: string) => {
+    if (!people.some((p) => p.id === person)) throw new Error(`${what} belongs to unknown person "${person}"`);
+    return person;
+  };
+  const statePensions = v.statePensions.map(({ person, ...sp }) => ({ ...sp, id: `sp-${person}`, personId: known('A State Pension', person) }));
+  const dbPensions = v.dbPensions.map(({ person, ...d }) => ({ ...d, schemeName: d.id, personId: known(`Scheme ${d.id}`, person) }));
+  const annuities = v.annuities.map(({ person, ...a }) => ({ ...a, provider: a.id, personId: known(`Annuity ${a.id}`, person) }));
+  const dcPensions = v.dcPensions.map(({ person, scenarioPlan, ...d }) => ({ ...d, scenarioId: scenarioPlan ? 'scenario' : null, provider: d.id, valueAsAt: d.valueAsAt ?? `${start}-06-01`, personId: known(`Pot ${d.id}`, person) }));
+  const cashAccounts = v.cashAccounts.map(({ owners, ...c }) => ({
+    ...c, name: c.id, valueAsAt: c.valueAsAt ?? `${start}-06-01`, owners: owners.map((o) => ({ personId: known(`Account ${c.id}`, o.person), share: o.share })),
+  }));
+  const contributions = v.contributions.map((c, n) => {
+    // a pension pot, or (personal_no_relief, FAT-97) a Lifetime ISA
+    if (c.pot !== null && !dcPensions.some((d) => d.id === c.pot) && !v.investments.some((i) => i.id === c.pot && i.wrapper === 'lisa')) throw new Error(`Contribution ${n + 1}: no pot or Lifetime ISA "${c.pot}"`);
+    if (c.employment !== null && !incomes.some((i) => i.id === c.employment)) throw new Error(`Contribution ${n + 1}: no income "${c.employment}"`);
+    return {
+      id: `contribution-${n + 1}`, personId: known(`Contribution ${n + 1}`, c.person), assetId: c.pot, employmentIncomeId: c.employment, method: c.method,
+      charityName: c.charity, employeeBasis: c.basis, employeeValue: c.value, employeeAmountIsNet: c.net, employerBasis: c.employerBasis,
+      employerValue: c.employerValue, frequency: c.frequency, startTaxYear: null, endTaxYear: null, escalationType: 'none' as const, escalationRate: null,
+    };
+  });
+  const investments = v.investments.map(({ owners, scenarioPlan, ...i }) => {
+    if (i.wrapper === 'gia' && i.baseCost === null) throw new Error(`Investment ${i.id}: a GIA needs a baseCost`);
+    if (isOneOwnerWrapper(i.wrapper) && owners.length !== 1) throw new Error(`Investment ${i.id}: an ISA, VCT, EIS or SEIS holding has one owner`);
+    return {
+      ...i, name: i.id, baseCost: i.baseCost ?? 0, valueAsAt: i.valueAsAt ?? `${start}-06-01`, scenarioId: scenarioPlan ? 'scenario' : null,
+      owners: owners.map((o) => ({ personId: known(`Investment ${i.id}`, o.person), share: o.share })),
+    };
+  });
+  const bonds = v.bonds.map(({ owners, scenarioPlan, ...b }) => ({
+    ...b, name: b.id, valueAsAt: b.valueAsAt ?? `${start}-06-01`, scenarioId: scenarioPlan ? 'scenario' : null,
+    owners: owners.map((o) => ({ personId: known(`Bond ${b.id}`, o.person), share: o.share })),
+  }));
+  const studentLoans = v.studentLoans.map(({ person, ...l }) => ({ ...l, personId: known(`Student loan ${l.id}`, person), balanceAsAt: `${start}-04-05` }));
+  const subscriptionLots = v.subscriptionLots.map((l, n) => {
+    if (!investments.some((i) => i.id === l.investment && isVentureWrapper(i.wrapper))) throw new Error(`Subscription ${n + 1}: no VCT, EIS or SEIS holding "${l.investment}"`);
+    const { investment, ...rest } = l;
+    return { id: `lot-${n + 1}`, assetId: investment, ...rest };
+  });
+  const events: ScenarioChoice[] = v.scenarioChoices.map((c, n) => {
+    if (c.type === 'investment_sale' || c.type === 'investment_subscription') {
+      if (!investments.some((i) => i.id === c.investment)) throw new Error(`Choice ${n + 1}: no investment "${c.investment}"`);
+      return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, investmentId: c.investment, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
+    }
+    if (c.type === 'bond_withdrawal') {
+      if (!bonds.some((b) => b.id === c.bond)) throw new Error(`Choice ${n + 1}: no bond "${c.bond}"`);
+      return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, bondId: c.bond, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
+    }
+    if (c.type === 'transfer') {
+      // a DC pension (FAT-173), an investment or a cash account (FAT-174), or a bond (FAT-175)
+      for (const plan of [c.from, c.to]) {
+        if (![...dcPensions, ...investments, ...cashAccounts, ...bonds].some((d) => d.id === plan)) throw new Error(`Choice ${n + 1}: no plan "${plan}"`);
+      }
+      return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, assetId: c.from, targetAssetId: c.to, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
+    }
+    if (c.type === 'property_sale') {
+      if (!properties.some((pr) => pr.id === c.property)) throw new Error(`Choice ${n + 1}: no property "${c.property}"`);
+      return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, propertyId: c.property, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: { price: c.price, saleCostsRate: c.saleCostsRate } };
+    }
+    if ('dcPension' in c) {
+      if (!dcPensions.some((d) => d.id === c.dcPension)) throw new Error(`Choice ${n + 1}: no pot "${c.dcPension}"`);
+      return {
+        id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, dcPensionId: c.dcPension,
+        triggerKind: 'age', triggerValue: c.age, sortOrder: n, params: c.params,
+      };
+    }
+    if (c.type === 'defer_state_pension') {
+      if (!statePensions.some((sp) => sp.personId === c.person)) throw new Error(`Choice ${n + 1}: "${c.person}" has no State Pension`);
+      return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: `sp-${c.person}`, dbPensionId: null, params: { deferralYears: c.deferralYears } };
+    }
+    if (!dbPensions.some((d) => d.id === c.dbPension)) throw new Error(`Choice ${n + 1}: no scheme "${c.dbPension}"`);
+    const { type, dbPension, ...params } = c;
+    return { id: `choice-${n + 1}`, eventType: type, statePensionId: null, dbPensionId: dbPension, params };
+  });
+  const projection = project(
+    {
+      caseRecord: { id: 'case', startTaxYear: start, valuationDate: `${start}-06-01` }, people, profiles: v.people.map((p) => ({
+        personId: p.key, ageAtDeath: p.ageAtDeath, lsaUsed: p.lsaUsed, lsdbaUsed: p.lsdbaUsed, mpaaTriggeredOn: p.mpaaTriggeredOn, smallPotsTaken: p.smallPotsTaken,
+        section24FinanceCostsBf: p.section24FinanceCostsBf, capitalLossesBf: p.capitalLossesBf,
+      })), incomes,
+      statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans,
+    },
+    // the base has none of the scenario's choices, and none of the plans it creates (theirs is 'scenario')
+    asBase ? { id: 'base', caseId: 'case', isBase: true, events: [] } : { id: 'scenario', caseId: 'case', isBase: events.length === 0, events },
+    { overrides: [] },
+  );
+  const unread = projection.warnings.filter((w) => /couldn’t be read/.test(w));
+  if (unread.length) throw new Error(unread.join(' '));
+  const y = projection.years.find((x) => x.year === taxYear);
+  if (!y) throw new Error(`${taxYear} isn’t in the projection`);
+
+  /** A person's income of one kind in the year (audit line ids `<year>:income:<kind>:<id>`). */
+  const income = (person: string, kind: string) =>
+    y.lines.filter((l) => l.personId === person && l.id.startsWith(`${taxYear}:income:${kind}:`)).reduce((t, l) => t + l.amount, 0);
+  const out: Record<string, number> = {};
+  for (const p of y.people) {
+    const k = p.personId;
+    const it = p.taxDetail?.incomeTax;
+    const ni = p.taxDetail?.nationalInsurance;
+    const cgt = p.taxDetail?.capitalGainsTax;
+    const band = (name: string) => it?.bands.find((b) => b.band === name)?.tax ?? 0;
+    const st = p.taxDetail?.savingsTax;
+    const savingsBand = (name: string) => st?.bands.find((b) => b.band === name)?.tax ?? 0;
+    const dt = p.taxDetail?.dividendTax;
+    const dividendBand = (name: string) => dt?.bands.find((b) => b.band === name)?.tax ?? 0;
+    const pt = p.taxDetail?.propertyTax;
+    const propertyBand = (name: string) => pt?.bands.find((b) => b.band === name)?.tax ?? 0;
+    const s24 = p.taxDetail?.section24;
+    const relief = p.taxDetail?.relief;
+    const note = (name: string) => y.lines.find((l) => l.id === `${taxYear}:note:${k}:${name}`)?.amount ?? 0;
+    Object.assign(out, {
+      [`${k}.grossIncome`]: p.grossIncome,
+      [`${k}.tradingAllowance`]: y.lines.find((l) => l.personId === k && l.label === 'Trading allowance')?.amount ?? 0,
+      [`${k}.personalAllowance`]: it?.personalAllowance ?? 0,
+      [`${k}.taxableIncome`]: it?.taxableIncome ?? 0,
+      [`${k}.basicRateTax`]: band('basic'),
+      [`${k}.higherRateTax`]: band('higher'),
+      [`${k}.additionalRateTax`]: band('additional'),
+      /** Income tax on non-savings income only; savings tax is `savingsTax` (FAT-72, FAT-73), dividend tax `dividendTax` (FAT-76). */
+      [`${k}.incomeTax`]: it?.tax ?? 0,
+      [`${k}.savingsInterest`]: income(k, 'savings-interest'),
+      [`${k}.cashIsaInterest`]: income(k, 'cash-isa-interest'),
+      /** Personal allowance set against savings (what's left after non-savings income, unless ITA 2007 s25 sets it elsewhere). */
+      [`${k}.savingsPersonalAllowance`]: st?.personalAllowanceUsed ?? 0,
+      [`${k}.startingRateAvailable`]: st?.startingRate.available ?? 0,
+      [`${k}.startingRateAmount`]: st?.startingRate.amount ?? 0,
+      [`${k}.personalSavingsAllowance`]: st?.personalSavingsAllowance.allowance ?? 0,
+      [`${k}.personalSavingsAllowanceUsed`]: st?.personalSavingsAllowance.amount ?? 0,
+      [`${k}.savingsBasicRateTax`]: savingsBand('basic'),
+      [`${k}.savingsHigherRateTax`]: savingsBand('higher'),
+      [`${k}.savingsAdditionalRateTax`]: savingsBand('additional'),
+      [`${k}.savingsTax`]: st?.tax ?? 0,
+      // dividends (FAT-76): above savings; the bands are named for the main rates (basic = ordinary, higher = upper)
+      [`${k}.dividends`]: dt?.dividendIncome ?? 0,
+      /** Personal allowance set against dividends. */
+      [`${k}.dividendPersonalAllowance`]: dt?.personalAllowanceUsed ?? 0,
+      [`${k}.dividendAllowanceUsed`]: dt?.dividendAllowance.amount ?? 0,
+      [`${k}.dividendOrdinaryRateTax`]: dividendBand('basic'),
+      [`${k}.dividendUpperRateTax`]: dividendBand('higher'),
+      [`${k}.dividendAdditionalRateTax`]: dividendBand('additional'),
+      [`${k}.dividendTax`]: dt?.tax ?? 0,
+      // property (FAT-78, FAT-79, FAT-80): profit is rent less voids and expenses (not finance costs on a dwelling), the owner's share
+      [`${k}.rentalProfit`]: income(k, 'rental'),
+      /** Profit the property allowance or rent-a-room relief took away. */
+      [`${k}.propertyAllowance`]: note('property-allowance'),
+      [`${k}.rentARoomRelief`]: note('rent-a-room'),
+      /** Taxable property income, after the reliefs and losses. */
+      [`${k}.propertyIncome`]: pt?.propertyIncome ?? 0,
+      [`${k}.propertyPersonalAllowance`]: pt?.personalAllowanceUsed ?? 0,
+      [`${k}.propertyBasicRateTax`]: propertyBand('basic'),
+      [`${k}.propertyHigherRateTax`]: propertyBand('higher'),
+      [`${k}.propertyAdditionalRateTax`]: propertyBand('additional'),
+      /** Before the Section 24 reduction. */
+      [`${k}.propertyTax`]: pt?.tax ?? 0,
+      [`${k}.financeCosts`]: s24?.financeCosts ?? 0,
+      [`${k}.section24BroughtForward`]: s24?.broughtForward ?? 0,
+      [`${k}.section24Relieved`]: s24?.relieved ?? 0,
+      /** The reduction given, after capping at the tax due. */
+      [`${k}.section24Reduction`]: s24?.applied ?? 0,
+      [`${k}.section24CarriedForward`]: s24?.carriedForward ?? 0,
+      // contributions (FAT-82 to FAT-84): the relief each gives, already in the tax above
+      [`${k}.adjustedNetIncome`]: it?.adjustedNetIncome ?? 0,
+      [`${k}.basicRateBandExtension`]: p.taxDetail?.bandExtension?.total ?? 0,
+      [`${k}.salarySacrificed`]: relief?.salarySacrifice?.amount ?? 0,
+      [`${k}.salarySacrificeIncomeTaxSaved`]: relief?.salarySacrifice?.incomeTax ?? 0,
+      [`${k}.salarySacrificeNiSaved`]: relief?.salarySacrifice?.ni ?? 0,
+      [`${k}.netPayContributions`]: relief?.netPay?.amount ?? 0,
+      [`${k}.netPayIncomeTaxSaved`]: relief?.netPay?.incomeTax ?? 0,
+      [`${k}.reliefAtSourcePaid`]: relief?.reliefAtSource?.paid ?? 0,
+      [`${k}.reliefAtSourceTopUp`]: relief?.reliefAtSource?.basicRateAdded ?? 0,
+      [`${k}.reliefAtSourceGross`]: relief?.reliefAtSource?.gross ?? 0,
+      /** Relief beyond the basic rate, claimed through self-assessment (any personal allowance restored included). */
+      [`${k}.reliefAtSourceHigherRateRelief`]: relief?.reliefAtSource?.higherRate ?? 0,
+      [`${k}.giftAidPaid`]: relief?.giftAid?.paid ?? 0,
+      [`${k}.giftAidGross`]: relief?.giftAid?.gross ?? 0,
+      [`${k}.giftAidClaimedByCharity`]: relief?.giftAid?.claimedByCharity ?? 0,
+      [`${k}.giftAidHigherRateRelief`]: relief?.giftAid?.higherRate ?? 0,
+      [`${k}.giftAidCharge`]: p.taxDetail?.giftAid?.charge ?? 0,
+      // student loans (FAT-86 to FAT-88): the year's repayments (capped), the income repaid on and the basis
+      [`${k}.studentLoanRepayments`]: p.taxDetail?.studentLoan?.total ?? 0,
+      [`${k}.studentLoanIncome`]: p.taxDetail?.studentLoan?.income ?? 0,
+      /** 1 if repaid through self-assessment, 0 through PAYE (or no loan). */
+      [`${k}.studentLoanSelfAssessment`]: p.taxDetail?.studentLoan?.basis === 'self_assessment' ? 1 : 0,
+      [`${k}.class1`]: ni?.class1.total ?? 0,
+      [`${k}.class1AnnualMaximumReduction`]: ni?.class1.annualMaximumReduction ?? 0,
+      [`${k}.class4`]: ni?.class4.total ?? 0,
+      [`${k}.class4AnnualMaximumReduction`]: ni?.class4.annualMaximumReduction ?? 0,
+      [`${k}.nationalInsurance`]: ni?.total ?? 0,
+      [`${k}.totalTax`]: p.tax,
+      [`${k}.netIncome`]: p.netIncome,
+      [`${k}.statePension`]: income(k, 'state-pension'),
+      [`${k}.dbPension`]: income(k, 'db-pension'),
+      [`${k}.taxFreeCash`]: income(k, 'db-tax-free-cash'),
+      [`${k}.annuity`]: income(k, 'annuity'),
+      [`${k}.dcTaxFreeCash`]: income(k, 'dc-tax-free-cash'),
+      [`${k}.dcPension`]: income(k, 'dc-pension'),
+      /** Tax-free cash the Lump Sum Allowance covered this year (FAT-69). */
+      [`${k}.lumpSumAllowanceUsed`]: y.lines.find((l) => l.id === `${taxYear}:note:${k}:lump-sum-allowance`)?.amount ?? 0,
+      /** 1 from the tax year the MPAA is triggered (FAT-70). */
+      [`${k}.mpaaTriggered`]: p.mpaa ? 1 : 0,
+      [`${k}.cashReserve`]: y.assets.find((a) => a.assetId === cashReserveId(k))?.closing ?? 0,
+      /** Capital gains tax (FAT-91): their share of the sales, the gains and losses, and how they were taxed. */
+      [`${k}.saleProceeds`]: (p.capitalGains ?? []).reduce((t, g) => t + g.proceeds, 0),
+      /** Stocks and shares ISA (FAT-167): sales make no gain, the yield is tax-free income. */
+      [`${k}.isaSaleProceeds`]: (p.isaSales ?? []).reduce((t, x) => t + x.amount, 0),
+      [`${k}.isaIncome`]: income(k, 'isa-income'),
+      /** Lifetime ISAs (FAT-97): paid in from net income, the bonus, and the charge on withdrawals (kept apart from tax). */
+      [`${k}.lisaPaid`]: (p.lisaPayments ?? []).reduce((t, x) => t + x.paid, 0),
+      [`${k}.lisaBonus`]: (p.lisaPayments ?? []).reduce((t, x) => t + x.bonus, 0),
+      [`${k}.lisaWithdrawalCharge`]: p.lisaWithdrawalCharge ?? 0,
+      /** VCT, EIS and SEIS (FAT-98): the relief this year took off income tax, and the relief withdrawn on early sales (in income tax). */
+      [`${k}.ventureRelief`]: p.taxDetail?.ventureCapital?.applied ?? 0,
+      [`${k}.ventureReliefWithdrawn`]: p.ventureReliefWithdrawn ?? 0,
+      /** Gifts, inheritances and protection payouts received (FAT-99): not income, paid into the cash reserve. */
+      [`${k}.capitalInflows`]: (p.capitalInflows ?? []).reduce((t, x) => t + x.amount, 0),
+      [`${k}.capitalGains`]: cgt?.gains ?? 0,
+      [`${k}.capitalLosses`]: cgt?.losses ?? 0,
+      [`${k}.capitalLossesBroughtForwardUsed`]: cgt?.broughtForwardUsed ?? 0,
+      [`${k}.annualExemptAmountUsed`]: cgt?.exemptUsed ?? 0,
+      [`${k}.taxableGains`]: cgt?.taxableGains ?? 0,
+      [`${k}.cgtBasicRateBandLeft`]: cgt?.basicRateBandLeft ?? 0,
+      [`${k}.cgtBasicRateTax`]: cgt?.basic.tax ?? 0,
+      [`${k}.cgtHigherRateTax`]: cgt?.higher.tax ?? 0,
+      [`${k}.capitalGainsTax`]: p.capitalGainsTax ?? 0,
+      [`${k}.capitalLossesCarriedForward`]: cgt?.lossesCarriedForward ?? 0,
+    });
+    // investment bond gains (FAT-95), in a year with any
+    const bg = p.taxDetail?.bondGains;
+    if (bg) {
+      const slice = (name: string) => bg.slice.bands.find((b) => b.band === name)?.tax ?? 0;
+      Object.assign(out, {
+        [`${k}.bondGains`]: bg.gains,
+        [`${k}.bondGainsPersonalAllowance`]: bg.slice.personalAllowanceUsed,
+        [`${k}.bondGainsStartingRate`]: bg.slice.startingRate.amount,
+        [`${k}.bondGainsPersonalSavingsAllowance`]: bg.slice.personalSavingsAllowance.amount,
+        [`${k}.bondGainsBasicRateTax`]: slice('basic'),
+        [`${k}.bondGainsHigherRateTax`]: slice('higher'),
+        [`${k}.bondGainsAdditionalRateTax`]: slice('additional'),
+        [`${k}.bondGainsTaxBeforeRelief`]: bg.slice.tax,
+        [`${k}.topSlicingTotalLiability`]: bg.topSlicing.totalLiability,
+        [`${k}.topSlicingAnnualEquivalent`]: bg.topSlicing.annualEquivalent,
+        [`${k}.topSlicingSliceTax`]: bg.topSlicing.slice.tax,
+        [`${k}.topSlicingRelievedLiability`]: bg.topSlicing.relievedLiability,
+        [`${k}.topSlicingRelief`]: bg.topSlicing.relief,
+        [`${k}.bondDeficiencyRelief`]: bg.deficiency?.relief ?? 0,
+        [`${k}.bondTaxTreatedAsPaid`]: bg.taxTreatedAsPaid.amount,
+        [`${k}.bondTaxTreatedAsPaidUsed`]: bg.taxTreatedAsPaid.used,
+        /** Income tax on other income, with the gains in adjusted net income; then the year's total after the gains. */
+        [`${k}.otherIncomeTax`]: bg.otherIncomeTax,
+        [`${k}.totalIncomeTax`]: bg.totalIncomeTax,
+        /** What the gains add to the year's income tax (in `.totalTax`). */
+        [`${k}.bondGainsTax`]: bg.tax,
+      });
+    }
+  }
+  for (const l of studentLoans) {
+    const b = y.people.find((p) => p.personId === l.personId)?.studentLoans?.find((x) => x.loanId === l.id);
+    Object.assign(out, {
+      [`${l.id}.opening`]: b?.opening ?? 0,
+      /** The year's rate, as a percentage (5/12 of the rate set the September before, 7/12 of this September's). */
+      [`${l.id}.interestRatePercent`]: (b?.interestRate.rate ?? 0) * 100,
+      [`${l.id}.interest`]: b?.interest ?? 0,
+      /** What the income would repay before the cap. */
+      [`${l.id}.repaymentBeforeCap`]: b?.beforeCap ?? 0,
+      [`${l.id}.repayment`]: b?.repayment ?? 0,
+      [`${l.id}.writtenOff`]: b?.writtenOff ?? 0,
+      [`${l.id}.closing`]: b?.closing ?? 0,
+      /** 1 if repaid in full this year, written off, or cancelled on death. */
+      [`${l.id}.repaidInFull`]: b?.event === 'repaid' ? 1 : 0,
+      [`${l.id}.writtenOffThisYear`]: b?.event === 'written_off' ? 1 : 0,
+    });
+  }
+  for (const d of dcPensions) {
+    const a = y.assets.find((x) => x.assetId === dcPensionAssetId(d.id));
+    const line = (kind: string) => y.lines.find((l) => l.id === `${taxYear}:income:${kind}:${d.id}`)?.amount ?? 0;
+    Object.assign(out, {
+      [`${d.id}.opening`]: a?.opening ?? 0,
+      /** Paid in this year (FAT-82): by the client, the employer (salary sacrifice included) and the provider's top-up. */
+      [`${d.id}.contributions`]: a?.contributions ?? 0,
+      [`${d.id}.withdrawals`]: a?.withdrawals ?? 0,
+      /** Moved in from and out to other pots this year (FAT-173), before charges and fees for out. */
+      [`${d.id}.transfersIn`]: a?.transfersIn ?? 0,
+      [`${d.id}.transfersOut`]: a?.transfersOut ?? 0,
+      [`${d.id}.taxFreeCash`]: line('dc-tax-free-cash'),
+      [`${d.id}.taxable`]: line('dc-pension'),
+      [`${d.id}.crystallisedInYear`]: a?.dcPension?.crystallisedInYear ?? 0,
+      [`${d.id}.growth`]: a?.growth ?? 0,
+      [`${d.id}.charges`]: a?.charges ?? 0,
+      [`${d.id}.crystallised`]: a?.dcPension?.crystallised.closing ?? 0,
+      [`${d.id}.uncrystallised`]: a?.dcPension?.uncrystallised.closing ?? 0,
+      [`${d.id}.closing`]: a?.closing ?? 0,
+    });
+  }
+  for (const c of cashAccounts) {
+    const a = y.assets.find((x) => x.assetId === cashAccountAssetId(c.id));
+    Object.assign(out, { [`${c.id}.opening`]: a?.opening ?? 0, [`${c.id}.interest`]: a?.growth ?? 0, [`${c.id}.closing`]: a?.closing ?? 0 });
+  }
+  for (const i of investments) {
+    const a = y.assets.find((x) => x.assetId === investmentAssetId(i.id));
+    const sales = a?.investment?.sales ?? [];
+    Object.assign(out, {
+      [`${i.id}.opening`]: a?.opening ?? 0,
+      [`${i.id}.sold`]: sales.reduce((t, x) => t + x.sold, 0),
+      /** The section 104 pool's cost the sales took, and their gain (FAT-89). */
+      [`${i.id}.costOfSales`]: sales.reduce((t, x) => t + x.cost, 0),
+      [`${i.id}.gain`]: sales.reduce((t, x) => t + x.gain, 0),
+      [`${i.id}.growth`]: a?.growth ?? 0,
+      [`${i.id}.closing`]: a?.closing ?? 0,
+      [`${i.id}.baseCost`]: a?.investment?.closingCost ?? 0,
+      /** A Lifetime ISA's (FAT-97): paid in at the end of the year, and the bonus on it. */
+      [`${i.id}.paidIn`]: a?.investment?.paidIn ?? 0,
+      [`${i.id}.bonus`]: a?.investment?.bonus ?? 0,
+      /** A VCT, EIS or SEIS holding's new subscriptions this year (FAT-98). */
+      [`${i.id}.subscribed`]: a?.investment?.subscribed ?? 0,
+    });
+  }
+  for (const pr of properties) {
+    const sale = y.assets.find((x) => x.assetId === propertyAssetId(pr.id))?.property?.sale;
+    if (!sale) continue;
+    Object.assign(out, {
+      [`${pr.id}.salePrice`]: sale.price,
+      [`${pr.id}.saleCosts`]: sale.saleCosts,
+      [`${pr.id}.netProceeds`]: sale.netProceeds,
+      [`${pr.id}.baseCost`]: sale.cost ?? 0,
+      [`${pr.id}.gainBeforeRelief`]: sale.gainBeforeRelief ?? 0,
+      /** Private residence relief (FAT-90): the share of the gain relieved, as a percentage, and the relief. */
+      [`${pr.id}.prrPercent`]: sale.prr.fraction * 100,
+      [`${pr.id}.privateResidenceRelief`]: sale.relief,
+      [`${pr.id}.gain`]: sale.gain ?? 0,
+    });
+  }
+  for (const b of bonds) {
+    const a = y.assets.find((x) => x.assetId === bondAssetId(b.id));
+    const events = a?.bond?.events ?? [];
+    const shares = y.people.flatMap((p) => p.bondGains ?? []).filter((g) => g.bondId === b.id);
+    Object.assign(out, {
+      [`${b.id}.opening`]: a?.opening ?? 0,
+      [`${b.id}.withdrawn`]: (a?.bond?.withdrawals ?? []).reduce((t, w) => t + w.taken, 0),
+      [`${b.id}.allowanceAvailable`]: a?.bond?.allowance.available ?? 0,
+      [`${b.id}.excess`]: a?.bond?.allowance.excess ?? 0,
+      /** Chargeable event gains this year, and N for top-slicing (the first event's). */
+      [`${b.id}.gain`]: events.reduce((t, e) => t + e.gain, 0),
+      [`${b.id}.years`]: shares[0]?.years ?? 0,
+      [`${b.id}.growth`]: a?.growth ?? 0,
+      /** Moved by a transfer between bonds (FAT-175): the surrender value out, the new premium in. */
+      [`${b.id}.transfersIn`]: a?.transfersIn ?? 0,
+      [`${b.id}.transfersOut`]: a?.transfersOut ?? 0,
+      [`${b.id}.closing`]: a?.closing ?? 0,
+    });
+  }
+  out['household.capitalGainsTax'] = y.household.capitalGainsTax;
+  out['household.lisaWithdrawalCharge'] = y.household.lisaWithdrawalCharge;
+  out['household.externalIncome'] = y.household.externalIncome;
+  out['household.tax'] = y.household.tax;
+  /** Spending from household cash; Gift Aid donations are part of it (FAT-83). */
+  out['household.outgoings'] = y.household.outgoings;
+  out['household.transferCharges'] = y.household.transferCharges;
+  out['household.adviserFees'] = y.household.adviserFees;
+  out['household.adviserFeesFromCash'] = y.household.adviserFeesFromCash;
+  out['household.netIncome'] = y.people.reduce((t, p) => t + p.netIncome, 0);
+  out['household.cashReserves'] = y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.closing, 0);
+  if (v.compareBase && !asBase) {
+    for (const [k, x] of Object.entries(projectionYear(input, taxYear, true))) out[`base.${k}`] = x;
+  }
+  return out;
+}

@@ -5,6 +5,7 @@
   "calculator": "projection.year",
   "taxYear": 2026,
   "input": {
+    "compareBase": true,
     "people": [{ "key": "ann", "dateOfBirth": "1971-04-06" }],
     "incomes": [],
     "dcPensions": [
@@ -28,7 +29,8 @@
     "new.closing": 205606.8,
     "household.transferCharges": 1200,
     "household.adviserFees": 2000,
-    "household.adviserFeesFromCash": 0
+    "household.adviserFeesFromCash": 0,
+    "base.a.closing": 103425, "base.b.closing": 62244, "base.c.closing": 41580, "base.new.closing": 0
   },
   "workings": [
     "All three pots move in full on 6 April 2026, before any growth. Each pays a 1% adviser fee from the transfer: £1,000 + £600 + £400 = £2,000. Pot b also pays a 2% exit charge: £1,200.",
