@@ -1,6 +1,9 @@
 import { useId, useState, type ReactNode } from 'react';
 
-/** Advanced fields, folded away until asked for (FAT-184): "More detail ▾". */
+/**
+ * Advanced fields, folded away until asked for (FAT-184): "More detail ▾".
+ * The fields stay mounted while folded, so nothing typed is lost.
+ */
 export function MoreDetail({ title = 'More detail', defaultOpen = false, children }: { title?: string; defaultOpen?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(defaultOpen);
   const id = useId();
@@ -15,7 +18,7 @@ export function MoreDetail({ title = 'More detail', defaultOpen = false, childre
       >
         {title} <span aria-hidden="true">{open ? '▴' : '▾'}</span>
       </button>
-      <div id={id} hidden={!open} className="mt-3">{open && children}</div>
+      <div id={id} hidden={!open} className="mt-3">{children}</div>
     </section>
   );
 }

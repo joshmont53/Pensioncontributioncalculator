@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { ViewMode } from '@calc/core';
 import type { CashFlowRepository } from './repository';
 
@@ -13,6 +13,8 @@ export class ViewPreferenceStore {
   private chosen = new Set<string>(); // keys chosen this visit: the load mustn't overwrite them
   private listeners = new Set<() => void>();
   private loading: Promise<void> | null = null;
+  private unsent = new Map<string, ViewMode>(); // the latest choice per key, waiting for the save before it
+  private sending = new Set<string>();
   private version = 0;
 
   constructor(private readonly repository: () => CashFlowRepository) {}
@@ -43,7 +45,19 @@ export class ViewPreferenceStore {
     this.chosen.add(viewKey);
     this.views.set(viewKey, view);
     this.changed();
-    this.repository().viewPreferences.set(viewKey, view).catch(() => {});
+    this.unsent.set(viewKey, view);
+    if (!this.sending.has(viewKey)) this.send(viewKey);
+  }
+
+  /** One save at a time per key, so quick choices land in order and the last one wins. */
+  private send(viewKey: string) {
+    const view = this.unsent.get(viewKey)!;
+    this.unsent.delete(viewKey);
+    this.sending.add(viewKey);
+    this.repository().viewPreferences.set(viewKey, view).catch(() => {}).finally(() => {
+      this.sending.delete(viewKey);
+      if (this.unsent.has(viewKey)) this.send(viewKey);
+    });
   }
 
   private changed() {
@@ -54,9 +68,14 @@ export class ViewPreferenceStore {
 
 const Context = createContext<ViewPreferenceStore | null>(null);
 
-/** Mounted by RepositoryProvider; `repository` is a getter so the default repository is still made on first use. */
-export function ViewPreferencesProvider({ repository, children }: { repository: () => CashFlowRepository; children: ReactNode }) {
-  const [store] = useState(() => new ViewPreferenceStore(repository));
+/**
+ * Mounted by RepositoryProvider; `repository` is a getter so the default
+ * repository is still made on first use. A new store for each signed-in
+ * adviser, so another adviser signing in never sees the last one's views.
+ */
+export function ViewPreferencesProvider({ userId, repository, children }: { userId: string | null; repository: () => CashFlowRepository; children: ReactNode }) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- one store per adviser
+  const store = useMemo(() => new ViewPreferenceStore(repository), [userId]);
   return <Context.Provider value={store}>{children}</Context.Provider>;
 }
 

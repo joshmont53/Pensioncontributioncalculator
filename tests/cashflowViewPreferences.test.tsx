@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ViewMode } from '@calc/core';
 import { RepositoryProvider } from '../src/app/cashflow/data/RepositoryProvider';
+import { ViewPreferencesProvider } from '../src/app/cashflow/data/ViewPreferencesProvider';
 import { useViewPreference } from '../src/app/cashflow/hooks/useViewPreference';
 import { fakeRepository, OWNER } from './cashflow/fakeRepository';
 
@@ -118,5 +119,34 @@ describe('useViewPreference', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'tab cards' }));
     expect(shown()).toBe('cards');
+  });
+});
+
+describe('review fixes', () => {
+  it('another adviser signing in gets their own saved views', async () => {
+    const fake = fakeRepository();
+    fake.repo.viewPreferences.list.mockResolvedValueOnce([]).mockResolvedValueOnce([saved('facts.income', 'table')]);
+    const tree = (userId: string) => <ViewPreferencesProvider userId={userId} repository={() => fake.repository}><Tab /></ViewPreferencesProvider>;
+    const { rerender } = render(tree('adviser-a'));
+    await act(async () => {});
+    expect(shown()).toBe('cards');
+    rerender(tree('adviser-b'));
+    await waitFor(() => expect(shown()).toBe('table'));
+    expect(fake.repo.viewPreferences.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('quick choices are saved in order, so the last one wins', async () => {
+    const fake = fakeRepository();
+    const pending: (() => void)[] = [];
+    fake.repo.viewPreferences.set.mockImplementation(() => new Promise((res) => pending.push(() => res(saved('facts.income', 'cards')))));
+    renderTabs(fake, {});
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'tab table' }));
+    fireEvent.click(screen.getByRole('button', { name: 'tab visual' }));
+    await act(async () => {});
+    expect(fake.repo.viewPreferences.set).toHaveBeenCalledTimes(1);
+    await act(async () => pending[0]());
+    expect(fake.repo.viewPreferences.set).toHaveBeenCalledTimes(2);
+    expect(fake.repo.viewPreferences.set).toHaveBeenLastCalledWith('facts.income', 'visual');
   });
 });

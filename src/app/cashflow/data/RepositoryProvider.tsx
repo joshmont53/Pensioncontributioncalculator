@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { createCashFlowRepository, type CashFlowRepository } from './repository';
+import { useSignedInUserId } from '../auth/AuthProvider';
 import { ViewPreferencesProvider } from './ViewPreferencesProvider';
 
 // Screens get the repository from here rather than importing Supabase, so
@@ -11,9 +12,10 @@ const RepositoryContext = createContext<CashFlowRepository | typeof DEFAULT | nu
 let defaultRepository: CashFlowRepository | null = null;
 
 export function RepositoryProvider({ repository, children }: { repository?: CashFlowRepository; children: ReactNode }) {
+  const userId = useSignedInUserId();
   return (
     <RepositoryContext.Provider value={repository ?? DEFAULT}>
-      <ViewPreferencesProvider repository={() => repository ?? getDefaultRepository()}>{children}</ViewPreferencesProvider>
+      <ViewPreferencesProvider userId={userId} repository={() => repository ?? getDefaultRepository()}>{children}</ViewPreferencesProvider>
     </RepositoryContext.Provider>
   );
 }

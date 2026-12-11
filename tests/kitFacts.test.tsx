@@ -137,10 +137,10 @@ describe('record panel', () => {
     render(<MoreDetail><p>Salary sacrifice</p></MoreDetail>);
     const toggle = screen.getByRole('button', { name: /More detail/ });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByText('Salary sacrifice')).toBeNull();
+    expect(screen.getByText('Salary sacrifice').closest('[hidden]')).not.toBeNull();
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByText('Salary sacrifice')).toBeTruthy();
+    expect(screen.getByText('Salary sacrifice').closest('[hidden]')).toBeNull();
     expect(document.getElementById(toggle.getAttribute('aria-controls')!)?.contains(screen.getByText('Salary sacrifice'))).toBe(true);
   });
 });
@@ -235,5 +235,17 @@ describe('four-step add page', () => {
     page({ nextDisabled: true });
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('review fixes (kit)', () => {
+  it('MoreDetail keeps what was typed when closed and opened again', () => {
+    render(<MoreDetail><input aria-label="Salary sacrifice" /></MoreDetail>);
+    const toggle = screen.getByRole('button', { name: /More detail/ });
+    fireEvent.click(toggle);
+    fireEvent.change(screen.getByLabelText('Salary sacrifice'), { target: { value: '3000' } });
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect((screen.getByLabelText('Salary sacrifice') as HTMLInputElement).value).toBe('3000');
   });
 });
