@@ -462,7 +462,7 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
   // a £50,000 Bed and ISA in each year: what's subscribed is the allowance (FAT-174)
   isaAllowance: (overrides) =>
     resolve(overrides, LAST).years.map((y) => {
-      const params = { amount: 'all' as const, exitCharge: null, adviserFee: null, feeFrom: 'transfer' as const, monthsOutOfMarket: 0, redirectContributions: true, blockTransfer: false, method: null };
+      const params = { amount: 'all' as const, exitCharge: null, adviserFee: null, feeFrom: 'transfer' as const, monthsOutOfMarket: 0, redirectContributions: true, blockTransfer: false, method: null, segments: null };
       const r = investmentTransfersForYear(y.year, [{ id: 't', sourceId: 'g', targetId: 'i', year: y.year, sortOrder: 0, params }], [
         { id: 'g', assetId: 'g', label: 'g', wrapper: 'gia', owners: [{ personId: 'p', share: 1 }], value: 50_000, cost: 50_000 },
         { id: 'i', assetId: 'i', label: 'i', wrapper: 'isa', owners: [{ personId: 'p', share: 1 }], value: 0, cost: 0 },

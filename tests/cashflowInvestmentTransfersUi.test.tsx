@@ -34,7 +34,7 @@ const lisa = makeInvestment(model, ann.id, { name: 'Moneybox LISA', wrapper: 'li
 const vct = makeInvestment(model, ann.id, { name: 'Octopus VCT', wrapper: 'vct', value: 10_000, baseCost: 10_000 });
 const bobIsa = makeInvestment(model, bob.id, { name: 'Bob ISA', wrapper: 'isa', value: 0, baseCost: null });
 const cashIsa = makeCashAccount(model, ann.id, { name: 'Cash ISA', isCashIsa: true, balance: 8_000 });
-const PARAMS = { amount: 20_000, exitCharge: null, adviserFee: null, feeFrom: 'transfer', monthsOutOfMarket: 0, redirectContributions: true, blockTransfer: false, method: null };
+const PARAMS = { amount: 20_000, exitCharge: null, adviserFee: null, feeFrom: 'transfer', monthsOutOfMarket: 0, redirectContributions: true, blockTransfer: false, method: null, segments: null };
 const bedAndIsa = makeScenarioEvent(plan, { eventType: 'transfer', assetId: gia.id, targetAssetId: isa.id, triggerKind: 'tax_year', triggerValue: 2026, params: PARAMS });
 
 const data = (over: Partial<FakeData> = {}): FakeData => ({

@@ -28,7 +28,7 @@ describe('which plans can transfer', () => {
   });
 
   it('refuses the rest', () => {
-    for (const [s, t] of [['isa', 'lisa'], ['isa', 'gia'], ['gia', 'lisa'], ['cash', 'cash'], ['cash', 'isa'], ['vct', 'gia'], ['gia', 'eis'], ['seis', 'isa']] as const) {
+    for (const [s, t] of [['isa', 'lisa'], ['isa', 'gia'], ['gia', 'lisa'], ['cash_isa', 'cash'], ['cash', 'gia'], ['vct', 'gia'], ['gia', 'eis'], ['seis', 'isa']] as const) {
       expect(transferKind(s, t, null)).toBeNull();
     }
   });
@@ -59,7 +59,7 @@ describe('which plans can transfer', () => {
 const plan = (id: string, wrapper: TransferPlanWrapper, value: number, cost = 0, owners = one(ANN)): InvestmentTransferPlan =>
   ({ id, assetId: `asset:${id}`, label: id, wrapper, owners, value, cost });
 const DEFAULTS: TransferParams = {
-  amount: 'all', exitCharge: null, adviserFee: null, feeFrom: 'transfer', monthsOutOfMarket: 0, redirectContributions: true, blockTransfer: false, method: null,
+  amount: 'all', exitCharge: null, adviserFee: null, feeFrom: 'transfer', monthsOutOfMarket: 0, redirectContributions: true, blockTransfer: false, method: null, segments: null,
 };
 let n = 0;
 const move = (from: string, to: string, params: Partial<TransferParams> = {}, year = 2026): InvestmentTransferFacts =>

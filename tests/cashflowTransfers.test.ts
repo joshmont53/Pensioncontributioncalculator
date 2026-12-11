@@ -15,7 +15,7 @@ describe('the transfer event', () => {
   it('reads a full transfer with the defaults', () => {
     expect(eventParams({ eventType: 'transfer', params: { amount: 'all' } })).toEqual({
       ok: true, eventType: 'transfer',
-      params: { amount: 'all', exitCharge: null, adviserFee: null, feeFrom: 'transfer', monthsOutOfMarket: 0, redirectContributions: true, blockTransfer: false, method: null },
+      params: { amount: 'all', exitCharge: null, adviserFee: null, feeFrom: 'transfer', monthsOutOfMarket: 0, redirectContributions: true, blockTransfer: false, method: null, segments: null },
     });
   });
 

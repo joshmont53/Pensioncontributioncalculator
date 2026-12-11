@@ -4,7 +4,9 @@
 // - Lifetime ISA to Lifetime ISA: free. To an ISA: the Lifetime ISA withdrawal charge before the charge-free age.
 // - GIA to GIA: in specie (no disposal; the base cost moves in proportion) or in cash (a sale, with CGT).
 // - GIA to ISA, "Bed and ISA": a sale with CGT, then a subscription capped at what's left of the ISA allowance.
-// VCT, EIS and SEIS can't be transferred; cash to cash and bonds are FAT-175.
+// - Cash to cash (FAT-175): ordinary accounts with the same owners, a straight move.
+// - Cash into a cash ISA or ISA (FAT-175): a subscription, as Bed and ISA but with no gain.
+// VCT, EIS and SEIS can't be transferred; bonds are in bondTransfers.ts.
 
 import { formatMoney } from '../money.js';
 import type { CapitalGainYear } from '../projection/types.js';
@@ -16,7 +18,7 @@ import { transferCosts, type TransferFee } from './pensionTransfers.js';
 /** A plan as a transfer sees it: an investment's wrapper, or a cash account (a cash ISA or not). */
 export type TransferPlanWrapper = InvestmentWrapper | 'cash_isa' | 'cash';
 
-export const INVESTMENT_TRANSFER_KINDS = ['isa_to_isa', 'lisa_to_lisa', 'lisa_to_isa', 'gia_in_specie', 'gia_cash', 'bed_and_isa'] as const;
+export const INVESTMENT_TRANSFER_KINDS = ['isa_to_isa', 'lisa_to_lisa', 'lisa_to_isa', 'gia_in_specie', 'gia_cash', 'bed_and_isa', 'cash_to_cash', 'cash_to_isa'] as const;
 export type InvestmentTransferKind = (typeof INVESTMENT_TRANSFER_KINDS)[number];
 
 const isIsa = (w: TransferPlanWrapper) => w === 'isa' || w === 'cash_isa';
@@ -27,19 +29,20 @@ export function transferKind(source: TransferPlanWrapper, target: TransferPlanWr
   if (source === 'lisa') return target === 'lisa' ? 'lisa_to_lisa' : isIsa(target) ? 'lisa_to_isa' : null;
   if (source === 'gia' && target === 'gia') return method === 'cash' ? 'gia_cash' : 'gia_in_specie';
   if (source === 'gia' && target === 'isa') return 'bed_and_isa';
+  if (source === 'cash') return target === 'cash' ? 'cash_to_cash' : isIsa(target) ? 'cash_to_isa' : null;
   return null;
 }
 
 const SHARE_TOLERANCE = 0.000001; // not-config: rounding tolerance on ownership shares
 
-/** Whether the owners fit the move: the same people and shares GIA to GIA, the ISA owner one of the GIA's for Bed and ISA, the same one owner otherwise. */
+/** Whether the owners fit the move: the same people and shares GIA to GIA and cash to cash, the ISA owner one of the GIA's or account's for Bed and ISA and cash into an ISA, the same one owner otherwise. */
 export function transferOwnersOk(
   kind: InvestmentTransferKind, source: readonly { personId: string; share: number }[], target: readonly { personId: string; share: number }[],
 ): boolean {
-  if (kind === 'gia_in_specie' || kind === 'gia_cash') {
+  if (kind === 'gia_in_specie' || kind === 'gia_cash' || kind === 'cash_to_cash') {
     return source.length === target.length && source.every((o) => target.some((t) => t.personId === o.personId && Math.abs(t.share - o.share) < SHARE_TOLERANCE));
   }
-  if (kind === 'bed_and_isa') return target.length === 1 && source.some((o) => o.personId === target[0].personId);
+  if (kind === 'bed_and_isa' || kind === 'cash_to_isa') return target.length === 1 && source.some((o) => o.personId === target[0].personId);
   return source.length === 1 && target.length === 1 && source[0].personId === target[0].personId;
 }
 
