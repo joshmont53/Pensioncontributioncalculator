@@ -4,6 +4,7 @@ import {
   LoadingState, NativeSelect, Notice, SegmentedControl, SlideOver, Switch, TabList, Td, Th, Tr, color,
 } from '../../src/app/kit';
 import { formatPounds } from '../../src/app/format';
+import { KitFactsGallery } from './KitFactsGallery';
 
 /** /kit in the preview: every shared component on one page, for review. */
 export function KitGallery() {
@@ -99,6 +100,8 @@ export function KitGallery() {
           </div>
         </Card>
       </div>
+
+      <KitFactsGallery />
 
       <FormDialog open={dialog} onOpenChange={setDialog} title="New client" description="A household, e.g. “Mr & Mrs Smith”." onSubmit={(e) => { e.preventDefault(); setDialog(false); }} submitLabel="Create client">
         <Field id="d-name" label="Name"><Input id="d-name" /></Field>
