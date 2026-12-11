@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MoreDetail, PageHeader, RecordGroup, RecordPanel, RecordRow, TypeTiles, ViewSwitch } from '../src/app/kit';
+import { MoreDetail, PageHeader, RecordGroup, RecordPanel, RecordRow, ScenarioTabs, TypeTiles, ViewSwitch } from '../src/app/kit';
 
 // FAT-184: the shared pieces of the restyled facts pages.
 
@@ -141,5 +141,35 @@ describe('record panel', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('Salary sacrifice')).toBeTruthy();
     expect(document.getElementById(toggle.getAttribute('aria-controls')!)?.contains(screen.getByText('Salary sacrifice'))).toBe(true);
+  });
+});
+
+describe('scenario tabs on a record', () => {
+  const scenarios = [{ id: 's1', name: 'Base' }, { id: 's2', name: 'Retire at 60' }];
+
+  it("ScenarioTabs shows the selected scenario's content in a tab panel", () => {
+    const onChange = vi.fn();
+    render(<ScenarioTabs title="Withdrawals in each scenario" scenarios={scenarios} value="s1" onChange={onChange}><p>No withdrawals</p></ScenarioTabs>);
+    expect(screen.getByRole('heading', { name: 'Withdrawals in each scenario' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Base' }).getAttribute('aria-selected')).toBe('true');
+    expect(within(screen.getByRole('tabpanel', { name: 'Base' })).getByText('No withdrawals')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Base' }).getAttribute('aria-controls')).toBe(screen.getByRole('tabpanel').id);
+    fireEvent.click(screen.getByRole('tab', { name: 'Retire at 60' }));
+    expect(onChange).toHaveBeenCalledWith('s2');
+  });
+
+  it('ScenarioTabs offers Add only when onAdd is given', () => {
+    const onAdd = vi.fn();
+    const { rerender } = render(<ScenarioTabs title="Withdrawals" scenarios={scenarios} value="s1" onChange={() => {}} addLabel="Add a withdrawal" onAdd={onAdd}>x</ScenarioTabs>);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a withdrawal' }));
+    expect(onAdd).toHaveBeenCalled();
+    rerender(<ScenarioTabs title="Withdrawals" scenarios={scenarios} value="s1" onChange={() => {}} addLabel="Add a withdrawal">x</ScenarioTabs>);
+    expect(screen.queryByRole('button', { name: 'Add a withdrawal' })).toBeNull();
+  });
+
+  it('ScenarioTabs with one scenario still names it', () => {
+    render(<ScenarioTabs title="Withdrawals" scenarios={[scenarios[0]]} value="s1" onChange={() => {}}>x</ScenarioTabs>);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Base']);
+    expect(screen.getByRole('tabpanel', { name: 'Base' })).toBeTruthy();
   });
 });
