@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, isoDate, requiredText, timestamp } from './common.js';
+import { id, isoDate, requiredText, SCENARIO_PLAN_NIL, scenarioPlanId, timestamp } from './common.js';
 
 // FAT-67: defined contribution pensions. Several per person per case. Stored
 // as an asset (assets), its one owner (asset_ownership, share 1) and its
@@ -30,6 +30,7 @@ export const AssetSchema = z.object({
   growthRate: z.number().nullable(),
   annualCharge: z.number().nullable(),
   notes: z.string().nullable(),
+  scenarioId: scenarioPlanId,
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -58,6 +59,7 @@ export const DcPensionDetailsSchema = z.object({
   crystallisedValue: z.number(),
   tfcRate: z.number().nullable(),
   protectedPensionAge: z.number().int().nullable(),
+  hasGuaranteedAnnuityRate: z.boolean(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -79,6 +81,10 @@ export const DcPensionSchema = z.object({
   annualCharge: z.number().nullable(),
   tfcRate: z.number().nullable(),
   protectedPensionAge: z.number().int().nullable(),
+  /** A guaranteed annuity rate (FAT-173): always lost on a transfer. */
+  hasGuaranteedAnnuityRate: z.boolean(),
+  /** The scenario that created it (FAT-172); null for the case's own. */
+  scenarioId: scenarioPlanId,
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -123,11 +129,14 @@ export const DcPensionSaveSchema = z
       .max(DC_PROTECTED_AGE_MAX, `The protected pension age must be ${DC_PROTECTED_AGE_MAX} or less`)
       .nullable()
       .default(null),
+    hasGuaranteedAnnuityRate: z.boolean().default(false),
+    scenarioId: scenarioPlanId,
   })
   .superRefine((v, ctx) => {
     if (v.crystallisedValue > v.fundValue) {
       ctx.addIssue({ code: 'custom', path: ['crystallisedValue'], message: 'The crystallised amount can’t be more than the fund value' });
     }
+    if (v.scenarioId && v.fundValue !== 0) ctx.addIssue({ code: 'custom', path: ['fundValue'], message: SCENARIO_PLAN_NIL });
   });
 export type DcPensionSave = z.input<typeof DcPensionSaveSchema>;
 
@@ -136,6 +145,6 @@ export function dcPensionFromRows(a: Asset, owner: Pick<AssetOwnership, 'personI
   return {
     id: a.id, ownerId: a.ownerId, caseId: a.caseId, clientId: a.clientId, personId: owner.personId, provider: a.name, pensionType: d.pensionType,
     fundValue: a.currentValue, valueAsAt: a.valueAsAt, crystallisedValue: d.crystallisedValue, growthRate: a.growthRate, annualCharge: a.annualCharge,
-    tfcRate: d.tfcRate, protectedPensionAge: d.protectedPensionAge, createdAt: a.createdAt, updatedAt: a.updatedAt,
+    tfcRate: d.tfcRate, protectedPensionAge: d.protectedPensionAge, hasGuaranteedAnnuityRate: d.hasGuaranteedAnnuityRate, scenarioId: a.scenarioId, createdAt: a.createdAt, updatedAt: a.updatedAt,
   };
 }

@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { INVESTMENT_WRAPPER_LABELS, isVentureWrapper } from '@calc/core/cashflow';
-import type { AssumptionOverride, Bond, BondSave, CasePersonProfile, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, SubscriptionLot, SubscriptionLotSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave, Section24BroughtForwardSet, CapitalLossesBroughtForwardSet } from '@calc/core/cashflow';
+import type { AssumptionOverride, Bond, DcPension, BondSave, CasePersonProfile, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, SubscriptionLot, SubscriptionLotSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave, Section24BroughtForwardSet, CapitalLossesBroughtForwardSet } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError } from '../../kit';
+import { newInText } from '../scenarios';
 import { cashAccountSummary } from '../cashAccounts';
 import { CashAccountForm } from '../components/CashAccountForm';
 import { PropertyForm } from '../components/PropertyForm';
 import { InvestmentForm } from '../components/InvestmentForm';
 import { InvestmentSales } from '../components/InvestmentSales';
+import { PlanTransfers } from '../components/PlanTransfers';
+import { bondTransferTargets, investmentTransferTargets, planWrapper, transfersFor } from '../transfers';
 import { NewSubscriptions } from '../components/NewSubscriptions';
 import { SubscriptionLots } from '../components/SubscriptionLots';
 import { BondForm } from '../components/BondForm';
@@ -38,6 +41,8 @@ interface Props {
   subscriptionLots?: SubscriptionLot[];
   /** Investment bonds (FAT-93), with their withdrawals in the open scenario. */
   bonds?: Bond[];
+  /** DC pensions, the targets of a Bed and SIPP from a GIA (FAT-177). */
+  dcPensions?: DcPension[];
   /** The settings' overrides, for the bond allowance's terms (FAT-93). */
   overrides?: AssumptionOverride[];
   scenario?: Scenario | null;
@@ -53,7 +58,7 @@ interface Props {
  * arrive in Phase 5.
  */
 export function AssetsPanel({
-  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], profiles = [], investments = [], subscriptionLots = [], bonds = [], overrides = [], scenario = null, events = [],
+  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], profiles = [], investments = [], subscriptionLots = [], bonds = [], dcPensions = [], overrides = [], scenario = null, events = [],
   caseStartTaxYear = Number(valuationDate.slice(0, 4)), reload,
 }: Props) {
   const repo = useRepository();
@@ -123,6 +128,29 @@ export function AssetsPanel({
     await repo.subscriptionLots.delete(id);
     reload();
   }
+  // FAT-174/175: a plan's transfers out in the open scenario, into the ISAs, GIAs, cash accounts and bonds the move is allowed to
+  const summaryPlans = [
+    ...[...investments, ...cashAccounts].map((p) => ({ id: p.id, name: p.name, wrapper: planWrapper(p) })),
+    ...bonds.map((b) => ({ id: b.id, name: b.name })),
+    ...dcPensions.map((d) => ({ id: d.id, provider: d.provider, wrapper: 'pension' as const })),
+  ];
+  const planTransfers = (p: Investment | CashAccount | Bond) => scenario && (
+    <PlanTransfers
+      scenario={scenario}
+      source={{ id: p.id, name: p.name, personId: p.owners.length === 1 ? p.owners[0].personId : null }}
+      targets={'premiums' in p ? bondTransferTargets(p, bonds, people, scenario.name) : investmentTransferTargets(p, investments, cashAccounts, scenario.name, dcPensions.filter((d) => d.scenarioId == null || d.scenarioId === scenario.id))}
+      caseStartTaxYear={caseStartTaxYear}
+      holders={people.filter((h) => p.owners.some((o) => o.personId === h.id))}
+      transfers={transfersFor(events, scenario.id, p.id)}
+      summaryPlans={summaryPlans}
+      noTargets={'premiums' in p
+        ? 'None. To move it, add a bond for them first (new in this scenario), or one for the other client to assign it to.'
+        : 'None. To transfer it, add an ISA or account for them first (it can be new in this scenario).'}
+      onSave={saveSale}
+      onDelete={deleteSale}
+    />
+  );
+
   async function saveSale(id: string | null, values: ScenarioEventSave) {
     await repo.scenarioEvents.save(id, values);
     reload();
@@ -171,7 +199,7 @@ export function AssetsPanel({
       {open === 'new-cash' && (
         <div className="rounded-xl border border-brand">
           <p className="px-4 pt-3 text-sm font-medium text-ink">New cash account</p>
-          <CashAccountForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add cash account" onSave={(v) => save(null, v)} onDone={() => setOpen(null)} />
+          <CashAccountForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} scenario={scenario} label="Add cash account" onSave={(v) => save(null, v)} onDone={() => setOpen(null)} />
         </div>
       )}
 
@@ -185,14 +213,14 @@ export function AssetsPanel({
       {open === 'new-investment' && (
         <div className="rounded-xl border border-brand">
           <p className="px-4 pt-3 text-sm font-medium text-ink">New general investment account</p>
-          <InvestmentForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add investment account" venture={venture} onSave={(v) => saveInvestment(null, v)} onDone={() => setOpen(null)} />
+          <InvestmentForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} scenario={scenario} label="Add investment account" venture={venture} onSave={(v) => saveInvestment(null, v)} onDone={() => setOpen(null)} />
         </div>
       )}
 
       {open === 'new-bond' && (
         <div className="rounded-xl border border-brand">
           <p className="px-4 pt-3 text-sm font-medium text-ink">New investment bond</p>
-          <BondForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add investment bond" allowance={allowance} onSave={(v) => saveBond(null, v)} onDone={() => setOpen(null)} />
+          <BondForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} scenario={scenario} label="Add investment bond" allowance={allowance} onSave={(v) => saveBond(null, v)} onDone={() => setOpen(null)} />
         </div>
       )}
 
@@ -222,13 +250,14 @@ export function AssetsPanel({
                         <span className="font-medium text-ink">{i.name}</span>
                         <Badge tone="neutral">{scheme ? INVESTMENT_WRAPPER_LABELS[scheme] : i.wrapper === 'lisa' ? 'LISA' : i.wrapper === 'isa' ? 'ISA' : 'GIA'}</Badge>
                         {i.owners.length > 1 && <Badge tone="neutral">Joint</Badge>}
+                        {i.scenarioId && scenario && <Badge tone="neutral">{newInText(scenario.name)}</Badge>}
                       </span>
                       <span className="mt-0.5 block text-ink-muted">{investmentSummary(i, people, lots)}</span>
                     </span>
                   </button>
                   {isOpen && (
                     <InvestmentForm
-                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={i}
+                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={i} scenario={scenario}
                       label={`Edit ${label}`} venture={venture} onSave={(v) => saveInvestment(i.id, v)} onDone={() => setOpen(null)}
                       extra={(
                         <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeletingInvestment(i)} aria-label={`Delete ${label}`}>
@@ -245,6 +274,7 @@ export function AssetsPanel({
                     />
                   )}
                   {scenario && <InvestmentSales scenario={scenario} investment={i} caseStartTaxYear={caseStartTaxYear} people={people} sales={sales} onSave={saveSale} onDelete={deleteSale} lisa={i.wrapper === 'lisa' ? lisaTerms(caseStartTaxYear, overrides, caseId, scenario.id) : undefined} />}
+                  {!scheme && planTransfers(i)}
                 </li>
               );
             })}
@@ -272,13 +302,14 @@ export function AssetsPanel({
                         <span className="font-medium text-ink">{b.name}</span>
                         <Badge tone="neutral">{BOND_WRAPPER_LABELS[b.wrapper]}</Badge>
                         {b.owners.length > 1 && <Badge tone="neutral">Joint</Badge>}
+                        {b.scenarioId && scenario && <Badge tone="neutral">{newInText(scenario.name)}</Badge>}
                       </span>
                       <span className="mt-0.5 block text-ink-muted">{bondSummary(b, people)}</span>
                     </span>
                   </button>
                   {isOpen && (
                     <BondForm
-                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={b}
+                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={b} scenario={scenario}
                       label={`Edit ${label}`} allowance={allowance} onSave={(v) => saveBond(b.id, v)} onDone={() => setOpen(null)}
                       extra={(
                         <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeletingBond(b)} aria-label={`Delete ${label}`}>
@@ -288,6 +319,7 @@ export function AssetsPanel({
                     />
                   )}
                   {scenario && <BondWithdrawals scenario={scenario} bond={b} caseStartTaxYear={caseStartTaxYear} people={people} withdrawals={withdrawals} allowance={allowance} onSave={saveSale} onDelete={deleteSale} />}
+                  {planTransfers(b)}
                 </li>
               );
             })}
@@ -380,13 +412,14 @@ export function AssetsPanel({
                         <span className="font-medium text-ink">{a.name}</span>
                         {a.isCashIsa && <Badge tone="neutral">Cash ISA</Badge>}
                         {a.owners.length > 1 && <Badge tone="neutral">Joint</Badge>}
+                        {a.scenarioId && scenario && <Badge tone="neutral">{newInText(scenario.name)}</Badge>}
                       </span>
                       <span className="mt-0.5 block text-ink-muted">{cashAccountSummary(a, people)}</span>
                     </span>
                   </button>
                   {isOpen && (
                     <CashAccountForm
-                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={a}
+                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={a} scenario={scenario}
                       label={`Edit ${label}`} onSave={(v) => save(a.id, v)} onDone={() => setOpen(null)}
                       extra={(
                         <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeleting(a)} aria-label={`Delete ${label}`}>
@@ -395,6 +428,7 @@ export function AssetsPanel({
                       )}
                     />
                   )}
+                  {planTransfers(a)}
                 </li>
               );
             })}

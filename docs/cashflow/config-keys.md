@@ -163,7 +163,7 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `isa.annualLimit` | ISA subscription limit | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+| `isa.annualLimit` | ISA subscription limit | £ a year | £0 to £100,000,000 | yes | The ISA allowance; planned: Phase 4: contribution checks |
 | `isa.cashLimitUnder65` | Cash ISA limit (under 65) | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `isa.juniorLimit` | Junior ISA limit | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `isa.lifetimeLimit` | Lifetime ISA limit (part of the ISA limit) | £ a year | £0 to £100,000,000 | yes | Lifetime ISAs; planned: Phase 4: contribution checks |

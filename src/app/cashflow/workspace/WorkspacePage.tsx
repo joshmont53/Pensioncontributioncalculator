@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
-  CaseSchema, ClientSchema, deathTaxYear, taxYearLabel,
+  CaseSchema, ClientSchema, deathTaxYear, scenarioFacts, taxYearLabel,
   type AssumptionOverride, type Case, type OverrideLevel, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan,
 } from '@calc/core/cashflow';
 import { Badge, cardClass, ErrorState, LoadingState, Notice, SegmentedControl, SlideOver } from '../../kit';
@@ -152,10 +152,13 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   }
 
   const fresh = state.status === 'ready' && state.data.key === loadKey;
-  const data = fresh ? state.data : EMPTY;
-  const { client, caseRecord: c } = data;
+  const loaded = fresh ? state.data : EMPTY;
+  const { client, caseRecord: c } = loaded;
   useMarkClientOpened(client?.id);
-  const scenario = data.scenarios.find((s) => s.id === scenarioId) ?? null;
+  const scenario = loaded.scenarios.find((s) => s.id === scenarioId) ?? null;
+  // FAT-172: the open scenario sees the case's plans and its own, never another scenario's (with no scenario open,
+  // only the case's: '' matches no scenario).
+  const data = useMemo(() => scenarioFacts(loaded, scenario?.id ?? ''), [loaded, scenario]);
   // The engine gets the household as before: people not archived, clients first, oldest first.
   const active = useMemo(() => data.people.filter((p) => !p.archivedAt), [data.people]);
 
@@ -255,7 +258,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   );
 
   const assetsPanel = c && (
-    <AssetsPanel caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people} cashAccounts={data.cashAccounts} properties={data.properties} incomes={data.incomes} profiles={data.profiles} investments={data.investments} subscriptionLots={data.subscriptionLots} bonds={data.bonds} overrides={data.overrides} scenario={scenario} events={data.events} caseStartTaxYear={c.startTaxYear} reload={state.reload} />
+    <AssetsPanel caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people} cashAccounts={data.cashAccounts} properties={data.properties} incomes={data.incomes} profiles={data.profiles} investments={data.investments} subscriptionLots={data.subscriptionLots} bonds={data.bonds} dcPensions={data.dcPensions} overrides={data.overrides} scenario={scenario} events={data.events} caseStartTaxYear={c.startTaxYear} reload={state.reload} />
   );
 
   const liabilitiesPanel = c && (

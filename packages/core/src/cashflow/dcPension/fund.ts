@@ -22,7 +22,7 @@ import { taxYearOf } from '../taxYear.js';
 export type DcPensionFacts = Pick<
   DcPension,
   'id' | 'personId' | 'provider' | 'fundValue' | 'valueAsAt' | 'crystallisedValue' | 'growthRate' | 'annualCharge' | 'protectedPensionAge'
-> & Partial<Pick<DcPension, 'tfcRate' | 'pensionType'>>; // pensionType: occupational or not, for small pots (FAT-160); missing counts as personal
+> & Partial<Pick<DcPension, 'tfcRate' | 'pensionType' | 'hasGuaranteedAnnuityRate' | 'scenarioId'>>; // pensionType: occupational or not, for small pots (FAT-160); missing counts as personal. A guaranteed annuity rate and the scenario that created it, for transfers (FAT-173)
 
 /** One part of a pot (crystallised or uncrystallised) for one year. */
 export interface DcPart {
@@ -55,27 +55,33 @@ export interface DcStartOfYearFlows {
   withdrawals: { crystallised: number; uncrystallised: number };
   /** Moved from the uncrystallised part to the crystallised part (net of tax-free cash taken). */
   crystallisedInYear: number;
+  /**
+   * Transfers to and from other pots (FAT-173), before the withdrawals: by part, what left and what arrived, and the
+   * money arriving × the months out of the market ÷ 12, which earns no growth.
+   */
+  transfers?: { in: { crystallised: number; uncrystallised: number }; out: { crystallised: number; uncrystallised: number }; outOfMarket: { crystallised: number; uncrystallised: number } };
 }
 
 const NO_FLOWS: DcStartOfYearFlows = { withdrawals: { crystallised: 0, uncrystallised: 0 }, crystallisedInYear: 0 };
 
-const part = (opening: number, withdrawals: number, moved: number, rate: number, charge: number): DcPart => {
-  const invested = opening - withdrawals + moved;
-  const growth = invested * rate;
+const part = (opening: number, withdrawals: number, moved: number, rate: number, charge: number, transfersIn = 0, transfersOut = 0, outOfMarket = 0): DcPart => {
+  const invested = opening - transfersOut + transfersIn - withdrawals + moved;
+  const growth = (invested - outOfMarket) * rate;
   const charges = (invested + growth) * charge;
   const closing = invested + growth - charges;
-  return { opening, growth, charges, contributions: 0, withdrawals, transfersIn: 0, transfersOut: 0, closing };
+  return { opening, growth, charges, contributions: 0, withdrawals, transfersIn, transfersOut, closing };
 };
 
 /**
- * A pot's year: what's withdrawn or crystallised at the start of the year
- * comes off first, then what's left grows and is charged.
+ * A pot's year: transfers to and from other pots (FAT-173) first, then what's withdrawn or crystallised at the start
+ * of the year, then what's left grows (less the money out of the market) and is charged.
  */
 export function growDcPot(opening: { crystallised: number; uncrystallised: number }, rate: number, charge: number, flows: DcStartOfYearFlows = NO_FLOWS): DcPotParts {
   const moved = flows.crystallisedInYear;
+  const t = flows.transfers;
   return {
-    crystallised: part(opening.crystallised, flows.withdrawals.crystallised, moved, rate, charge),
-    uncrystallised: part(opening.uncrystallised, flows.withdrawals.uncrystallised, -moved, rate, charge),
+    crystallised: part(opening.crystallised, flows.withdrawals.crystallised, moved, rate, charge, t?.in.crystallised, t?.out.crystallised, t?.outOfMarket.crystallised),
+    uncrystallised: part(opening.uncrystallised, flows.withdrawals.uncrystallised, -moved, rate, charge, t?.in.uncrystallised, t?.out.uncrystallised, t?.outOfMarket.uncrystallised),
     crystallisedInYear: moved,
   };
 }

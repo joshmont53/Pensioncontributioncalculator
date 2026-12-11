@@ -1,0 +1,41 @@
+{
+  "id": "projection-086",
+  "title": "A Bed and SIPP of £8,000 net, whose contribution extends the band its own capital gains tax is worked out in",
+  "phase": "3k",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [{ "key": "ann", "dateOfBirth": "1975-04-06" }],
+    "incomes": [{ "person": "ann", "type": "employment", "amount": 60000 }],
+    "investments": [
+      { "id": "gia", "wrapper": "gia", "value": 100000, "baseCost": 50000, "growthRate": 0, "owners": [{ "person": "ann", "share": 1 }] }
+    ],
+    "dcPensions": [
+      { "id": "sipp", "person": "ann", "fundValue": 0, "growthRate": 0, "annualCharge": 0, "scenarioPlan": true }
+    ],
+    "scenarioChoices": [
+      { "type": "transfer", "from": "gia", "to": "sipp", "year": 2026, "params": { "amount": 8000, "exitCharge": null, "adviserFee": null } }
+    ]
+  },
+  "expected": {
+    "sipp.contributions": 10000,
+    "sipp.closing": 10000,
+    "gia.closing": 91745.68,
+    "gia.baseCost": 45872.84,
+    "ann.capitalGains": 4127.16,
+    "ann.capitalGainsTax": 254.32,
+    "household.transferCharges": 0
+  },
+  "workings": [
+    "On 6 April 2026, £8,000 of the £100,000 GIA is sold to pay £8,000 net into a new SIPP (Bed and SIPP): with no charges, that's what's sold. The sale takes half the base cost, £4,000, so the gain is £4,000. The GIA keeps £92,000 with a £46,000 base cost: half of anything sold from it now is gain.",
+    "The £8,000 is a relief at source contribution: the provider adds basic rate tax, £8,000 ÷ 80% = £10,000 gross, paid into the SIPP. No growth or charges, so it ends the year at £10,000.",
+    "The gross £10,000 extends Ann's basic rate band to £37,700 + £10,000 = £47,700 (FA 2004 s192(4)). Her taxable income is £60,000 − £12,570 = £47,430, leaving £270 of it.",
+    "The GIA pays the tax its sale causes: at the end of the year it sells X, half of it gain. Her gains are £4,000 + 0.5X, less the £3,000 annual exempt amount: £270 at 18% and the rest at 24%. X = 18% × £270 + 24% × (£730 + 0.5X), so X = £223.80 ÷ 0.88 = £254.32.",
+    "Gains £4,000 + 0.5 × £254.32 = £4,127.16; CGT 18% × £270 + 24% × £857.16 = £254.32, paid from the cash reserve the £254.32 went into. The GIA ends at £92,000 − £254.32 = £91,745.68, with a base cost of £46,000 − £127.16 = £45,872.84. Without the band extension all £1,127.16 would be taxed at 24%."
+  ],
+  "source": "Hand calculation. Relief at source (FA 2004 s192): the provider claims basic rate tax, and the gross contribution extends the basic rate band (s192(4)), which CGT follows (TCGA 1992 s1K); a disposal of part of a pooled holding (TCGA 1992 ss42, 104); annual exempt amount £3,000 and CGT rates 18%/24% for 2026/27. Design agreed for FAT-177, 11 Dec 2026.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-11"
+  }
+}

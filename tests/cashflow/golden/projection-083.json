@@ -1,0 +1,37 @@
+{
+  "id": "projection-083",
+  "title": "A transfer that loses protected tax-free cash",
+  "phase": "3k",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [{ "key": "ann", "dateOfBirth": "1966-04-06" }],
+    "incomes": [],
+    "dcPensions": [
+      { "id": "old", "person": "ann", "fundValue": 100000, "growthRate": 0, "annualCharge": 0, "tfcRate": 0.4 },
+      { "id": "new", "person": "ann", "fundValue": 0, "growthRate": 0, "annualCharge": 0, "scenarioPlan": true }
+    ],
+    "scenarioChoices": [
+      { "type": "transfer", "from": "old", "to": "new", "year": 2026, "params": { "amount": "all", "exitCharge": null, "adviserFee": null } },
+      { "type": "dc_tfc_only", "dcPension": "new", "age": 60, "params": { "crystallise": "all", "crystalliseAmount": null } }
+    ]
+  },
+  "expected": {
+    "old.closing": 0,
+    "new.transfersIn": 100000,
+    "new.taxFreeCash": 25000,
+    "new.crystallised": 75000,
+    "ann.lumpSumAllowanceUsed": 25000
+  },
+  "workings": [
+    "Ann is 60 on 6 April 2026. On that day the whole £100,000 moves from old, which has protected tax-free cash of 40%, to a new plan. It isn’t a block transfer, so the protection is lost and the new plan gives the standard 25%.",
+    "The new plan crystallises everything at 60, the same year: tax-free cash £100,000 × 25% = £25,000, and £75,000 stays invested as crystallised. No growth or charges.",
+    "£25,000 of Ann’s Lump Sum Allowance is used.",
+    "Kept in old, the protected 40% would have paid £40,000 tax-free: the transfer costs £15,000 of tax-free cash, and the projection warns about it."
+  ],
+  "source": "Hand calculation. Protected tax-free cash (FA 2004 Sch 36 paras 31–34) is lost on an individual transfer unless it is a block transfer (para 22); the standard pension commencement lump sum is 25% (FA 2004 Sch 29 para 3). Design agreed for FAT-168, 10 Dec 2026.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-11"
+  }
+}

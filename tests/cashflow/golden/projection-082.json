@@ -1,0 +1,47 @@
+{
+  "id": "projection-082",
+  "title": "Three DC pots consolidated into a cheaper new plan",
+  "phase": "3k",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "compareBase": true,
+    "people": [{ "key": "ann", "dateOfBirth": "1971-04-06" }],
+    "incomes": [],
+    "dcPensions": [
+      { "id": "a", "person": "ann", "fundValue": 100000, "growthRate": 0.05, "annualCharge": 0.015 },
+      { "id": "b", "person": "ann", "fundValue": 60000, "growthRate": 0.05, "annualCharge": 0.012 },
+      { "id": "c", "person": "ann", "fundValue": 40000, "growthRate": 0.05, "annualCharge": 0.01 },
+      { "id": "new", "person": "ann", "fundValue": 0, "growthRate": 0.05, "annualCharge": 0.005, "scenarioPlan": true }
+    ],
+    "scenarioChoices": [
+      { "type": "transfer", "from": "a", "to": "new", "year": 2026, "params": { "amount": "all", "exitCharge": null, "adviserFee": { "basis": "rate", "value": 0.01 } } },
+      { "type": "transfer", "from": "b", "to": "new", "year": 2026, "params": { "amount": "all", "exitCharge": { "basis": "rate", "value": 0.02 }, "adviserFee": { "basis": "rate", "value": 0.01 } } },
+      { "type": "transfer", "from": "c", "to": "new", "year": 2026, "params": { "amount": "all", "exitCharge": null, "adviserFee": { "basis": "rate", "value": 0.01 } } }
+    ]
+  },
+  "expected": {
+    "a.transfersOut": 100000,
+    "a.closing": 0,
+    "b.closing": 0,
+    "c.closing": 0,
+    "new.transfersIn": 196800,
+    "new.closing": 205606.8,
+    "household.transferCharges": 1200,
+    "household.adviserFees": 2000,
+    "household.adviserFeesFromCash": 0,
+    "base.a.closing": 103425, "base.b.closing": 62244, "base.c.closing": 41580, "base.new.closing": 0
+  },
+  "workings": [
+    "All three pots move in full on 6 April 2026, before any growth. Each pays a 1% adviser fee from the transfer: £1,000 + £600 + £400 = £2,000. Pot b also pays a 2% exit charge: £1,200.",
+    "Arriving in the new plan: £99,000 + (£60,000 − £1,200 − £600 = £58,200) + £39,600 = £196,800.",
+    "The new plan grows 5% and pays its 0.5% charge: £196,800 × 1.05 × 0.995 = £205,606.80. The old pots close at nil.",
+    "Without the transfers (the base), by hand: £100,000 × 1.05 × 0.985 = £103,425; £60,000 × 1.05 × 0.988 = £62,244; £40,000 × 1.05 × 0.99 = £41,580; total £207,249.",
+    "So the scenario is £1,642.20 behind after the first year, having paid £3,200 in costs; from then on its yearly charge is about £1,033.20 against £2,751 on the old pots, so it catches up within a couple of years."
+  ],
+  "source": "Hand calculation. Transfers are at the start of the year, before growth; exit charges and adviser fees are a share of the money moved (design agreed for FAT-168, 10 Dec 2026). Pension transfers between registered schemes are recognised transfers, not payments (FA 2004 s169).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-11"
+  }
+}

@@ -212,6 +212,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          scenario_id: string | null
           updated_at: string
           value_as_at: string
         }
@@ -229,6 +230,7 @@ export type Database = {
           name: string
           notes?: string | null
           owner_id?: string
+          scenario_id?: string | null
           updated_at?: string
           value_as_at: string
         }
@@ -245,6 +247,7 @@ export type Database = {
           name?: string
           notes?: string | null
           owner_id?: string
+          scenario_id?: string | null
           updated_at?: string
           value_as_at?: string
         }
@@ -269,6 +272,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "cases"
             referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "assets_scenario_fk"
+            columns: ["scenario_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "scenarios"
+            referencedColumns: ["id", "case_id"]
           },
         ]
       }
@@ -952,6 +962,7 @@ export type Database = {
           category: string
           created_at: string
           crystallised_value: number
+          has_guaranteed_annuity_rate: boolean
           owner_id: string
           pension_type: string
           protected_pension_age: number | null
@@ -965,6 +976,7 @@ export type Database = {
           category?: string
           created_at?: string
           crystallised_value?: number
+          has_guaranteed_annuity_rate?: boolean
           owner_id?: string
           pension_type?: string
           protected_pension_age?: number | null
@@ -977,6 +989,7 @@ export type Database = {
           category?: string
           created_at?: string
           crystallised_value?: number
+          has_guaranteed_annuity_rate?: boolean
           owner_id?: string
           pension_type?: string
           protected_pension_age?: number | null
@@ -1527,6 +1540,7 @@ export type Database = {
       }
       scenario_events: {
         Row: {
+          asset_id: string | null
           bond_id: string | null
           case_id: string
           created_at: string
@@ -1542,12 +1556,14 @@ export type Database = {
           scenario_id: string
           sort_order: number
           state_pension_id: string | null
+          target_asset_id: string | null
           trigger_kind: string | null
           trigger_value: number | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          asset_id?: string | null
           bond_id?: string | null
           case_id: string
           created_at?: string
@@ -1563,11 +1579,13 @@ export type Database = {
           scenario_id: string
           sort_order?: number
           state_pension_id?: string | null
+          target_asset_id?: string | null
           trigger_kind?: string | null
           trigger_value?: number | null
           updated_at?: string
         }
         Update: {
+          asset_id?: string | null
           bond_id?: string | null
           case_id?: string
           created_at?: string
@@ -1583,11 +1601,19 @@ export type Database = {
           scenario_id?: string
           sort_order?: number
           state_pension_id?: string | null
+          target_asset_id?: string | null
           trigger_kind?: string | null
           trigger_value?: number | null
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "scenario_events_asset_fkey"
+            columns: ["asset_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "case_id"]
+          },
           {
             foreignKeyName: "scenario_events_bond_fkey"
             columns: ["bond_id", "case_id"]
@@ -1649,6 +1675,13 @@ export type Database = {
             columns: ["state_pension_id", "case_id"]
             isOneToOne: false
             referencedRelation: "state_pensions"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "scenario_events_target_asset_fkey"
+            columns: ["target_asset_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
             referencedColumns: ["id", "case_id"]
           },
         ]
@@ -2105,6 +2138,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          scenario_id: string | null
           updated_at: string
           value_as_at: string
         }
@@ -2130,6 +2164,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          scenario_id: string | null
           updated_at: string
           value_as_at: string
         }
@@ -2160,6 +2195,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          scenario_id: string | null
           updated_at: string
           value_as_at: string
         }
@@ -2212,6 +2248,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          scenario_id: string | null
           updated_at: string
           value_as_at: string
         }
@@ -2243,6 +2280,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          scenario_id: string | null
           updated_at: string
           value_as_at: string
         }

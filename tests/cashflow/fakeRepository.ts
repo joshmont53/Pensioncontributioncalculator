@@ -114,7 +114,7 @@ export function makeDcPension(c: Pick<Case, 'id' | 'clientId'>, personId: string
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, provider: 'Acme SIPP', pensionType: 'personal', fundValue: 200_000, valueAsAt: '2026-06-01',
-    crystallisedValue: 0, growthRate: null, annualCharge: null, tfcRate: null, protectedPensionAge: null, createdAt: t, updatedAt: t, ...over,
+    crystallisedValue: 0, growthRate: null, annualCharge: null, tfcRate: null, protectedPensionAge: null, hasGuaranteedAnnuityRate: false, scenarioId: null, createdAt: t, updatedAt: t, ...over,
   };
 }
 
@@ -122,7 +122,7 @@ export function makeCashAccount(c: Pick<Case, 'id' | 'clientId'>, personId: stri
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, name: 'Easy saver', accountType: 'easy_access', balance: 20_000, valueAsAt: '2026-06-01',
-    interestRate: null, isCashIsa: false, owners: [{ personId, share: 1 }], createdAt: t, updatedAt: t, ...over,
+    interestRate: null, isCashIsa: false, owners: [{ personId, share: 1 }], scenarioId: null, createdAt: t, updatedAt: t, ...over,
   };
 }
 
@@ -130,6 +130,7 @@ export function makeScenarioEvent(s: Pick<Scenario, 'id' | 'caseId'>, over: Part
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: s.caseId, scenarioId: s.id, personId: null, statePensionId: null, dbPensionId: null, dcPensionId: null, investmentId: null, propertyId: null, bondId: null,
+    assetId: null, targetAssetId: null,
     triggerKind: null, triggerValue: null, sortOrder: 0, createdAt: t, updatedAt: t, ...over,
   };
 }
@@ -185,7 +186,7 @@ export function makeInvestment(c: Pick<Case, 'id' | 'clientId'>, personId: strin
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, name: 'Share portfolio', wrapper: 'gia', value: 100_000, valueAsAt: '2026-06-01',
     growthRate: null, annualCharge: null, baseCost: 80_000, yieldRate: 0, incomeTreatment: 'reinvest', owners: [{ personId, share: 1 }], notes: null,
-    createdAt: t, updatedAt: t, ...over,
+    scenarioId: null, createdAt: t, updatedAt: t, ...over,
   };
 }
 
@@ -196,8 +197,15 @@ export function makeBond(c: Pick<Case, 'id' | 'clientId'>, personId: string, ove
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, name: 'Investment bond', wrapper: 'onshore_bond', value: 100_000, valueAsAt: '2026-06-01',
     growthRate: null, annualCharge: null, premiums: [{ date: '2020-07-01', amount: 100_000, segments: 20 }], withdrawalsToDate: 0, gainsTaxed: 0,
-    allowanceAvailable: null, owners: [{ personId, share: 1 }], notes: null, createdAt: t, updatedAt: t, ...over,
+    allowanceAvailable: null, owners: [{ personId, share: 1 }], notes: null, scenarioId: null, createdAt: t, updatedAt: t, ...over,
   };
+}
+
+/** Like the database (FAT-172): a plan's scenario can't change. */
+function fixedScenario<T extends { scenarioId: string | null }>(list: { id: string; scenarioId: string | null }[], id: string, v: T): T {
+  const stored = list.find((x) => x.id === id);
+  if (stored && stored.scenarioId !== v.scenarioId) throw new RepositoryError('constraint', 'A plan’s scenario can’t change.');
+  return v;
 }
 
 type Target = Pick<AssumptionOverride, 'scope' | 'caseId' | 'scenarioId' | 'key' | 'fromTaxYear' | 'toTaxYear'>;
@@ -549,7 +557,21 @@ export function fakeRepository(initial: FakeData = {}) {
         });
         db.scenarios.push(sc);
         for (const o of db.overrides.filter((x) => x.scenarioId === src.id)) db.overrides.push(makeOverride({ ...o, id: newId(), scenarioId: sc.id }));
-        for (const e of db.scenarioEvents.filter((x) => x.scenarioId === src.id)) db.scenarioEvents.push(makeScenarioEvent(sc, { ...e, id: newId(), scenarioId: sc.id }));
+        // its own plans (FAT-172), the contributions into them, and its events pointed at the copies
+        const map = new Map<string, string>();
+        const copyPlans = <T extends { id: string; scenarioId: string | null }>(list: T[]) => {
+          for (const x of list.filter((y) => y.scenarioId === src.id)) {
+            const copy = { ...structuredClone(x), id: newId(), scenarioId: sc.id };
+            map.set(x.id, copy.id);
+            list.push(copy);
+          }
+        };
+        copyPlans(db.dcPensions); copyPlans(db.cashAccounts); copyPlans(db.investments); copyPlans(db.bonds);
+        for (const c of db.contributions.filter((x) => x.assetId != null && map.has(x.assetId))) db.contributions.push({ ...c, id: newId(), assetId: map.get(c.assetId!)! });
+        const to = (assetId: string | null) => (assetId && map.get(assetId)) ?? assetId;
+        for (const e of db.scenarioEvents.filter((x) => x.scenarioId === src.id)) {
+          db.scenarioEvents.push(makeScenarioEvent(sc, { ...e, id: newId(), scenarioId: sc.id, dcPensionId: to(e.dcPensionId), investmentId: to(e.investmentId), bondId: to(e.bondId), assetId: to(e.assetId), targetAssetId: to(e.targetAssetId) }));
+        }
         return { ...sc };
       }),
       setBase: vi.fn(async (id: string) => {
@@ -669,7 +691,7 @@ export function fakeRepository(initial: FakeData = {}) {
       /** Like the real one: every field is replaced. */
       save: vi.fn(async (id: string | null, input: DcPensionSave) => {
         const v = check(DcPensionSaveSchema, input);
-        if (id) return patch(db.dcPensions, id, v);
+        if (id) return patch(db.dcPensions, id, fixedScenario(db.dcPensions, id, v));
         const row = makeDcPension({ id: v.caseId, clientId: v.clientId }, v.personId, v);
         db.dcPensions.push(row);
         return { ...row };
@@ -678,7 +700,8 @@ export function fakeRepository(initial: FakeData = {}) {
         const i = db.dcPensions.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.dcPensions.splice(i, 1);
-        for (let j = db.scenarioEvents.length - 1; j >= 0; j--) if (db.scenarioEvents[j].dcPensionId === id) db.scenarioEvents.splice(j, 1);
+        // its withdrawal plans, and the transfers from or into it (FAT-173)
+        for (let j = db.scenarioEvents.length - 1; j >= 0; j--) if ([db.scenarioEvents[j].dcPensionId, db.scenarioEvents[j].assetId, db.scenarioEvents[j].targetAssetId].includes(id)) db.scenarioEvents.splice(j, 1);
         // the database cascades to its contributions
         for (let j = db.contributions.length - 1; j >= 0; j--) if (db.contributions[j].assetId === id) db.contributions.splice(j, 1);
       }),
@@ -743,7 +766,7 @@ export function fakeRepository(initial: FakeData = {}) {
       /** Like the real one: every field is replaced. */
       save: vi.fn(async (id: string | null, input: CashAccountSave) => {
         const v = check(CashAccountSaveSchema, input);
-        if (id) return patch(db.cashAccounts, id, v);
+        if (id) return patch(db.cashAccounts, id, fixedScenario(db.cashAccounts, id, v));
         const row = makeCashAccount({ id: v.caseId, clientId: v.clientId }, v.owners[0].personId, v);
         db.cashAccounts.push(row);
         return { ...row };
@@ -780,7 +803,7 @@ export function fakeRepository(initial: FakeData = {}) {
       /** Like the real one: every field is replaced. */
       save: vi.fn(async (id: string | null, input: InvestmentSave) => {
         const v = check(InvestmentSaveSchema, input);
-        if (id) return patch(db.investments, id, v);
+        if (id) return patch(db.investments, id, fixedScenario(db.investments, id, v));
         const row = makeInvestment({ id: v.caseId, clientId: v.clientId }, v.owners[0].personId, v);
         db.investments.push(row);
         return { ...row };
@@ -801,7 +824,7 @@ export function fakeRepository(initial: FakeData = {}) {
       /** Like the real one: every field is replaced, the premiums too. */
       save: vi.fn(async (id: string | null, input: BondSave) => {
         const v = check(BondSaveSchema, input);
-        if (id) return copyBond(patch(db.bonds, id, v));
+        if (id) return copyBond(patch(db.bonds, id, fixedScenario(db.bonds, id, v)));
         const row = makeBond({ id: v.caseId, clientId: v.clientId }, v.owners[0].personId, v);
         db.bonds.push(row);
         return copyBond(row);
@@ -821,7 +844,7 @@ export function fakeRepository(initial: FakeData = {}) {
       save: vi.fn(async (id: string | null, input: ScenarioEventSave) => {
         const v = check(ScenarioEventSaveSchema, input);
         const row = {
-          statePensionId: null, dbPensionId: null, dcPensionId: null, investmentId: null, propertyId: null, bondId: null, triggerKind: null, triggerValue: null, ...v, params: { ...v.params } as Record<string, unknown>,
+          statePensionId: null, dbPensionId: null, dcPensionId: null, investmentId: null, propertyId: null, bondId: null, assetId: null, targetAssetId: null, triggerKind: null, triggerValue: null, ...v, params: { ...v.params } as Record<string, unknown>,
         };
         if ('investmentId' in v && !db.investments.some((x) => x.id === v.investmentId && x.caseId === v.caseId)) throw new RepositoryError('constraint', 'That investment isn’t in this case.');
         if ('bondId' in v && !db.bonds.some((x) => x.id === v.bondId && x.caseId === v.caseId)) throw new RepositoryError('constraint', 'That bond isn’t in this case.');

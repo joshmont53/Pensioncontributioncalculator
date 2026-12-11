@@ -1,0 +1,42 @@
+{
+  "id": "projection-085",
+  "title": "A bond surrendered to move to a new bond, with an exit charge and an adviser fee from cash",
+  "phase": "3k",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [{ "key": "ann", "dateOfBirth": "1971-04-06" }],
+    "incomes": [],
+    "bonds": [
+      { "id": "old", "wrapper": "onshore_bond", "value": 120000, "growthRate": 0, "annualCharge": 0, "premiums": [{ "date": "2016-07-01", "amount": 100000, "segments": 100 }], "owners": [{ "person": "ann", "share": 1 }] },
+      { "id": "new", "wrapper": "onshore_bond", "value": 0, "growthRate": 0, "annualCharge": 0, "premiums": [], "scenarioPlan": true, "owners": [{ "person": "ann", "share": 1 }] }
+    ],
+    "scenarioChoices": [
+      { "type": "transfer", "from": "old", "to": "new", "year": 2026, "params": { "amount": "all", "method": "surrender", "exitCharge": { "basis": "rate", "value": 0.01 }, "adviserFee": { "basis": "amount", "value": 500 }, "feeFrom": "cash" } }
+    ]
+  },
+  "expected": {
+    "old.transfersOut": 120000,
+    "old.gain": 18800,
+    "old.closing": 0,
+    "new.transfersIn": 118800,
+    "new.closing": 118800,
+    "new.allowanceAvailable": 5940,
+    "household.transferCharges": 1200,
+    "household.adviserFees": 0,
+    "household.adviserFeesFromCash": 500,
+    "household.tax": 0
+  },
+  "workings": [
+    "On 6 April 2026 the whole £120,000 bond is surrendered to move to a new bond. The 1% exit charge, £1,200, is kept by the old provider, so the surrender value is £118,800. The £500 adviser fee is paid from Ann's cash, not from the bond. No growth or charges.",
+    "A full surrender is a chargeable event (ITTOIA 2005 s484): the gain is the surrender value less the premiums and earlier withdrawals, £118,800 − £100,000 − £0 = £18,800. The exit charge comes off the value surrendered, so it reduces the gain; the adviser fee doesn't.",
+    "The £118,800 is the new bond's only premium, paid on 6 April 2026. Its first policy year begins that day, so 5% of it is available to withdraw: £5,940.",
+    "Ann has no other income. The £18,800 gain is savings income: £12,570 is covered by the personal allowance, £5,000 by the starting rate for savings and £1,000 by the personal savings allowance, leaving £230 at the basic rate, which the onshore bond's basic rate tax credit covers (ITTOIA 2005 s530). So there's no tax to pay.",
+    "What left the old bond: £118,800 into the new bond plus the £1,200 exit charge, £120,000."
+  ],
+  "source": "Hand calculation. A full surrender is a chargeable event (ITTOIA 2005 ss484, 491); an onshore bond's gain is treated as having paid basic rate tax (s530); the 5% withdrawal allowance builds up from the premium's first policy year (s507). Personal allowance £12,570, starting rate for savings £5,000 and personal savings allowance £1,000 for 2026/27. Design agreed for FAT-168 and FAT-175, 11 Dec 2026.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-11"
+  }
+}

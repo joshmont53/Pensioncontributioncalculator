@@ -252,6 +252,31 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
       caseId: ID, scenarioId: ID, eventType: 'bond_withdrawal', bondId: ID2, triggerValue: 2027,
       params: { basis: 'amount', amount: 10_000, rate: null, endTaxYear: 2030, increase: 'cpi', increaseRate: null, method: 'segments' },
     })],
+    ['dcPensions.save (a new plan in a scenario, at nil, FAT-172)', () => repo.dcPensions.save(null, {
+      caseId: ID, clientId: ID, personId: ID2, provider: 'Live check', pensionType: 'sipp', fundValue: 0, valueAsAt: '2026-11-01', scenarioId: ID,
+    })],
+    ['scenarioEvents.save (a pension transfer with charges and fees, FAT-173)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'transfer', assetId: ID, targetAssetId: ID2, triggerValue: 2027,
+      params: { amount: 'all', exitCharge: { basis: 'rate', value: 0.02 }, adviserFee: { basis: 'amount', value: 1500 }, feeFrom: 'cash', monthsOutOfMarket: 3, redirectContributions: true, blockTransfer: false },
+    })],
+    ['scenarioEvents.save (a Bed and ISA transfer, FAT-174)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'transfer', assetId: ID, targetAssetId: ID2, triggerValue: 2027,
+      params: { amount: 20000, exitCharge: null, adviserFee: null, feeFrom: 'transfer', monthsOutOfMarket: 0, redirectContributions: false, blockTransfer: false, method: 'cash' },
+    })],
+    ['scenarioEvents.save (a bond surrender transfer, FAT-175)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'transfer', assetId: ID, targetAssetId: ID2, triggerValue: 2027,
+      params: { amount: 'all', exitCharge: { basis: 'rate', value: 0.01 }, adviserFee: null, feeFrom: 'transfer', monthsOutOfMarket: 1, redirectContributions: false, blockTransfer: false, method: 'surrender', segments: 20 },
+    })],
+    ['scenarioEvents.save (a Bed and SIPP transfer, FAT-177)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'transfer', assetId: ID, targetAssetId: ID2, triggerValue: 2027,
+      params: { amount: 'all', exitCharge: null, adviserFee: { basis: 'amount', value: 500 }, feeFrom: 'cash', monthsOutOfMarket: 0, redirectContributions: false, blockTransfer: false, method: null, segments: null },
+    })],
+    ['dcPensions.save (a guaranteed annuity rate, FAT-173)', () => repo.dcPensions.save(null, {
+      caseId: ID, clientId: ID, personId: ID2, provider: 'Live check', pensionType: 'personal', fundValue: 1, valueAsAt: '2026-11-01', hasGuaranteedAnnuityRate: true,
+    })],
+    ['bonds.save (a new bond in a scenario, no premiums, FAT-172)', () => repo.bonds.save(null, {
+      caseId: ID, clientId: ID, name: 'Live check', wrapper: 'offshore_bond', value: 0, valueAsAt: '2026-11-01', scenarioId: ID, owners: [{ personId: ID2, share: 1 }],
+    })],
     ['incomes.save (rental, a room in the home, as a yield, FAT-78, FAT-79, FAT-163)', () => repo.incomes.save(null, {
       caseId: ID, clientId: ID, personId: null, incomeType: 'rental', amount: 1, frequency: 'monthly', escalationType: 'rental',
       rental: { propertyAssetId: ID2, voidMonths: 1, annualExpenses: 1, rentARoom: true, grossYield: 0.05 },

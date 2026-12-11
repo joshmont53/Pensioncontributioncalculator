@@ -14,9 +14,9 @@ export const DC_PENSION_TYPE_LABELS: Record<DcPensionType, string> = {
   other: 'Other',
 };
 
-/** One line for the list: "SIPP · £250,000 (1 November 2026), £40,000 crystallised · grows 6% a year · charges 0.75% a year · protected tax-free cash 33% · protected pension age 55". */
+/** One line for the list: "SIPP · £250,000 (1 November 2026), £40,000 crystallised · grows 6% a year · charges 0.75% a year · protected tax-free cash 33% · protected pension age 55 · guaranteed annuity rate". */
 export function dcPensionSummary(
-  p: Pick<DcPension, 'pensionType' | 'fundValue' | 'valueAsAt' | 'crystallisedValue' | 'growthRate' | 'annualCharge' | 'tfcRate' | 'protectedPensionAge'>,
+  p: Pick<DcPension, 'pensionType' | 'fundValue' | 'valueAsAt' | 'crystallisedValue' | 'growthRate' | 'annualCharge' | 'tfcRate' | 'protectedPensionAge'> & { hasGuaranteedAnnuityRate?: boolean },
 ): string {
   return [
     DC_PENSION_TYPE_LABELS[p.pensionType],
@@ -25,5 +25,6 @@ export function dcPensionSummary(
     p.annualCharge ? `charges ${pct(p.annualCharge)} a year` : null,
     p.tfcRate != null ? `protected tax-free cash ${pct(p.tfcRate)}` : null,
     p.protectedPensionAge != null ? `protected pension age ${p.protectedPensionAge}` : null,
+    p.hasGuaranteedAnnuityRate ? 'guaranteed annuity rate' : null,
   ].filter(Boolean).join(' · ');
 }

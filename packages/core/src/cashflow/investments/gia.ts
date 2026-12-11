@@ -102,6 +102,8 @@ export function investmentYear(
   due: readonly SaleDue[],
   rates: { growth: number; charge: number; yield: number },
   paidOutShare: number,
+  /** Money transferred in this year that was out of the market (FAT-174): it earns no income or growth. */
+  outOfMarket = 0,
 ): InvestmentYearResult {
   let value = start.value;
   let cost = start.cost;
@@ -116,8 +118,9 @@ export function investmentYear(
     cost -= taken;
   }
   const invested = value;
-  const income = invested * rates.yield;
-  const growth = invested * rates.growth;
+  const earning = Math.max(0, invested - outOfMarket);
+  const income = earning * rates.yield;
+  const growth = earning * rates.growth;
   const charges = (invested + growth) * rates.charge;
   // never pay out more than is there (only possible with a large fall in value)
   const paidOut = Math.min(income * paidOutShare, Math.max(0, invested + growth - charges));

@@ -128,15 +128,20 @@ function checkYear(y: ProjectionYear, out: Violation[]) {
     }
   }
 
+  // what leaves a plan arrives in another, less the exit charge and any adviser fee taken from it (FAT-173)
   const tIn = sumOf(y.assets, (a) => a.transfersIn);
   const tOut = sumOf(y.assets, (a) => a.transfersOut);
-  if (!moneyEqual(tIn, tOut)) {
-    out.push({ invariant: 'transfers-balance', year: y.year, message: `transfers in ${m(tIn)} ≠ transfers out ${m(tOut)}` });
+  const charges = (y.household.transferCharges ?? 0) + (y.household.adviserFees ?? 0);
+  if (!moneyEqual(tIn + charges, tOut)) {
+    out.push({
+      invariant: 'transfers-balance', year: y.year,
+      message: `transfers in ${m(tIn)} + exit charges and adviser fees taken from them ${m(charges)} ≠ transfers out ${m(tOut)}`,
+    });
   }
 
   const h = y.household;
   nonNegative(out, y.year, 'household', {
-    externalIncome: h.externalIncome, capitalInflows: h.capitalInflows, tax: h.tax, capitalGainsTax: h.capitalGainsTax, lisaWithdrawalCharge: h.lisaWithdrawalCharge, outgoings: h.outgoings, assetContributions: h.assetContributions,
+    externalIncome: h.externalIncome, capitalInflows: h.capitalInflows, transferCharges: h.transferCharges ?? 0, adviserFees: h.adviserFees ?? 0, adviserFeesFromCash: h.adviserFeesFromCash ?? 0, tax: h.tax, capitalGainsTax: h.capitalGainsTax, lisaWithdrawalCharge: h.lisaWithdrawalCharge, outgoings: h.outgoings, assetContributions: h.assetContributions,
     assetWithdrawals: h.assetWithdrawals, newBorrowing: h.newBorrowing, unfundedShortfall: h.unfundedShortfall,
   });
   const totals: [string, number, number][] = [

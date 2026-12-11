@@ -1,0 +1,37 @@
+{
+  "id": "projection-084",
+  "title": "A Bed and ISA of £20,000, with the GIA selling more to pay its capital gains tax",
+  "phase": "3k",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [{ "key": "ann", "dateOfBirth": "1975-04-06" }],
+    "incomes": [{ "person": "ann", "type": "employment", "amount": 30000 }],
+    "investments": [
+      { "id": "gia", "wrapper": "gia", "value": 50000, "baseCost": 30000, "growthRate": 0, "owners": [{ "person": "ann", "share": 1 }] },
+      { "id": "isa", "wrapper": "isa", "value": 0, "growthRate": 0, "scenarioPlan": true, "owners": [{ "person": "ann", "share": 1 }] }
+    ],
+    "scenarioChoices": [
+      { "type": "transfer", "from": "gia", "to": "isa", "year": 2026, "params": { "amount": 20000, "exitCharge": null, "adviserFee": null } }
+    ]
+  },
+  "expected": {
+    "gia.closing": 29030.17,
+    "gia.baseCost": 17418.1,
+    "isa.closing": 20000,
+    "ann.capitalGains": 8387.93,
+    "ann.capitalGainsTax": 969.83
+  },
+  "workings": [
+    "On 6 April 2026, £20,000 of the £50,000 GIA is sold and subscribed to a new ISA (Bed and ISA): the £20,000 is what goes in, and with no charges that's what's sold. No growth, yield or charges.",
+    "The sale takes its share of the base cost: £30,000 × 20,000 ÷ 50,000 = £12,000, so the gain is £8,000. The GIA keeps £30,000 with an £18,000 base cost, so 40% of anything sold from it now is gain.",
+    "Ann’s taxable income is £30,000 − £12,570 = £17,430, leaving £37,700 − £17,430 = £20,270 of the basic rate band, so her gains are taxed at 18%.",
+    "The GIA pays the tax its sale causes: at the end of the year it sells X, where X = 18% × (£8,000 + 0.4X − £3,000 annual exempt amount). So X = £900 ÷ (1 − 0.18 × 0.4) = £900 ÷ 0.928 = £969.83.",
+    "Gains £8,000 + 0.4 × £969.83 = £8,387.93; the CGT is 18% × £5,387.93 = £969.83, paid from the cash reserve the £969.83 went into. The GIA ends at £30,000 − £969.83 = £29,030.17, with a base cost of £18,000 − 0.6 × £969.83 = £17,418.10."
+  ],
+  "source": "Hand calculation. A disposal of part of a pooled holding (TCGA 1992 ss42, 104); annual exempt amount £3,000 and CGT rates 18%/24% for 2026/27 (TCGA 1992 ss1H, 1K); ISA subscription limit £20,000 (ISA Regulations 1998 reg 4). Design agreed for FAT-168, 10 Dec 2026.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-11"
+  }
+}

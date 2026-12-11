@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent, type BondGainsTaxResult, INVESTMENT_WRAPPER_LABELS, isTaxFreeWrapper, isVentureWrapper, VENTURE_SCHEMES } from '@calc/core/cashflow';
-import { agesText, assetActiveInYear, bondWithdrawalRows, capitalSourceNote, capitalSourceRows, incomeSourceRows, inflowRows, nonSavingsText, yearCash, type BondWithdrawalRow, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
+import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type BondTransferYear, type DcTransferYear, type InvestmentTransferYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent, type BondGainsTaxResult, INVESTMENT_WRAPPER_LABELS, isTaxFreeWrapper, isVentureWrapper, VENTURE_SCHEMES } from '@calc/core/cashflow';
+import { agesText, assetActiveInYear, bondWithdrawalRows, capitalSourceNote, capitalSourceRows, incomeSourceRows, inflowRows, nonSavingsText, outflowCategories, outflowNote, yearCash, type BondWithdrawalRow, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
 import { BOND_WRAPPER_LABELS, bondAllowanceTracker, bondEncashmentRows } from '../bonds';
 import { PROPERTY_USE_LABELS } from '../properties';
 import { formatPounds, formatRate } from '../../format';
@@ -186,7 +186,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <Row label="Net income" kind="total" value={money(net)} valueColor={NET_BLUE} />
               {cash.inflows > 0 && <Row label="Gifts, inheritances and payouts" note="not income" labelColor={GOOD} value={`+${money(cash.inflows)}`} valueColor={GOOD} />}
               <div className="h-2" />
-              <Row label="Total outflows" note={h.outgoings > 0 ? 'Gift Aid donations; spending from Phase 4' : 'spending from Phase 4'} value={`-${money(h.outgoings)}`} />
+              <Row label="Total outflows" note={outflowNote(h)} value={`-${money(h.outgoings)}`} />
               {cash.kept > 0 && <Row label="Interest kept in cash accounts" value={`-${money(cash.kept)}`} />}
               {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`-${money(cash.paidIn)}`} />}
               {cgtPaid > 0 && <Row label="Capital gains tax" note="on asset sales" value={`-${money(cgtPaid)}`} />}
@@ -203,7 +203,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
             </Card>
             <Card title="Outflows by category">
               {h.outgoings > 0
-                ? <><Row label="Gift Aid donations" value={money(h.outgoings)} /><p className="px-1 pt-2 text-[11.5px]" style={{ color: TX.hint }}>Other spending arrives in Phase 4.</p></>
+                ? <>{outflowCategories(h).map((c) => <Row key={c.label} label={c.label} value={money(c.amount)} />)}<p className="px-1 pt-2 text-[11.5px]" style={{ color: TX.hint }}>Other spending arrives in Phase 4.</p></>
                 : <p className="p-4 text-[13px]" style={{ color: TX.hint }}>No outflow records for this year. Spending arrives in Phase 4.</p>}
             </Card>
             <Card title="Surplus / shortfall">
@@ -270,7 +270,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
               <Row label="Total tax & NI" value={`−${money(h.tax)}`} valueColor={BAD} />
               <Row label="Projected net income" kind="total" value={money(net)} valueColor={GOOD} />
               {cash.inflows > 0 && <Row label="Gifts, inheritances and payouts" note="not income" value={`+${money(cash.inflows)}`} valueColor={GOOD} />}
-              <Row label="Total outflows" note={h.outgoings > 0 ? 'Gift Aid donations; spending from Phase 4' : 'spending from Phase 4'} value={`−${money(h.outgoings)}`} />
+              <Row label="Total outflows" note={outflowNote(h)} value={`−${money(h.outgoings)}`} />
               {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`−${money(cash.paidIn)}`} />}
               {cgtPaid > 0 && <Row label="Capital gains tax" note="on asset sales" value={`−${money(cgtPaid)}`} />}
               {cash.lisaPaid > 0 && <Row label="Lifetime ISA payments" note="no tax relief" value={`−${money(cash.lisaPaid)}`} />}
@@ -401,8 +401,9 @@ function CashAccountCard({ asset: a, name, money }: { asset: AssetYear; name: (i
   return (
     <Card title={`${a.label} (${c.isCashIsa ? 'cash ISA' : 'cash'})`}>
       <Row label="Start of year" value={money(a.opening)} />
+      {investmentTransferRows(c.transfers ?? [], money)}
       <Row label="Interest" note={`${formatRate(c.interestRate)}${c.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`+${money(a.growth)}`} valueColor={GOOD} />
-      {a.transfersOut > 0 && <Row label="Passes on at death" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
+      {a.transfersOut - grossOut(c.transfers) > 0.005 && <Row label="Passes on at death" value={`-${money(a.transfersOut - grossOut(c.transfers))}`} valueColor={BAD} />}
       <Row label="End of year" kind="total" value={money(a.closing)} />
       <Row label="Owner" value={owners} dim />
       <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
@@ -421,7 +422,8 @@ function InvestmentCard({ asset: a, name, money }: { asset: AssetYear; name: (id
   const v = a.investment!;
   const owners = v.owners.length === 1 ? name(v.owners[0].personId) : `Joint: ${v.owners.map((o) => `${name(o.personId)} ${formatRate(Number(o.share.toFixed(6)))}`).join(', ')}`;
   const sold = v.sales.filter((x) => x.sold > 0);
-  const deathOut = a.transfersOut - sold.reduce((t, x) => t + x.sold, 0);
+  // transfers between plans (FAT-174) are their own rows; what's left of the asset's transfers out is inheritance
+  const deathOut = a.transfersOut - sold.reduce((t, x) => t + x.sold, 0) - grossOut(v.transfers);
   const isa = isTaxFreeWrapper(v.wrapper);
   const venture = isVentureWrapper(v.wrapper);
   const saleNote = (x: (typeof sold)[number]) => {
@@ -440,6 +442,7 @@ function InvestmentCard({ asset: a, name, money }: { asset: AssetYear; name: (id
       {sold.map((x, k) => (
         <Row key={x.saleId} label={sold.length > 1 ? `Sold (${k + 1})` : 'Sold'} note={saleNote(x)} value={`-${money(x.sold)}`} valueColor={BAD} />
       ))}
+      {investmentTransferRows(v.transfers ?? [], money)}
       {(v.subscribed ?? 0) > 0 && <Row label="Subscribed" note={`start of year${sold.length > 0 ? ', after the sales' : ''}, from ${owners}’s income`} value={`+${money(v.subscribed!)}`} valueColor={GOOD} />}
       <Row label="Growth" note={`${formatRate(v.growthRate)}${v.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}, the ${formatRate(v.yieldRate)} yield included`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
       {a.charges > 0 && <Row label="Charges" note={`${formatRate(v.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
@@ -466,14 +469,18 @@ function BondCard({ asset: a, name, money }: { asset: AssetYear; name: (id: stri
   const b = a.bond!;
   const al = b.allowance;
   const owners = b.owners.length === 1 ? name(b.owners[0].personId) : `Joint: ${b.owners.map((o) => `${name(o.personId)} ${formatRate(Number(o.share.toFixed(6)))}`).join(', ')}`;
-  const taken = b.withdrawals.filter((w) => w.taken > 0 || w.capped);
+  // a surrender to move to another bond (FAT-175) is shown as the move, not as a withdrawal
+  const taken = b.withdrawals.filter((w) => (w.taken > 0 || w.capped) && !w.withdrawalId.endsWith(':surrender'));
+  const moves = b.transfers ?? [];
+  const out = moves.filter((m) => m.direction === 'out');
   const rate = formatRate(al.rate);
-  // withdrawals and a payout go to the cash reserves as transfers out; anything else out is a share passing on at death
-  const deathOut = a.transfersOut - taken.reduce((t, w) => t + w.taken, 0) - (b.paidOutOnDeath ?? 0);
+  // withdrawals, a payout and moves to other bonds are transfers out; anything else out is a share passing on at death
+  const deathOut = a.transfersOut - taken.reduce((t, w) => t + w.taken, 0) - (b.paidOutOnDeath ?? 0) - out.reduce((t, m) => t + m.gross, 0);
   return (
     <Card title={`${a.label} (${BOND_WRAPPER_LABELS[b.wrapper].toLowerCase()})`}>
       <Row label="Start of year" value={money(a.opening)} />
       {(b.paidOutOnDeath ?? 0) > 0 && <Row label="Paid out" note="to the survivor’s cash reserve, on the last life assured’s death" value={`-${money(b.paidOutOnDeath!)}`} valueColor={BAD} />}
+      {moves.map((m) => <BondMoveRow key={`${m.eventId}-${m.direction}`} move={m} money={money} />)}
       {taken.map((w, k) => (
         <Row
           key={w.withdrawalId}
@@ -507,6 +514,30 @@ function BondCard({ asset: a, name, money }: { asset: AssetYear; name: (id: stri
       </p>
     </Card>
   );
+}
+
+/** A move between bonds (FAT-175): a surrender into another bond's premium, or an assignment to the other client. */
+function BondMoveRow({ move: m, money }: { move: BondTransferYear; money: (v: number) => string }) {
+  const fee = m.adviserFee > 0 ? `adviser fee ${money(m.adviserFee)}${m.feeFrom === 'cash' ? ' from cash' : ''}` : null;
+  if (m.kind === 'bond_assign') {
+    return m.direction === 'out'
+      ? <Row label={`Assigned to ${m.otherLabel}`} note={['6 April; with all its history, so not a chargeable event', fee].filter(Boolean).join('; ')} value={`-${money(m.gross)}`} valueColor={BAD} />
+      : <Row label={`Assigned from ${m.otherLabel}`} note="6 April; its premiums, allowance and withdrawals to date come with it" value={`+${money(m.gross)}`} valueColor={GOOD} />;
+  }
+  if (m.direction === 'out') {
+    const note = [
+      '6 April; a full surrender, so a chargeable event',
+      m.exitCharge > 0 ? `exit charge ${money(m.exitCharge)} (it reduces the gain)` : null,
+      fee,
+      `${money(m.arrives)} paid in`,
+    ].filter(Boolean).join('; ');
+    return <Row label={`Surrendered to move to ${m.otherLabel}`} note={note} value={`-${money(m.gross)}`} valueColor={BAD} />;
+  }
+  const note = [
+    `a new premium on 6 April, ${m.segments} segment${m.segments === 1 ? '' : 's'}`,
+    m.monthsOutOfMarket > 0 ? `${m.monthsOutOfMarket} month${m.monthsOutOfMarket === 1 ? '' : 's'} out of the market` : null,
+  ].filter(Boolean).join('; ');
+  return <Row label={`Premium from ${m.otherLabel}`} note={note} value={`+${money(m.arrives)}`} valueColor={GOOD} />;
 }
 
 /** The withdrawal allowance over the bond's life (FAT-96): withdrawn so far, available now, still to come. */
@@ -617,19 +648,78 @@ function PropertySaleRows({ sale: s, money }: { sale: NonNullable<NonNullable<As
 }
 
 /** A defined contribution pension for the year (FAT-67): the movement, its two parts and when it can be drawn on. */
+/** What a transfer out cost, for its row: "£1,200 exit charge and £600 adviser fee taken from it". */
+function transferCostNote(t: Pick<DcTransferYear, 'exitCharge' | 'adviserFee' | 'feeFrom'> & { block?: boolean; lisaCharge?: number }, money: (v: number) => string): string | undefined {
+  const taken = [
+    t.exitCharge > 0 ? `${money(t.exitCharge)} exit charge` : null,
+    t.adviserFee > 0 && t.feeFrom === 'transfer' ? `${money(t.adviserFee)} adviser fee` : null,
+    (t.lisaCharge ?? 0) > 0 ? `${money(t.lisaCharge!)} Lifetime ISA withdrawal charge` : null,
+  ].filter(Boolean);
+  const notes = [
+    taken.length ? `${taken.join(' and ')} taken from it` : null,
+    t.adviserFee > 0 && t.feeFrom === 'cash' ? `${money(t.adviserFee)} adviser fee paid from cash` : null,
+    t.block ? 'a block transfer' : null,
+  ].filter(Boolean);
+  return notes.length ? notes.join('; ') : undefined;
+}
+
+/**
+ * An investment or cash ISA transfer out (FAT-174), for its row: "Bed and ISA: £8,000 gain",
+ * "sold and moved in cash: £1,500 gain", then what it cost.
+ */
+function investmentTransferNote(t: InvestmentTransferYear, money: (v: number) => string): string | undefined {
+  const gain = `${t.gain < 0 ? `${money(-t.gain)} loss` : `${money(t.gain)} gain`}`;
+  const notes = [
+    t.kind === 'bed_and_isa' ? `Bed and ISA: ${gain}` : t.kind === 'bed_and_sipp' ? `sold: ${gain}` : t.kind === 'gia_cash' ? `sold and moved in cash: ${gain}` : null,
+    transferCostNote(t, money) ?? null,
+  ].filter(Boolean);
+  return notes.length ? notes.join('; ') : undefined;
+}
+
+/** An investment’s or cash account’s transfer rows (FAT-174; cash paid into an ISA, FAT-175): in, then out. */
+function investmentTransferRows(moves: readonly InvestmentTransferYear[], money: (v: number) => string): ReactNode[] {
+  return [
+    ...moves.filter((t) => t.direction === 'in').map((t) => (
+      <Row key={`${t.eventId}:in`} label={`${t.kind === 'cash_to_isa' ? 'Paid in' : 'Transferred in'} from ${t.otherLabel}`} note={t.monthsOutOfMarket > 0 ? `${t.monthsOutOfMarket} month${t.monthsOutOfMarket === 1 ? '' : 's'} out of the market` : undefined}
+        value={`+${money(t.arrives)}`} valueColor={GOOD} />
+    )),
+    ...moves.filter((t) => t.direction === 'out').map((t) => (
+      <Row key={`${t.eventId}:out`} label={t.kind === 'cash_to_isa' ? `Paid into ${t.otherLabel}` : t.kind === 'bed_and_sipp' ? `Bed and SIPP into ${t.otherLabel}` : `Transferred out to ${t.otherLabel}`} note={investmentTransferNote(t, money)} value={`-${money(t.gross)}`} valueColor={BAD} />
+    )),
+    // Bed and ISA: what more was sold at the end of the year to pay the capital gains tax it causes
+    ...moves.filter((t) => t.direction === 'out' && (t.soldForTax ?? 0) > 0).map((t) => (
+      <Row key={`${t.eventId}:tax`} label="Sold for the capital gains tax" note={`end of year, for the ${t.kind === 'bed_and_sipp' ? 'Bed and SIPP' : 'Bed and ISA'} into ${t.otherLabel}; to the cash reserve`} value={`-${money(t.soldForTax!)}`} valueColor={BAD} />
+    )),
+  ];
+}
+
+const grossOut = (moves: readonly InvestmentTransferYear[] | undefined) => (moves ?? []).filter((t) => t.direction === 'out').reduce((s, t) => s + t.gross + (t.soldForTax ?? 0), 0);
+
 function DcPotCard({ asset: a, owner, money }: { asset: AssetYear; owner: string; money: (v: number) => string }) {
   const d = a.dcPension!;
+  // transfers between pots (FAT-173) are their own rows; what's left of the asset's transfers is inheritance
+  const moves = d.transfers ?? [];
+  const inherited = a.transfersIn - moves.filter((t) => t.direction === 'in').reduce((s, t) => s + t.arrives, 0);
+  const passesOn = a.transfersOut - moves.filter((t) => t.direction === 'out').reduce((s, t) => s + t.gross, 0);
   const access = d.inheritedFrom ? 'Inherited: can be drawn on at any age'
     : d.accessibleFrom == null ? 'Can’t be drawn on within the projection'
       : `Can be drawn on from ${longDate(d.accessibleFrom)}`;
   return (
     <Card title={`${owner}’s ${a.label}`}>
       <Row label="Start of year" value={money(a.opening)} />
-      {a.transfersIn > 0 && <Row label="Inherited" value={`+${money(a.transfersIn)}`} valueColor={GOOD} />}
+      {inherited > 0.005 && <Row label="Inherited" value={`+${money(inherited)}`} valueColor={GOOD} />}
+      {moves.filter((t) => t.direction === 'in').map((t) => (
+        <Row key={`${t.eventId}:in`} label={`Transferred in from ${t.otherLabel}`} note={t.monthsOutOfMarket > 0 ? `${t.monthsOutOfMarket} month${t.monthsOutOfMarket === 1 ? '' : 's'} out of the market` : undefined}
+          value={`+${money(t.arrives)}`} valueColor={GOOD} />
+      ))}
+      {moves.filter((t) => t.direction === 'out').map((t) => (
+        <Row key={`${t.eventId}:out`} label={`Transferred out to ${t.otherLabel}`} note={transferCostNote(t, money)} value={`-${money(t.gross)}`} valueColor={BAD} />
+      ))}
       {a.withdrawals > 0 && <Row label="Withdrawn" note="start of year" value={`-${money(a.withdrawals)}`} valueColor={BAD} />}
+      {a.contributions > 0 && <Row label="Contributions" note="end of year; see the pension contributions" value={`+${money(a.contributions)}`} valueColor={GOOD} />}
       <Row label="Growth" note={`${formatRate(d.growthRate)}${d.growthSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
       {a.charges > 0 && <Row label="Charges" note={`${formatRate(d.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
-      {a.transfersOut > 0 && <Row label="Passes on at death" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
+      {passesOn > 0.005 && <Row label="Passes on at death" value={`-${money(passesOn)}`} valueColor={BAD} />}
       <Row label="End of year" kind="total" value={money(a.closing)} />
       <Row label="Uncrystallised" note="not yet taken" value={money(d.uncrystallised.closing)} dim />
       <Row label="Crystallised" note="in drawdown" value={money(d.crystallised.closing)} dim />

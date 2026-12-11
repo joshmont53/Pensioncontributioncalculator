@@ -8,6 +8,7 @@ import {
   propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, lisaContributionsYear, lisaSettings, lisaWithdrawalCharge, ventureSettings, reliefForYear, sellFromLots, type VentureLot, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
   capitalGainsTax, cgtSettings, bondGainsTax, mainRatesAsPropertyRates,
+  investmentTransfersForYear,
 } from '@calc/core/cashflow';
 
 // FAT-53: no hard-coded values. Every setting, changed at every level, must
@@ -458,6 +459,16 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     }], y.year, y.year, () => 0, settingNumber(y, 'incomeTax.basicRate')).gross),
   // Lifetime ISAs (FAT-97): £5,000 a year asked to be paid in at 18 and at 50 (over the limit, at each age edge), and
   // £10,000 withdrawn for another reason at 45 and at 60, every year
+  // a £50,000 Bed and ISA in each year: what's subscribed is the allowance (FAT-174)
+  isaAllowance: (overrides) =>
+    resolve(overrides, LAST).years.map((y) => {
+      const params = { amount: 'all' as const, exitCharge: null, adviserFee: null, feeFrom: 'transfer' as const, monthsOutOfMarket: 0, redirectContributions: true, blockTransfer: false, method: null, segments: null };
+      const r = investmentTransfersForYear(y.year, [{ id: 't', sourceId: 'g', targetId: 'i', year: y.year, sortOrder: 0, params }], [
+        { id: 'g', assetId: 'g', label: 'g', wrapper: 'gia', owners: [{ personId: 'p', share: 1 }], value: 50_000, cost: 50_000 },
+        { id: 'i', assetId: 'i', label: 'i', wrapper: 'isa', owners: [{ personId: 'p', share: 1 }], value: 0, cost: 0 },
+      ], { allowanceLeft: new Map([['p', settingNumber(y, 'isa.annualLimit')]]), lisaCharge: () => 0, holderName: () => 'P' });
+      return r.isaUsed.get('p') ?? 0;
+    }),
   lisa: (overrides) =>
     resolve(overrides, LAST).years.flatMap((y) => {
       const s = lisaSettings(y);

@@ -7,6 +7,7 @@ import { toRepositoryError } from '../data/errors';
 import { invalid } from '../formHelpers';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
 import { BOND_WRAPPER_LABELS } from '../bonds';
+import { ScenarioPlanSwitch, type ScenarioPlanTarget } from './ScenarioPlanSwitch';
 
 const JOINT = 'joint';
 
@@ -26,6 +27,8 @@ type Fields = {
   owner: string;
   /** The first client's share when joint, %. */
   firstShare: string;
+  /** A new plan in the open scenario (FAT-172): no value, premiums or history of its own, its money comes from transfers. */
+  scenarioPlan: boolean;
 };
 type ErrorKey = Exclude<keyof BondSave, 'premiums'> | 'firstShare' | 'premiums';
 type Errors = Partial<Record<ErrorKey, string>>;
@@ -50,13 +53,18 @@ function fromRecord(b: Bond | undefined, people: Person[], valuationDate: string
     allowanceAvailable: moneyText(b?.allowanceAvailable),
     owner: joint ? JOINT : b?.owners[0]?.personId ?? (people.length === 1 ? people[0].id : ''),
     firstShare: first ? percentInput(first.share) : '50',
+    scenarioPlan: b?.scenarioId != null,
   };
 }
 
 const whole = (v: string) => (v.trim() === '' ? undefined : Number(v.replace(/,/g, '')));
 
-/** Form values → what is saved. Blank growth uses the investment return setting; blank charges are none; a blank allowance is worked out. */
-function toSave(f: Fields, people: Person[], caseId: string, clientId: string, notes: string | null): BondSave {
+/**
+ * Form values → what is saved. Blank growth uses the investment return setting; blank charges are none; a blank
+ * allowance is worked out. A scenario's new bond is saved at nil, with no premiums or history, and that scenario.
+ */
+function toSave(f: Fields, people: Person[], caseId: string, clientId: string, notes: string | null, scenarioId: string | null): BondSave {
+  const nil = scenarioId != null;
   const joint = f.owner === JOINT;
   const share = parsePercent(f.firstShare) as number;
   const owners = joint
@@ -66,16 +74,17 @@ function toSave(f: Fields, people: Person[], caseId: string, clientId: string, n
     caseId, clientId,
     name: f.name,
     wrapper: f.wrapper as BondWrapper,
-    value: parseMoney(f.value) as number,
+    value: nil ? 0 : (parseMoney(f.value) as number),
     valueAsAt: f.valueAsAt,
     growthRate: parsePercent(f.growthRate) ?? null,
     annualCharge: parsePercent(f.annualCharge) ?? null,
-    premiums: f.premiums.map((p) => ({ date: p.date, amount: parseMoney(p.amount) as number, segments: whole(p.segments) as number })),
-    withdrawalsToDate: parseMoney(f.withdrawalsToDate) ?? 0,
-    gainsTaxed: parseMoney(f.gainsTaxed) ?? 0,
-    allowanceAvailable: parseMoney(f.allowanceAvailable) ?? null,
+    premiums: nil ? [] : f.premiums.map((p) => ({ date: p.date, amount: parseMoney(p.amount) as number, segments: whole(p.segments) as number })),
+    withdrawalsToDate: nil ? 0 : (parseMoney(f.withdrawalsToDate) ?? 0),
+    gainsTaxed: nil ? 0 : (parseMoney(f.gainsTaxed) ?? 0),
+    allowanceAvailable: nil ? null : (parseMoney(f.allowanceAvailable) ?? null),
     owners,
     notes,
+    scenarioId,
   };
 }
 
@@ -92,10 +101,12 @@ interface Props {
   extra?: ReactNode;
   /** The withdrawal allowance's terms from the settings, for the wording. */
   allowance: BondAllowanceTerms;
+  /** The open scenario: a bond added can be new in it. */
+  scenario?: ScenarioPlanTarget | null;
 }
 
 /** Add or edit an investment bond, in place in the Assets section (FAT-93). Same rules as the asset tables. */
-export function BondForm({ caseId, clientId, valuationDate, people, record, onSave, onDone, label, extra, allowance }: Props) {
+export function BondForm({ caseId, clientId, valuationDate, people, record, onSave, onDone, label, extra, allowance, scenario = null }: Props) {
   const [fields, setFields] = useState<Fields>(() => fromRecord(record, people, valuationDate));
   const [errors, setErrors] = useState<Errors>({});
   const [premiumErrors, setPremiumErrors] = useState<PremiumErrors>([]);
@@ -118,7 +129,8 @@ export function BondForm({ caseId, clientId, valuationDate, people, record, onSa
     const perPremium: PremiumErrors = fields.premiums.map(() => ({}));
     const share = parsePercent(fields.firstShare);
     if (joint && (share == null || Number.isNaN(share) || share <= 0 || share >= 1)) errs.firstShare = 'Enter a share between 0% and 100%';
-    const values = toSave({ ...fields, firstShare: errs.firstShare ? '50' : fields.firstShare }, people, caseId, clientId, record?.notes ?? null);
+    const scenarioId = record ? record.scenarioId : fields.scenarioPlan && scenario ? scenario.id : null;
+    const values = toSave({ ...fields, firstShare: errs.firstShare ? '50' : fields.firstShare }, people, caseId, clientId, record?.notes ?? null, scenarioId);
     const parsed = BondSaveSchema.safeParse(values);
     if (!parsed.success) {
       for (const i of parsed.error.issues) {
@@ -127,7 +139,7 @@ export function BondForm({ caseId, clientId, valuationDate, people, record, onSa
         else errs[String(k) as ErrorKey] ??= i.message;
       }
     }
-    fields.premiums.forEach((p, i) => { if (!p.date) perPremium[i].date = 'Enter the date it was paid'; });
+    if (scenarioId == null) fields.premiums.forEach((p, i) => { if (!p.date) perPremium[i].date = 'Enter the date it was paid'; });
     if (!fields.owner) errs.owners = 'Choose who owns it';
     if (!fields.wrapper) errs.wrapper = 'Choose onshore or offshore';
     setErrors(errs);
@@ -169,16 +181,21 @@ export function BondForm({ caseId, clientId, valuationDate, people, record, onSa
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      {scenario && (!record || fields.scenarioPlan) && (
+        <ScenarioPlanSwitch id="bond-scenario-plan" scenario={scenario} checked={fields.scenarioPlan} onChange={(v) => set('scenarioPlan', v)} readOnly={Boolean(record)} />
+      )}
+
+      {!fields.scenarioPlan && <div className="grid gap-4 sm:grid-cols-3">
         {box('bond-value', 'value', 'Value (£)', 'Used as the value at the start of the first tax year.')}
         {box('bond-as-at', 'valueAsAt', 'As at', undefined, 'date')}
-      </div>
+      </div>}
 
       <div className="grid gap-4 sm:grid-cols-3">
         {box('bond-growth', 'growthRate', 'Growth (% a year, optional)', 'After any tax inside the fund. Blank: the investment return setting.')}
         {box('bond-charge', 'annualCharge', 'Charges (% a year, optional)', 'Product and fund charges, on the value after growth.')}
       </div>
 
+      {!fields.scenarioPlan && <>
       <fieldset className="space-y-2" aria-describedby="bond-premiums-hint">
         <legend className="text-sm font-medium text-ink">Premiums paid</legend>
         <p id="bond-premiums-hint" className="text-xs text-ink-muted">
@@ -212,6 +229,7 @@ export function BondForm({ caseId, clientId, valuationDate, people, record, onSa
           {box('bond-allowance', 'allowanceAvailable', 'Withdrawal allowance available (£, optional)', 'From the provider’s statement, this policy year’s included. Blank: worked out from the premiums less the withdrawals, assuming no excess so far.')}
         </div>
       </fieldset>
+      </>}
 
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </InlineForm>
