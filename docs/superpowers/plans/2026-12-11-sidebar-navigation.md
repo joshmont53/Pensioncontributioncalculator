@@ -161,7 +161,7 @@
   - Replace the slide-over block with an effect-free redirect:
     - if `search.get('panel')` is set, compute the target and `return <Navigate to={target} replace />` before rendering;
     - do this after the address checks, so a case address with `?panel=` first resolves its scenario;
-    - keep the redirect for the `scenarioPath` navigate (`?panel` survives it), using the existing `keepMoney` pattern generalised to "all params but panel".
+    - the existing redirects from a client or case address to its scenario carry the query string (`location.search`), so a `?panel=` on an old case address survives to be redirected next.
   - Make `openPension` always `navigate(sectionPath(c.id, scenario.id, 'pensions') + '?pension=' + id)`.
   - Delete `panelDescription`, the `SlideOver` import, `openSection` and `NewTabIcon`.
   - Update the `SectionPage` comment ("a section on a page of its own in the workspace").
