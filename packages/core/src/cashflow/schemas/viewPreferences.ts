@@ -6,7 +6,7 @@ export const ViewModeSchema = z.enum(['cards', 'table', 'visual']);
 export type ViewMode = z.infer<typeof ViewModeSchema>;
 
 /** A tab's key, e.g. "facts.income" or "drill.assets". Matches the database check. */
-export const ViewKeySchema = z.string().regex(/^[a-z][a-z0-9_.-]{0,63}$/, 'Not a view key');
+export const ViewKeySchema = z.string().regex(/^[a-z][a-z0-9_.-]{0,63}$/, 'Not a view key'); // not-config(not a tax figure): key format, matches view_preferences_key_format
 
 /** The view an adviser last chose on one tab. One row per adviser per key. */
 export const ViewPreferenceSchema = z.object({
