@@ -131,6 +131,15 @@ describe('the Pensions page (FAT-187)', () => {
     await waitFor(() => expect(fake.db.dcPensions).toHaveLength(0));
   });
 
+  it('deleting a pot says its contributions go too', async () => {
+    renderCashFlow(at, fakeRepository(data({
+      contributions: [makeContribution(model, { personId: ann.id, assetId: workplace.id, method: 'relief_at_source', employeeBasis: 'amount', employeeValue: 1_000, employeeAmountIsNet: true })],
+    })));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Workplace pension, Ann Smith' }));
+    fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
+    expect(within(screen.getByRole('alertdialog')).getByText(/with its contributions/)).toBeTruthy();
+  });
+
   it('State Pension is greyed out once every client has one', async () => {
     renderCashFlow(at, fakeRepository(data({ statePensions: [{ ...sp }, makeStatePension(model, bob.id, { qualifyingYears: 33, qualifyingYearsAsAt: '2026-06-01' })] })));
     fireEvent.click(await screen.findByRole('button', { name: 'Add pension' }));

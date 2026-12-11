@@ -65,7 +65,9 @@ export function ContributionsPanel({
   const repo = useRepository();
   const live = scenarios.filter((s) => !s.archivedAt).sort((a, b) => a.sortOrder - b.sortOrder);
   const holdings = investments.filter((i) => isVentureWrapper(i.wrapper) && i.scenarioId == null);
-  const groups = groupCopies(events.filter((e) => holdings.some((h) => h.id === e.investmentId)), live);
+  // an archived scenario's copies are left as they are: only the live scenarios' are grouped and edited
+  const liveEvents = events.filter((e) => live.some((s) => s.id === e.scenarioId));
+  const groups = groupCopies(liveEvents.filter((e) => holdings.some((h) => h.id === e.investmentId)), live);
   const groupKey = (g: CopyGroup) => `v:${g.events[0].id}`;
   const startOpen = (() => {
     const id = initial.contribution;
@@ -124,8 +126,14 @@ export function ContributionsPanel({
   const done = () => { reload(); close(); };
   const save = async (id: string | null, values: ContributionSave) => { await repo.contributions.save(id, values); };
   async function apply(changes: Extract<CopyChanges, { ok: true }>) {
-    for (const [id, values] of changes.save) await repo.scenarioEvents.save(id, values);
-    for (const id of changes.remove) await repo.scenarioEvents.delete(id);
+    try {
+      for (const [id, values] of changes.save) await repo.scenarioEvents.save(id, values);
+      for (const id of changes.remove) await repo.scenarioEvents.delete(id);
+    } catch (e) {
+      // what did save is shown, so trying again updates those copies rather than adding them twice
+      reload();
+      throw e;
+    }
   }
   async function remove(r: Rec) {
     setActionError(null);
@@ -173,7 +181,7 @@ export function ContributionsPanel({
     return (
       <SubscriptionPanelForm
         key={r?.key ?? 'venture'} formId={FORM_ID} label={label} caseId={caseId} caseStartTaxYear={caseStartTaxYear} clients={clients} people={people} holdings={holdings}
-        scenarios={live} openScenarioId={scenario?.id ?? live[0]?.id ?? ''} group={r?.kind === 'venture' ? r.group : null} events={events} onApply={apply} onDone={done}
+        scenarios={live} openScenarioId={scenario?.id ?? live[0]?.id ?? ''} group={r?.kind === 'venture' ? r.group : null} events={liveEvents} onApply={apply} onDone={done}
       />
     );
   };

@@ -77,13 +77,15 @@ const LATER: Record<Kind, string> = {
 const FORM_ID = 'pension-form';
 const TITLE_ID = 'pensions-title';
 
-/** What else deleting a DC pot removes: its withdrawals, and transfers out of or into it (FAT-173). */
-function dcDeleteNote(events: ScenarioEvent[], id: string): string {
+/** What else deleting a DC pot removes: its contributions, its withdrawals, and transfers out of or into it (FAT-173). */
+function dcDeleteNote(events: ScenarioEvent[], contributions: Contribution[], id: string): string {
   const what = [
+    contributionsFor(contributions, id).length ? 'contributions' : null,
     events.some((e) => e.dcPensionId === id) ? 'withdrawals' : null,
     events.some((e) => e.assetId === id || e.targetAssetId === id) ? 'transfers' : null,
   ].filter(Boolean);
-  return what.length ? `, with its ${what.join(' and ')} in every scenario` : '';
+  const list = what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what[what.length - 1]}` : what[0];
+  return what.length ? `, with its ${list} in every scenario` : '';
 }
 
 // "Drawdown" goes lower case in a tag; "UFPLS" doesn't
@@ -342,7 +344,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={`Delete ${deleteTitle}?`}
-        description={`It is removed from this case and every scenario in it${deleting && (deleting.kind === 'state' || deleting.kind === 'db') && events.some((e) => e.statePensionId === deleting.record.id || e.dbPensionId === deleting.record.id) ? ', with the scenario choices about it' : ''}${deleting?.kind === 'dc' ? dcDeleteNote(events, deleting.record.id) : ''}. Clones of the case keep their own copy.`}
+        description={`It is removed from this case and every scenario in it${deleting && (deleting.kind === 'state' || deleting.kind === 'db') && events.some((e) => e.statePensionId === deleting.record.id || e.dbPensionId === deleting.record.id) ? ', with the scenario choices about it' : ''}${deleting?.kind === 'dc' ? dcDeleteNote(events, contributions, deleting.record.id) : ''}. Clones of the case keep their own copy.`}
         confirmLabel={deleting?.kind === 'db' ? 'Delete scheme' : deleting?.kind === 'annuity' ? 'Delete annuity' : deleting?.kind === 'dc' ? 'Delete pension' : 'Delete State Pension'}
         onConfirm={() => deleting && remove(deleting)}
       />

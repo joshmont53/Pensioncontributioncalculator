@@ -219,3 +219,41 @@ describe('VCT, EIS and SEIS in each scenario (FAT-187)', () => {
     expect(options('Lifetime ISA')).toEqual(['Add a Lifetime ISA on Assets first']);
   });
 });
+
+describe('review fixes (FAT-187)', () => {
+  const early = makeScenario(model.id, { name: 'Retire early', isBase: false, sortOrder: 1 });
+  const late = makeScenario(model.id, { name: 'Retire late', isBase: false, sortOrder: 2 });
+  const vct = makeInvestment(model, ann.id, { name: 'Octopus', wrapper: 'vct', value: 0, baseCost: 0 });
+  const PARAMS = { amount: 5_000, endTaxYear: null, increase: 'none', increaseRate: null, carryBack: false };
+  const copy = (s: typeof base) => makeScenarioEvent(s, { eventType: 'investment_subscription', investmentId: vct.id, triggerKind: 'tax_year', triggerValue: 2026, params: PARAMS });
+
+  it('a save that fails part way, then is tried again, never adds a second copy', async () => {
+    const a = copy(base);
+    const c = copy(late);
+    const fake = fakeRepository(data({ scenarios: [{ ...base }, { ...early }, { ...late }], investments: [vct], scenarioEvents: [a, c] }));
+    fake.repo.scenarioEvents.delete.mockRejectedValueOnce(new Error('offline'));
+    renderCashFlow(`${at}/contributions`, fake);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Into Octopus, Ann Smith' }));
+    fireEvent.click(dialog().getByRole('switch', { name: 'Retire early' }));
+    fireEvent.click(dialog().getByRole('switch', { name: 'Retire late' }));
+    save('Save changes');
+    expect(await dialog().findByText(/offline/)).toBeTruthy();
+    await waitFor(() => expect(fake.db.scenarioEvents.filter((e) => e.scenarioId === early.id)).toHaveLength(1));
+    save('Save changes');
+    await waitFor(() => expect(fake.db.scenarioEvents.filter((e) => e.scenarioId === late.id)).toHaveLength(0));
+    expect(fake.db.scenarioEvents.filter((e) => e.scenarioId === early.id)).toHaveLength(1);
+  });
+
+  it('an archived scenario’s copy is left alone', async () => {
+    const shelved = makeScenario(model.id, { name: 'Shelved', isBase: false, sortOrder: 3, archivedAt: '2026-11-01T00:00:00Z' });
+    const a = copy(base);
+    const old = copy(shelved);
+    const fake = fakeRepository(data({ scenarios: [{ ...base }, { ...shelved }], investments: [vct], scenarioEvents: [a, old] }));
+    renderCashFlow(`${at}/contributions`, fake);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Into Octopus, Ann Smith' }));
+    set('Amount a year', '6000');
+    save('Save changes');
+    await waitFor(() => expect(fake.db.scenarioEvents.find((e) => e.id === a.id)?.params).toMatchObject({ amount: 6_000 }));
+    expect(fake.db.scenarioEvents.find((e) => e.id === old.id)?.params).toMatchObject({ amount: 5_000 });
+  });
+});
