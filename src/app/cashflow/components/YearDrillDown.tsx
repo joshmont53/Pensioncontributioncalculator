@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Info, LayoutDashboard, Landmark, ShieldCheck, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
-import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type DcTransferYear, type InvestmentTransferYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent, type BondGainsTaxResult, INVESTMENT_WRAPPER_LABELS, isTaxFreeWrapper, isVentureWrapper, VENTURE_SCHEMES } from '@calc/core/cashflow';
+import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Annuity, type StudentLoanBalanceYear, type AssetYear, type BondTransferYear, type DcTransferYear, type InvestmentTransferYear, type DbPension, type IncomeWithDetails, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondChargeableEvent, type BondGainsTaxResult, INVESTMENT_WRAPPER_LABELS, isTaxFreeWrapper, isVentureWrapper, VENTURE_SCHEMES } from '@calc/core/cashflow';
 import { agesText, assetActiveInYear, bondWithdrawalRows, capitalSourceNote, capitalSourceRows, incomeSourceRows, inflowRows, nonSavingsText, outflowCategories, outflowNote, yearCash, type BondWithdrawalRow, type CapitalSourceRow, type IncomeSourceRow } from '../drilldown';
 import { BOND_WRAPPER_LABELS, bondAllowanceTracker, bondEncashmentRows } from '../bonds';
 import { PROPERTY_USE_LABELS } from '../properties';
@@ -469,14 +469,18 @@ function BondCard({ asset: a, name, money }: { asset: AssetYear; name: (id: stri
   const b = a.bond!;
   const al = b.allowance;
   const owners = b.owners.length === 1 ? name(b.owners[0].personId) : `Joint: ${b.owners.map((o) => `${name(o.personId)} ${formatRate(Number(o.share.toFixed(6)))}`).join(', ')}`;
-  const taken = b.withdrawals.filter((w) => w.taken > 0 || w.capped);
+  // a surrender to move to another bond (FAT-175) is shown as the move, not as a withdrawal
+  const taken = b.withdrawals.filter((w) => (w.taken > 0 || w.capped) && !w.withdrawalId.endsWith(':surrender'));
+  const moves = b.transfers ?? [];
+  const out = moves.filter((m) => m.direction === 'out');
   const rate = formatRate(al.rate);
-  // withdrawals and a payout go to the cash reserves as transfers out; anything else out is a share passing on at death
-  const deathOut = a.transfersOut - taken.reduce((t, w) => t + w.taken, 0) - (b.paidOutOnDeath ?? 0);
+  // withdrawals, a payout and moves to other bonds are transfers out; anything else out is a share passing on at death
+  const deathOut = a.transfersOut - taken.reduce((t, w) => t + w.taken, 0) - (b.paidOutOnDeath ?? 0) - out.reduce((t, m) => t + m.gross, 0);
   return (
     <Card title={`${a.label} (${BOND_WRAPPER_LABELS[b.wrapper].toLowerCase()})`}>
       <Row label="Start of year" value={money(a.opening)} />
       {(b.paidOutOnDeath ?? 0) > 0 && <Row label="Paid out" note="to the survivor’s cash reserve, on the last life assured’s death" value={`-${money(b.paidOutOnDeath!)}`} valueColor={BAD} />}
+      {moves.map((m) => <BondMoveRow key={`${m.eventId}-${m.direction}`} move={m} money={money} />)}
       {taken.map((w, k) => (
         <Row
           key={w.withdrawalId}
@@ -510,6 +514,30 @@ function BondCard({ asset: a, name, money }: { asset: AssetYear; name: (id: stri
       </p>
     </Card>
   );
+}
+
+/** A move between bonds (FAT-175): a surrender into another bond's premium, or an assignment to the other client. */
+function BondMoveRow({ move: m, money }: { move: BondTransferYear; money: (v: number) => string }) {
+  const fee = m.adviserFee > 0 ? `adviser fee ${money(m.adviserFee)}${m.feeFrom === 'cash' ? ' from cash' : ''}` : null;
+  if (m.kind === 'bond_assign') {
+    return m.direction === 'out'
+      ? <Row label={`Assigned to ${m.otherLabel}`} note={['6 April; with all its history, so not a chargeable event', fee].filter(Boolean).join('; ')} value={`-${money(m.gross)}`} valueColor={BAD} />
+      : <Row label={`Assigned from ${m.otherLabel}`} note="6 April; its premiums, allowance and withdrawals to date come with it" value={`+${money(m.gross)}`} valueColor={GOOD} />;
+  }
+  if (m.direction === 'out') {
+    const note = [
+      '6 April; a full surrender, so a chargeable event',
+      m.exitCharge > 0 ? `exit charge ${money(m.exitCharge)} (it reduces the gain)` : null,
+      fee,
+      `${money(m.arrives)} paid in`,
+    ].filter(Boolean).join('; ');
+    return <Row label={`Surrendered to move to ${m.otherLabel}`} note={note} value={`-${money(m.gross)}`} valueColor={BAD} />;
+  }
+  const note = [
+    `a new premium on 6 April, ${m.segments} segment${m.segments === 1 ? '' : 's'}`,
+    m.monthsOutOfMarket > 0 ? `${m.monthsOutOfMarket} month${m.monthsOutOfMarket === 1 ? '' : 's'} out of the market` : null,
+  ].filter(Boolean).join('; ');
+  return <Row label={`Premium from ${m.otherLabel}`} note={note} value={`+${money(m.arrives)}`} valueColor={GOOD} />;
 }
 
 /** The withdrawal allowance over the bond's life (FAT-96): withdrawn so far, available now, still to come. */
@@ -648,15 +676,15 @@ function investmentTransferNote(t: InvestmentTransferYear, money: (v: number) =>
   return notes.length ? notes.join('; ') : undefined;
 }
 
-/** An investment's or cash account's transfer rows (FAT-174): in, then out. */
+/** An investment’s or cash account’s transfer rows (FAT-174; cash paid into an ISA, FAT-175): in, then out. */
 function investmentTransferRows(moves: readonly InvestmentTransferYear[], money: (v: number) => string): ReactNode[] {
   return [
     ...moves.filter((t) => t.direction === 'in').map((t) => (
-      <Row key={`${t.eventId}:in`} label={`Transferred in from ${t.otherLabel}`} note={t.monthsOutOfMarket > 0 ? `${t.monthsOutOfMarket} month${t.monthsOutOfMarket === 1 ? '' : 's'} out of the market` : undefined}
+      <Row key={`${t.eventId}:in`} label={`${t.kind === 'cash_to_isa' ? 'Paid in' : 'Transferred in'} from ${t.otherLabel}`} note={t.monthsOutOfMarket > 0 ? `${t.monthsOutOfMarket} month${t.monthsOutOfMarket === 1 ? '' : 's'} out of the market` : undefined}
         value={`+${money(t.arrives)}`} valueColor={GOOD} />
     )),
     ...moves.filter((t) => t.direction === 'out').map((t) => (
-      <Row key={`${t.eventId}:out`} label={`Transferred out to ${t.otherLabel}`} note={investmentTransferNote(t, money)} value={`-${money(t.gross)}`} valueColor={BAD} />
+      <Row key={`${t.eventId}:out`} label={t.kind === 'cash_to_isa' ? `Paid into ${t.otherLabel}` : `Transferred out to ${t.otherLabel}`} note={investmentTransferNote(t, money)} value={`-${money(t.gross)}`} valueColor={BAD} />
     )),
     // Bed and ISA: what more was sold at the end of the year to pay the capital gains tax it causes
     ...moves.filter((t) => t.direction === 'out' && (t.soldForTax ?? 0) > 0).map((t) => (

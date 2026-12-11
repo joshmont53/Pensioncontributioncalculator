@@ -92,7 +92,7 @@ export function PlanTransfers({ scenario, source, targets, pension, caseStartTax
 }
 
 type Basis = 'none' | 'rate' | 'amount';
-type Key = 'targetAssetId' | 'triggerValue' | 'amount' | 'exitCharge' | 'adviserFee' | 'feeFrom' | 'monthsOutOfMarket' | 'method';
+type Key = 'targetAssetId' | 'triggerValue' | 'amount' | 'exitCharge' | 'adviserFee' | 'feeFrom' | 'monthsOutOfMarket' | 'method' | 'segments';
 
 const whole = (t: string) => (t.trim() === '' ? 0 : /^\d+$/.test(t.trim()) ? Number(t) : Number.NaN);
 const chargeText = (c: TransferParams['exitCharge']) => (c == null ? '' : c.basis === 'rate' ? percentInput(c.value) : String(c.value));
@@ -117,7 +117,8 @@ function TransferForm({ scenario, source, targets, pension, caseStartTaxYear, ho
   const [months, setMonths] = useState(String(p?.monthsOutOfMarket ?? 0));
   const [follow, setFollow] = useState(p?.redirectContributions ?? true);
   const [block, setBlock] = useState(p?.blockTransfer ?? false);
-  const [method, setMethod] = useState<'in_specie' | 'cash'>(p?.method ?? 'in_specie');
+  const [method, setMethod] = useState<'in_specie' | 'cash'>(p?.method === 'cash' ? 'cash' : 'in_specie');
+  const [segments, setSegments] = useState(p?.segments == null ? '' : String(p.segments));
   const [errors, setErrors] = useState<Partial<Record<Key, string>>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -129,18 +130,24 @@ function TransferForm({ scenario, source, targets, pension, caseStartTaxYear, ho
   // Bed and ISA (FAT-174): the amount is what goes into the ISA, and 'all' fills the allowance left
   const bed = target?.kind === 'bed_and_isa';
   const methodOffered = target?.kind === 'gia_in_specie' || target?.kind === 'gia_cash';
+  // a bond (FAT-175) always moves whole: surrendered into a new premium, or assigned with no exit charge, no time out of
+  // the market and the fee from cash (taking it from the bond would be a withdrawal)
+  const bondMove = target?.method ?? null;
+  const assign = bondMove === 'assign_to_spouse';
+  const moveAll = bondMove != null || all;
   const values = {
     caseId: scenario.caseId, scenarioId: scenario.id, personId: source.personId, eventType: 'transfer', assetId: source.id, targetAssetId: to,
     triggerKind: 'tax_year', triggerValue: Number(year),
     params: {
-      amount: all ? 'all' : parseMoney(amount) ?? Number.NaN,
-      exitCharge: chargeOf(exitBasis, exitValue),
+      amount: moveAll ? 'all' : parseMoney(amount) ?? Number.NaN,
+      exitCharge: assign ? null : chargeOf(exitBasis, exitValue),
       adviserFee: chargeOf(feeBasis, feeValue),
-      feeFrom,
-      monthsOutOfMarket: whole(months),
+      feeFrom: assign ? 'cash' : feeFrom,
+      monthsOutOfMarket: assign ? 0 : whole(months),
       redirectContributions: pension && all ? follow : false,
       blockTransfer: blockOffered ? block : false,
-      method: methodOffered ? method : null,
+      method: bondMove ?? (methodOffered ? method : null),
+      segments: bondMove === 'surrender' && segments.trim() !== '' ? whole(segments) : null,
     },
   } as ScenarioEventSave;
 
@@ -206,13 +213,14 @@ function TransferForm({ scenario, source, targets, pension, caseStartTaxYear, ho
             {years.map((y) => <option key={y} value={String(y)}>{saleYearLabel(y, holders)}</option>)}
           </NativeSelect>
         </Field>
-        <Field id="transfer-amount-choice" label="Transfer">
+        {bondMove == null && <Field id="transfer-amount-choice" label="Transfer">
           <NativeSelect id="transfer-amount-choice" value={all ? 'all' : 'amount'} onChange={(e) => setAll(e.target.value === 'all')}>
-            <option value="all">{bed ? 'The rest of the ISA allowance' : 'Everything'}</option>
+            <option value="all">{bed || target?.kind === 'cash_to_isa' ? 'The rest of the ISA allowance' : 'Everything'}</option>
             <option value="amount">An amount</option>
           </NativeSelect>
-        </Field>
-        {!all && box('transfer-amount', 'amount', 'Amount (£)', amount, setAmount, bed ? 'What goes into the ISA: enough is sold to pay for it and its charges, and at the end of the year, the capital gains tax it causes.' : `${pension ? 'Taken from the uncrystallised and crystallised parts in proportion. ' : ''}If there’s less left, what’s left is moved.`)}
+        </Field>}
+        {bondMove == null && !all && box('transfer-amount', 'amount', 'Amount (£)', amount, setAmount, bed ? 'What goes into the ISA: enough is sold to pay for it and its charges, and at the end of the year, the capital gains tax it causes.' : target?.kind === 'cash_to_isa' ? 'What goes into the ISA, up to the allowance left: its charges come out of the account too.' : `${pension ? 'Taken from the uncrystallised and crystallised parts in proportion. ' : ''}If there’s less left, what’s left is moved.`)}
+        {bondMove === 'surrender' && box('transfer-segments', 'segments', 'Segments bought', segments, setSegments, 'The new premium’s segments. Leave blank for as many as the surrendered bond had.', 'numeric')}
         {methodOffered && (
           <Field id="transfer-method" label="Method" error={errors.method} hint="In specie re-registers the holdings; in cash sells them, which can make a gain.">
             <NativeSelect id="transfer-method" value={method} onChange={(e) => setMethod(e.target.value as 'in_specie' | 'cash')}>
@@ -222,21 +230,21 @@ function TransferForm({ scenario, source, targets, pension, caseStartTaxYear, ho
           </Field>
         )}
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      {!assign && <div className="grid gap-4 sm:grid-cols-3">
         {charge('transfer-exit', 'exitCharge', 'Exit charge', exitBasis, setExitBasis, exitValue, setExitValue, 'Kept by the old provider.')}
-      </div>
+      </div>}
       <div className="grid gap-4 sm:grid-cols-3">
         {charge('transfer-fee', 'adviserFee', 'Adviser fee', feeBasis, setFeeBasis, feeValue, setFeeValue, 'The initial fee for the advice.')}
-        <Field id="transfer-fee-from" label="Fee paid from" error={errors.feeFrom}>
+        {!assign && <Field id="transfer-fee-from" label="Fee paid from" error={errors.feeFrom}>
           <NativeSelect id="transfer-fee-from" value={feeFrom} onChange={(e) => setFeeFrom(e.target.value as 'transfer' | 'cash')}>
             <option value="transfer">The transfer</option>
             <option value="cash">Cash</option>
           </NativeSelect>
-        </Field>
+        </Field>}
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      {!assign && <div className="grid gap-4 sm:grid-cols-3">
         {box('transfer-months', 'monthsOutOfMarket', 'Months out of the market', months, setMonths, 'While the money moves it earns no growth: 0 to 12.', 'numeric')}
-      </div>
+      </div>}
       {pension && all && toggle('transfer-follow', follow, setFollow, 'Contributions follow the money (contributions into this pot go into the new one from that year)')}
       {blockOffered && toggle('transfer-block', block, setBlock, 'Block transfer (the new plan keeps this pot’s protected tax-free cash and pension age; it must be the only money transferred into it)')}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}

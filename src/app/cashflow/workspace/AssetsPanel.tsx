@@ -9,7 +9,7 @@ import { PropertyForm } from '../components/PropertyForm';
 import { InvestmentForm } from '../components/InvestmentForm';
 import { InvestmentSales } from '../components/InvestmentSales';
 import { PlanTransfers } from '../components/PlanTransfers';
-import { investmentTransferTargets, planWrapper, transfersFor } from '../transfers';
+import { bondTransferTargets, investmentTransferTargets, planWrapper, transfersFor } from '../transfers';
 import { NewSubscriptions } from '../components/NewSubscriptions';
 import { SubscriptionLots } from '../components/SubscriptionLots';
 import { BondForm } from '../components/BondForm';
@@ -126,18 +126,23 @@ export function AssetsPanel({
     await repo.subscriptionLots.delete(id);
     reload();
   }
-  // FAT-174: a plan's transfers out in the open scenario, into the ISAs, GIAs and cash ISAs the move is allowed to
-  const summaryPlans = [...investments, ...cashAccounts].map((p) => ({ id: p.id, name: p.name, wrapper: planWrapper(p) }));
-  const planTransfers = (p: Investment | CashAccount) => scenario && (
+  // FAT-174/175: a plan's transfers out in the open scenario, into the ISAs, GIAs, cash accounts and bonds the move is allowed to
+  const summaryPlans = [
+    ...[...investments, ...cashAccounts].map((p) => ({ id: p.id, name: p.name, wrapper: planWrapper(p) })),
+    ...bonds.map((b) => ({ id: b.id, name: b.name })),
+  ];
+  const planTransfers = (p: Investment | CashAccount | Bond) => scenario && (
     <PlanTransfers
       scenario={scenario}
       source={{ id: p.id, name: p.name, personId: p.owners.length === 1 ? p.owners[0].personId : null }}
-      targets={investmentTransferTargets(p, investments, cashAccounts, scenario.name)}
+      targets={'premiums' in p ? bondTransferTargets(p, bonds, people, scenario.name) : investmentTransferTargets(p, investments, cashAccounts, scenario.name)}
       caseStartTaxYear={caseStartTaxYear}
       holders={people.filter((h) => p.owners.some((o) => o.personId === h.id))}
       transfers={transfersFor(events, scenario.id, p.id)}
       summaryPlans={summaryPlans}
-      noTargets="None. To transfer it, add an ISA or account for them first (it can be new in this scenario)."
+      noTargets={'premiums' in p
+        ? 'None. To move it, add a bond for them first (new in this scenario), or one for the other client to assign it to.'
+        : 'None. To transfer it, add an ISA or account for them first (it can be new in this scenario).'}
       onSave={saveSale}
       onDelete={deleteSale}
     />
@@ -311,6 +316,7 @@ export function AssetsPanel({
                     />
                   )}
                   {scenario && <BondWithdrawals scenario={scenario} bond={b} caseStartTaxYear={caseStartTaxYear} people={people} withdrawals={withdrawals} allowance={allowance} onSave={saveSale} onDelete={deleteSale} />}
+                  {planTransfers(b)}
                 </li>
               );
             })}
@@ -419,7 +425,7 @@ export function AssetsPanel({
                       )}
                     />
                   )}
-                  {a.isCashIsa && planTransfers(a)}
+                  {planTransfers(a)}
                 </li>
               );
             })}
