@@ -150,7 +150,7 @@ Key:
 - **New** means a ticket to create.
 - **Update** means the existing ticket's description gains the design reference.
 
-### Phase 3z (new story, before FAT-31): UI refresh of built screens
+### Phase 3z (FAT-179, before FAT-31): UI refresh of built screens
 
 The work in this story:
 - The shared pieces:
@@ -196,7 +196,7 @@ Suggested subtasks, one per bullet above.
 | FAT-107 Asset records (update) | `AddAsset`: 23 products. New types: business (business relief), car, art and collectables, other. Premium Bonds as tax-free. A sale of an "other" asset in each scenario. Paying in links to Contributions. |
 | FAT-110 Assets tab (update) | `DrillAssets` in full: every type group, in all three views, with subtotals. |
 | FAT-111 Net assets chart (update) | The assets view on `CashFlow`; the net worth effect in the `AddAsset` preview. |
-| FAT-171 Risk profile (move from FAT-140 to Phase 5, update) | A risk level 1 to 7 on each plan, the client's attitude to risk, and plans above it flagged (`Assets`, `AddAsset`). Settings table of risk levels. |
+| FAT-171 Risk profile (moved from FAT-140 to Phase 5) | A risk level 1 to 7 on each plan, the client's attitude to risk, and plans above it flagged (`Assets`, `AddAsset`). Settings table of risk levels. |
 
 ### Phase 6 (FAT-33): Shortfall funding
 
@@ -212,7 +212,7 @@ Suggested subtasks, one per bullet above.
 |---|---|
 | FAT-120 Scenario editor (update) | Scenario tabs on each record; Transfers one scenario at a time; "Copy to another scenario". |
 | FAT-121 Comparison view (update) | `Compare`. |
-| **New: Phase 7b Goals and verdicts** | `Goals` (table, cards, timeline): the five types, priorities, the verdict scale and thresholds in Settings, a verdict for each scenario, and the dots in the sidebar. Robustness columns are filled in once Phase 8c exists. Estate goals give their verdict after Phase 8. |
+| **FAT-180 Phase 7b: Goals and verdicts** | `Goals` (table, cards, timeline): the five types, priorities, the verdict scale and thresholds in Settings, a verdict for each scenario, and the dots in the sidebar. Robustness columns are filled in once Phase 8c exists. Estate goals give their verdict after Phase 8. |
 
 ### Phase 8 (FAT-35): Death, estates and IHT
 
@@ -221,7 +221,7 @@ Suggested subtasks, one per bullet above.
 | FAT-126 Gifts (update) | Gifts in `AddSpending`: the seven-year clock, regular gifts from surplus income, and the annual exemption. |
 | FAT-127 Inheritance tab (update) | `DrillInheritance`; the IHT line on `CashFlow`. |
 | FAT-169 Trusts (8b) | No new design; it uses the facts page layout. |
-| **New: Phase 8c Stress tests and Monte Carlo** | `StressTests`: the five shocks (care in full), saving a shock as a scenario, and Monte Carlo from the risk levels. It fills in goal robustness. It needs Phase 8 for early death. |
+| **FAT-181 Phase 8c: Stress tests and Monte Carlo** | `StressTests`: the five shocks (care in full), saving a shock as a scenario, and Monte Carlo from the risk levels. It fills in goal robustness. It needs Phase 8 for early death. |
 
 ### Phase 9 (FAT-36): Scottish income tax
 
@@ -237,8 +237,8 @@ FAT-131 (update): the Scottish bands in the `DrillIncome` tax band chart and in 
 
 ### After the main build (new stories under FAT-16)
 
-- **Phase 11, Presentation mode (the client view):** `Presentation`. Redesign with the adviser first.
-- **Phase 12, AI features:**
+- **Phase 11 (FAT-182), Presentation mode (the client view):** `Presentation`. Redesign with the adviser first.
+- **Phase 12 (FAT-183), AI features:**
   - `Assistant`: the chat assistant;
   - `AIExtras`: explain this number, summaries, data checks, fact-find import and the comparison narrative.
   - Redesign the assistant with the adviser first. See `docs/AI-INTEGRATIONS.md`. FAT-144 (automatic government updates) sits with it.
