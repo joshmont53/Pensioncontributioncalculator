@@ -177,10 +177,14 @@ function CaseSections({ person, e, caseRecord, profile, profiles, onSaveAgeAtDea
   onSaveAgeAtDeath: (personId: string, ageAtDeath: number | null) => Promise<void>; reload: () => void;
 }) {
   const repo = useRepository();
-  // Cancel (or a save) remounts a sub-form, so it shows the saved figures again
-  const [resets, setResets] = useState(0);
-  const reset = () => setResets((n) => n + 1);
-  const key = `${resets}:${JSON.stringify(profile ?? null)}`;
+  // Cancel (or a save) remounts that one sub-form, so it shows its saved figures again. Each is keyed on its own
+  // figures only, so saving one (or the age at death) keeps what's typed in the others.
+  const [resets, setResets] = useState({ allowances: 0, s24: 0, cgt: 0 });
+  const reset = (k: keyof typeof resets) => () => setResets((r) => ({ ...r, [k]: r[k] + 1 }));
+  const allowanceFields = profile && {
+    lsaUsed: profile.lsaUsed, lsdbaUsed: profile.lsdbaUsed, pensionProtection: profile.pensionProtection, protectedAmount: profile.protectedAmount,
+    protectedLsa: profile.protectedLsa, protectedLsdba: profile.protectedLsdba, mpaaTriggeredOn: profile.mpaaTriggeredOn, smallPotsTaken: profile.smallPotsTaken,
+  };
   const ids = { caseId: caseRecord.id, clientId: caseRecord.clientId };
   const before = taxYearLabel(caseRecord.startTaxYear);
 
@@ -200,17 +204,18 @@ function CaseSections({ person, e, caseRecord, profile, profiles, onSaveAgeAtDea
 
   return (
     <>
+      <p className="mt-6 text-sm text-ink-muted">Save at the bottom saves {person.firstName}’s details. Each section below has its own Save.</p>
       {e && <InThisCase key={`${person.id}:${e.override ?? ''}`} person={person} e={e} caseRecord={caseRecord} onSave={onSaveAgeAtDeath} />}
       <MoreDetail title={`Pension allowances before ${before}`}>
         <p className="mb-2 text-sm text-ink-muted">{allowanceSummary(profile)}</p>
-        <PensionAllowancesForm key={key} {...ids} personId={person.id} name={fullName(person)} profile={profile} onSave={saveAllowances} onDone={reset} />
+        <PensionAllowancesForm key={`${resets.allowances}:${JSON.stringify(allowanceFields ?? null)}`} {...ids} personId={person.id} name={fullName(person)} profile={profile} onSave={saveAllowances} onDone={reset('allowances')} />
       </MoreDetail>
       <MoreDetail title={`Brought forward from before ${before}`}>
         <p className="mb-2 text-sm text-ink-muted">
           Finance costs {money(profile?.section24FinanceCostsBf)} · Capital losses {money(profile?.capitalLossesBf)}
         </p>
-        <BroughtForwardForm key={`s24:${key}`} kind="section24" {...ids} people={[person]} profiles={profiles} onSave={saveSection24} onDone={reset} />
-        <BroughtForwardForm key={`cgt:${key}`} kind="capitalLosses" {...ids} people={[person]} profiles={profiles} onSave={saveLosses} onDone={reset} />
+        <BroughtForwardForm key={`${resets.s24}:${profile?.section24FinanceCostsBf ?? 0}`} kind="section24" {...ids} people={[person]} profiles={profiles} onSave={saveSection24} onDone={reset('s24')} />
+        <BroughtForwardForm key={`${resets.cgt}:${profile?.capitalLossesBf ?? 0}`} kind="capitalLosses" {...ids} people={[person]} profiles={profiles} onSave={saveLosses} onDone={reset('cgt')} />
       </MoreDetail>
     </>
   );

@@ -383,6 +383,30 @@ describe('the facts layout (FAT-186)', () => {
     expect(cgt.getAllByRole('textbox')).toHaveLength(1);
   });
 
+  it("saving one of a client's sections keeps what's typed in the others (review fix)", async () => {
+    const fake = inCase();
+    await openPerson('Ann Smith');
+    fireEvent.click(screen.getByRole('button', { name: /Brought forward from before 2026\/27/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Pension allowances before 2026\/27/ }));
+    const losses = () => within(form('Capital losses brought forward')).getByLabelText('Ann Smith (£)') as HTMLInputElement;
+    const mpaa = () => within(form('Pension allowances, Ann Smith')).getByLabelText('MPAA triggered on (optional)') as HTMLInputElement;
+    fireEvent.change(losses(), { target: { value: '12,000' } });
+    fireEvent.change(mpaa(), { target: { value: '2022-05-01' } });
+    const s24 = within(form('Finance costs brought forward'));
+    fireEvent.change(s24.getByLabelText('Ann Smith (£)'), { target: { value: '4,000' } });
+    fireEvent.click(s24.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(fake.db.profiles.find((p) => p.personId === ann.id)?.section24FinanceCostsBf).toBe(4_000));
+    expect(await screen.findByText('Finance costs £4,000 · Capital losses none')).toBeTruthy();
+    expect(losses().value).toBe('12,000');
+    expect(mpaa().value).toBe('2022-05-01');
+  });
+
+  it("says each of a client's sections saves on its own (review fix)", async () => {
+    inCase();
+    await openPerson('Ann Smith');
+    expect(within(dialog()).getByText(/Save at the bottom saves .*details.*Each section below has its own Save/)).toBeTruthy();
+  });
+
   it("relationships on a person are only theirs", async () => {
     inCase({ relationships: [makeRelationship(household.id, ann.id, cat.id, { relationshipType: 'parent' }), makeRelationship(household.id, bob.id, cat.id, { relationshipType: 'parent' })] });
     await openPerson('Ann Smith');
