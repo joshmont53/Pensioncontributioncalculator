@@ -41,6 +41,7 @@ export * from './dbPension/income.js';
 export * from './annuity/income.js';
 export * from './dcPension/fund.js';
 export * from './transfers/pensionTransfers.js';
+export * from './transfers/investmentTransfers.js';
 export * from './contributions/pension.js';
 export * from './contributions/giftAid.js';
 export * from './contributions/lisa.js';

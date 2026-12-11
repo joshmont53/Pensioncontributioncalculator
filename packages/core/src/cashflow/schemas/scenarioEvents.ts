@@ -34,6 +34,9 @@ export const PROPERTY_SALE_TYPES = ['property_sale'] as const;
 export const BOND_WITHDRAWAL_TYPES = ['bond_withdrawal'] as const;
 /** Move a plan, all of it or an amount, into another (FAT-173). */
 export const TRANSFER_TYPES = ['transfer'] as const;
+/** How a GIA moves to another GIA (FAT-174): as it is (not a disposal), or sold and the cash moved. */
+export const TRANSFER_METHODS = ['in_specie', 'cash'] as const;
+export type TransferMethod = (typeof TRANSFER_METHODS)[number];
 export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES, ...TRANSFER_TYPES] as const;
 export type PensionChoiceType = (typeof PENSION_CHOICE_TYPES)[number];
 export type DcWithdrawalType = (typeof DC_WITHDRAWAL_TYPES)[number];
@@ -313,6 +316,8 @@ export const TransferParamsSchema = z
       .default(0),
     redirectContributions: z.boolean().default(true),
     blockTransfer: z.boolean().default(false),
+    /** GIA to GIA (FAT-174): sold and bought again, or moved as it is. Null: in specie. Other plans ignore it. */
+    method: z.enum(TRANSFER_METHODS).nullable().default(null),
   })
   .superRefine((v, ctx) => {
     if (v.blockTransfer && v.amount !== 'all') ctx.addIssue({ code: 'custom', path: ['blockTransfer'], message: 'A block transfer moves everything' });
