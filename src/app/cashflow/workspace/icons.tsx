@@ -8,9 +8,6 @@ export const MoreIcon = () => (
 export const SidebarIcon = () => (
   <svg {...svg}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></svg>
 );
-export const NewTabIcon = () => (
-  <svg {...svg} width={13} height={13}><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
-);
 export const ChevronDownIcon = () => (
   <svg {...svg} width={12} height={12} strokeWidth={2.5}><path d="m6 9 6 6 6-6" /></svg>
 );

@@ -32,7 +32,8 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
   profiles: [makeProfile(model, ann.id, { ageAtDeath: 90 })], incomes: [{ ...job }], ...over,
 });
 const at = `/cash-flow/cases/${model.id}/scenarios/${base.id}`;
-const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+// in the page, not the sidebar (whose "Plan" group shares a name with the loan's Plan field)
+const set = (label: string | RegExp, value: string) => fireEvent.change(within(screen.getByRole('main')).getByLabelText(label), { target: { value } });
 const loansOf = async () => within(await screen.findByRole('group', { name: 'Ann Smith’s student loans' }));
 const form = () => within(screen.getByRole('form', { name: 'Student loan for Ann Smith' }));
 const submit = (label = 'Add loan') => fireEvent.click(form().getByRole('button', { name: label }));
@@ -119,7 +120,7 @@ describe('the Liabilities section', () => {
     renderCashFlow(`${at}/liabilities`, fakeRepository(data({ studentLoans: [loan()] })));
     await loansOf();
     fireEvent.click(screen.getByRole('button', { name: 'Add student loan for Ann Smith' }));
-    const options = within(screen.getByLabelText('Plan')).getAllByRole('option').map((o) => o.textContent);
+    const options = within(within(screen.getByRole('main')).getByLabelText('Plan')).getAllByRole('option').map((o) => o.textContent);
     expect(options).toEqual(['Choose…', 'Plan 1', 'Plan 4', 'Plan 5', 'Postgraduate Loan']);
   });
 
@@ -139,7 +140,7 @@ describe('the Liabilities section', () => {
   it('the sidebar counts liabilities', async () => {
     renderCashFlow(at, fakeRepository(data({ studentLoans: [loan()] })));
     const facts = await screen.findByRole('navigation', { name: 'Facts' });
-    expect(within(facts).getByRole('button', { name: /Liabilities\s*1/ })).toBeTruthy();
+    expect(within(facts).getByRole('link', { name: /Liabilities\s*1/ })).toBeTruthy();
   });
 });
 

@@ -37,6 +37,7 @@ const at = `/cash-flow/cases/${model.id}/scenarios/${base.id}`;
 
 const sidebar = () => within(screen.getByRole('complementary', { name: 'Client' }));
 const facts = () => within(screen.getByRole('navigation', { name: 'Facts' }));
+const plan = () => within(screen.getByRole('navigation', { name: 'Plan' }));
 async function open(path = at, d: FakeData = data()) {
   const fake = renderCashFlow(path, d);
   // hidden: a slide-over opened by the address hides the page behind it from screen readers
@@ -57,15 +58,48 @@ function figures(label: string) {
 }
 
 describe('the sidebar', () => {
-  it('shows the household, the open case and scenario, the fact sections and Settings', async () => {
+  it('shows the household, the open case and scenario, Plan, Facts and Settings', async () => {
     await open();
     expect(sidebar().getByText('Smith household')).toBeTruthy();
     expect(sidebar().getByText('Ann 46 · Bob 48')).toBeTruthy();
     expect(sidebar().getByRole('button', { name: 'Case: Model 2026' })).toBeTruthy();
     expect(within(sidebar().getByRole('navigation', { name: 'Scenarios' })).getByRole('link', { name: /^Base/ }).getAttribute('aria-current')).toBe('page');
-    const rows = facts().getAllByRole('listitem').map((li) => li.textContent);
-    expect(rows).toEqual(['People2', 'Income1', 'Pensions0', 'Contributions0', 'ExpenditurePhase 4', 'Assets0', 'Liabilities0', 'ProtectionPhase 4', 'GoalsNot scheduled yet']);
+    expect(plan().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Cash flow', 'GoalsPhase 7b', 'Compare scenariosPhase 7', 'Stress testsPhase 8c']);
+    expect(facts().getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'People2', 'Income1', 'Pensions0', 'Contributions0', 'SpendingPhase 4', 'Assets0', 'TransfersNext in this update', 'Liabilities0', 'ProtectionPhase 4',
+    ]);
     expect(sidebar().getByRole('link', { name: 'Settings and assumptions' }).getAttribute('href')).toBe(`${at}/assumptions`);
+  });
+
+  it('every section is a link to its page in this tab', async () => {
+    await open();
+    expect(facts().getByRole('link', { name: /^Income/ }).getAttribute('href')).toBe(`${at}/income`);
+    expect(facts().getByRole('link', { name: /^Spending/ }).getAttribute('href')).toBe(`${at}/spending`);
+    expect(plan().getByRole('link', { name: 'Cash flow' }).getAttribute('href')).toBe(at);
+    expect(plan().getByRole('link', { name: /^Stress tests/ }).getAttribute('href')).toBe(`${at}/stress-tests`);
+    for (const link of sidebar().getAllByRole('link')) expect(link.getAttribute('target')).toBeNull();
+    expect(sidebar().queryByRole('link', { name: /new tab/i })).toBeNull();
+  });
+
+  it("marks the page you're on", async () => {
+    await open();
+    expect(plan().getByRole('link', { name: 'Cash flow' }).getAttribute('aria-current')).toBe('page');
+    cleanup();
+    await open(`${at}/years/2026`);
+    expect(plan().getByRole('link', { name: 'Cash flow' }).getAttribute('aria-current')).toBe('page');
+    cleanup();
+    await open(`${at}/income`);
+    expect(facts().getByRole('link', { name: /^Income/ }).getAttribute('aria-current')).toBe('page');
+    expect(plan().getByRole('link', { name: 'Cash flow' }).getAttribute('aria-current')).toBeNull();
+  });
+
+  it("with no case, People opens the household's page and the rest need a case", async () => {
+    const newcomer = makeClient({ name: 'Jones household' });
+    const jo = makePerson(newcomer.id, { firstName: 'Jo', lastName: 'Jones', isClient: true, sex: 'female', dateOfBirth: '1985-01-01' });
+    await open(`/cash-flow/clients/${newcomer.id}`, { clients: [newcomer], people: [jo] });
+    expect(facts().getByRole('link', { name: /^People/ }).getAttribute('href')).toBe(`/cash-flow/clients/${newcomer.id}/people`);
+    expect(facts().queryByRole('link', { name: /^Income/ })).toBeNull();
+    expect(facts().getByText('Income').closest('li')!.textContent).toBe('IncomeNeeds a case');
   });
 
   it('collapses and expands, and remembers it in this browser', async () => {
@@ -85,38 +119,13 @@ describe('the sidebar', () => {
     expect(localStorage.getItem('cashflow.sidebar.collapsed')).toBe('0');
   });
 
-  it('opens People and Income in a new tab, on pages of their own', async () => {
-    await open();
-    const people = facts().getByRole('link', { name: 'Open People in a new tab' });
-    expect(people.getAttribute('href')).toBe(`${at}/people`);
-    expect(people.getAttribute('target')).toBe('_blank');
-    expect(facts().getByRole('link', { name: 'Open Income in a new tab' }).getAttribute('href')).toBe(`${at}/income`);
-    expect(facts().queryByRole('link', { name: 'Open Expenditure in a new tab' })).toBeNull();
-
-    cleanup();
-    await open(`${at}/income`);
-    expect(screen.getByRole('heading', { level: 1, name: 'Income' })).toBeTruthy();
-    expect(screen.getByRole('listitem', { name: 'Acme Ltd, Ann Smith' })).toBeTruthy();
-  });
-
-  it('a section for a later phase opens a placeholder that names the phase', async () => {
-    await open();
-    fireEvent.click(facts().getByRole('button', { name: /^Expenditure/ }));
-    const panel = within(await screen.findByRole('dialog', { name: 'Expenditure' }));
-    expect(panel.getByText('Arrives in Phase 4')).toBeTruthy();
-    expect(panel.queryByRole('link', { name: 'Open in a new tab' })).toBeNull();
-  });
 });
 
 describe('slide-over editors', () => {
   it('opens Income beside the chart, and the chart updates when an income is saved', async () => {
-    const fake = await open();
+    const fake = await open(`${at}?panel=income`);
     const [, , netBefore] = figures('2026/27');
-
-    fireEvent.click(facts().getByRole('button', { name: /^Income/ }));
     const panel = within(await screen.findByRole('dialog', { name: 'Income' }));
-    expect(currentSearch()).toBe('?panel=income');
-    expect(panel.getByRole('link', { name: 'Open in a new tab' }).getAttribute('href')).toBe(`${at}/income`);
 
     fireEvent.click(panel.getByRole('button', { name: 'Edit Acme Ltd, Ann Smith' }));
     fireEvent.change(panel.getByLabelText('Amount (£)'), { target: { value: '80000' } });

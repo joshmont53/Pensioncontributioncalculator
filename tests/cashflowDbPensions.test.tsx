@@ -138,7 +138,7 @@ describe('the Pensions section', () => {
   it('counts schemes in the sidebar', async () => {
     renderCashFlow(at, data({ dbPensions: [makeDbPension(model, ann.id), makeDbPension(model, ann.id, { schemeName: 'Old job' })] }));
     const facts = await screen.findByRole('navigation', { name: 'Facts' });
-    expect(within(facts).getByRole('button', { name: /^Pensions/ }).textContent).toBe('Pensions2');
+    expect(within(facts).getByRole('link', { name: /^Pensions/ }).textContent).toBe('Pensions2');
   });
 });
 

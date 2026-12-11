@@ -128,7 +128,7 @@ describe('the Assets section', () => {
   it('counts accounts in the sidebar', async () => {
     renderCashFlow(at, data({ cashAccounts: [makeCashAccount(model, ann.id), makeCashAccount(model, bob.id)] }));
     const facts = await screen.findByRole('navigation', { name: 'Facts' });
-    expect(within(facts).getByRole('button', { name: /^Assets/ }).textContent).toBe('Assets2');
+    expect(within(facts).getByRole('link', { name: /^Assets/ }).textContent).toBe('Assets2');
   });
 });
 

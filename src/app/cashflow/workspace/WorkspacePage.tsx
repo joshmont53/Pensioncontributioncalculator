@@ -20,17 +20,16 @@ import { useMarkClientOpened } from '../hooks/useMarkClientOpened';
 import { CASE_STATUS_LABELS } from '../labels';
 import { lifeExpectancies, livingPeople } from '../lifeExpectancy';
 import { chartRows, lifeEvents, scenarioProjection, yearSummary, type Basis } from '../projection';
-import { scenarioPath, sectionPath, yearPath } from '../scenarios';
+import { scenarioPath, yearPath } from '../scenarios';
 import { assumptionsPath, firstSettingsYear } from '../settings';
 import { IncomePanel } from './IncomePanel';
 import { PensionsPanel } from './PensionsPanel';
 import { ContributionsPanel } from './ContributionsPanel';
 import { AssetsPanel } from './AssetsPanel';
 import { LiabilitiesPanel } from './LiabilitiesPanel';
-import { NewTabIcon } from './icons';
 import { PeoplePanel } from './PeoplePanel';
 import { KeyFigures, WarningsTray, YearPanel } from './ScenarioOverview';
-import { FACT_SECTIONS, isFactSection, openingScenario, type FactSection, type PageSection } from './sections';
+import { FACT_SECTIONS, isFactSection, openingScenario, sectionPath, type FactSection, type SectionKey } from './sections';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 
 export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'liabilities';
@@ -192,8 +191,10 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     if (opening) return <Navigate to={scenarioPath(c.id, opening.id)} replace />;
   }
 
-  const sectionHref = (s: PageSection) =>
-    c && scenario ? sectionPath(c.id, scenario.id, s) : s === 'people' ? clientPeoplePath(client.id) : null;
+  const sectionHref = (key: SectionKey): string | null =>
+    c && scenario ? sectionPath(c.id, scenario.id, key) + (key === 'cashflow' ? keepMoney : '') : key === 'people' ? clientPeoplePath(client.id) : null;
+  const currentSection: SectionKey | null =
+    view === 'timeline' || view === 'year' ? 'cashflow' : view === 'assumptions' ? null : view;
   // a scenario in the sidebar always opens its chart; Settings is its own link
   const scenarioHref = (s: Scenario) => (c ? scenarioPath(c.id, s.id) + keepMoney : '');
 
@@ -210,8 +211,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       assetCount={data.cashAccounts.length + data.properties.length + data.investments.length + data.bonds.length}
       contributionCount={data.contributions.length}
       liabilityCount={data.studentLoans.length}
-      panel={panel}
-      onOpenSection={openSection}
+      current={currentSection}
       sectionHref={sectionHref}
       scenarioHref={scenarioHref}
       settingsHref={c && scenario ? assumptionsPath(c.id, scenario.id) + keepMoney : null}
@@ -388,7 +388,6 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   })();
 
   const section = FACT_SECTIONS.find((s) => s.key === panel);
-  const panelHref = panel === 'people' || panel === 'income' || panel === 'pensions' || panel === 'contributions' || panel === 'assets' || panel === 'liabilities' ? sectionHref(panel) : null;
 
   return (
     <div className="flex min-h-full flex-col bg-surface font-app text-ink lg:flex-row">
@@ -412,11 +411,6 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
         onOpenChange={(o) => !o && openSection(null)}
         title={section?.label ?? ''}
         description={panelDescription(panel, client.name)}
-        actions={panelHref && (
-          <a href={panelHref} target="_blank" rel="noreferrer" aria-label="Open in a new tab" className="flex size-8 items-center justify-center rounded-lg border border-line text-ink-2 hover:bg-surface-muted">
-            <NewTabIcon />
-          </a>
-        )}
       >
         {panel === 'people' && peoplePanel}
         {panel === 'income' && (incomePanel || <p className="text-sm text-ink-muted">Add a case first: income belongs to a case.</p>)}

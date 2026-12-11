@@ -121,6 +121,6 @@ describe('the Contributions section', () => {
   it('the sidebar counts contributions', async () => {
     renderCashFlow(at, fakeRepository(data({ contributions: [donation()] })));
     const facts = await screen.findByRole('navigation', { name: 'Facts' });
-    expect(within(facts).getByRole('button', { name: /Contributions\s*1/ })).toBeTruthy();
+    expect(within(facts).getByRole('link', { name: /Contributions\s*1/ })).toBeTruthy();
   });
 });

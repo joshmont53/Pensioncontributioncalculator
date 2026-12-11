@@ -127,7 +127,7 @@ describe('the Pensions section', () => {
   it('counts annuities in the sidebar', async () => {
     renderCashFlow(at, data({ annuities: [makeAnnuity(model, ann.id)] }));
     const facts = await screen.findByRole('navigation', { name: 'Facts' });
-    expect(within(facts).getByRole('button', { name: /^Pensions/ }).textContent).toBe('Pensions1');
+    expect(within(facts).getByRole('link', { name: /^Pensions/ }).textContent).toBe('Pensions1');
   });
 });
 

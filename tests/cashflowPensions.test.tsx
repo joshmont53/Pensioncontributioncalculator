@@ -56,14 +56,16 @@ describe('helpers', () => {
 });
 
 describe('the Pensions section', () => {
-  it('is in the sidebar with a count, and opens in the slide-over', async () => {
+  it('is in the sidebar with a count, and opens its page', async () => {
     renderCashFlow(at, data({ statePensions: [makeStatePension(model, ann.id, { forecastWeekly: 221.2, weeklyAsAt: '2026-11-01' })] }));
     const facts = await screen.findByRole('navigation', { name: 'Facts' });
-    const row = within(facts).getByRole('button', { name: /^Pensions/ });
+    const row = within(facts).getByRole('link', { name: /^Pensions/ });
     expect(row.textContent).toBe('Pensions1');
+    expect(row.getAttribute('href')).toBe(`${at}/pensions`);
     fireEvent.click(row);
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('listitem', { name: 'State Pension, Ann Smith' }).textContent).toContain('Forecast £221.20 a week');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pensions' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('listitem', { name: 'State Pension, Ann Smith' }).textContent).toContain('Forecast £221.20 a week');
   });
 
   it('adds a State Pension from a DWP forecast, dated the valuation date by default', async () => {

@@ -199,7 +199,7 @@ describe('property in the Assets section', () => {
   it('counts properties in the sidebar', async () => {
     renderCashFlow(at, data({ properties: [makeProperty(model, ann.id), makeProperty(model, bob.id)] }));
     const facts = await screen.findByRole('navigation', { name: 'Facts' });
-    expect(within(facts).getByRole('button', { name: /^Assets/ }).textContent).toBe('Assets2');
+    expect(within(facts).getByRole('link', { name: /^Assets/ }).textContent).toBe('Assets2');
   });
 });
 
