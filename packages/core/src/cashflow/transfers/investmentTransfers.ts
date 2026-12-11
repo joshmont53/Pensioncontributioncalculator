@@ -115,8 +115,10 @@ export interface InvestmentTransfersYear {
   entries: Map<string, InvestmentTransferYear[]>;
   /** Each person's gains on the sales (GIA in cash, Bed and ISA), for capital gains tax. */
   gains: Map<string, CapitalGainYear[]>;
-  /** Each person's Bed and ISA subscriptions. */
+  /** Each person's subscriptions by transfer: Bed and ISA, and cash paid into an ISA. */
   isaUsed: Map<string, number>;
+  /** The part of `isaUsed` paid in from cash (FAT-175). */
+  cashIntoIsa: Map<string, number>;
   fees: TransferFee[];
   /** Lifetime ISA withdrawal charges taken from the money moved. */
   lisaCharges: number;
@@ -154,7 +156,7 @@ export function investmentTransfersForYear(
   year: number, events: readonly InvestmentTransferFacts[], plans: readonly InvestmentTransferPlan[],
   ctx: { allowanceLeft: Map<string, number>; lisaCharge: (amount: number, personId: string) => number; holderName: (personId: string) => string },
 ): InvestmentTransfersYear {
-  const out: InvestmentTransfersYear = { flows: new Map(), owners: new Map(), entries: new Map(), gains: new Map(), isaUsed: new Map(), fees: [], lisaCharges: 0, warnings: [] };
+  const out: InvestmentTransfersYear = { flows: new Map(), owners: new Map(), entries: new Map(), gains: new Map(), isaUsed: new Map(), cashIntoIsa: new Map(), fees: [], lisaCharges: 0, warnings: [] };
   const byId = new Map(plans.map((p) => [p.id, p]));
   const left = new Map(plans.map((p) => [p.id, { value: p.value, cost: p.cost, owners: p.owners.map((o) => ({ ...o })) }]));
   const flows = (id: string) => {
@@ -174,13 +176,15 @@ export function investmentTransfersForYear(
     const kind = transferKind(src.wrapper, tgt.wrapper, t.params.method);
     if (!kind) continue;
     const there = left.get(src.id)!;
-    const ownerId = kind === 'bed_and_isa' ? tgt.owners[0].personId : null;
+    // a subscription into an ISA: Bed and ISA, or cash paid in (FAT-175); only the ISA holder's share of a joint plan moves
+    const subscription = kind === 'bed_and_isa' || kind === 'cash_to_isa';
+    const ownerId = subscription ? tgt.owners[0].personId : null;
     const ownerShare = ownerId ? there.owners.find((o) => o.personId === ownerId)?.share ?? 0 : 1;
     const available = there.value * ownerShare;
     const holder = ownerId ?? src.owners[0].personId;
-    const what = `${ctx.holderName(holder)}’s ${kind === 'bed_and_isa' ? 'Bed and ISA' : 'transfer'} from ${src.label} to ${tgt.label} in ${taxYearLabel(year)}`;
+    const what = `${ctx.holderName(holder)}’s ${kind === 'bed_and_isa' ? 'Bed and ISA' : kind === 'cash_to_isa' ? 'payment into an ISA' : 'transfer'} from ${src.label} to ${tgt.label} in ${taxYearLabel(year)}`;
     let gross: number;
-    if (kind === 'bed_and_isa') {
+    if (subscription) {
       // the amount is what goes into the ISA, up to what's left of the allowance ('all': all of that); enough is sold
       // to pay for it and the costs taken from it
       const room = Math.max(0, ctx.allowanceLeft.get(ownerId!) ?? 0);
@@ -189,7 +193,7 @@ export function investmentTransfersForYear(
       if (asked > room + PENNY) out.warnings.push(`${what} asks for ${formatMoney(asked)}, but only ${formatMoney(room)} of the ISA allowance is left: ${formatMoney(target)} is subscribed.`);
       gross = grossFor(target, t.params, available);
       const short = transferCosts(available, t.params).arrives < target - PENNY;
-      if (short) out.warnings.push(`${what} asks for ${formatMoney(target)}, but only ${formatMoney(available)} is left to sell: ${formatMoney(transferCosts(gross, t.params).arrives)} is subscribed.`);
+      if (short) out.warnings.push(`${what} asks for ${formatMoney(target)}, but only ${formatMoney(available)} is left to ${kind === 'bed_and_isa' ? 'sell' : 'move'}: ${formatMoney(transferCosts(gross, t.params).arrives)} is subscribed.`);
     } else {
       const wanted = t.params.amount === 'all' ? available : t.params.amount;
       gross = Math.min(wanted, available);
@@ -230,9 +234,10 @@ export function investmentTransfersForYear(
         gainTotal += g.gain;
       }
     }
-    if (kind === 'bed_and_isa') {
+    if (subscription) {
       ctx.allowanceLeft.set(ownerId!, Math.max(0, (ctx.allowanceLeft.get(ownerId!) ?? 0) - arrives));
       add(out.isaUsed, ownerId!, arrives);
+      if (kind === 'cash_to_isa') add(out.cashIntoIsa, ownerId!, arrives);
     }
     // in specie the cost moves with the holdings; bought with cash (GIA in cash), the cost is what's paid; an ISA has none
     const inCost = kind === 'gia_in_specie' ? costMoved : kind === 'gia_cash' ? arrives : 0;

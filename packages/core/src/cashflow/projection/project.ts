@@ -1766,9 +1766,15 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     for (const fee of invMoves.fees) if (fee.fromCash > 0) feesFromCash.set(fee.personId, (feesFromCash.get(fee.personId) ?? 0) + fee.fromCash);
     for (const [personId, used] of invMoves.isaUsed) {
       const lisaPaid = lisaYears.get(personId)?.paid ?? 0;
+      const fromCash = invMoves.cashIntoIsa.get(personId) ?? 0;
+      const parts = [
+        lisaPaid > 0 ? `${formatMoney(lisaPaid)} by Lifetime ISA payments` : '',
+        used - fromCash > PENNY ? `${formatMoney(used - fromCash)} by Bed and ISA` : '',
+        fromCash > 0 ? `${formatMoney(fromCash)} paid in from cash` : '',
+      ].filter(Boolean);
       lines.push({
         id: `${year}:note:${personId}:isa-allowance`, category: 'note', personId, amount: used + lisaPaid, label: 'ISA allowance',
-        explanation: `${formatMoney(used + lisaPaid)} of the ${formatMoney(settingNumber(cfg, 'isa.annualLimit'))} ISA allowance used: ${[lisaPaid > 0 ? `${formatMoney(lisaPaid)} by Lifetime ISA payments` : '', `${formatMoney(used)} by Bed and ISA`].filter(Boolean).join(' and ')}.`,
+        explanation: `${formatMoney(used + lisaPaid)} of the ${formatMoney(settingNumber(cfg, 'isa.annualLimit'))} ISA allowance used: ${parts.length > 2 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join(' and ')}.`,
       });
     }
     for (const [planId, entries] of invMoves.entries) {
@@ -1793,6 +1799,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const opening = acct.balance;
       const tf = invMoves.flows.get(f.id);
       if (tf) acct.balance = acct.balance - tf.outValue + tf.inValue;
+      // after cash paid into one owner's ISA from a joint account (FAT-175), the owners' new shares
+      const reshared = invMoves.owners.get(f.id);
+      if (reshared) acct.owners = reshared.filter((o) => o.share > SHARE_EPSILON);
       const { interest, shares } = cashInterest(Math.max(0, acct.balance - (tf?.outOfMarket ?? 0)), rate, acct.owners);
       const joint = acct.owners.length > 1;
       for (const sh of shares) {
