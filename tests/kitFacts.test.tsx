@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { ChoicePills, Field, InlineForm, MoneyInput, MoreDetail, PageHeader, PanelSection, RecordGroup, RecordPanel, RecordRow, ScenarioTabs, StepPage, TypeTiles, ViewSwitch } from '../src/app/kit';
+import { ChoicePills, Field, InlineForm, MoneyInput, MoreDetail, PageHeader, PanelSection, RecordGroup, RecordPanel, RecordRow, ScenarioTabs, StepPage, SubCard, TypeTiles, ViewSwitch } from '../src/app/kit';
 import { MemoryRouter } from 'react-router';
 
 // FAT-184: the shared pieces of the restyled facts pages.
@@ -335,5 +335,38 @@ describe('the person panel as on the board (FAT-186 follow-up)', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Edit: Ann Smith' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});
+
+describe('SubCard (FAT-187, boards FactPensions and FactPeople)', () => {
+  const items = [{ key: 'a', text: 'Drawdown from 60', editLabel: 'Edit: Drawdown from 60', onEdit: vi.fn() }];
+
+  it('a sub-card lists items with Edit, and Add reads Close while adding', () => {
+    const onAdd = vi.fn();
+    const { rerender } = render(<SubCard title="Withdrawals in each scenario" addLabel="Add withdrawal" onAdd={onAdd} items={items} empty="None yet." />);
+    const card = within(screen.getByRole('region', { name: 'Withdrawals in each scenario' }));
+    expect(card.getAllByRole('listitem').map((li) => li.firstElementChild!.textContent)).toEqual(['Drawdown from 60']);
+    fireEvent.click(card.getByRole('button', { name: 'Edit: Drawdown from 60' }));
+    expect(items[0].onEdit).toHaveBeenCalled();
+    fireEvent.click(card.getByRole('button', { name: 'Add withdrawal' }));
+    expect(onAdd).toHaveBeenCalled();
+    rerender(<SubCard title="Withdrawals in each scenario" addLabel="Add withdrawal" onAdd={onAdd} adding items={items} empty="None yet." form={<form aria-label="Add withdrawal" />} />);
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+    expect(screen.getByRole('form', { name: 'Add withdrawal' })).toBeTruthy();
+  });
+
+  it('shows the empty text when there are no items', () => {
+    render(<SubCard title="Contributions" items={[]} empty="None yet." note="All the options are on the Contributions page." />);
+    expect(screen.getByText('None yet.')).toBeTruthy();
+    expect(screen.getByText('All the options are on the Contributions page.')).toBeTruthy();
+  });
+
+  it('scenario pills choose the scenario', () => {
+    const onScenario = vi.fn();
+    render(<SubCard title="Transfers in each scenario" scenarios={[{ id: 'b', name: 'Base' }, { id: 'r', name: 'Retire at 58' }]} scenarioId="b" onScenario={onScenario} items={[]} empty="None in Base." />);
+    const pills = within(screen.getByRole('group', { name: 'Scenario' }));
+    expect(pills.getByRole('button', { name: 'Base' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(pills.getByRole('button', { name: 'Retire at 58' }));
+    expect(onScenario).toHaveBeenCalledWith('r');
   });
 });

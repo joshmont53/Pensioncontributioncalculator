@@ -14,6 +14,7 @@ export { MoreDetail } from './MoreDetail';
 export { PanelSection } from './PanelSection';
 export { ChoicePills, type ChoicePill } from './ChoicePills';
 export { ScenarioTabs } from './ScenarioTabs';
+export { SubCard, type SubCardItem } from './SubCard';
 export { StepPage, type Step } from './StepPage';
 export type { ViewMode } from '@calc/core';
 export { TabLinks, TabList, tabIds, type TabItem, type TabLinkItem } from './Tabs';

@@ -3,7 +3,7 @@ import {
   RELATIONSHIP_TYPES, RelationshipCreateSchema, relationshipIssues,
   type Person, type Relationship, type RelationshipType,
 } from '@calc/core/cashflow';
-import { Badge, Button, ConfirmDialog, Field, Input, NativeSelect } from '../../kit';
+import { Badge, Button, ConfirmDialog, Field, Input, NativeSelect, SubCard } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
@@ -116,36 +116,28 @@ export function PersonRelationships({ clientId, person, people, relationships, r
   }
 
   return (
-    <section aria-labelledby="person-relationships" className="mt-4 rounded-xl border border-line px-4 py-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <h3 id="person-relationships" className="text-sm font-semibold text-ink">Relationships</h3>
-        <Button type="button" variant="secondary" size="sm" className="text-brand" disabled={!canAdd} onClick={() => (editing === 'new' ? setEditing(null) : open('new'))}>
-          {editing === 'new' ? 'Close' : 'Add relationship'}
-        </Button>
-      </div>
-      <ul className="mt-2">
-        {mine.map((r) => {
-          const period = r.startDate || r.endDate ? formatPeriod(r.startDate, r.endDate) : null;
-          return (
-            <li key={r.id} className="flex items-center justify-between gap-2.5 border-b border-line-soft py-[7px] text-[13px]">
-              <span className="text-ink">
-                {relationshipFromSide(r, person.id, label)}
-                {period && `, ${period}`}
-                {r.notes && <span className="text-ink-muted"> · {r.notes}</span>}
-                {r.endDate && <Badge tone="outline" className="ml-2">Ended</Badge>}
-              </span>
-              <button type="button" onClick={() => open(r)} aria-label={`Edit: ${sentence(r)}`} className="text-brand whitespace-nowrap hover:underline">Edit</button>
-            </li>
-          );
-        })}
-      </ul>
-      {mine.length === 0 && (
-        <p className="mt-2 text-[13px] text-ink-muted">{canAdd ? 'None yet.' : 'Add at least two people to record how they are related.'}</p>
-      )}
-      {error && !editing && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
-
-      {editing && (
-        <form aria-label={existing ? 'Edit relationship' : 'Add relationship'} noValidate onSubmit={submit} className="mt-3 rounded-[10px] bg-surface-muted p-3">
+    <SubCard
+      title="Relationships" addLabel="Add relationship" adding={editing === 'new'} addDisabled={!canAdd}
+      onAdd={() => (editing === 'new' ? setEditing(null) : open('new'))}
+      items={mine.map((r) => {
+        const period = r.startDate || r.endDate ? formatPeriod(r.startDate, r.endDate) : null;
+        return {
+          key: r.id,
+          editLabel: `Edit: ${sentence(r)}`,
+          onEdit: () => open(r),
+          text: (
+            <>
+              {relationshipFromSide(r, person.id, label)}
+              {period && `, ${period}`}
+              {r.notes && <span className="text-ink-muted"> · {r.notes}</span>}
+              {r.endDate && <Badge tone="outline" className="ml-2">Ended</Badge>}
+            </>
+          ),
+        };
+      })}
+      empty={canAdd ? 'None yet.' : 'Add at least two people to record how they are related.'}
+      form={editing ? (
+        <form aria-label={existing ? 'Edit relationship' : 'Add relationship'} noValidate onSubmit={submit}>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field id="rel-type" label={`${subjectName} is the`} error={errors.relationshipType}>
               <NativeSelect id="rel-type" value={fields.relationshipType} onChange={text('relationshipType')} {...invalid('rel-type', errors.relationshipType)}>
@@ -187,8 +179,9 @@ export function PersonRelationships({ clientId, person, people, relationships, r
             )}
           </div>
         </form>
-      )}
-
+      ) : undefined}
+    >
+      {error && !editing && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
@@ -197,6 +190,6 @@ export function PersonRelationships({ clientId, person, people, relationships, r
         confirmLabel="Delete relationship"
         onConfirm={() => deleting && remove(deleting)}
       />
-    </section>
+    </SubCard>
   );
 }
