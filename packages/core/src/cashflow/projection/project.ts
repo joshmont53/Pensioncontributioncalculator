@@ -591,6 +591,26 @@ function capitalInflowsYear(p: PersonPlan, year: number, base: number, rates: Ra
   return out;
 }
 
+/** A person's pension contributions for the year (FAT-82), from each employment's pay and their trading profits. */
+function contributionsFor(p: PersonPlan, year: number, base: number, rates: RateLookup, cfg: Parameters<typeof incomeTaxSettings>[0]): PensionContributionsYear {
+  const inYear = p.incomes.map((income) => ({ income, amount: incomeInYear(income, year, base, rates) }));
+  const amounts = inYear.map(({ income, amount }) => ({ income, total: amount.total })).filter((a) => a.total > 0);
+  const jobPay = new Map<string, EmploymentPay>(
+    inYear.filter(({ income }) => income.incomeType === 'employment').map(({ income, amount }) => [income.id, { salary: amount.regular, bonus: amount.bonus }]),
+  );
+  const tradingIncomes = amounts.filter((a) => a.income.incomeType === 'self_employment').map((a) => ({ amount: a.total, usesTradingAllowance: a.income.selfEmployment?.usesTradingAllowance ?? false }));
+  const tradingAllowance = settingNumber(cfg, 'trading.tradingAllowance');
+  return pensionContributionsYear(
+    p.contributions, year, base, rates, jobPay,
+    tradingProfit(tradingIncomes, tradingAllowance).profit + amounts.filter((a) => a.income.incomeType === 'partnership').reduce((t, a) => t + a.total, 0),
+    {
+      basicRate: settingNumber(cfg, 'incomeTax.basicRate'),
+      reliefBasicAmount: settingNumber(cfg, 'pensions.reliefBasicAmount'),
+      salarySacrificeNiCap: settingNumberOrNull(cfg, 'ni.salarySacrificeNicExemptCap'),
+    },
+  );
+}
+
 function personYear(
   p: PersonPlan, year: number, age: number | null, base: number, rates: RateLookup, cfg: Parameters<typeof incomeTaxSettings>[0], lines: AuditLine[],
   pensions: PensionIncome, savings: SavingsIncome, rental: RentalIncome = NO_RENTAL, section24Bf = 0, loans: StudentLoanContext = NO_LOANS,
@@ -608,21 +628,9 @@ function personYear(
   const withLoans = (py: PersonYear, sl: ReturnType<typeof loansFor>): PersonYear => (sl && sl.balances.length > 0 ? { ...py, studentLoans: sl.balances } : py);
   const inYear = p.incomes.map((income) => ({ income, amount: incomeInYear(income, year, base, rates) }));
   const amounts = inYear.map(({ income, amount }) => ({ income, total: amount.total })).filter((a) => a.total > 0);
-  // pension contributions (FAT-82), from each employment's pay this year
-  const jobPay = new Map<string, EmploymentPay>(
-    inYear.filter(({ income }) => income.incomeType === 'employment').map(({ income, amount }) => [income.id, { salary: amount.regular, bonus: amount.bonus }]),
-  );
+  const contrib = contributionsFor(p, year, base, rates, cfg);
   const tradingIncomes = amounts.filter((a) => a.income.incomeType === 'self_employment').map((a) => ({ amount: a.total, usesTradingAllowance: a.income.selfEmployment?.usesTradingAllowance ?? false }));
   const tradingAllowance = settingNumber(cfg, 'trading.tradingAllowance');
-  const contrib = pensionContributionsYear(
-    p.contributions, year, base, rates, jobPay,
-    tradingProfit(tradingIncomes, tradingAllowance).profit + amounts.filter((a) => a.income.incomeType === 'partnership').reduce((t, a) => t + a.total, 0),
-    {
-      basicRate: settingNumber(cfg, 'incomeTax.basicRate'),
-      reliefBasicAmount: settingNumber(cfg, 'pensions.reliefBasicAmount'),
-      salarySacrificeNiCap: settingNumberOrNull(cfg, 'ni.salarySacrificeNicExemptCap'),
-    },
-  );
   // Gift Aid donations (FAT-83)
   const giftAid = giftAidYear(p.giftAid, year, base, rates, settingNumber(cfg, 'incomeTax.basicRate'));
   const sacrificed = (incomeId: string) => contrib.contributions.filter((c) => c.employmentIncomeId === incomeId).reduce((t, c) => t + c.sacrificed, 0);
@@ -1228,7 +1236,10 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const i = (choices.facts.investments ?? []).find((x) => x.id === id);
     if (i) return { name: i.name, wrapper: i.wrapper, owners: i.owners };
     const c = (choices.facts.cashAccounts ?? []).find((x) => x.id === id);
-    return c ? { name: c.name, wrapper: c.isCashIsa ? 'cash_isa' : 'cash', owners: c.owners } : null;
+    if (c) return { name: c.name, wrapper: c.isCashIsa ? 'cash_isa' : 'cash', owners: c.owners };
+    // a DC pension: the target of a Bed and SIPP (FAT-177); between pensions is FAT-173's, below
+    const d = dcPotFacts.get(id);
+    return d ? { name: d.provider, wrapper: 'pension', owners: [{ personId: d.personId, share: 1 }] } : null;
   }
   for (const e of scenario.events ?? []) {
     if (!isTransfer(e.eventType)) continue;
@@ -1775,6 +1786,21 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         id: x.facts.id, assetId: x.assetId, label: x.facts.name, wrapper: x.facts.isCashIsa ? 'cash_isa' : 'cash', owners: x.owners.map((o) => ({ ...o })), value: x.balance, cost: 0,
       })),
     ];
+    // a DC pension a living client holds, that takes contributions: a Bed and SIPP goes into it (FAT-177)
+    for (const pot of pots) {
+      if (pot.inheritedFrom || !isAlive(pot.holder, year)) continue;
+      movablePlans.push({ id: pot.facts.id, assetId: pot.assetId, label: pot.facts.provider, wrapper: 'pension', owners: [{ personId: pot.holder.person.id, share: 1 }], value: 0, cost: 0 });
+    }
+    // the net contribution each living client can still make with basic rate relief: the relief limit (the higher of
+    // relevant UK earnings and the basic amount, FA 2004 s190) less their other relieved contributions, net of basic rate
+    const pensionRoom = new Map<string, number>();
+    const basicRate = settingNumber(cfg, 'incomeTax.basicRate');
+    for (const p of clients) {
+      if (!isAlive(p, year)) continue;
+      const cy = contributionsFor(p, year, base, rates, cfg);
+      const limit = Math.max(cy.relevantEarnings, settingNumber(cfg, 'pensions.reliefBasicAmount'));
+      pensionRoom.set(p.person.id, Math.max(0, limit - cy.netPayRelief - cy.reliefAtSourceGross) * (1 - basicRate));
+    }
     const movablePlanIds = new Set(movablePlans.map((x) => x.id));
     const investmentTransfersNow = investmentTransferFacts.filter((t) => {
       if (t.year !== year || (movablePlanIds.has(t.sourceId) && movablePlanIds.has(t.targetId))) return true;
@@ -1785,8 +1811,26 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       allowanceLeft,
       lisaCharge: (amount, personId) => lisaWithdrawalCharge(amount, { age: ty.ages[personId] ?? null, reason: 'other', dying: timeline.finalYear[personId] === year }, lisaS),
       holderName: (personId) => { const q = clientsById.get(personId); return q ? fullName(q.person) : 'The client'; },
+      pensionRoom,
     });
     warnings.push(...invMoves.warnings);
+    // each Bed and SIPP (FAT-177) is a one-off relief at source contribution of what the sale pays in, net
+    const bedAndSipp = new Map<string, ContributionFacts[]>();
+    for (const [personId, made] of invMoves.pensionContributions) {
+      bedAndSipp.set(personId, made.filter((c) => c.net > 0).map((c): ContributionFacts => ({
+        id: `bed-and-sipp:${c.eventId}`, personId, assetId: c.potId, employmentIncomeId: null, method: 'relief_at_source',
+        employeeBasis: 'amount', employeeValue: c.net, employeeAmountIsNet: true, employerBasis: null, employerValue: null,
+        frequency: 'one_off', startTaxYear: year, endTaxYear: year, escalationType: 'none', escalationRate: null,
+      })));
+      for (const c of made) {
+        if (c.net <= 0) continue;
+        const sold = [...invMoves.entries.values()].flat().find((e) => e.eventId === c.eventId && e.direction === 'out')?.gross ?? c.net;
+        lines.push({
+          id: `${year}:note:${personId}:bed-and-sipp:${c.eventId}`, category: 'note', personId, amount: c.net, label: 'Bed and SIPP',
+          explanation: `Bed and SIPP: ${formatMoney(sold)} of ${c.fromLabel} sold to pay ${formatMoney(c.net)} net into ${transferPlan(c.potId)?.name ?? 'the pension'}, which the provider grosses up to ${formatMoney(c.net / (1 - basicRate))}.`,
+        });
+      }
+    }
     const allFees = [...moves.fees, ...invMoves.fees];
     for (const fee of invMoves.fees) if (fee.fromCash > 0) feesFromCash.set(fee.personId, (feesFromCash.get(fee.personId) ?? 0) + fee.fromCash);
     for (const [personId, used] of invMoves.isaUsed) {
@@ -1869,6 +1913,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const investmentYears: AssetYear[] = [];
     /** Each owner's sale proceeds this year, into their cash reserve. */
     const saleProceeds = new Map<string, number>();
+    // a Bed and SIPP's proceeds go to the cash reserve, from which the contribution is paid (FAT-177)
+    for (const [personId, made] of invMoves.pensionContributions) for (const c of made) saleProceeds.set(personId, (saleProceeds.get(personId) ?? 0) + c.net);
     /** Each owner's investment income that stays in the accounts (reinvested). */
     const reinvestedIncome = new Map<string, number>();
     /** Each owner's share of this year's sales, with the gains (taxed from FAT-91). */
@@ -2571,7 +2617,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const sources: { entry: InvestmentTransferYear; inv: (typeof investments)[number]; y: AssetYear; gain: number; most: number; costShare: number }[] = [];
       for (const [planId, entries] of invMoves.entries) {
         for (const entry of entries) {
-          if (entry.direction !== 'out' || entry.kind !== 'bed_and_isa' || entry.ownerId !== personId || entry.gain <= 0) continue;
+          if (entry.direction !== 'out' || (entry.kind !== 'bed_and_isa' && entry.kind !== 'bed_and_sipp') || entry.ownerId !== personId || entry.gain <= 0) continue;
           const inv = investments.find((x) => x.facts.id === planId);
           const y = inv && investmentYears.find((a) => a.assetId === inv.assetId);
           const share = inv?.owners.find((o) => o.personId === personId)?.share ?? 0;
@@ -2602,7 +2648,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       sources.forEach((x, i) => {
         const part = (due * x.gain) / totalGain;
         if (part - parts[i] > PENNY) {
-          warnings.push(`${name}’s Bed and ISA from ${x.inv?.facts.name ?? 'a GIA'} in ${taxYearLabel(year)} leaves too little in it to sell for the ${formatMoney(part)} of capital gains tax on it: the rest is paid from the cash reserve.`);
+          warnings.push(`${name}’s ${x.entry.kind === 'bed_and_sipp' ? 'Bed and SIPP' : 'Bed and ISA'} from ${x.inv?.facts.name ?? 'a GIA'} in ${taxYearLabel(year)} leaves too little in it to sell for the ${formatMoney(part)} of capital gains tax on it: the rest is paid from the cash reserve.`);
         }
         const v = parts[i];
         if (v <= 0) return;
@@ -2624,7 +2670,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         lines.push({
           id: `${year}:asset:${x.inv.assetId}:bed-and-isa-tax:${x.entry.eventId}`, category: 'asset', personId, investmentId: x.inv.facts.id, assetId: x.inv.assetId, amount: v,
           label: `Sold for the capital gains tax: ${x.inv.facts.name}`,
-          explanation: `Sold at the end of the year to pay the ${formatMoney(part)} of capital gains tax the Bed and ISA into ${x.entry.otherLabel} causes, after the annual exempt amount; the proceeds go to the cash reserve. Its own gain, ${formatMoney(v - cost)}, is in that tax.`,
+          explanation: `Sold at the end of the year to pay the ${formatMoney(part)} of capital gains tax the ${x.entry.kind === 'bed_and_sipp' ? 'Bed and SIPP' : 'Bed and ISA'} into ${x.entry.otherLabel} causes, after the annual exempt amount; the proceeds go to the cash reserve. Its own gain, ${formatMoney(v - cost)}, is in that tax.`,
         });
       });
       return gains.length > 0 ? gains : null;
@@ -2648,11 +2694,13 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         gains: capitalGains.get(id) ?? [], lossesBroughtForward: capitalLossesBf.get(id) ?? 0, bondGains: bondGainShares.get(id) ?? [],
         ...(claims.length > 0 || withdrawnNow > 0 ? { venture: { claims, withdrawn: withdrawnNow, settings: ventureSettings(cfg) } } : {}),
       };
+      const extra = bedAndSipp.get(id) ?? [];
+      const withBedAndSipp: PersonPlan = extra.length > 0 ? { ...p, contributions: [...p.contributions, ...extra] } : p;
       const taxed = (cap: CapitalContext) => {
         let best: { r: RentalIncome; res: ReturnType<typeof personYear>; out: AuditLine[] } | null = null;
         for (const r of options ?? [NO_RENTAL]) {
           const out: AuditLine[] = [];
-          const res = personYear(p, year, ty.ages[id], base, rates, cfg, out, pensions, savingsIncome.get(id) ?? NO_SAVINGS, r, section24Bf.get(id) ?? 0, {
+          const res = personYear(withBedAndSipp, year, ty.ages[id], base, rates, cfg, out, pensions, savingsIncome.get(id) ?? NO_SAVINGS, r, section24Bf.get(id) ?? 0, {
             states: studentLoanStates.get(id)!, balance: loanSettings, finalYear: timeline.finalYear[id] === year,
           }, cap);
           // the rent's treatment changes taxable income, so the CGT on any gains too
