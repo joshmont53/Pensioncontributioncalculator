@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MoreDetail, PageHeader, RecordGroup, RecordPanel, RecordRow, ScenarioTabs, TypeTiles, ViewSwitch } from '../src/app/kit';
+import { MoreDetail, PageHeader, RecordGroup, RecordPanel, RecordRow, ScenarioTabs, StepPage, TypeTiles, ViewSwitch } from '../src/app/kit';
+import { MemoryRouter } from 'react-router';
 
 // FAT-184: the shared pieces of the restyled facts pages.
 
@@ -171,5 +172,68 @@ describe('scenario tabs on a record', () => {
     render(<ScenarioTabs title="Withdrawals" scenarios={[scenarios[0]]} value="s1" onChange={() => {}}>x</ScenarioTabs>);
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Base']);
     expect(screen.getByRole('tabpanel', { name: 'Base' })).toBeTruthy();
+  });
+});
+
+describe('four-step add page', () => {
+  const steps = [
+    { id: 'what', label: 'What it is' }, { id: 'details', label: 'Details' },
+    { id: 'scenarios', label: 'In each scenario' }, { id: 'check', label: 'Check and save' },
+  ] as const;
+  type Step = (typeof steps)[number]['id'];
+  const page = (over: Partial<Parameters<typeof StepPage<Step>>[0]> = {}) => {
+    const props = {
+      crumb: { label: 'Assets', to: '/assets' }, title: 'Add an asset', steps: [...steps], current: 'details' as Step,
+      onStep: vi.fn(), onNext: vi.fn(), preview: <p>Ann’s ISA, £20,000</p>, ...over,
+    };
+    render(<MemoryRouter><StepPage {...props}><input aria-label="Value" /></StepPage></MemoryRouter>);
+    return props;
+  };
+
+  it('StepPage lists the steps and marks the current one', () => {
+    page();
+    const list = screen.getByRole('list', { name: 'Steps' });
+    const items = within(list).getAllByRole('button');
+    expect(items.map((b) => b.textContent)).toEqual(['1What it is', '2Details', '3In each scenario', '4Check and save']);
+    expect(items.map((b) => b.getAttribute('aria-current'))).toEqual([null, 'step', null, null]);
+    expect(screen.getByRole('heading', { level: 1, name: 'Add an asset' })).toBeTruthy();
+  });
+
+  it("StepPage disables steps that can't be visited", () => {
+    const p = page({ canVisit: (id) => id !== 'check' });
+    const check = screen.getByRole('button', { name: /Check and save/ }) as HTMLButtonElement;
+    expect(check.disabled).toBe(true);
+    fireEvent.click(check);
+    expect(p.onStep).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /What it is/ }));
+    expect(p.onStep).toHaveBeenCalledWith('what');
+  });
+
+  it('StepPage keeps the current step enabled even if canVisit says no', () => {
+    page({ canVisit: () => false });
+    expect((screen.getByRole('button', { name: /Details/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('StepPage shows the preview beside the form', () => {
+    page();
+    expect(within(screen.getByRole('complementary', { name: 'Preview' })).getByText('Ann’s ISA, £20,000')).toBeTruthy();
+    expect(screen.getByRole('complementary', { name: 'Preview' }).contains(screen.getByLabelText('Value'))).toBe(false);
+  });
+
+  it('StepPage: Cancel goes back to the page it came from; Back and Next call their handlers', () => {
+    const onBack = vi.fn();
+    const p = page({ onBack, nextLabel: 'Save asset' });
+    expect(screen.getByRole('link', { name: 'Cancel' }).getAttribute('href')).toBe('/assets');
+    expect(screen.getByRole('link', { name: 'Assets' }).getAttribute('href')).toBe('/assets');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onBack).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save asset' }));
+    expect(p.onNext).toHaveBeenCalled();
+  });
+
+  it('StepPage hides Back without onBack and can disable Next', () => {
+    page({ nextDisabled: true });
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

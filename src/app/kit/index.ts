@@ -12,6 +12,7 @@ export { RecordPanel } from './RecordPanel';
 export { TypeTiles, type TypeTile } from './TypeTiles';
 export { MoreDetail } from './MoreDetail';
 export { ScenarioTabs } from './ScenarioTabs';
+export { StepPage, type Step } from './StepPage';
 export type { ViewMode } from '@calc/core';
 export { TabLinks, TabList, tabIds, type TabItem, type TabLinkItem } from './Tabs';
 export { DataTable, Th, Td, Tr } from './Table';
