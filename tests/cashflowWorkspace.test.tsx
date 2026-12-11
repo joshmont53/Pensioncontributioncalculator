@@ -3,11 +3,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { project } from '@calc/core/cashflow';
 import { formatPounds } from '../src/app/format';
-import { makeCase, makeClient, makeIncome, makePerson, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
+import { makeCase, makeClient, makeIncome, makePerson, makeProfile, makeScenario, makeStatePension, type FakeData } from './cashflow/fakeRepository';
 import { currentPath, currentSearch, renderCashFlow } from './cashflow/renderCashFlow';
 
-// FAT-153: the client workspace. Sidebar (household, cases, scenarios, facts, Settings),
-// slide-over editors that leave the chart in view, and sections on pages of their own.
+// FAT-153: the client workspace. Sidebar (household, cases, scenarios, Plan, Facts, Settings)
+// and, since FAT-185, every section on a full page of its own in the workspace.
 
 beforeAll(() => {
   // jsdom has no ResizeObserver; recharts' ResponsiveContainer needs one
@@ -121,44 +121,94 @@ describe('the sidebar', () => {
 
 });
 
-describe('slide-over editors', () => {
-  it('opens Income beside the chart, and the chart updates when an income is saved', async () => {
-    const fake = await open(`${at}?panel=income`);
-    const [, , netBefore] = figures('2026/27');
-    const panel = within(await screen.findByRole('dialog', { name: 'Income' }));
+describe('section pages', () => {
+  it('a section for a later phase opens a page that names the phase', async () => {
+    await open(`${at}/spending`);
+    expect(screen.getByRole('heading', { level: 1, name: 'Spending' })).toBeTruthy();
+    expect(screen.getByText('Arrives in Phase 4')).toBeTruthy();
+    expect(screen.getByText(/Spending, gifts and one-off costs/)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(facts().getByRole('link', { name: /^Spending/ }).getAttribute('aria-current')).toBe('page');
+  });
 
-    fireEvent.click(panel.getByRole('button', { name: 'Edit Acme Ltd, Ann Smith' }));
-    fireEvent.change(panel.getByLabelText('Amount (£)'), { target: { value: '80000' } });
-    fireEvent.click(within(panel.getByRole('form', { name: 'Edit Acme Ltd, Ann Smith' })).getByRole('button', { name: 'Save changes' }));
+  it("an unknown section address says the page wasn't found", async () => {
+    await open(`${at}/nonsense`);
+    expect(screen.getByText('Page not found')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back to the cash flow' }).getAttribute('href')).toBe(at);
+  });
+
+  it('Income is a page; the chart shows the change after saving there', async () => {
+    const fake = await open(`${at}/income`);
+    const page = within(screen.getByRole('region', { name: 'Income' }));
+    fireEvent.click(page.getByRole('button', { name: 'Edit Acme Ltd, Ann Smith' }));
+    fireEvent.change(page.getByLabelText('Amount (£)'), { target: { value: '80000' } });
+    fireEvent.click(within(page.getByRole('form', { name: 'Edit Acme Ltd, Ann Smith' })).getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(fake.db.incomes[0].amount).toBe(80_000));
 
+    fireEvent.click(plan().getByRole('link', { name: 'Cash flow' }));
+    await screen.findByRole('region', { name: 'Cash flow' });
     // the engine's figures for the saved data
     const p = project({ caseRecord: model, people: [ann, bob], profiles, incomes: fake.db.incomes }, { id: base.id, caseId: model.id }, { overrides: [] });
     const y = p.years[0];
     const net = y.people.reduce((t, x) => t + x.netIncome, 0);
     await waitFor(() => expect(figures('2026/27')).toEqual([formatPounds(y.household.externalIncome), formatPounds(y.household.tax), formatPounds(net)]));
     expect(figures('2026/27')[0]).toBe('£80,000');
-    expect(figures('2026/27')[2]).not.toBe(netBefore);
-    // the panel is still open
-    expect(screen.getByRole('dialog', { name: 'Income' })).toBeTruthy();
   });
 
-  it('closing the panel keeps the rest of the address (e.g. today’s money)', async () => {
+  it('old ?panel= addresses open the page', async () => {
+    await open(`${at}?panel=income`);
+    await waitFor(() => expect(currentPath()).toBe(`${at}/income`));
+    expect(currentSearch()).toBe('');
+    cleanup();
+    await open(`${at}?panel=expenditure`);
+    await waitFor(() => expect(currentPath()).toBe(`${at}/spending`));
+  });
+
+  it('the redirect keeps the rest of the address', async () => {
     await open(`${at}?money=real&panel=people`);
-    expect(await screen.findByRole('dialog', { name: 'People' })).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole('dialog', { name: 'People' }), { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'People' })).toBeNull());
+    await waitFor(() => expect(currentPath()).toBe(`${at}/people`));
     expect(currentSearch()).toBe('?money=real');
   });
 
+  it('an old ?panel= on a case address reaches the page', async () => {
+    renderCashFlow(`/cash-flow/cases/${model.id}?panel=income`, data());
+    await waitFor(() => expect(currentPath()).toBe(`${at}/income`));
+  });
+
+  it('?panel= with no case', async () => {
+    const newcomer = makeClient({ name: 'Jones household' });
+    const jo = makePerson(newcomer.id, { firstName: 'Jo', isClient: true, sex: 'female', dateOfBirth: '1985-01-01' });
+    const home = `/cash-flow/clients/${newcomer.id}`;
+    await open(`${home}?panel=people`, { clients: [newcomer], people: [jo] });
+    await waitFor(() => expect(currentPath()).toBe(`${home}/people`));
+    cleanup();
+    await open(`${home}?panel=income`, { clients: [newcomer], people: [jo] });
+    await waitFor(() => expect(currentSearch()).toBe(''));
+    expect(currentPath()).toBe(home);
+    cleanup();
+    await open(`${at}?panel=foo&money=real`);
+    await waitFor(() => expect(currentSearch()).toBe('?money=real'));
+    expect(currentPath()).toBe(at);
+  });
+
+  it('opening a pension from Income goes to the Pensions page', async () => {
+    const sp = makeStatePension(model, ann.id, { forecastWeekly: 221.2, weeklyAsAt: '2026-11-01' });
+    await open(`${at}/income`, data({ statePensions: [sp] }));
+    fireEvent.click(screen.getByRole('button', { name: /^Open State Pension, Ann Smith, in Pensions/ }));
+    await waitFor(() => expect(currentPath()).toBe(`${at}/pensions`));
+    expect(currentSearch()).toBe(`?pension=${sp.id}`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pensions' })).toBeTruthy();
+  });
+
   it('People shows each client’s State Pension age and age at death in this case', async () => {
-    await open(`${at}?panel=people`);
-    const panel = within(await screen.findByRole('dialog', { name: 'People' }));
-    expect(panel.getByText('46 · born 15 Jun 1980 · to age 90')).toBeTruthy();
-    fireEvent.click(panel.getByRole('button', { name: 'Edit Ann Smith' }));
-    const box = within(panel.getByRole('region', { name: 'Ann in Model 2026' }));
+    await open(`${at}/people`);
+    const page = within(screen.getByRole('region', { name: 'People' }));
+    expect(page.getByText('46 · born 15 Jun 1980 · to age 90')).toBeTruthy();
+    fireEvent.click(page.getByRole('button', { name: 'Edit Ann Smith' }));
+    const box = within(page.getByRole('region', { name: 'Ann in Model 2026' }));
     expect(box.getByText('68, on 15 Jun 2048')).toBeTruthy(); // born after 5 April 1978: 68 (Pensions Act 2007)
     expect(box.getByText('90 (set by you)')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

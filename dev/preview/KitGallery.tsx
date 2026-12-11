@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   Badge, Button, Card, CardHeader, ConfirmDialog, DataTable, EmptyState, ErrorState, Field, FormDialog, Input, KeyFigure, Label,
-  LoadingState, NativeSelect, Notice, SegmentedControl, SlideOver, Switch, TabList, Td, Th, Tr, color,
+  LoadingState, NativeSelect, Notice, SegmentedControl, Switch, TabList, Td, Th, Tr, color,
 } from '../../src/app/kit';
 import { formatPounds } from '../../src/app/format';
 import { KitFactsGallery } from './KitFactsGallery';
@@ -12,7 +12,6 @@ export function KitGallery() {
   const [tab, setTab] = useState<'summary' | 'income'>('summary');
   const [dialog, setDialog] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const [panel, setPanel] = useState(false);
   const swatches = Object.entries(color);
   return (
     <div className="min-h-full bg-surface px-8 py-10 font-app text-ink">
@@ -92,11 +91,10 @@ export function KitGallery() {
         <EmptyState title="No clients yet" action={<Button>Create your first client</Button>}>Create a client (household) to start a cash flow.</EmptyState>
 
         <Card className="p-6 lg:col-span-2">
-          <CardHeader title="Dialogs and slide-over" description="Open each to review." />
+          <CardHeader title="Dialogs" description="Open each to review. The record panel is under Facts pages, below." />
           <div className="mt-4 flex gap-2">
             <Button variant="secondary" onClick={() => setDialog(true)}>Form dialog</Button>
             <Button variant="secondary" onClick={() => setConfirm(true)}>Confirm dialog</Button>
-            <Button variant="secondary" onClick={() => setPanel(true)}>Slide-over</Button>
           </div>
         </Card>
       </div>
@@ -107,12 +105,6 @@ export function KitGallery() {
         <Field id="d-name" label="Name"><Input id="d-name" /></Field>
       </FormDialog>
       <ConfirmDialog open={confirm} onOpenChange={setConfirm} title="Archive Ann Smith?" description="They can be restored later." confirmLabel="Archive" onConfirm={() => {}} />
-      <SlideOver open={panel} onOpenChange={setPanel} title="Ann Smith" description="Salary · Acme Ltd" footer={<><Button variant="secondary" onClick={() => setPanel(false)}>Cancel</Button><Button>Save</Button></>}>
-        <div className="space-y-4">
-          <Field id="p-amount" label="Amount a year"><Input id="p-amount" defaultValue="60,000" /></Field>
-          <Field id="p-rise" label="Rises with"><NativeSelect id="p-rise"><option>Salary growth</option></NativeSelect></Field>
-        </div>
-      </SlideOver>
     </div>
   );
 }

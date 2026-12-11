@@ -1,10 +1,10 @@
 import { useMemo, type ReactNode } from 'react';
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   CaseSchema, ClientSchema, deathTaxYear, scenarioFacts, taxYearLabel,
   type AssumptionOverride, type Case, type OverrideLevel, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan,
 } from '@calc/core/cashflow';
-import { Badge, cardClass, ErrorState, LoadingState, Notice, SegmentedControl, SlideOver } from '../../kit';
+import { Badge, cardClass, ErrorState, LoadingState, Notice, SegmentedControl } from '../../kit';
 import { casePath } from '../cases';
 import { clientPeoplePath } from '../clients';
 import { currentCase } from '../clientsTable';
@@ -29,10 +29,10 @@ import { AssetsPanel } from './AssetsPanel';
 import { LiabilitiesPanel } from './LiabilitiesPanel';
 import { PeoplePanel } from './PeoplePanel';
 import { KeyFigures, WarningsTray, YearPanel } from './ScenarioOverview';
-import { FACT_SECTIONS, isFactSection, openingScenario, sectionPath, type FactSection, type SectionKey } from './sections';
+import { laterSection, openingScenario, sectionForPanel, sectionPath, type SectionKey } from './sections';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 
-export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'liabilities';
+export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'liabilities' | 'section';
 
 interface WorkspaceData {
   /** The address the data was loaded for (see `loadKey`). */
@@ -70,31 +70,29 @@ const EMPTY: WorkspaceData = { key: '', client: null, people: [], relationships:
  *   /cash-flow/clients/:clientId           → the current case's base scenario; a client with no case stays here
  *   /cash-flow/clients/:clientId/people    → People on a page of its own (no case yet)
  *   /cash-flow/cases/:caseId               → the case's base scenario
- *   /cash-flow/cases/:caseId/scenarios/:scenarioId[/assumptions|/years/:year|/people|/income]
- * ?panel=people|income|… opens a fact section in the slide-over; ?money=real shows today's money.
+ *   /cash-flow/cases/:caseId/scenarios/:scenarioId[/assumptions|/years/:year|/people|/income|…]
+ *   …/:section                              → a section from a later phase ("Arrives in …"), else Page not found
+ * Every section is a full page (FAT-185). An old ?panel=<section> address redirects to the section's page.
+ * ?money=real shows today's money.
  */
 export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceView }) {
-  const { clientId: clientParam, caseId = '', scenarioId = '', year: yearParam } = useParams();
+  const { clientId: clientParam, caseId = '', scenarioId = '', year: yearParam, section: sectionParam = '' } = useParams();
+  const location = useLocation();
   const repo = useRepository();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
 
   const basis: Basis = search.get('money') === 'real' ? 'real' : 'nominal';
   const keepMoney = basis === 'real' ? '?money=real' : '';
+  /** An old slide-over address (before FAT-185), redirected to the section's page below. */
   const panelParam = search.get('panel');
-  const panel = isFactSection(panelParam) ? panelParam : null;
   const update = (fn: (s: URLSearchParams) => void) => {
     const next = new URLSearchParams(search);
     fn(next);
     setSearch(next, { replace: true });
   };
   const setBasis = (b: Basis) => update((s) => (b === 'real' ? s.set('money', 'real') : s.delete('money')));
-  const openSection = (p: FactSection | null) => update((s) => {
-    s.delete('pension');
-    if (p) s.set('panel', p);
-    else s.delete('panel');
-  });
-  /** A State Pension record, opened from Income: in the slide-over, or on the Pensions page from the Income page. */
+  /** A State Pension record, opened from Income or Contributions on the Pensions page. */
   const pensionParam = search.get('pension');
   // Settings: whose settings (?level=defaults|scenario; the case's by default)
   const levelParam = search.get('level');
@@ -184,17 +182,26 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   // Where each address leads.
   if (!c && view === 'timeline') {
     const cur = currentCase(data.cases);
-    if (cur) return <Navigate to={casePath(cur.id)} replace />;
+    if (cur) return <Navigate to={casePath(cur.id) + location.search} replace />;
   }
   if (c && !scenarioId) {
     const opening = openingScenario(data.scenarios);
-    if (opening) return <Navigate to={scenarioPath(c.id, opening.id)} replace />;
+    if (opening) return <Navigate to={scenarioPath(c.id, opening.id) + location.search} replace />;
+  }
+  if (panelParam !== null) {
+    // an old slide-over address: open the section's page instead, keeping the rest of the address
+    const key = sectionForPanel(panelParam);
+    const target = key === null ? null : c && scenario ? sectionPath(c.id, scenario.id, key) : key === 'people' ? clientPeoplePath(client.id) : null;
+    const rest = new URLSearchParams(search);
+    rest.delete('panel');
+    const query = rest.toString() ? `?${rest}` : '';
+    return <Navigate to={(target ?? location.pathname) + query} replace />;
   }
 
   const sectionHref = (key: SectionKey): string | null =>
     c && scenario ? sectionPath(c.id, scenario.id, key) + (key === 'cashflow' ? keepMoney : '') : key === 'people' ? clientPeoplePath(client.id) : null;
   const currentSection: SectionKey | null =
-    view === 'timeline' || view === 'year' ? 'cashflow' : view === 'assumptions' ? null : view;
+    view === 'timeline' || view === 'year' ? 'cashflow' : view === 'assumptions' ? null : view === 'section' ? laterSection(sectionParam)?.key ?? null : view;
   // a scenario in the sidebar always opens its chart; Settings is its own link
   const scenarioHref = (s: Scenario) => (c ? scenarioPath(c.id, s.id) + keepMoney : '');
 
@@ -234,8 +241,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     <PeoplePanel clientId={client.id} people={data.people} relationships={data.relationships} caseRecord={c} profiles={data.profiles} reload={state.reload} />
   );
   const openPension = (id: string) => {
-    if ((view === 'income' || view === 'contributions') && c && scenario) navigate(`${sectionPath(c.id, scenario.id, 'pensions')}?pension=${id}`);
-    else update((s) => { s.set('panel', 'pensions'); s.set('pension', id); });
+    if (c && scenario) navigate(`${sectionPath(c.id, scenario.id, 'pensions')}?pension=${id}`);
   };
   const incomePanel = c && (
     <IncomePanel
@@ -273,6 +279,16 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     if (view === 'assets') return <SectionPage title="Assets" description={`${c.name}: property and cash accounts; pension pots are under Pensions. The chart updates when you save.`}>{assetsPanel}</SectionPage>;
     if (view === 'pensions') return <SectionPage title="Pensions" description={`${c.name}: State Pension, other guaranteed pension income and pension pots. The chart updates when you save.`}>{pensionsPanel}</SectionPage>;
     if (view === 'contributions') return <SectionPage title="Contributions" description={`${c.name}: pension contributions and Gift Aid donations. The chart updates when you save.`}>{contributionsPanel}</SectionPage>;
+    if (view === 'section') {
+      const placeholder = laterSection(sectionParam);
+      if (!placeholder?.later) return <NotFound what="Page" back={{ to: scenarioPath(c.id, scenario.id) + keepMoney, label: 'Back to the cash flow' }} />;
+      const { when, what } = placeholder.later;
+      return (
+        <SectionPage title={placeholder.label} description={what}>
+          <p className="text-sm font-medium text-ink">{when.startsWith('Phase') ? `Arrives in ${when}` : when}</p>
+        </SectionPage>
+      );
+    }
     if (view === 'liabilities') return <SectionPage title="Liabilities" description={`${c.name}: student loans so far; mortgages and other loans come in Phase 4. The chart updates when you save.`}>{liabilitiesPanel}</SectionPage>;
 
     const living = livingPeople(active);
@@ -387,7 +403,6 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     );
   })();
 
-  const section = FACT_SECTIONS.find((s) => s.key === panel);
 
   return (
     <div className="flex min-h-full flex-col bg-surface font-app text-ink lg:flex-row">
@@ -406,37 +421,8 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
         {main}
       </main>
 
-      <SlideOver
-        open={section !== undefined}
-        onOpenChange={(o) => !o && openSection(null)}
-        title={section?.label ?? ''}
-        description={panelDescription(panel, client.name)}
-      >
-        {panel === 'people' && peoplePanel}
-        {panel === 'income' && (incomePanel || <p className="text-sm text-ink-muted">Add a case first: income belongs to a case.</p>)}
-        {panel === 'pensions' && (pensionsPanel || <p className="text-sm text-ink-muted">Add a case first: pensions belong to a case.</p>)}
-        {panel === 'contributions' && (contributionsPanel || <p className="text-sm text-ink-muted">Add a case first: contributions belong to a case.</p>)}
-        {panel === 'liabilities' && (liabilitiesPanel || <p className="text-sm text-ink-muted">Add a case first: liabilities belong to a case.</p>)}
-        {panel === 'assets' && (assetsPanel || <p className="text-sm text-ink-muted">Add a case first: assets belong to a case.</p>)}
-        {section?.later && (
-          <div className="space-y-2 text-sm">
-            <p className="font-medium text-ink">{section.later.when === 'Not scheduled yet' ? 'Not scheduled yet' : `Arrives in ${section.later.when}`}</p>
-            <p className="text-ink-muted">{section.later.what}</p>
-          </div>
-        )}
-      </SlideOver>
     </div>
   );
-}
-
-function panelDescription(panel: FactSection | null, household: string): string | undefined {
-  if (panel === 'people') return `Everyone in the ${household}. Clients are modelled in the cash flow.`;
-  if (panel === 'income') return 'The chart updates when you save.';
-  if (panel === 'pensions') return 'State Pension, other guaranteed pension income and pension pots. The chart updates when you save.';
-  if (panel === 'contributions') return 'Pension contributions and Gift Aid donations. The chart updates when you save.';
-  if (panel === 'liabilities') return 'Student loans so far; mortgages and other loans come in Phase 4. The chart updates when you save.';
-  if (panel === 'assets') return 'Cash accounts so far; pension pots are under Pensions. The chart updates when you save.';
-  return undefined;
 }
 
 /** Page frame while loading, or when nothing was found. */
@@ -466,7 +452,7 @@ function NoCase({ name }: { name: string }) {
   );
 }
 
-/** A fact section on a page of its own (opened in a new tab). */
+/** A section on a full page of its own in the workspace (FAT-185). */
 function SectionPage({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   const id = `section-${title.toLowerCase()}`;
   return (
