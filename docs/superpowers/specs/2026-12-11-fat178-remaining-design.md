@@ -142,7 +142,7 @@ Phases 0 to 3k built the engine, which is right and signed off. The screens on t
    - The look would stay mixed for months.
    - Untouched screens (People, Income, the drill-down Summary) might never be done.
 
-**Recommended: 2.** It's a new story, Phase 3z (below), before Phase 4. Features that need engine work stay in their phases.
+**Recommended: 2.** It is FAT-179 (Phase 3z, below), before Phase 4. Features that need engine work stay in their phases.
 
 ## Mapping to Jira
 
