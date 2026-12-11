@@ -294,6 +294,11 @@ A fact section after Assets (`?panel=liabilities`, or `…/scenarios/:id/liabili
 - **In the year drill-down**, a pot's card has a *Transferred out to {pot}* row (with "£X exit charge and £Y adviser fee taken from it", or "paid from cash") and a *Transferred in from {pot}* row (with the months out of the market); *Inherited* and *Passes on at death* show only what isn't a transfer. On the Summary, *Outflows by category* lists *Adviser fees* paid from cash apart from *Gift Aid donations*, and the *Total outflows* note names both.
 - Deleting a pension says it removes "its withdrawals and transfers in every scenario".
 
+## Investment transfers (FAT-174)
+
+- **Under each investment** (not a VCT, EIS or SEIS) **and each cash ISA**, in every scenario, the same *Transfers in {scenario}* group as a pension's. *To* lists only the plans the move is allowed into, existing or new in the scenario: the owner's ISAs and cash ISAs, GIAs with the same owners, and for a Lifetime ISA its holder's Lifetime ISAs and ISAs. A GIA to a GIA adds *Method* (In specie or In cash). There's no *Contributions follow the money* or *Block transfer*. The summary reads "Bed and ISA £20,000 to Vanguard ISA in 2026/27", and a GIA to GIA move adds "· in specie" or "· in cash".
+- **In the year drill-down**, the investment and cash account cards have *Transferred out to {plan}* (with "Bed and ISA: £8,000 gain", "sold and moved in cash: …", what went over the ISA allowance to the cash reserve, and the charges taken) and *Transferred in from {plan}* rows; *Passes on at death* shows only what isn't a transfer.
+
 ## Gifts, inheritances and protection payouts (FAT-99)
 
 - **The income form** offers *Gift received*, *Inheritance received* and *Protection payout*, each with "Not income: shown apart on the chart and paid into the cash reserve." The payout's hint adds that group income protection through payroll is taxable, so goes in as *Other taxable income*; both *Other* types say "Confirm the tax treatment with the client."

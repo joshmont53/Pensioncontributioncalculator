@@ -685,6 +685,19 @@ A single table with a few category-specific nullable columns (with check constra
 - **What a transfer stops and loses**: after a transfer of everything, the pot's withdrawal plans stop (a "Withdrawals stop" note) and, with `redirectContributions`, its contributions go into the receiving pot from that year (following a chain of such transfers). Protected tax-free cash above the standard 25% (`DC_PCLS_FRACTION`), a protected pension age and a guaranteed annuity rate are lost on the money moved, each with a warning, unless it's a **block transfer**: everything, into a plan the scenario created, with no other money transferred into it; that plan then takes the source's protected tax-free cash and pension age. A block transfer that doesn't qualify is treated as ordinary, with a warning. Money into a pot with its own protection gets that protection in the projection, with a warning that it may overstate it. A transfer to or from a pot that's been inherited isn't used, with a warning (FAT-176 may extend this).
 - Golden cases `projection-082` (consolidation) and `projection-083` (lost tax-free cash).
 
+**As built (FAT-174,** migration `20261219000000_investment_transfers.sql`, tests `supabase/tests/investment_transfers.sql`**):** transfers between investments and cash ISAs, on the same `transfer` event. `params` gains `method` (`in_specie`, `cash` or null; check constraint `scenario_events_transfer_method`).
+
+- **The kinds** `check_transfer_rules` allows, from `investment_details.wrapper` or `cash_details.is_cash_isa`: ISA or cash ISA to ISA or cash ISA (`isa_to_isa`); Lifetime ISA to Lifetime ISA (`lisa_to_lisa`) or to an ISA or cash ISA (`lisa_to_isa`); GIA to GIA (`gia_to_gia`, in specie unless `method` is `cash`); GIA to ISA or cash ISA (`bed_and_isa`). Anything else, VCT, EIS, SEIS and ordinary cash included, raises `scenario_events_transfer_kind`; the DC pension rules are unchanged.
+- **Owners** (`scenario_events_transfer_owners`): an ISA or Lifetime ISA moves only between plans of the same one holder; a GIA to a GIA needs the same owners and shares; Bed and ISA needs the ISA's holder to own the GIA, alone or jointly.
+- **The engine** (`transfers/investmentTransfers.ts`, in `project.ts`), before the year's loops, sources first and then receivers as for pensions:
+  - **In specie** (ISA to ISA, Lifetime ISA to Lifetime ISA, GIA to GIA in specie): the base cost moves with the value, pro rata (s42 pooling); there's no disposal. The exit charge and an adviser fee from the transfer reduce the value that arrives, not the cost.
+  - **A GIA in cash, and Bed and ISA**: a sale, with the gain (value moved less its share of the base cost, less the exit charge as a cost of sale; the adviser fee isn't one) in the owner's capital gains for the year. What arrives in a GIA starts its base cost at what arrives.
+  - **Bed and ISA** sells the ISA holder's share of a joint GIA ("everything" means that share; an amount over it is capped) and subscribes up to what's left of the ISA allowance (`isa.annualLimit`, less Lifetime ISA payments that year); the rest goes to the holder's cash reserve, with a warning. A note on the year says how the allowance was used. An ISA to ISA transfer doesn't use the allowance.
+  - **A Lifetime ISA to an ISA** pays the withdrawal charge on the money moved (before the holder is 60), with a warning; it's in `household.transferCharges`.
+  - Money out of the market earns no growth or interest for the months set. A plan held by someone who isn't a living client that year isn't moved, with a warning; after a death, inherited plans transfer as any other (an inherited Lifetime ISA as an ISA).
+  - Each plan's `transfers` lists its moves; `PersonYear.isaSubscriptions` holds the Bed and ISA subscriptions.
+- Golden case `projection-084` (Bed and ISA).
+
 Phase 7's planned design:
 
 **`scenario_events`**
