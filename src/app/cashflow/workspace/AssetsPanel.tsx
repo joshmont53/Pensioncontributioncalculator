@@ -8,6 +8,8 @@ import { CashAccountForm } from '../components/CashAccountForm';
 import { PropertyForm } from '../components/PropertyForm';
 import { InvestmentForm } from '../components/InvestmentForm';
 import { InvestmentSales } from '../components/InvestmentSales';
+import { PlanTransfers } from '../components/PlanTransfers';
+import { investmentTransferTargets, planWrapper, transfersFor } from '../transfers';
 import { NewSubscriptions } from '../components/NewSubscriptions';
 import { SubscriptionLots } from '../components/SubscriptionLots';
 import { BondForm } from '../components/BondForm';
@@ -124,6 +126,23 @@ export function AssetsPanel({
     await repo.subscriptionLots.delete(id);
     reload();
   }
+  // FAT-174: a plan's transfers out in the open scenario, into the ISAs, GIAs and cash ISAs the move is allowed to
+  const summaryPlans = [...investments, ...cashAccounts].map((p) => ({ id: p.id, name: p.name, wrapper: planWrapper(p) }));
+  const planTransfers = (p: Investment | CashAccount) => scenario && (
+    <PlanTransfers
+      scenario={scenario}
+      source={{ id: p.id, name: p.name, personId: p.owners.length === 1 ? p.owners[0].personId : null }}
+      targets={investmentTransferTargets(p, investments, cashAccounts, scenario.name)}
+      caseStartTaxYear={caseStartTaxYear}
+      holders={people.filter((h) => p.owners.some((o) => o.personId === h.id))}
+      transfers={transfersFor(events, scenario.id, p.id)}
+      summaryPlans={summaryPlans}
+      noTargets="None. To transfer it, add an ISA or account for them first (it can be new in this scenario)."
+      onSave={saveSale}
+      onDelete={deleteSale}
+    />
+  );
+
   async function saveSale(id: string | null, values: ScenarioEventSave) {
     await repo.scenarioEvents.save(id, values);
     reload();
@@ -247,6 +266,7 @@ export function AssetsPanel({
                     />
                   )}
                   {scenario && <InvestmentSales scenario={scenario} investment={i} caseStartTaxYear={caseStartTaxYear} people={people} sales={sales} onSave={saveSale} onDelete={deleteSale} lisa={i.wrapper === 'lisa' ? lisaTerms(caseStartTaxYear, overrides, caseId, scenario.id) : undefined} />}
+                  {!scheme && planTransfers(i)}
                 </li>
               );
             })}
@@ -399,6 +419,7 @@ export function AssetsPanel({
                       )}
                     />
                   )}
+                  {a.isCashIsa && planTransfers(a)}
                 </li>
               );
             })}
