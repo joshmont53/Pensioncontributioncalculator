@@ -40,5 +40,8 @@
     "So the scenario is £1,642.20 behind after the first year, having paid £3,200 in costs; from then on its yearly charge is about £1,033.20 against £2,751 on the old pots, so it catches up within a couple of years."
   ],
   "source": "Hand calculation. Transfers are at the start of the year, before growth; exit charges and adviser fees are a share of the money moved (design agreed for FAT-168, 10 Dec 2026). Pension transfers between registered schemes are recognised transfers, not payments (FA 2004 s169).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-11"
+  }
 }

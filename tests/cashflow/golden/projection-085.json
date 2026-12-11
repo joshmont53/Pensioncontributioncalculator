@@ -35,5 +35,8 @@
     "What left the old bond: £118,800 into the new bond plus the £1,200 exit charge, £120,000."
   ],
   "source": "Hand calculation. A full surrender is a chargeable event (ITTOIA 2005 ss484, 491); an onshore bond's gain is treated as having paid basic rate tax (s530); the 5% withdrawal allowance builds up from the premium's first policy year (s507). Personal allowance £12,570, starting rate for savings £5,000 and personal savings allowance £1,000 for 2026/27. Design agreed for FAT-168 and FAT-175, 11 Dec 2026.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-11"
+  }
 }

@@ -34,5 +34,8 @@
     "Gains £4,000 + 0.5 × £254.32 = £4,127.16; CGT 18% × £270 + 24% × £857.16 = £254.32, paid from the cash reserve the £254.32 went into. The GIA ends at £92,000 − £254.32 = £91,745.68, with a base cost of £46,000 − £127.16 = £45,872.84. Without the band extension all £1,127.16 would be taxed at 24%."
   ],
   "source": "Hand calculation. Relief at source (FA 2004 s192): the provider claims basic rate tax, and the gross contribution extends the basic rate band (s192(4)), which CGT follows (TCGA 1992 s1K); a disposal of part of a pooled holding (TCGA 1992 ss42, 104); annual exempt amount £3,000 and CGT rates 18%/24% for 2026/27. Design agreed for FAT-177, 11 Dec 2026.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-11"
+  }
 }
