@@ -53,6 +53,8 @@ describe('transfer summaries', () => {
     expect(transferSummary(bedAndIsa, plans)).toBe('Bed and ISA £20,000 to Vanguard ISA in 2026/27');
     const cash = { ...bedAndIsa, targetAssetId: otherGia.id, params: { ...PARAMS, method: 'cash' } };
     expect(transferSummary(cash, plans)).toBe('Transfer £20,000 to Platform GIA in 2026/27 · in cash');
+    const fill = { ...bedAndIsa, params: { ...PARAMS, amount: 'all' } };
+    expect(transferSummary(fill, plans)).toBe('Bed and ISA the rest of the ISA allowance to Vanguard ISA in 2026/27');
   });
 });
 
@@ -67,6 +69,7 @@ describe('transfers under an investment', () => {
     expect(screen.getByLabelText('Method')).toBeTruthy();
     set('To', isa.id);
     expect(screen.queryByLabelText('Method')).toBeNull();
+    expect([...(screen.getByLabelText('Transfer') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['The rest of the ISA allowance', 'An amount']);
     set('Transfer', 'amount');
     set('Amount (£)', '20000');
     fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add transfer' }));
@@ -114,6 +117,9 @@ describe('in the year drill-down', () => {
     expect(from.getByText('Transferred out to Vanguard ISA')).toBeTruthy();
     expect(from.getByText('-£20,000')).toBeTruthy();
     expect(from.getByText('Bed and ISA: £8,000 gain')).toBeTruthy();
+    // the GIA sells more at the end of the year to pay the CGT: £900 ÷ 0.928
+    expect(from.getByText('Sold for the capital gains tax')).toBeTruthy();
+    expect(from.getByText('-£970')).toBeTruthy();
     expect(from.queryByText('Passes on at death')).toBeNull();
     const into = within(screen.getByRole('region', { name: /^Vanguard ISA/ }));
     expect(into.getByText('Transferred in from Share portfolio')).toBeTruthy();

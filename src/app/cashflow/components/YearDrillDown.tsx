@@ -636,14 +636,13 @@ function transferCostNote(t: Pick<DcTransferYear, 'exitCharge' | 'adviserFee' | 
 }
 
 /**
- * An investment or cash ISA transfer out (FAT-174), for its row: "Bed and ISA: £8,000 gain; £2,000 to the cash reserve",
+ * An investment or cash ISA transfer out (FAT-174), for its row: "Bed and ISA: £8,000 gain",
  * "sold and moved in cash: £1,500 gain", then what it cost.
  */
 function investmentTransferNote(t: InvestmentTransferYear, money: (v: number) => string): string | undefined {
   const gain = `${t.gain < 0 ? `${money(-t.gain)} loss` : `${money(t.gain)} gain`}`;
   const notes = [
     t.kind === 'bed_and_isa' ? `Bed and ISA: ${gain}` : t.kind === 'gia_cash' ? `sold and moved in cash: ${gain}` : null,
-    t.toCash > 0.005 ? `${money(t.toCash)} over the ISA allowance to the cash reserve` : null,
     transferCostNote(t, money) ?? null,
   ].filter(Boolean);
   return notes.length ? notes.join('; ') : undefined;
@@ -659,10 +658,14 @@ function investmentTransferRows(moves: readonly InvestmentTransferYear[], money:
     ...moves.filter((t) => t.direction === 'out').map((t) => (
       <Row key={`${t.eventId}:out`} label={`Transferred out to ${t.otherLabel}`} note={investmentTransferNote(t, money)} value={`-${money(t.gross)}`} valueColor={BAD} />
     )),
+    // Bed and ISA: what more was sold at the end of the year to pay the capital gains tax it causes
+    ...moves.filter((t) => t.direction === 'out' && (t.soldForTax ?? 0) > 0).map((t) => (
+      <Row key={`${t.eventId}:tax`} label="Sold for the capital gains tax" note={`end of year, for the Bed and ISA into ${t.otherLabel}; to the cash reserve`} value={`-${money(t.soldForTax!)}`} valueColor={BAD} />
+    )),
   ];
 }
 
-const grossOut = (moves: readonly InvestmentTransferYear[] | undefined) => (moves ?? []).filter((t) => t.direction === 'out').reduce((s, t) => s + t.gross, 0);
+const grossOut = (moves: readonly InvestmentTransferYear[] | undefined) => (moves ?? []).filter((t) => t.direction === 'out').reduce((s, t) => s + t.gross + (t.soldForTax ?? 0), 0);
 
 function DcPotCard({ asset: a, owner, money }: { asset: AssetYear; owner: string; money: (v: number) => string }) {
   const d = a.dcPension!;

@@ -36,7 +36,7 @@ export function transferSummary(e: Pick<ScenarioEvent, 'eventType' | 'params' | 
   const all = x.amount === 'all';
   const pension = !src?.wrapper;
   return [
-    `${kind === 'bed_and_isa' ? 'Bed and ISA' : 'Transfer'} ${all ? 'everything' : formatMoney(x.amount as number)} to ${to} in ${taxYearLabel(e.triggerValue ?? 0)}`,
+    `${kind === 'bed_and_isa' ? 'Bed and ISA' : 'Transfer'} ${all ? (kind === 'bed_and_isa' ? 'the rest of the ISA allowance' : 'everything') : formatMoney(x.amount as number)} to ${to} in ${taxYearLabel(e.triggerValue ?? 0)}`,
     kind === 'gia_in_specie' ? 'in specie' : kind === 'gia_cash' ? 'in cash' : null,
     pension && x.blockTransfer ? 'block transfer' : null,
     x.exitCharge ? `exit charge ${cost(x.exitCharge)}` : null,

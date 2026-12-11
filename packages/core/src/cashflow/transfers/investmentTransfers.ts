@@ -85,8 +85,11 @@ export interface InvestmentTransferYear {
   lisaCharge: number;
   /** The gain on a sale (GIA in cash, Bed and ISA); 0 otherwise. */
   gain: number;
-  /** Bed and ISA: what's over the allowance, into the owner's cash reserve. */
-  toCash: number;
+  /**
+   * Bed and ISA: what more is sold from the GIA at the end of the year to pay the capital gains tax the sale causes,
+   * into the owner's cash reserve. Set by the projection, once the year's tax is known.
+   */
+  soldForTax?: number;
   /** Bed and ISA: whose share is sold. */
   ownerId: string | null;
   monthsOutOfMarket: number;
@@ -109,8 +112,6 @@ export interface InvestmentTransfersYear {
   entries: Map<string, InvestmentTransferYear[]>;
   /** Each person's gains on the sales (GIA in cash, Bed and ISA), for capital gains tax. */
   gains: Map<string, CapitalGainYear[]>;
-  /** Each person's Bed and ISA money over their allowance, into their cash reserve. */
-  toCash: Map<string, number>;
   /** Each person's Bed and ISA subscriptions. */
   isaUsed: Map<string, number>;
   fees: TransferFee[];
@@ -121,6 +122,24 @@ export interface InvestmentTransfersYear {
 
 const MONTHS = 12; // not-config: months in a year
 const PENNY = 0.005; // not-config: half a penny, for money comparisons
+const HALVINGS = 100; // not-config: bisection steps, far past a penny on any sum of money
+
+/**
+ * What must be sold for `target` to arrive after the exit charge and an adviser fee from the transfer (Bed and ISA:
+ * the amount is what goes into the ISA), at most `most`. What arrives only grows with what's sold, so it's found by
+ * halving the gap.
+ */
+function grossFor(target: number, params: InvestmentTransferFacts['params'], most: number): number {
+  if (transferCosts(most, params).arrives <= target) return most;
+  let lo = 0;
+  let hi = most;
+  for (let i = 0; i < HALVINGS; i++) {
+    const mid = (lo + hi) / 2;
+    if (transferCosts(mid, params).arrives < target) lo = mid;
+    else hi = mid;
+  }
+  return hi;
+}
 
 /**
  * The year's transfers between the plans given (each with only living clients as owners), in the events' order.
@@ -132,7 +151,7 @@ export function investmentTransfersForYear(
   year: number, events: readonly InvestmentTransferFacts[], plans: readonly InvestmentTransferPlan[],
   ctx: { allowanceLeft: Map<string, number>; lisaCharge: (amount: number, personId: string) => number; holderName: (personId: string) => string },
 ): InvestmentTransfersYear {
-  const out: InvestmentTransfersYear = { flows: new Map(), owners: new Map(), entries: new Map(), gains: new Map(), toCash: new Map(), isaUsed: new Map(), fees: [], lisaCharges: 0, warnings: [] };
+  const out: InvestmentTransfersYear = { flows: new Map(), owners: new Map(), entries: new Map(), gains: new Map(), isaUsed: new Map(), fees: [], lisaCharges: 0, warnings: [] };
   const byId = new Map(plans.map((p) => [p.id, p]));
   const left = new Map(plans.map((p) => [p.id, { value: p.value, cost: p.cost, owners: p.owners.map((o) => ({ ...o })) }]));
   const flows = (id: string) => {
@@ -155,10 +174,25 @@ export function investmentTransfersForYear(
     const ownerId = kind === 'bed_and_isa' ? tgt.owners[0].personId : null;
     const ownerShare = ownerId ? there.owners.find((o) => o.personId === ownerId)?.share ?? 0 : 1;
     const available = there.value * ownerShare;
-    const wanted = t.params.amount === 'all' ? available : t.params.amount;
-    const gross = Math.min(wanted, available);
-    if (t.params.amount !== 'all' && wanted > available + PENNY) {
-      out.warnings.push(`The transfer from ${src.label} to ${tgt.label} in ${taxYearLabel(year)} asks for ${formatMoney(wanted)}, but only ${formatMoney(available)} is left: ${formatMoney(gross)} is moved.`);
+    const holder = ownerId ?? src.owners[0].personId;
+    const what = `${ctx.holderName(holder)}’s ${kind === 'bed_and_isa' ? 'Bed and ISA' : 'transfer'} from ${src.label} to ${tgt.label} in ${taxYearLabel(year)}`;
+    let gross: number;
+    if (kind === 'bed_and_isa') {
+      // the amount is what goes into the ISA, up to what's left of the allowance ('all': all of that); enough is sold
+      // to pay for it and the costs taken from it
+      const room = Math.max(0, ctx.allowanceLeft.get(ownerId!) ?? 0);
+      const asked = t.params.amount === 'all' ? room : t.params.amount;
+      const target = Math.min(asked, room);
+      if (asked > room + PENNY) out.warnings.push(`${what} asks for ${formatMoney(asked)}, but only ${formatMoney(room)} of the ISA allowance is left: ${formatMoney(target)} is subscribed.`);
+      gross = grossFor(target, t.params, available);
+      const short = transferCosts(available, t.params).arrives < target - PENNY;
+      if (short) out.warnings.push(`${what} asks for ${formatMoney(target)}, but only ${formatMoney(available)} is left to sell: ${formatMoney(transferCosts(gross, t.params).arrives)} is subscribed.`);
+    } else {
+      const wanted = t.params.amount === 'all' ? available : t.params.amount;
+      gross = Math.min(wanted, available);
+      if (t.params.amount !== 'all' && wanted > available + PENNY) {
+        out.warnings.push(`The transfer from ${src.label} to ${tgt.label} in ${taxYearLabel(year)} asks for ${formatMoney(wanted)}, but only ${formatMoney(available)} is left: ${formatMoney(gross)} is moved.`);
+      }
     }
     if (gross <= 0) continue;
     // the pool's cost that goes with it (TCGA 1992 s42)
@@ -175,8 +209,6 @@ export function investmentTransfersForYear(
     if (costs.capped) {
       out.warnings.push(`The exit charge and adviser fee on the transfer from ${src.label} to ${tgt.label} in ${taxYearLabel(year)} come to more than the ${formatMoney(gross)} moved: ${formatMoney(costs.exitCharge + costs.fromTransfer)} is taken.`);
     }
-    const holder = ownerId ?? src.owners[0].personId;
-    const what = `${ctx.holderName(holder)}’s ${kind === 'bed_and_isa' ? 'Bed and ISA' : 'transfer'} from ${src.label} to ${tgt.label} in ${taxYearLabel(year)}`;
     let arrives = costs.arrives;
     let lisaCharge = 0;
     if (kind === 'lisa_to_isa') {
@@ -195,16 +227,9 @@ export function investmentTransfersForYear(
         gainTotal += g.gain;
       }
     }
-    let toCash = 0;
     if (kind === 'bed_and_isa') {
-      const room = Math.max(0, ctx.allowanceLeft.get(ownerId!) ?? 0);
-      const subscribed = Math.min(arrives, room);
-      toCash = arrives - subscribed;
-      ctx.allowanceLeft.set(ownerId!, room - subscribed);
-      add(out.isaUsed, ownerId!, subscribed);
-      if (toCash > 0) add(out.toCash, ownerId!, toCash);
-      if (toCash > PENNY) out.warnings.push(`${what} subscribes ${formatMoney(subscribed)}, what’s left of the ISA allowance; the other ${formatMoney(toCash)} goes to the cash reserve.`);
-      arrives = subscribed;
+      ctx.allowanceLeft.set(ownerId!, Math.max(0, (ctx.allowanceLeft.get(ownerId!) ?? 0) - arrives));
+      add(out.isaUsed, ownerId!, arrives);
     }
     // in specie the cost moves with the holdings; bought with cash (GIA in cash), the cost is what's paid; an ISA has none
     const inCost = kind === 'gia_in_specie' ? costMoved : kind === 'gia_cash' ? arrives : 0;
@@ -214,7 +239,7 @@ export function investmentTransfersForYear(
     arrivals.push({ target: tgt, value: arrives, cost: inCost, months: t.params.monthsOutOfMarket });
     const common = {
       eventId: t.id, kind, gross, arrives, costMoved, exitCharge: costs.exitCharge, adviserFee: costs.adviserFee, feeFrom: t.params.feeFrom,
-      lisaCharge, gain: gainTotal, toCash, ownerId, monthsOutOfMarket: t.params.monthsOutOfMarket,
+      lisaCharge, gain: gainTotal, ownerId, monthsOutOfMarket: t.params.monthsOutOfMarket,
     };
     entry(src.id, { ...common, direction: 'out', otherAssetId: tgt.assetId, otherLabel: tgt.label });
     entry(tgt.id, { ...common, direction: 'in', otherAssetId: src.assetId, otherLabel: src.label });

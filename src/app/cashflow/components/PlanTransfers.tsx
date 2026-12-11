@@ -126,6 +126,8 @@ function TransferForm({ scenario, source, targets, pension, caseStartTaxYear, ho
   // a block transfer keeps protections, so it's offered only for everything into a new plan from a protected pot
   const blockOffered = all && target?.newInScenario === true && pension?.protectedPot === true;
   // a GIA to GIA move can go in specie or in cash; no other move has a choice
+  // Bed and ISA (FAT-174): the amount is what goes into the ISA, and 'all' fills the allowance left
+  const bed = target?.kind === 'bed_and_isa';
   const methodOffered = target?.kind === 'gia_in_specie' || target?.kind === 'gia_cash';
   const values = {
     caseId: scenario.caseId, scenarioId: scenario.id, personId: source.personId, eventType: 'transfer', assetId: source.id, targetAssetId: to,
@@ -206,11 +208,11 @@ function TransferForm({ scenario, source, targets, pension, caseStartTaxYear, ho
         </Field>
         <Field id="transfer-amount-choice" label="Transfer">
           <NativeSelect id="transfer-amount-choice" value={all ? 'all' : 'amount'} onChange={(e) => setAll(e.target.value === 'all')}>
-            <option value="all">Everything</option>
+            <option value="all">{bed ? 'The rest of the ISA allowance' : 'Everything'}</option>
             <option value="amount">An amount</option>
           </NativeSelect>
         </Field>
-        {!all && box('transfer-amount', 'amount', 'Amount (£)', amount, setAmount, `${pension ? 'Taken from the uncrystallised and crystallised parts in proportion. ' : ''}If there’s less left, what’s left is moved.`)}
+        {!all && box('transfer-amount', 'amount', 'Amount (£)', amount, setAmount, bed ? 'What goes into the ISA: enough is sold to pay for it and its charges, and at the end of the year, the capital gains tax it causes.' : `${pension ? 'Taken from the uncrystallised and crystallised parts in proportion. ' : ''}If there’s less left, what’s left is moved.`)}
         {methodOffered && (
           <Field id="transfer-method" label="Method" error={errors.method} hint="In specie re-registers the holdings; in cash sells them, which can make a gain.">
             <NativeSelect id="transfer-method" value={method} onChange={(e) => setMethod(e.target.value as 'in_specie' | 'cash')}>

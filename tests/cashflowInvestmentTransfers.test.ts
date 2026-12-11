@@ -103,21 +103,42 @@ describe('a year’s investment transfers', () => {
     expect(flow(r, 'b').inCost).toBeCloseTo(19_800, 6);
   });
 
-  it('Bed and ISA sells, taxes the gain and subscribes up to the allowance', () => {
+  it('Bed and ISA subscribes the amount, selling enough to pay the charges too', () => {
+    const r = run([plan('gia', 'gia', 50_000, 30_000), plan('isa', 'isa', 0)],
+      [move('gia', 'isa', { amount: 19_400, exitCharge: { basis: 'rate', value: 0.02 }, adviserFee: { basis: 'rate', value: 0.01 } })]);
+    expect(flow(r, 'gia').outValue).toBeCloseTo(20_000, 6);
+    expect(flow(r, 'isa').inValue).toBeCloseTo(19_400, 6);
+    expect(gainsOf(r, ANN)).toBeCloseTo(20_000 - 12_000 - 400, 6);
+    expect(r.isaUsed.get(ANN)).toBeCloseTo(19_400, 6);
+  });
+
+  it('Bed and ISA of everything fills what’s left of the ISA allowance', () => {
+    const r = run([plan('gia', 'gia', 50_000, 30_000), plan('isa', 'isa', 0)], [move('gia', 'isa')], 15_000);
+    expect(flow(r, 'gia').outValue).toBeCloseTo(15_000, 6);
+    expect(flow(r, 'isa').inValue).toBeCloseTo(15_000, 6);
+    expect(r.allowanceLeft.get(ANN)).toBeCloseTo(0, 6);
+  });
+
+  it('Bed and ISA over the allowance subscribes the allowance and sells no more', () => {
     const r = run([plan('gia', 'gia', 50_000, 30_000), plan('isa', 'isa', 0)], [move('gia', 'isa', { amount: 25_000 })]);
-    expect(gainsOf(r, ANN)).toBeCloseTo(10_000, 6);
-    expect(flow(r, 'isa').inValue).toBe(20_000);
-    expect(r.toCash.get(ANN)).toBeCloseTo(5_000, 6);
-    expect(r.isaUsed.get(ANN)).toBe(20_000);
-    expect(r.allowanceLeft.get(ANN)).toBe(0);
-    expect(r.warnings).toContain('Ann Smith’s Bed and ISA from gia to isa in 2026/27 subscribes £20,000.00, what’s left of the ISA allowance; the other £5,000.00 goes to the cash reserve.');
+    expect(flow(r, 'gia').outValue).toBeCloseTo(20_000, 6);
+    expect(flow(r, 'isa').inValue).toBeCloseTo(20_000, 6);
+    expect(r.allowanceLeft.get(ANN)).toBeCloseTo(0, 6);
+    expect(r.warnings).toContain('Ann Smith’s Bed and ISA from gia to isa in 2026/27 asks for £25,000.00, but only £20,000.00 of the ISA allowance is left: £20,000.00 is subscribed.');
   });
 
   it('two Bed and ISAs share the allowance', () => {
     const r = run([plan('gia', 'gia', 50_000, 30_000), plan('x', 'isa', 0), plan('y', 'isa', 0)], [move('gia', 'x', { amount: 15_000 }), move('gia', 'y', { amount: 15_000 })]);
-    expect(flow(r, 'x').inValue).toBe(15_000);
-    expect(flow(r, 'y').inValue).toBe(5_000);
-    expect(r.toCash.get(ANN)).toBeCloseTo(10_000, 6);
+    expect(flow(r, 'x').inValue).toBeCloseTo(15_000, 6);
+    expect(flow(r, 'y').inValue).toBeCloseTo(5_000, 6);
+    expect(flow(r, 'gia').outValue).toBeCloseTo(20_000, 6);
+  });
+
+  it('Bed and ISA from a GIA too small subscribes what it can', () => {
+    const r = run([plan('gia', 'gia', 8_000, 6_000), plan('isa', 'isa', 0)], [move('gia', 'isa', { amount: 10_000, adviserFee: { basis: 'amount', value: 500 } })]);
+    expect(flow(r, 'gia').outValue).toBeCloseTo(8_000, 6);
+    expect(flow(r, 'isa').inValue).toBeCloseTo(7_500, 6);
+    expect(r.warnings.some((w) => w.includes('only £8,000.00 is left'))).toBe(true);
   });
 
   it('a joint GIA sells only the ISA owner’s share', () => {
@@ -163,9 +184,8 @@ describe('a year’s investment transfers', () => {
       [move('gia', 'isa', { amount: 25_000, exitCharge: { basis: 'rate', value: 0.02 }, adviserFee: { basis: 'rate', value: 0.01 } }), move('lisa', 'isa'), move('gia', 'g2', { amount: 5_000, method: 'cash' })],
     );
     const sum = (k: 'outValue' | 'inValue') => [...r.flows.values()].reduce((t, f) => t + f[k], 0);
-    const cash = [...r.toCash.values()].reduce((t, v) => t + v, 0);
     const fees = r.fees.reduce((t, f) => t + f.exitCharge + f.fromTransfer, 0);
-    expect(sum('outValue')).toBeCloseTo(sum('inValue') + cash + fees + r.lisaCharges, 6);
+    expect(sum('outValue')).toBeCloseTo(sum('inValue') + fees + r.lisaCharges, 6);
   });
 });
 
@@ -206,14 +226,38 @@ const who = (p: Projection, year: number, pid = 'p1') => yr(p, year).people.find
 const ann75 = person('p1', 'Ann', '1975-04-06');
 
 describe('investment transfers in the projection', () => {
-  it('a Bed and ISA in 2026', () => {
+  it('a Bed and ISA in 2026: £20,000 goes in, and enough more is sold at the end of the year to pay its CGT', () => {
     const p = runP(caseFacts([ann75], { incomes: [salary('p1', 30_000)], investments: [inv('gia', 'gia', 50_000, 30_000), inv('isa', 'isa', 0)] }), [xfer('gia', 'isa', 2026, { amount: 20_000 })]);
-    expect(asset(p, 2026, 'gia').closing).toBeCloseTo(30_000, 6);
-    expect(asset(p, 2026, 'gia').investment!.closingCost).toBeCloseTo(18_000, 6);
+    // the tax sale X has a 40% gain, at 18%: X = 18% × (£8,000 + 0.4X − £3,000), so X = £900 ÷ 0.928
+    const x = 900 / 0.928;
     expect(asset(p, 2026, 'isa').closing).toBeCloseTo(20_000, 6);
-    expect((who(p, 2026).capitalGains ?? []).reduce((t, g) => t + g.gain, 0)).toBeCloseTo(8_000, 6);
-    expect(who(p, 2026).capitalGainsTax).toBeCloseTo(900, 6);
+    expect(asset(p, 2026, 'gia').closing).toBeCloseTo(30_000 - x, 6);
+    expect(asset(p, 2026, 'gia').investment!.closingCost).toBeCloseTo(18_000 - 0.6 * x, 6);
+    expect((who(p, 2026).capitalGains ?? []).reduce((t, g) => t + g.gain, 0)).toBeCloseTo(8_000 + 0.4 * x, 6);
+    expect(who(p, 2026).capitalGainsTax).toBeCloseTo(x, 6);
+    expect(asset(p, 2026, 'gia').investment!.transfers?.find((t) => t.direction === 'out')?.soldForTax).toBeCloseTo(x, 6);
+    expect(yr(p, 2026).assets.find((a) => a.assetId === cashReserveId('p1'))!.transfersIn).toBeCloseTo(x, 6);
     expect(yr(p, 2026).lines.find((l) => l.id === '2026:note:p1:isa-allowance')?.explanation).toBe('£20,000.00 of the £20,000.00 ISA allowance used: £20,000.00 by Bed and ISA.');
+  });
+
+  it('a Bed and ISA within the annual exempt amount sells nothing more', () => {
+    const p = runP(caseFacts([ann75], { incomes: [salary('p1', 30_000)], investments: [inv('gia', 'gia', 50_000, 45_000), inv('isa', 'isa', 0)] }), [xfer('gia', 'isa', 2026, { amount: 20_000 })]);
+    expect(asset(p, 2026, 'gia').closing).toBeCloseTo(30_000, 6);
+    expect(who(p, 2026).capitalGainsTax ?? 0).toBe(0);
+  });
+
+  it('a higher rate taxpayer’s Bed and ISA sells for the tax at 24%', () => {
+    const p = runP(caseFacts([ann75], { incomes: [salary('p1', 80_000)], investments: [inv('gia', 'gia', 50_000, 30_000), inv('isa', 'isa', 0)] }), [xfer('gia', 'isa', 2026, { amount: 20_000 })]);
+    const x = 1_200 / (1 - 0.24 * 0.4);
+    expect(asset(p, 2026, 'gia').closing).toBeCloseTo(30_000 - x, 6);
+    expect(who(p, 2026).capitalGainsTax).toBeCloseTo(x, 6);
+  });
+
+  it('a Bed and ISA of the whole GIA leaves the tax to the cash reserve', () => {
+    const p = runP(caseFacts([ann75], { incomes: [salary('p1', 30_000)], investments: [inv('gia', 'gia', 20_000, 12_000), inv('isa', 'isa', 0)] }), [xfer('gia', 'isa', 2026, { amount: 20_000 })]);
+    expect(asset(p, 2026, 'gia').closing).toBeCloseTo(0, 6);
+    expect(who(p, 2026).capitalGainsTax).toBeCloseTo(900, 6);
+    expect(p.warnings).toContain('Ann Smith’s Bed and ISA from gia in 2026/27 leaves too little in it to sell for the £900.00 of capital gains tax on it: the rest is paid from the cash reserve.');
   });
 
   it('Lifetime ISA payments use the allowance first', () => {
@@ -226,8 +270,8 @@ describe('investment transfers in the projection', () => {
       incomes: [salary('p1', 30_000)], contributions: [pay], investments: [inv('gia', 'gia', 50_000, 50_000), inv('isa', 'isa', 0), inv('lisa', 'lisa', 0)],
     }), [xfer('gia', 'isa', 2026, { amount: 20_000 })]);
     expect(asset(p, 2026, 'isa').closing).toBeCloseTo(16_000, 6);
-    expect(yr(p, 2026).assets.find((a) => a.assetId === cashReserveId('p1'))!.transfersIn).toBeCloseTo(4_000, 6);
-    expect(p.warnings.some((w) => w.includes('subscribes £16,000.00, what’s left of the ISA allowance'))).toBe(true);
+    expect(asset(p, 2026, 'gia').closing).toBeCloseTo(34_000, 6);
+    expect(p.warnings.some((w) => w.includes('only £16,000.00 of the ISA allowance is left: £16,000.00 is subscribed'))).toBe(true);
   });
 
   it('a cash ISA to an ISA', () => {

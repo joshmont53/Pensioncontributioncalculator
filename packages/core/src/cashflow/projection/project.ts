@@ -73,7 +73,7 @@ import { UFPLS_PROTECTED_LUMP_SUM_LIMIT } from '../lumpSumAllowance/rules.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
 import { annuityInYear, annuityIsProjected, type AnnuityFacts } from '../annuity/income.js';
 import { dcGrowthRate, dcPotTotals, growDcPot, pensionAccessFrom, type DcPensionFacts, type DcPotParts, type PensionAccess } from '../dcPension/fund.js';
-import { investmentTransfersForYear, transferKind, transferOwnersOk, type InvestmentTransferFacts, type InvestmentTransferPlan, type InvestmentTransfersYear, type TransferPlanWrapper } from '../transfers/investmentTransfers.js';
+import { investmentTransfersForYear, transferKind, transferOwnersOk, type InvestmentTransferFacts, type InvestmentTransferPlan, type InvestmentTransfersYear, type InvestmentTransferYear, type TransferPlanWrapper } from '../transfers/investmentTransfers.js';
 import { dcTransfersForYear, redirectedPot, transferChecks, type DcTransferFacts, type DcTransfersYear } from '../transfers/pensionTransfers.js';
 import { dcStepsForYear, isOccupationalPot, scheduleDcPlan, smallPotBlock, withdrawFromPot, type DcPlanFacts, type DcPlanSchedule, type DcWithdrawalYear } from '../dcPension/withdrawals.js';
 import {
@@ -307,6 +307,8 @@ const NO_RENTAL: RentalIncome = { profit: 0, taxable: 0, relief: 0, lossUsed: 0,
 
 /** Tolerance when comparing two ways of working out a person's tax (£). */
 const TAX_EPSILON = 1e-7; // not-config: floating point tolerance, not a tax figure
+const TAX_SALE_ROUNDS = 50; // not-config(not a tax figure): a Bed and ISA's sale for its tax settles in a handful of rounds
+const PENNY = 0.005; // not-config: half a penny, for money comparisons
 
 /** Property uses whose finance costs aren't restricted by Section 24 (only dwellings are, ITTOIA 2005 s272A): an ordinary expense. */
 const UNRESTRICTED_USES: readonly PropertyUse[] = ['commercial', 'land']; // not-config(not a tax figure): what the law restricts
@@ -1832,7 +1834,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     // investments (FAT-89): sales at the start of the year, then income and growth on what's left
     const investmentYears: AssetYear[] = [];
     /** Each owner's sale proceeds this year, into their cash reserve. */
-    const saleProceeds = new Map<string, number>(invMoves.toCash);
+    const saleProceeds = new Map<string, number>();
     /** Each owner's investment income that stays in the accounts (reinvested). */
     const reinvestedIncome = new Map<string, number>();
     /** Each owner's share of this year's sales, with the gains (taxed from FAT-91). */
@@ -2415,6 +2417,76 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const giftAidByPerson = new Map<string, GiftAidYear>();
     // student loan interest blends this September's rates with last September's (FAT-87)
     const loanSettings = plans.some((p) => p.studentLoans.length > 0) ? studentLoanBalanceSettings(cfg, year - 1 >= earliest ? settingsFor(year - 1) : null) : null;
+    /**
+     * Bed and ISA (FAT-174): the GIA pays the capital gains tax its sale causes. Once a person's tax is known, enough
+     * more is sold from each GIA they Bed and ISA'd from, at the end of the year, to pay it: the tax with the sales less
+     * the tax without them, in proportion to each one's gain. That sale has a gain too, so the sum is repeated until it
+     * settles (each pound sold adds at most 24p of tax, so it does quickly). What a GIA can't cover is paid from the
+     * cash reserve, as other CGT is. Returns the extra gains, or null when there's nothing to sell.
+     */
+    const bedAndIsaTaxSale = (personId: string, name: string, capital: CapitalContext, cgt: CgtResult | undefined): CapitalGainYear[] | null => {
+      if (!cgt || cgt.tax <= 0) return null;
+      const sources: { entry: InvestmentTransferYear; inv: (typeof investments)[number]; y: AssetYear; gain: number; most: number; costShare: number }[] = [];
+      for (const [planId, entries] of invMoves.entries) {
+        for (const entry of entries) {
+          if (entry.direction !== 'out' || entry.kind !== 'bed_and_isa' || entry.ownerId !== personId || entry.gain <= 0) continue;
+          const inv = investments.find((x) => x.facts.id === planId);
+          const y = inv && investmentYears.find((a) => a.assetId === inv.assetId);
+          const share = inv?.owners.find((o) => o.personId === personId)?.share ?? 0;
+          if (!inv || !y || y.closing <= 0) {
+            sources.push({ entry, inv: inv!, y: y!, gain: entry.gain, most: 0, costShare: 0 });
+            continue;
+          }
+          sources.push({ entry, inv, y, gain: entry.gain, most: y.closing * share, costShare: Math.min(1, (y.investment!.closingCost) / y.closing) });
+        }
+      }
+      if (sources.length === 0) return null;
+      const s = cgtSettings(cfg);
+      const saleIds = new Set(sources.map((x) => x.entry.eventId));
+      const taxOf = (gains: readonly number[]) => capitalGainsTax({ gains, lossesBroughtForward: capital.lossesBroughtForward, taxableIncome: 0, basicRateLimit: cgt.basicRateBandLeft }, s).tax;
+      const all = capital.gains.map((g) => g.gain);
+      const without = taxOf(capital.gains.filter((g) => !saleIds.has(g.saleId)).map((g) => g.gain));
+      const totalGain = sources.reduce((t, x) => t + x.gain, 0);
+      const sold = (due: number) => sources.map((x) => Math.min(x.most, (due * x.gain) / totalGain));
+      const extra = (parts: number[]) => parts.map((v, i) => v * (1 - sources[i].costShare));
+      let due = 0;
+      for (let i = 0; i < TAX_SALE_ROUNDS; i++) {
+        const next = taxOf([...all, ...extra(sold(due))]) - without;
+        if (Math.abs(next - due) < TAX_EPSILON) { due = next; break; }
+        due = next;
+      }
+      const parts = sold(due);
+      const gains: CapitalGainYear[] = [];
+      sources.forEach((x, i) => {
+        const part = (due * x.gain) / totalGain;
+        if (part - parts[i] > PENNY) {
+          warnings.push(`${name}’s Bed and ISA from ${x.inv?.facts.name ?? 'a GIA'} in ${taxYearLabel(year)} leaves too little in it to sell for the ${formatMoney(part)} of capital gains tax on it: the rest is paid from the cash reserve.`);
+        }
+        const v = parts[i];
+        if (v <= 0) return;
+        const cost = v * x.costShare;
+        const g: CapitalGainYear = { investmentId: x.inv.facts.id, assetId: x.inv.assetId, saleId: `${x.entry.eventId}:tax`, proceeds: v, cost, gain: v - cost };
+        gains.push(g);
+        capitalGains.set(personId, [...(capitalGains.get(personId) ?? []), g]);
+        saleProceeds.set(personId, (saleProceeds.get(personId) ?? 0) + v);
+        x.entry.soldForTax = (x.entry.soldForTax ?? 0) + v;
+        // sold at the end of the year: the GIA's closing value and base cost, and a joint one's shares, after it
+        const before = x.y.closing;
+        x.y.closing -= v;
+        x.y.transfersOut += v;
+        x.y.investment!.closingCost -= cost;
+        if (x.inv.owners.length > 1 && x.y.closing > 0) {
+          x.inv.owners = x.inv.owners.map((o) => ({ personId: o.personId, share: (before * o.share - (o.personId === personId ? v : 0)) / x.y.closing })).filter((o) => o.share > SHARE_EPSILON);
+          x.y.investment!.owners = x.inv.owners.map((o) => ({ ...o }));
+        }
+        lines.push({
+          id: `${year}:asset:${x.inv.assetId}:bed-and-isa-tax:${x.entry.eventId}`, category: 'asset', personId, investmentId: x.inv.facts.id, assetId: x.inv.assetId, amount: v,
+          label: `Sold for the capital gains tax: ${x.inv.facts.name}`,
+          explanation: `Sold at the end of the year to pay the ${formatMoney(part)} of capital gains tax the Bed and ISA into ${x.entry.otherLabel} causes, after the annual exempt amount; the proceeds go to the cash reserve. Its own gain, ${formatMoney(v - cost)}, is in that tax.`,
+        });
+      });
+      return gains.length > 0 ? gains : null;
+    };
     const people: PersonYear[] = plans.map((p) => {
       if (!isAlive(p, year)) return { personId: p.person.id, age: null, alive: false, grossIncome: 0, tax: 0, netIncome: 0 };
       const sp = statePensionYear(p, year, settingsFor, rates);
@@ -2430,19 +2502,29 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const claims = investments.flatMap((x) => [...x.lots, ...x.pending]).filter((l) => l.personId === id && l.claimYear === year
         && (!l.newInProjection || isAlive(p, Number(l.date.slice(0, 4))))); // not-config: the year in an ISO date
       const withdrawnNow = ventureWithdrawn.get(id) ?? 0;
-      const capital: CapitalContext = {
+      let capital: CapitalContext = {
         gains: capitalGains.get(id) ?? [], lossesBroughtForward: capitalLossesBf.get(id) ?? 0, bondGains: bondGainShares.get(id) ?? [],
         ...(claims.length > 0 || withdrawnNow > 0 ? { venture: { claims, withdrawn: withdrawnNow, settings: ventureSettings(cfg) } } : {}),
       };
-      let chosen: { r: RentalIncome; res: ReturnType<typeof personYear>; out: AuditLine[] } | null = null;
-      for (const r of options ?? [NO_RENTAL]) {
-        const out: AuditLine[] = [];
-        const res = personYear(p, year, ty.ages[id], base, rates, cfg, out, pensions, savingsIncome.get(id) ?? NO_SAVINGS, r, section24Bf.get(id) ?? 0, {
-          states: studentLoanStates.get(id)!, balance: loanSettings, finalYear: timeline.finalYear[id] === year,
-        }, capital);
-        // the rent's treatment changes taxable income, so the CGT on any gains too
-        const total = (x: typeof res) => x.py.tax + (x.py.capitalGainsTax ?? 0);
-        if (!chosen || total(res) < total(chosen.res) - TAX_EPSILON) chosen = { r, res, out };
+      const taxed = (cap: CapitalContext) => {
+        let best: { r: RentalIncome; res: ReturnType<typeof personYear>; out: AuditLine[] } | null = null;
+        for (const r of options ?? [NO_RENTAL]) {
+          const out: AuditLine[] = [];
+          const res = personYear(p, year, ty.ages[id], base, rates, cfg, out, pensions, savingsIncome.get(id) ?? NO_SAVINGS, r, section24Bf.get(id) ?? 0, {
+            states: studentLoanStates.get(id)!, balance: loanSettings, finalYear: timeline.finalYear[id] === year,
+          }, cap);
+          // the rent's treatment changes taxable income, so the CGT on any gains too
+          const total = (x: typeof res) => x.py.tax + (x.py.capitalGainsTax ?? 0);
+          if (!best || total(res) < total(best.res) - TAX_EPSILON) best = { r, res, out };
+        }
+        return best!;
+      };
+      let chosen = taxed(capital);
+      // a Bed and ISA's GIA sells more to pay its tax, which adds gains: the tax again, with them (gains aren't income)
+      const taxSale = bedAndIsaTaxSale(id, fullName(p.person), capital, chosen.res.py.taxDetail?.capitalGainsTax);
+      if (taxSale) {
+        capital = { ...capital, gains: [...capital.gains, ...taxSale] };
+        chosen = taxed(capital);
       }
       lines.push(...chosen!.out);
       if (options && options.length > 1 && chosen!.r === options[0]) {
