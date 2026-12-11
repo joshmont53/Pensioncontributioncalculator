@@ -670,7 +670,7 @@ function transferCostNote(t: Pick<DcTransferYear, 'exitCharge' | 'adviserFee' | 
 function investmentTransferNote(t: InvestmentTransferYear, money: (v: number) => string): string | undefined {
   const gain = `${t.gain < 0 ? `${money(-t.gain)} loss` : `${money(t.gain)} gain`}`;
   const notes = [
-    t.kind === 'bed_and_isa' ? `Bed and ISA: ${gain}` : t.kind === 'gia_cash' ? `sold and moved in cash: ${gain}` : null,
+    t.kind === 'bed_and_isa' ? `Bed and ISA: ${gain}` : t.kind === 'bed_and_sipp' ? `sold: ${gain}` : t.kind === 'gia_cash' ? `sold and moved in cash: ${gain}` : null,
     transferCostNote(t, money) ?? null,
   ].filter(Boolean);
   return notes.length ? notes.join('; ') : undefined;
@@ -684,11 +684,11 @@ function investmentTransferRows(moves: readonly InvestmentTransferYear[], money:
         value={`+${money(t.arrives)}`} valueColor={GOOD} />
     )),
     ...moves.filter((t) => t.direction === 'out').map((t) => (
-      <Row key={`${t.eventId}:out`} label={t.kind === 'cash_to_isa' ? `Paid into ${t.otherLabel}` : `Transferred out to ${t.otherLabel}`} note={investmentTransferNote(t, money)} value={`-${money(t.gross)}`} valueColor={BAD} />
+      <Row key={`${t.eventId}:out`} label={t.kind === 'cash_to_isa' ? `Paid into ${t.otherLabel}` : t.kind === 'bed_and_sipp' ? `Bed and SIPP into ${t.otherLabel}` : `Transferred out to ${t.otherLabel}`} note={investmentTransferNote(t, money)} value={`-${money(t.gross)}`} valueColor={BAD} />
     )),
     // Bed and ISA: what more was sold at the end of the year to pay the capital gains tax it causes
     ...moves.filter((t) => t.direction === 'out' && (t.soldForTax ?? 0) > 0).map((t) => (
-      <Row key={`${t.eventId}:tax`} label="Sold for the capital gains tax" note={`end of year, for the Bed and ISA into ${t.otherLabel}; to the cash reserve`} value={`-${money(t.soldForTax!)}`} valueColor={BAD} />
+      <Row key={`${t.eventId}:tax`} label="Sold for the capital gains tax" note={`end of year, for the ${t.kind === 'bed_and_sipp' ? 'Bed and SIPP' : 'Bed and ISA'} into ${t.otherLabel}; to the cash reserve`} value={`-${money(t.soldForTax!)}`} valueColor={BAD} />
     )),
   ];
 }
@@ -716,6 +716,7 @@ function DcPotCard({ asset: a, owner, money }: { asset: AssetYear; owner: string
         <Row key={`${t.eventId}:out`} label={`Transferred out to ${t.otherLabel}`} note={transferCostNote(t, money)} value={`-${money(t.gross)}`} valueColor={BAD} />
       ))}
       {a.withdrawals > 0 && <Row label="Withdrawn" note="start of year" value={`-${money(a.withdrawals)}`} valueColor={BAD} />}
+      {a.contributions > 0 && <Row label="Contributions" note="end of year; see the pension contributions" value={`+${money(a.contributions)}`} valueColor={GOOD} />}
       <Row label="Growth" note={`${formatRate(d.growthRate)}${d.growthSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
       {a.charges > 0 && <Row label="Charges" note={`${formatRate(d.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
       {passesOn > 0.005 && <Row label="Passes on at death" value={`-${money(passesOn)}`} valueColor={BAD} />}

@@ -215,11 +215,11 @@ function TransferForm({ scenario, source, targets, pension, caseStartTaxYear, ho
         </Field>
         {bondMove == null && <Field id="transfer-amount-choice" label="Transfer">
           <NativeSelect id="transfer-amount-choice" value={all ? 'all' : 'amount'} onChange={(e) => setAll(e.target.value === 'all')}>
-            <option value="all">{bed || target?.kind === 'cash_to_isa' ? 'The rest of the ISA allowance' : 'Everything'}</option>
+            <option value="all">{target?.kind === 'bed_and_sipp' ? 'The most that gets tax relief' : bed || target?.kind === 'cash_to_isa' ? 'The rest of the ISA allowance' : 'Everything'}</option>
             <option value="amount">An amount</option>
           </NativeSelect>
         </Field>}
-        {bondMove == null && !all && box('transfer-amount', 'amount', 'Amount (£)', amount, setAmount, bed ? 'What goes into the ISA: enough is sold to pay for it and its charges, and at the end of the year, the capital gains tax it causes.' : target?.kind === 'cash_to_isa' ? 'What goes into the ISA, up to the allowance left: its charges come out of the account too.' : `${pension ? 'Taken from the uncrystallised and crystallised parts in proportion. ' : ''}If there’s less left, what’s left is moved.`)}
+        {bondMove == null && !all && box('transfer-amount', 'amount', 'Amount (£)', amount, setAmount, bed ? 'What goes into the ISA: enough is sold to pay for it and its charges, and at the end of the year, the capital gains tax it causes.' : target?.kind === 'cash_to_isa' ? 'What goes into the ISA, up to the allowance left: its charges come out of the account too.' : target?.kind === 'bed_and_sipp' ? 'The net contribution: the provider adds basic rate tax. Enough is sold to pay for it and its charges, and at the end of the year, the capital gains tax it causes.' : `${pension ? 'Taken from the uncrystallised and crystallised parts in proportion. ' : ''}If there’s less left, what’s left is moved.`)}
         {bondMove === 'surrender' && box('transfer-segments', 'segments', 'Segments bought', segments, setSegments, 'The new premium’s segments. Leave blank for as many as the surrendered bond had.', 'numeric')}
         {methodOffered && (
           <Field id="transfer-method" label="Method" error={errors.method} hint="In specie re-registers the holdings; in cash sells them, which can make a gain.">

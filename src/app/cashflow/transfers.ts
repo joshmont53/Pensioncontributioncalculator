@@ -3,7 +3,7 @@
 
 import {
   eventParams, isTransfer, isVentureWrapper, taxYearLabel, transferKind, transferOwnersOk,
-  type Bond, type CashAccount, type Investment, type InvestmentTransferKind, type Person, type ScenarioEvent, type TransferMethod, type TransferParams,
+  type Bond, type CashAccount, type DcPension, type Investment, type InvestmentTransferKind, type Person, type ScenarioEvent, type TransferMethod, type TransferParams,
   type TransferPlanWrapper,
 } from '@calc/core/cashflow';
 import { formatMoney } from '../format';
@@ -45,6 +45,7 @@ export function transferSummary(e: Pick<ScenarioEvent, 'eventType' | 'params' | 
   const what = all ? (into ? 'the rest of the ISA allowance' : 'everything') : formatMoney(x.amount as number);
   return [
     bond ? `Surrender to move to ${to} in ${year}`
+      : kind === 'bed_and_sipp' ? `Bed and SIPP ${all ? 'the most that gets tax relief' : `${formatMoney(x.amount as number)} net`} into ${to} in ${year}`
       : kind === 'cash_to_isa' ? `Pay ${what} into ${to} in ${year}`
         : `${kind === 'bed_and_isa' ? 'Bed and ISA' : 'Transfer'} ${what} to ${to} in ${year}`,
     bond && x.segments != null ? `${x.segments} segment${x.segments === 1 ? '' : 's'}` : null,
@@ -74,10 +75,12 @@ export function planWrapper(p: Investment | CashAccount): TransferPlanWrapper {
 
 /**
  * The investments and cash ISAs a plan can be transferred into (FAT-174): the moves `transferKind` allows (a GIA to a
- * GIA in specie by default), with owners `transferOwnersOk` allows. None for a VCT, EIS or SEIS holding.
+ * GIA in specie by default), with owners `transferOwnersOk` allows. None for a VCT, EIS or SEIS holding. From a GIA,
+ * also its holders' DC pensions, as a Bed and SIPP (FAT-177).
  */
 export function investmentTransferTargets(
   source: Investment | CashAccount, investments: readonly Investment[], cashAccounts: readonly CashAccount[], scenarioName: string,
+  pensions: readonly DcPension[] = [],
 ): TransferTarget[] {
   const from = planWrapper(source);
   if (from !== 'cash' && from !== 'cash_isa' && isVentureWrapper(from)) return [];
@@ -86,7 +89,11 @@ export function investmentTransferTargets(
     const kind = transferKind(from, planWrapper(t), null);
     if (!kind || !transferOwnersOk(kind, source.owners, t.owners)) return [];
     return [{ id: t.id, label: t.scenarioId ? `${t.name} (new in ${scenarioName})` : t.name, newInScenario: t.scenarioId != null, kind }];
-  });
+  }).concat(from !== 'gia' ? [] : pensions.flatMap((d): TransferTarget[] => (
+    transferOwnersOk('bed_and_sipp', source.owners, [{ personId: d.personId, share: 1 }])
+      ? [{ id: d.id, label: `${d.provider} (${d.scenarioId ? `new in ${scenarioName}, ` : ''}Bed and SIPP)`, newInScenario: d.scenarioId != null, kind: 'bed_and_sipp' }]
+      : []
+  )));
 }
 
 const sole = (owners: readonly { personId: string }[]) => (owners.length === 1 ? owners[0].personId : null);

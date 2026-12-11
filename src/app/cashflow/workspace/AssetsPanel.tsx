@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { INVESTMENT_WRAPPER_LABELS, isVentureWrapper } from '@calc/core/cashflow';
-import type { AssumptionOverride, Bond, BondSave, CasePersonProfile, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, SubscriptionLot, SubscriptionLotSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave, Section24BroughtForwardSet, CapitalLossesBroughtForwardSet } from '@calc/core/cashflow';
+import type { AssumptionOverride, Bond, DcPension, BondSave, CasePersonProfile, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, SubscriptionLot, SubscriptionLotSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave, Section24BroughtForwardSet, CapitalLossesBroughtForwardSet } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError } from '../../kit';
 import { newInText } from '../scenarios';
 import { cashAccountSummary } from '../cashAccounts';
@@ -41,6 +41,8 @@ interface Props {
   subscriptionLots?: SubscriptionLot[];
   /** Investment bonds (FAT-93), with their withdrawals in the open scenario. */
   bonds?: Bond[];
+  /** DC pensions, the targets of a Bed and SIPP from a GIA (FAT-177). */
+  dcPensions?: DcPension[];
   /** The settings' overrides, for the bond allowance's terms (FAT-93). */
   overrides?: AssumptionOverride[];
   scenario?: Scenario | null;
@@ -56,7 +58,7 @@ interface Props {
  * arrive in Phase 5.
  */
 export function AssetsPanel({
-  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], profiles = [], investments = [], subscriptionLots = [], bonds = [], overrides = [], scenario = null, events = [],
+  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], profiles = [], investments = [], subscriptionLots = [], bonds = [], dcPensions = [], overrides = [], scenario = null, events = [],
   caseStartTaxYear = Number(valuationDate.slice(0, 4)), reload,
 }: Props) {
   const repo = useRepository();
@@ -130,12 +132,13 @@ export function AssetsPanel({
   const summaryPlans = [
     ...[...investments, ...cashAccounts].map((p) => ({ id: p.id, name: p.name, wrapper: planWrapper(p) })),
     ...bonds.map((b) => ({ id: b.id, name: b.name })),
+    ...dcPensions.map((d) => ({ id: d.id, provider: d.provider, wrapper: 'pension' as const })),
   ];
   const planTransfers = (p: Investment | CashAccount | Bond) => scenario && (
     <PlanTransfers
       scenario={scenario}
       source={{ id: p.id, name: p.name, personId: p.owners.length === 1 ? p.owners[0].personId : null }}
-      targets={'premiums' in p ? bondTransferTargets(p, bonds, people, scenario.name) : investmentTransferTargets(p, investments, cashAccounts, scenario.name)}
+      targets={'premiums' in p ? bondTransferTargets(p, bonds, people, scenario.name) : investmentTransferTargets(p, investments, cashAccounts, scenario.name, dcPensions.filter((d) => d.scenarioId == null || d.scenarioId === scenario.id))}
       caseStartTaxYear={caseStartTaxYear}
       holders={people.filter((h) => p.owners.some((o) => o.personId === h.id))}
       transfers={transfersFor(events, scenario.id, p.id)}

@@ -1816,6 +1816,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     warnings.push(...invMoves.warnings);
     // each Bed and SIPP (FAT-177) is a one-off relief at source contribution of what the sale pays in, net
     const bedAndSipp = new Map<string, ContributionFacts[]>();
+    /** Each Bed and SIPP contribution's GIA, by contribution id, to name it. */
+    const bedAndSippFrom = new Map<string, string>();
     for (const [personId, made] of invMoves.pensionContributions) {
       bedAndSipp.set(personId, made.filter((c) => c.net > 0).map((c): ContributionFacts => ({
         id: `bed-and-sipp:${c.eventId}`, personId, assetId: c.potId, employmentIncomeId: null, method: 'relief_at_source',
@@ -1824,6 +1826,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       })));
       for (const c of made) {
         if (c.net <= 0) continue;
+        bedAndSippFrom.set(`bed-and-sipp:${c.eventId}`, c.fromLabel);
         const sold = [...invMoves.entries.values()].flat().find((e) => e.eventId === c.eventId && e.direction === 'out')?.gross ?? c.net;
         lines.push({
           id: `${year}:note:${personId}:bed-and-sipp:${c.eventId}`, category: 'note', personId, amount: c.net, label: 'Bed and SIPP',
@@ -2882,7 +2885,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       for (const c of paidIn) {
         lines.push({
           id: `${year}:asset:${pot.assetId}:contribution:${c.contributionId}`, category: 'asset', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: c.total,
-          label: `Pension contribution: ${label}`, explanation: contributionText(c),
+          label: `Pension contribution: ${label}${bedAndSippFrom.has(c.contributionId) ? `, Bed and SIPP from ${bedAndSippFrom.get(c.contributionId)}` : ''}`, explanation: contributionText(c),
         });
       }
       if (t.charges > 0) {
