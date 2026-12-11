@@ -698,6 +698,16 @@ A single table with a few category-specific nullable columns (with check constra
   - Each plan's `transfers` lists its moves; `PersonYear.isaSubscriptions` holds the Bed and ISA subscriptions.
 - Golden case `projection-084` (Bed and ISA).
 
+**As built (FAT-175,** migration `20261220000000_cash_and_bond_transfers.sql`, tests `supabase/tests/cash_and_bond_transfers.sql`**):** transfers out of ordinary cash accounts and between bonds, on the same `transfer` event. `method` gains `surrender` and `assign_to_spouse`; `params.segments` (1 to `BOND_SEGMENTS_MAX`, or null; check constraint `scenario_events_transfer_segments`) is the segments a surrender's new premium buys, null for as many as the surrendered bond held.
+
+- **Cash.** An ordinary (non-ISA) account to another ordinary account with the same owners and shares (`cash_to_cash`), or to an ISA or cash ISA (`cash_to_isa`). A cash ISA to an ordinary account is refused (`scenario_events_transfer_kind`). Paying into an ISA is a subscription, like Bed and ISA with no sale or capital gains tax: the amount is what goes into the ISA (`'all'`: the rest of the allowance), the charges taken from the transfer come out of the account as well, and from a joint account only the ISA holder's share can go. The year's allowance note counts it ("£C paid in from cash").
+- **Bonds.** Always the whole bond (`amount` must be `'all'`: `scenario_events_transfer_bond_all`), and the method says which:
+  - **`surrender`**: into a bond with the same owners and shares (`scenario_events_transfer_owners`), existing or new in the scenario. On 6 April the bond is fully surrendered, a chargeable event, with the exit charge taken off the surrender value (so it reduces the gain; the adviser fee doesn't). Its withdrawals that year aren't taken, with a warning. What arrives is a new premium in the receiving bond on 6 April, with its own 5% allowance and `segments` (`addPremium` in `investments/bonds.ts`); months out of the market earn no growth on it. A premium-less bond new in the scenario is dormant until a premium arrives.
+  - **`assign_to_spouse`**: from one client's sole bond to the other client's bond new in the scenario with no premiums (`scenario_events_transfer_assign`). Everything moves with it (premiums, segments, the allowance and withdrawals to date, gains taxed) and there's no chargeable event, exit charge or time out of the market; an adviser fee is paid from cash, as taking it from the bond would be a withdrawal (with a warning if *the transfer* was chosen). The spouse is treated as the life assured from then on, with a warning.
+  - A bond can make one move a year; a later one that year isn't used, with a warning. A bond held by someone who isn't a living client that year isn't moved, with a warning.
+- **The engine**: `transfers/bondTransfers.ts` (`bondTransfersForYear`) works out the year's moves from the values on 6 April; `project.ts` runs the bonds that leave first. Each bond's `transfers` lists its moves (`BondTransferYear`); the source of an assignment is `assigned`. Cash transfers use `transfers/investmentTransfers.ts`.
+- No golden cases: they come with the consolidation work (FAT-176).
+
 Phase 7's planned design:
 
 **`scenario_events`**

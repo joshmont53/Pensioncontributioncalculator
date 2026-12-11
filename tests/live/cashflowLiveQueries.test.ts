@@ -263,6 +263,10 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
       caseId: ID, scenarioId: ID, eventType: 'transfer', assetId: ID, targetAssetId: ID2, triggerValue: 2027,
       params: { amount: 20000, exitCharge: null, adviserFee: null, feeFrom: 'transfer', monthsOutOfMarket: 0, redirectContributions: false, blockTransfer: false, method: 'cash' },
     })],
+    ['scenarioEvents.save (a bond surrender transfer, FAT-175)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'transfer', assetId: ID, targetAssetId: ID2, triggerValue: 2027,
+      params: { amount: 'all', exitCharge: { basis: 'rate', value: 0.01 }, adviserFee: null, feeFrom: 'transfer', monthsOutOfMarket: 1, redirectContributions: false, blockTransfer: false, method: 'surrender', segments: 20 },
+    })],
     ['dcPensions.save (a guaranteed annuity rate, FAT-173)', () => repo.dcPensions.save(null, {
       caseId: ID, clientId: ID, personId: ID2, provider: 'Live check', pensionType: 'personal', fundValue: 1, valueAsAt: '2026-11-01', hasGuaranteedAnnuityRate: true,
     })],
