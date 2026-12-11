@@ -122,10 +122,24 @@ export interface InvestmentTransfersYear {
   isaUsed: Map<string, number>;
   /** The part of `isaUsed` paid in from cash (FAT-175). */
   cashIntoIsa: Map<string, number>;
+  /**
+   * Bed and SIPP (FAT-177), by the pot's holder: the net relief at source contributions the sales pay for, into each pot.
+   * The pot itself gets no flow here: the projection makes each one a contribution, which reaches the pot at the end of the year.
+   */
+  pensionContributions: Map<string, BedAndSippContribution[]>;
   fees: TransferFee[];
   /** Lifetime ISA withdrawal charges taken from the money moved. */
   lisaCharges: number;
   warnings: string[];
+}
+
+/** A Bed and SIPP's contribution: what the sale pays in, net of basic rate tax, into which pot. */
+export interface BedAndSippContribution {
+  eventId: string;
+  potId: string;
+  net: number;
+  /** The GIA it's sold from. */
+  fromLabel: string;
 }
 
 const MONTHS = 12; // not-config: months in a year
@@ -138,6 +152,8 @@ const HALVINGS = 100; // not-config: bisection steps, far past a penny on any su
  * halving the gap.
  */
 function grossFor(target: number, params: InvestmentTransferFacts['params'], most: number): number {
+  // nothing to pay for (the allowance or relief room used up): nothing is sold
+  if (target <= 0) return 0;
   if (transferCosts(most, params).arrives <= target) return most;
   let lo = 0;
   let hi = most;
@@ -153,13 +169,22 @@ function grossFor(target: number, params: InvestmentTransferFacts['params'], mos
  * The year's transfers between the plans given (each with only living clients as owners), in the events' order.
  * Departures come from the opening values less earlier departures; arrivals land after. `ctx.allowanceLeft` (each
  * person's ISA allowance still unused) is used up by Bed and ISA subscriptions. `ctx.lisaCharge` is the Lifetime ISA
- * withdrawal charge on an amount moved out by a person (0 from the charge-free age).
+ * withdrawal charge on an amount moved out by a person (0 from the charge-free age). `ctx.pensionRoom` (FAT-177) is each
+ * person's net contribution that still gets basic rate relief: a Bed and SIPP of 'all' contributes it, and every Bed and
+ * SIPP uses it up.
  */
 export function investmentTransfersForYear(
   year: number, events: readonly InvestmentTransferFacts[], plans: readonly InvestmentTransferPlan[],
-  ctx: { allowanceLeft: Map<string, number>; lisaCharge: (amount: number, personId: string) => number; holderName: (personId: string) => string },
+  ctx: {
+    allowanceLeft: Map<string, number>; lisaCharge: (amount: number, personId: string) => number; holderName: (personId: string) => string;
+    pensionRoom?: Map<string, number>;
+  },
 ): InvestmentTransfersYear {
-  const out: InvestmentTransfersYear = { flows: new Map(), owners: new Map(), entries: new Map(), gains: new Map(), isaUsed: new Map(), cashIntoIsa: new Map(), fees: [], lisaCharges: 0, warnings: [] };
+  const out: InvestmentTransfersYear = {
+    flows: new Map(), owners: new Map(), entries: new Map(), gains: new Map(), isaUsed: new Map(), cashIntoIsa: new Map(), pensionContributions: new Map(),
+    fees: [], lisaCharges: 0, warnings: [],
+  };
+  const pensionRoom = ctx.pensionRoom ?? new Map<string, number>();
   const byId = new Map(plans.map((p) => [p.id, p]));
   const left = new Map(plans.map((p) => [p.id, { value: p.value, cost: p.cost, owners: p.owners.map((o) => ({ ...o })) }]));
   const flows = (id: string) => {
@@ -179,15 +204,26 @@ export function investmentTransfersForYear(
     const kind = transferKind(src.wrapper, tgt.wrapper, t.params.method);
     if (!kind) continue;
     const there = left.get(src.id)!;
-    // a subscription into an ISA: Bed and ISA, or cash paid in (FAT-175); only the ISA holder's share of a joint plan moves
-    const subscription = kind === 'bed_and_isa' || kind === 'cash_to_isa';
+    // a subscription into an ISA: Bed and ISA, or cash paid in (FAT-175); or a contribution to a pension, Bed and SIPP
+    // (FAT-177). Only the ISA or pension holder's share of a joint plan moves.
+    const sipp = kind === 'bed_and_sipp';
+    const subscription = kind === 'bed_and_isa' || kind === 'cash_to_isa' || sipp;
+    const sale = kind === 'bed_and_isa' || sipp;
     const ownerId = subscription ? tgt.owners[0].personId : null;
     const ownerShare = ownerId ? there.owners.find((o) => o.personId === ownerId)?.share ?? 0 : 1;
     const available = there.value * ownerShare;
     const holder = ownerId ?? src.owners[0].personId;
-    const what = `${ctx.holderName(holder)}’s ${kind === 'bed_and_isa' ? 'Bed and ISA' : kind === 'cash_to_isa' ? 'payment into an ISA' : 'transfer'} from ${src.label} to ${tgt.label} in ${taxYearLabel(year)}`;
+    const what = `${ctx.holderName(holder)}’s ${kind === 'bed_and_isa' ? 'Bed and ISA' : sipp ? 'Bed and SIPP' : kind === 'cash_to_isa' ? 'payment into an ISA' : 'transfer'} from ${src.label} to ${tgt.label} in ${taxYearLabel(year)}`;
     let gross: number;
-    if (subscription) {
+    if (sipp) {
+      // the amount is the net contribution ('all': the most that gets basic rate relief); an amount over that still goes
+      // in, and the contributions code warns that the excess gets no top-up
+      const target = t.params.amount === 'all' ? Math.max(0, pensionRoom.get(ownerId!) ?? 0) : t.params.amount;
+      gross = grossFor(target, t.params, available);
+      if (transferCosts(available, t.params).arrives < target - PENNY) {
+        out.warnings.push(`${what} asks for ${formatMoney(target)}, but only ${formatMoney(available)} is left to sell: ${formatMoney(transferCosts(gross, t.params).arrives)} is contributed.`);
+      }
+    } else if (subscription) {
       // the amount is what goes into the ISA, up to what's left of the allowance ('all': all of that); enough is sold
       // to pay for it and the costs taken from it
       const room = Math.max(0, ctx.allowanceLeft.get(ownerId!) ?? 0);
@@ -229,7 +265,7 @@ export function investmentTransfersForYear(
     }
     // a sale: the exit charge is an incidental cost of disposal (TCGA 1992 s38(1)(c)); the adviser fee isn't
     let gainTotal = 0;
-    if (kind === 'gia_cash' || kind === 'bed_and_isa') {
+    if (kind === 'gia_cash' || sale) {
       const sellers = ownerId ? [{ personId: ownerId, share: 1 }] : src.owners;
       for (const o of sellers) {
         const g: CapitalGainYear = { investmentId: src.id, assetId: src.assetId, saleId: t.id, proceeds: gross * o.share, cost: (costMoved + costs.exitCharge) * o.share, gain: (gross - costMoved - costs.exitCharge) * o.share };
@@ -237,7 +273,10 @@ export function investmentTransfersForYear(
         gainTotal += g.gain;
       }
     }
-    if (subscription) {
+    if (sipp) {
+      pensionRoom.set(ownerId!, Math.max(0, (pensionRoom.get(ownerId!) ?? 0) - arrives));
+      out.pensionContributions.set(ownerId!, [...(out.pensionContributions.get(ownerId!) ?? []), { eventId: t.id, potId: tgt.id, net: arrives, fromLabel: src.label }]);
+    } else if (subscription) {
       ctx.allowanceLeft.set(ownerId!, Math.max(0, (ctx.allowanceLeft.get(ownerId!) ?? 0) - arrives));
       add(out.isaUsed, ownerId!, arrives);
       if (kind === 'cash_to_isa') add(out.cashIntoIsa, ownerId!, arrives);
@@ -247,13 +286,14 @@ export function investmentTransfersForYear(
     const f = flows(src.id);
     f.outValue += gross;
     f.outCost += costMoved;
-    arrivals.push({ target: tgt, value: arrives, cost: inCost, months: t.params.monthsOutOfMarket });
+    // a Bed and SIPP's money reaches the pot as a contribution, at the end of the year (the projection)
+    if (!sipp) arrivals.push({ target: tgt, value: arrives, cost: inCost, months: t.params.monthsOutOfMarket });
     const common = {
       eventId: t.id, kind, gross, arrives, costMoved, exitCharge: costs.exitCharge, adviserFee: costs.adviserFee, feeFrom: t.params.feeFrom,
       lisaCharge, gain: gainTotal, ownerId, monthsOutOfMarket: t.params.monthsOutOfMarket,
     };
     entry(src.id, { ...common, direction: 'out', otherAssetId: tgt.assetId, otherLabel: tgt.label });
-    entry(tgt.id, { ...common, direction: 'in', otherAssetId: src.assetId, otherLabel: src.label });
+    if (!sipp) entry(tgt.id, { ...common, direction: 'in', otherAssetId: src.assetId, otherLabel: src.label });
     // the costs fall on whoever's money moved: the ISA owner for Bed and ISA, otherwise the owners by share
     for (const o of ownerId ? [{ personId: ownerId, share: 1 }] : src.owners) {
       out.fees.push({ eventId: t.id, personId: o.personId, exitCharge: costs.exitCharge * o.share, fromTransfer: costs.fromTransfer * o.share, fromCash: costs.fromCash * o.share });
