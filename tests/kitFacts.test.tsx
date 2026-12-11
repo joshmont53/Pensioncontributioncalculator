@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { PageHeader, RecordGroup, RecordRow, ViewSwitch } from '../src/app/kit';
+import { MoreDetail, PageHeader, RecordGroup, RecordPanel, RecordRow, TypeTiles, ViewSwitch } from '../src/app/kit';
 
 // FAT-184: the shared pieces of the restyled facts pages.
 
@@ -55,5 +55,91 @@ describe('grouped record list', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Income' })).toBeTruthy();
     expect(screen.getByText('Earnings, pensions in payment and other income.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add income' })).toBeTruthy();
+  });
+});
+
+describe('record panel', () => {
+  const panel = (over: Partial<Parameters<typeof RecordPanel>[0]> = {}) => {
+    const props = { open: true, onOpenChange: vi.fn(), title: 'Ann’s salary', kicker: 'Income', onSave: vi.fn(), ...over };
+    render(<RecordPanel {...props}><input aria-label="Amount" /></RecordPanel>);
+    return props;
+  };
+
+  it('RecordPanel: a 580px dialog named by its title, with Save and Cancel', () => {
+    const p = panel();
+    const dialog = screen.getByRole('dialog', { name: 'Ann’s salary' });
+    expect(dialog.className).toContain('sm:max-w-[580px]');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(p.onSave).toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(p.onOpenChange).toHaveBeenCalledWith(false);
+    expect(within(dialog).queryByRole('button', { name: 'Archive' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Delete' })).toBeNull();
+  });
+
+  it('RecordPanel uses the caller\'s save label', () => {
+    panel({ saveLabel: 'Add income' });
+    expect(screen.getByRole('button', { name: 'Add income' })).toBeTruthy();
+  });
+
+  it('RecordPanel in edit mode shows the type and Archive / Delete', () => {
+    const onArchive = vi.fn();
+    const onDelete = vi.fn();
+    panel({ typeLabel: 'Employment', onArchive, onDelete });
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Employment')).toBeTruthy();
+    expect(within(dialog).getByText('The type can’t change once saved.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(onArchive).toHaveBeenCalled();
+    expect(onDelete).toHaveBeenCalled();
+  });
+
+  it('RecordPanel disables Save while saving', () => {
+    panel({ saving: true });
+    expect((screen.getByRole('button', { name: /Sav/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('RecordPanel ignores a click outside', async () => {
+    const p = panel();
+    await new Promise((r) => setTimeout(r, 0)); // Radix listens for outside clicks from the next tick
+    fireEvent.pointerDown(document.body);
+    fireEvent.mouseDown(document.body);
+    expect(p.onOpenChange).not.toHaveBeenCalledWith(false);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(p.onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('RecordPanel keeps the footer out of the scrolling body', () => {
+    panel();
+    const body = screen.getByRole('dialog').querySelector('[data-panel-body]')!;
+    expect(body.contains(screen.getByLabelText('Amount'))).toBe(true);
+    expect(body.contains(screen.getByRole('button', { name: 'Save' }))).toBe(false);
+  });
+
+  it('TypeTiles marks the chosen type and groups the options', () => {
+    const onChange = vi.fn();
+    render(<TypeTiles value="employment" onChange={onChange} options={[
+      { value: 'employment', label: 'Employment', description: 'A salary', group: 'Earnings' },
+      { value: 'rental', label: 'Rental', group: 'Other income' },
+    ]} />);
+    const group = screen.getByRole('group', { name: 'What are you adding?' });
+    expect(within(group).getByRole('button', { name: /Employment/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(group).getByRole('button', { name: /Rental/ }).getAttribute('aria-pressed')).toBe('false');
+    expect(within(group).getByText('Earnings')).toBeTruthy();
+    expect(within(group).getByText('Other income')).toBeTruthy();
+    fireEvent.click(within(group).getByRole('button', { name: /Rental/ }));
+    expect(onChange).toHaveBeenCalledWith('rental');
+  });
+
+  it('MoreDetail is closed by default and opens on click', () => {
+    render(<MoreDetail><p>Salary sacrifice</p></MoreDetail>);
+    const toggle = screen.getByRole('button', { name: /More detail/ });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('Salary sacrifice')).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('Salary sacrifice')).toBeTruthy();
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)?.contains(screen.getByText('Salary sacrifice'))).toBe(true);
   });
 });

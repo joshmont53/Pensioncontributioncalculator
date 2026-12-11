@@ -8,6 +8,9 @@ export { SegmentedControl, SegmentedLinks, type SegmentLink, type SegmentOption 
 export { ViewSwitch } from './ViewSwitch';
 export { PageHeader } from './PageHeader';
 export { RecordGroup, RecordRow } from './RecordList';
+export { RecordPanel } from './RecordPanel';
+export { TypeTiles, type TypeTile } from './TypeTiles';
+export { MoreDetail } from './MoreDetail';
 export type { ViewMode } from '@calc/core';
 export { TabLinks, TabList, type TabItem, type TabLinkItem } from './Tabs';
 export { DataTable, Th, Td, Tr } from './Table';
