@@ -118,6 +118,8 @@ const ProjectionYearInput = z.object({
     yieldRate: z.number().min(0).default(0),
     incomeTreatment: z.enum(['reinvest', 'distribute']).default('reinvest'),
     owners: z.array(z.object({ person: z.string(), share: z.number().gt(0).max(1) })).min(1),
+    /** A plan the scenario creates (FAT-172): it belongs to the golden's scenario. */
+    scenarioPlan: z.boolean().default(false),
   })).default([]),
   /** Existing VCT, EIS and SEIS subscriptions (FAT-98), on an investment of that wrapper. */
   subscriptionLots: z.array(z.object({
@@ -322,11 +324,11 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         employerValue: c.employerValue, frequency: c.frequency, startTaxYear: null, endTaxYear: null, escalationType: 'none' as const, escalationRate: null,
       };
     });
-    const investments = v.investments.map(({ owners, ...i }) => {
+    const investments = v.investments.map(({ owners, scenarioPlan, ...i }) => {
       if (i.wrapper === 'gia' && i.baseCost === null) throw new Error(`Investment ${i.id}: a GIA needs a baseCost`);
       if (isOneOwnerWrapper(i.wrapper) && owners.length !== 1) throw new Error(`Investment ${i.id}: an ISA, VCT, EIS or SEIS holding has one owner`);
       return {
-        ...i, name: i.id, baseCost: i.baseCost ?? 0, valueAsAt: i.valueAsAt ?? `${start}-06-01`,
+        ...i, name: i.id, baseCost: i.baseCost ?? 0, valueAsAt: i.valueAsAt ?? `${start}-06-01`, scenarioId: scenarioPlan ? 'scenario' : null,
         owners: owners.map((o) => ({ personId: known(`Investment ${i.id}`, o.person), share: o.share })),
       };
     });
@@ -350,7 +352,10 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
         return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, bondId: c.bond, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
       }
       if (c.type === 'transfer') {
-        for (const pot of [c.from, c.to]) if (!dcPensions.some((d) => d.id === pot)) throw new Error(`Choice ${n + 1}: no pot "${pot}"`);
+        // a DC pension (FAT-173), an investment or a cash account (FAT-174)
+        for (const plan of [c.from, c.to]) {
+          if (![...dcPensions, ...investments, ...cashAccounts].some((d) => d.id === plan)) throw new Error(`Choice ${n + 1}: no plan "${plan}"`);
+        }
         return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, assetId: c.from, targetAssetId: c.to, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
       }
       if (c.type === 'property_sale') {
