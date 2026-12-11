@@ -84,6 +84,19 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
 
   const basis: Basis = search.get('money') === 'real' ? 'real' : 'nominal';
   const keepMoney = basis === 'real' ? '?money=real' : '';
+  /** How the chart is being looked at (today's money, the picked year), kept through visits to other sections. */
+  const chartState = (() => {
+    const q = new URLSearchParams();
+    if (basis === 'real') q.set('money', 'real');
+    const y = search.get('year');
+    if (y) q.set('year', y);
+    return q;
+  })();
+  const withChartState = (path: string, extra: Record<string, string> = {}) => {
+    const q = new URLSearchParams(chartState);
+    for (const [k, v] of Object.entries(extra)) q.set(k, v);
+    return q.toString() ? `${path}?${q}` : path;
+  };
   /** An old slide-over address (before FAT-185), redirected to the section's page below. */
   const panelParam = search.get('panel');
   const update = (fn: (s: URLSearchParams) => void) => {
@@ -199,7 +212,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   }
 
   const sectionHref = (key: SectionKey): string | null =>
-    c && scenario ? sectionPath(c.id, scenario.id, key) + (key === 'cashflow' ? keepMoney : '') : key === 'people' ? clientPeoplePath(client.id) : null;
+    c && scenario ? withChartState(sectionPath(c.id, scenario.id, key)) : key === 'people' ? clientPeoplePath(client.id) : null;
   const currentSection: SectionKey | null =
     view === 'timeline' || view === 'year' ? 'cashflow' : view === 'assumptions' ? null : view === 'section' ? laterSection(sectionParam)?.key ?? null : view;
   // a scenario in the sidebar always opens its chart; Settings is its own link
@@ -241,7 +254,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     <PeoplePanel clientId={client.id} people={data.people} relationships={data.relationships} caseRecord={c} profiles={data.profiles} reload={state.reload} />
   );
   const openPension = (id: string) => {
-    if (c && scenario) navigate(`${sectionPath(c.id, scenario.id, 'pensions')}?pension=${id}`);
+    if (c && scenario) navigate(withChartState(sectionPath(c.id, scenario.id, 'pensions'), { pension: id }));
   };
   const incomePanel = c && (
     <IncomePanel

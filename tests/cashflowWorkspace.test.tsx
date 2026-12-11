@@ -191,6 +191,18 @@ describe('section pages', () => {
     expect(currentPath()).toBe(at);
   });
 
+  it("today's money and the picked year survive a visit to a fact page", async () => {
+    await open(`${at}?money=real&year=2040`);
+    fireEvent.click(facts().getByRole('link', { name: /^Income/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Income' });
+    expect(currentPath()).toBe(`${at}/income`);
+    fireEvent.click(plan().getByRole('link', { name: 'Cash flow' }));
+    await screen.findByRole('region', { name: 'Cash flow' });
+    expect(currentPath()).toBe(at);
+    expect(new URLSearchParams(currentSearch()).get('money')).toBe('real');
+    expect(new URLSearchParams(currentSearch()).get('year')).toBe('2040');
+  });
+
   it('opening a pension from Income goes to the Pensions page', async () => {
     const sp = makeStatePension(model, ann.id, { forecastWeekly: 221.2, weeklyAsAt: '2026-11-01' });
     await open(`${at}/income`, data({ statePensions: [sp] }));
