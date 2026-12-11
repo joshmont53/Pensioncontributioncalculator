@@ -1,3 +1,4 @@
+import type { BondTransferYear } from '../transfers/bondTransfers.js';
 import type { InvestmentTransferYear } from '../transfers/investmentTransfers.js';
 import type { StudentLoanBalanceYear } from '../studentLoans/balance.js';
 import type { VentureReliefYear, VentureScheme } from '../investments/ventureCapital.js';
@@ -272,6 +273,10 @@ export interface BondAssetDetail {
   endedOnDeath?: boolean;
   /** Paid to the surviving client's cash reserve at the end of this year, on the last owner's death. */
   paidOutOnDeath?: number;
+  /** This year's transfers to and from other bonds (FAT-175), in order. */
+  transfers?: BondTransferYear[];
+  /** Assigned to a spouse on 6 April (FAT-175): the policy goes on as the receiving bond. */
+  assigned?: boolean;
 }
 
 export interface InvestmentAssetDetail {

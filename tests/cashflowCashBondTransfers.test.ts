@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ScenarioEventSaveSchema, TransferParamsSchema, bondTransferKind, bondTransfersForYear, type BondTransferPlan, cashAccountAssetId, checkInvariants, formatViolations, investmentAssetId, investmentTransfersForYear, project,
   transferKind, transferOwnersOk,
-  type CashAccountFacts, type CaseFacts, type InvestmentFacts, type InvestmentTransferFacts, type InvestmentTransferPlan, type ProjectIncome, type ProjectPerson,
+  bondAssetId, type BondFacts, type CashAccountFacts, type CaseFacts, type InvestmentFacts, type InvestmentTransferFacts, type InvestmentTransferPlan, type ProjectIncome, type ProjectPerson,
   type Projection, type ScenarioChoice, type TransferParams, type TransferPlanWrapper,
 } from '@calc/core/cashflow';
 
@@ -215,5 +215,105 @@ describe('a year’s bond transfers', () => {
     const into = [...r.entries.values()].flat().filter((e) => e.direction === 'in').reduce((t, e) => t + e.arrives, 0);
     const fees = r.fees.reduce((t, f) => t + f.exitCharge + f.fromTransfer, 0);
     expect(out).toBeCloseTo(into + fees, 6);
+  });
+});
+
+// Bonds in the projection: no growth or charges, so the numbers are the premiums and values entered
+
+const bondFacts = (id: string, over: Partial<BondFacts> = {}): BondFacts => ({
+  id, name: id, wrapper: 'onshore_bond', value: 100_000, valueAsAt: '2026-06-01', growthRate: 0, annualCharge: null,
+  premiums: [{ date: '2010-07-01', amount: 60_000, segments: 100 }], withdrawalsToDate: 0, gainsTaxed: 0, allowanceAvailable: 0,
+  owners: [{ personId: 'p1', share: 1 }], ...over,
+});
+const newBond = (id: string, personId = 'p1'): BondFacts => bondFacts(id, { value: 0, premiums: [], owners: [{ personId, share: 1 }] });
+const bondOf = (p: Projection, year: number, id: string) => yr(p, year).assets.find((a) => a.assetId === bondAssetId(id));
+const bondGain = (p: Projection, year: number, pid = 'p1') => (yr(p, year).people.find((x) => x.personId === pid)?.bondGains ?? []).reduce((t, g) => t + g.gain, 0);
+const withdrawal = (bondId: string, year: number, params: Record<string, unknown>): ScenarioChoice => ({
+  id: `w${++seq}`, eventType: 'bond_withdrawal', statePensionId: null, dbPensionId: null, bondId, triggerKind: 'tax_year', triggerValue: year,
+  params: { basis: 'amount', amount: null, rate: null, endTaxYear: null, increase: 'none', increaseRate: null, ...params },
+});
+const ann60 = person('p1', 'Ann', '1960-04-06');
+const bob60 = { ...person('p2', 'Bob', '1960-04-06'), sex: 'male' as const };
+const twoOf = (over: Partial<CaseFacts>, annDies?: number) => caseFacts([ann60, bob60], {
+  ...over, profiles: [{ personId: 'p1', ageAtDeath: annDies ?? 90 }, { personId: 'p2', ageAtDeath: 90 }],
+});
+
+describe('bond transfers in the projection', () => {
+  it('a surrender to a new provider: a chargeable event, and the new bond starts with the money as its premium', () => {
+    const p = runP(caseFacts([ann60], { bonds: [bondFacts('a'), newBond('n')] }), [xfer('a', 'n', 2027, { amount: 'all', method: 'surrender' })]);
+    const a = bondOf(p, 2027, 'a')!;
+    expect(a.closing).toBe(0);
+    expect(a.transfersOut).toBeCloseTo(100_000, 6);
+    expect(a.bond!.events.map((e) => e.kind)).toEqual(['surrender']);
+    expect(bondGain(p, 2027)).toBeCloseTo(40_000, 6);
+    const n = bondOf(p, 2027, 'n')!;
+    expect(n.opening).toBe(0);
+    expect(n.transfersIn).toBeCloseTo(100_000, 6);
+    expect(n.closing).toBeCloseTo(100_000, 6);
+    expect(n.bond!).toMatchObject({ startDate: '2027-04-06', premiumsPaid: 100_000, segments: 100 });
+    expect(n.bond!.allowance.added).toBeCloseTo(5_000, 6);
+    expect(bondOf(p, 2026, 'n')).toBeUndefined();
+    expect(bondOf(p, 2028, 'a')).toBeUndefined();
+  });
+
+  it('a top-up into a bond with half its segments cashed in: the new premium’s allowance counts in full', () => {
+    const p = runP(caseFacts([ann60], { bonds: [bondFacts('a', { value: 50_000, premiums: [{ date: '2015-07-01', amount: 50_000, segments: 10 }] }), bondFacts('b')] }),
+      [withdrawal('b', 2026, { amount: 50_000, method: 'segments' }), xfer('a', 'b', 2027, { amount: 'all', method: 'surrender' })]);
+    const b = bondOf(p, 2027, 'b')!;
+    // the older premium: 5% of the £30,000 of it still held; the new one: 5% of £50,000
+    expect(b.bond!.allowance.added).toBeCloseTo(1_500 + 2_500, 6);
+    expect(b.bond!.premiumsPaid).toBeCloseTo(30_000 + 50_000, 6);
+    expect(b.transfersIn).toBeCloseTo(50_000, 6);
+  });
+
+  it('an exit charge and a fee from the transfer: the gain is on what the provider pays out', () => {
+    const p = runP(caseFacts([ann60], { bonds: [bondFacts('a'), newBond('n')] }),
+      [xfer('a', 'n', 2027, { amount: 'all', method: 'surrender', exitCharge: { basis: 'rate', value: 0.01 }, adviserFee: { basis: 'amount', value: 1_000 } })]);
+    expect(bondGain(p, 2027)).toBeCloseTo(99_000 - 60_000, 6);
+    expect(bondOf(p, 2027, 'n')!.closing).toBeCloseTo(98_000, 6);
+    expect(yr(p, 2027).household.transferCharges).toBeCloseTo(1_000, 6);
+    expect(yr(p, 2027).household.adviserFees).toBeCloseTo(1_000, 6);
+  });
+
+  it('the surrendered bond’s withdrawals that year aren’t taken', () => {
+    const p = runP(caseFacts([ann60], { bonds: [bondFacts('a'), newBond('n')] }),
+      [withdrawal('a', 2027, { amount: 5_000, endTaxYear: 2030 }), xfer('a', 'n', 2027, { amount: 'all', method: 'surrender' })]);
+    expect(bondOf(p, 2027, 'n')!.closing).toBeCloseTo(100_000, 6);
+    expect(p.warnings).toContain('The withdrawals from a in 2027/28 aren’t used: it’s surrendered on 6 April to move to n.');
+  });
+
+  it('an assignment to Bob: no chargeable event, the history goes with it, and a later gain is Bob’s', () => {
+    const p = runP(twoOf({ bonds: [bondFacts('a', { withdrawalsToDate: 10_000 }), newBond('n', 'p2')] }),
+      [xfer('a', 'n', 2027, { amount: 'all', method: 'assign_to_spouse' }), withdrawal('n', 2028, { basis: 'all' })]);
+    expect(bondGain(p, 2027)).toBe(0);
+    const n = bondOf(p, 2027, 'n')!;
+    expect(n.transfersIn).toBeCloseTo(100_000, 6);
+    expect(n.bond!).toMatchObject({ startDate: '2010-07-01', premiumsPaid: 60_000, segments: 100, withdrawalsToDate: 10_000 });
+    expect(bondOf(p, 2027, 'a')!.transfersOut).toBeCloseTo(100_000, 6);
+    expect(bondOf(p, 2027, 'a')!.closing).toBe(0);
+    expect(bondGain(p, 2028, 'p2')).toBeCloseTo(100_000 + 10_000 - 60_000, 6);
+    expect(bondGain(p, 2028, 'p1')).toBe(0);
+    expect(p.warnings).toContain('Bob Smith is taken as the life assured of n from 2027/28, as the projection treats a bond’s owners as its lives assured. If a was written on Ann Smith’s life alone, it really ends on Ann Smith’s death.');
+  });
+
+  it('a bond that receives money and is surrendered the same year ends with only the money paid in', () => {
+    const p = runP(caseFacts([ann60], { bonds: [bondFacts('a', { value: 50_000 }), bondFacts('b', { value: 30_000 }), newBond('c')] }),
+      [xfer('a', 'b', 2027, { amount: 'all', method: 'surrender' }), xfer('b', 'c', 2027, { amount: 'all', method: 'surrender' })]);
+    expect(bondOf(p, 2027, 'b')!.closing).toBeCloseTo(50_000, 6);
+    expect(bondOf(p, 2027, 'c')!.closing).toBeCloseTo(30_000, 6);
+  });
+
+  it('a surrender in the year the owner dies: the death’s chargeable event is on the new bond', () => {
+    // Bob outlives Ann, so the projection goes on past her death
+    const p = runP(twoOf({ bonds: [bondFacts('a'), newBond('n')] }, 67), [xfer('a', 'n', 2027, { amount: 'all', method: 'surrender' })]);
+    expect(bondOf(p, 2027, 'a')!.bond!.events.map((e) => e.kind)).toEqual(['surrender']);
+    expect(bondOf(p, 2027, 'n')!.bond!.events.map((e) => e.kind)).toEqual(['death']);
+  });
+
+  it('an assignment in the year the assignor dies: no death event, and the bond goes on as Bob’s', () => {
+    const p = runP(twoOf({ bonds: [bondFacts('a'), newBond('n', 'p2')] }, 67), [xfer('a', 'n', 2027, { amount: 'all', method: 'assign_to_spouse' })]);
+    expect(bondOf(p, 2027, 'a')!.bond!.events).toEqual([]);
+    expect(bondOf(p, 2027, 'n')!.bond!.events).toEqual([]);
+    expect(bondOf(p, 2028, 'n')!.closing).toBeCloseTo(100_000, 6);
   });
 });

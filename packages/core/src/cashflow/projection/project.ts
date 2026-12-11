@@ -73,6 +73,7 @@ import { UFPLS_PROTECTED_LUMP_SUM_LIMIT } from '../lumpSumAllowance/rules.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
 import { annuityInYear, annuityIsProjected, type AnnuityFacts } from '../annuity/income.js';
 import { dcGrowthRate, dcPotTotals, growDcPot, pensionAccessFrom, type DcPensionFacts, type DcPotParts, type PensionAccess } from '../dcPension/fund.js';
+import { bondTransferKind, bondTransfersForYear, type BondTransferPlan } from '../transfers/bondTransfers.js';
 import { investmentTransfersForYear, transferKind, transferOwnersOk, type InvestmentTransferFacts, type InvestmentTransferPlan, type InvestmentTransfersYear, type InvestmentTransferYear, type TransferPlanWrapper } from '../transfers/investmentTransfers.js';
 import { dcTransfersForYear, redirectedPot, transferChecks, type DcTransferFacts, type DcTransfersYear } from '../transfers/pensionTransfers.js';
 import { dcStepsForYear, isOccupationalPot, scheduleDcPlan, smallPotBlock, withdrawFromPot, type DcPlanFacts, type DcPlanSchedule, type DcWithdrawalYear } from '../dcPension/withdrawals.js';
@@ -100,7 +101,7 @@ import { investmentGrowthRate, investmentYear, rebaseOnDeath, salesDue, type Inv
 import { isTaxFreeWrapper, isVentureWrapper, type InvestmentOwner } from '../schemas/investments.js';
 import type { SubscriptionLot } from '../schemas/subscriptionLots.js';
 import { VENTURE_SCHEMES, newSubscriptionLots, rebaseLotsOnDeath, reliefForYear, sellFromLots, ventureSettings, type InvestmentSubscriptionFacts, type VentureLot, type VentureReliefYear, type VentureSalePart, type VentureSettings } from '../investments/ventureCapital.js';
-import { bondStart, bondWithdrawalsDue, bondYear, initialAllowance, surrenderGain, topSlicingYears, BOND_WRAPPER_NAMES, type BondAllowanceState, type BondChargeableEvent, type BondFacts, type BondSegmentState, type BondWithdrawalFacts } from '../investments/bonds.js';
+import { addPremium, bondStart, bondWithdrawalsDue, bondYear, initialAllowance, surrenderGain, topSlicingYears, BOND_WRAPPER_NAMES, type BondAllowanceState, type BondChargeableEvent, type BondFacts, type BondSegmentState, type BondWithdrawalFacts } from '../investments/bonds.js';
 import type { BondOwner } from '../schemas/bonds.js';
 import { nationalInsurance, nationalInsuranceSettings } from '../tax/nationalInsurance.js';
 import { settingFlag, settingNumber, settingNumberOrNull } from '../tax/settings.js';
@@ -289,6 +290,10 @@ interface BondState {
   /** The segments still held, their premiums and their share of all the segments bought (FAT-94). */
   seg: BondSegmentState;
   ended: boolean;
+  /** A bond a scenario creates, with no premium until a transfer pays one in (FAT-175): not projected until then. */
+  dormant: boolean;
+  /** Its premiums came from a transfer, not the case's facts. */
+  funded: boolean;
 }
 
 /**
@@ -1217,6 +1222,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   const dcPotFacts = new Map((choices.facts.dcPensions ?? []).map((d) => [d.id, d]));
   const transferFacts: DcTransferFacts[] = [];
   const investmentTransferFacts: InvestmentTransferFacts[] = [];
+  const bondTransferFacts: InvestmentTransferFacts[] = [];
   /** An investment or cash account as a transfer sees it (FAT-174). */
   function transferPlan(id: string): { name: string; wrapper: TransferPlanWrapper; owners: { personId: string; share: number }[] } | null {
     const i = (choices.facts.investments ?? []).find((x) => x.id === id);
@@ -1229,6 +1235,24 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const r = eventParams(e);
     if (!r.ok || !e.assetId || !e.targetAssetId || e.triggerValue == null) {
       warnings.push(`A transfer couldn’t be read (${r.ok ? 'it has no plan or tax year' : r.reason}), so it isn’t used.`);
+      continue;
+    }
+    // between bonds (FAT-175): surrendered, or assigned to a spouse; always the whole bond
+    const sb = (choices.facts.bonds ?? []).find((x) => x.id === e.assetId);
+    const tb = (choices.facts.bonds ?? []).find((x) => x.id === e.targetAssetId);
+    if (sb || tb) {
+      const params = r.params as TransferParams;
+      const kind = sb && tb ? bondTransferKind(params.method) : null;
+      const sole = (b: BondFacts) => (b.owners.length === 1 ? b.owners[0].personId : null);
+      if (!kind || !sb || !tb) {
+        warnings.push(`A transfer from ${sb?.name ?? 'a plan'} isn’t used: these plans can’t be transferred between.`);
+      } else if (params.amount !== 'all') {
+        warnings.push(`The transfer from ${sb.name} to ${tb.name} isn’t used: a bond is transferred whole.`);
+      } else if (kind === 'bond_surrender' ? !transferOwnersOk('gia_in_specie', sb.owners, tb.owners) : !sole(sb) || !sole(tb) || sole(sb) === sole(tb) || tb.premiums.length > 0) {
+        warnings.push(`The transfer from ${sb.name} to ${tb.name} isn’t used: the plans’ owners don’t allow it.`);
+      } else {
+        bondTransferFacts.push({ id: e.id, sourceId: e.assetId, targetId: e.targetAssetId, year: e.triggerValue, sortOrder: e.sortOrder ?? 0, params });
+      }
       continue;
     }
     const source = dcPotFacts.get(e.assetId);
@@ -1489,8 +1513,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     withdrawalFacts.push({ id: e.id, bondId: e.bondId, firstYear: e.triggerValue, sortOrder: e.sortOrder ?? 0, params: r.params as BondWithdrawalParams });
   }
   const baseCfg = resolved.years[0];
-  // a bond a scenario creates has no premium until money is transferred into it (FAT-172, FAT-175): nothing to project yet
-  const bonds: BondState[] = (choices.facts.bonds ?? []).filter((f) => f.premiums.length > 0).map((f) => {
+  // a bond a scenario creates has no premium until money is transferred into it (FAT-172, FAT-175): dormant until then
+  const bonds: BondState[] = (choices.facts.bonds ?? []).map((f) => {
+    const dormant = f.premiums.length === 0;
     let nonClient = false;
     for (const o of f.owners) {
       const owner = plans.find((p) => p.person.id === o.personId);
@@ -1499,7 +1524,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         warnings.push(`${owner ? `${fullName(owner.person)}, who isn’t a client,` : 'Someone who has died or been archived'} owns ${percent(o.share)} of ${f.name}.`);
       }
     }
-    if (taxYearOf(f.valueAsAt) !== base) {
+    if (!dormant && taxYearOf(f.valueAsAt) !== base) {
       warnings.push(`The value of ${f.name} is at ${longDate(f.valueAsAt)}, outside ${taxYearLabel(base)}; it’s used as the value on 6 April ${base}, so update it (and its withdrawals to date and allowance) if they have changed.`);
     }
     const withdrawals: BondWithdrawalFacts[] = [];
@@ -1516,11 +1541,11 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         withdrawals.push(w);
       }
     }
-    const allowance = initialAllowance(f, { rate: settingNumber(baseCfg, 'bonds.allowanceRate'), years: settingNumber(baseCfg, 'bonds.allowanceYears') });
+    const allowance = dormant ? { amount: 0 } : initialAllowance(f, { rate: settingNumber(baseCfg, 'bonds.allowanceRate'), years: settingNumber(baseCfg, 'bonds.allowanceYears') });
     return {
-      facts: f, assetId: bondAssetId(f.id), value: f.value, owners: f.owners.map((o) => ({ ...o })), withdrawals,
-      allowance: { available: allowance.amount, asAt: f.valueAsAt, withdrawalsToDate: f.withdrawalsToDate, gainsTaxed: f.gainsTaxed },
-      seg: { segments: f.premiums.reduce((t, p) => t + p.segments, 0), premiums: f.premiums.reduce((t, p) => t + p.amount, 0), share: 1 }, ended: false,
+      facts: f, assetId: bondAssetId(f.id), value: dormant ? 0 : f.value, owners: f.owners.map((o) => ({ ...o })), withdrawals,
+      allowance: { available: allowance.amount, asAt: f.valueAsAt, withdrawalsToDate: dormant ? 0 : f.withdrawalsToDate, gainsTaxed: dormant ? 0 : f.gainsTaxed },
+      seg: { segments: f.premiums.reduce((t, p) => t + p.segments, 0), premiums: f.premiums.reduce((t, p) => t + p.amount, 0), share: 1 }, ended: false, dormant, funded: false,
     };
   });
   for (const w of withdrawalFacts) {
@@ -2105,13 +2130,91 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     /** Each owner's share of this year's chargeable event gains (FAT-94), taxed in FAT-95. */
     const bondGainShares = new Map<string, BondGainShare[]>();
     const allowanceSettings = { rate: settingNumber(cfg, 'bonds.allowanceRate'), years: settingNumber(cfg, 'bonds.allowanceYears') };
-    for (const bd of bonds) {
+    // transfers between bonds (FAT-175), on 6 April: worked out from the values then, and the bonds they leave run first
+    const bondPlans: BondTransferPlan[] = bonds.filter((b) => !b.ended && ownersLiving(b.owners)).map((b) => ({
+      id: b.facts.id, assetId: b.assetId, label: b.facts.name, owners: b.owners.map((o) => ({ ...o })), value: b.value, segments: b.seg.segments,
+    }));
+    const bondPlanIds = new Set(bondPlans.map((b) => b.id));
+    const bondTransfersNow = bondTransferFacts.filter((t) => {
+      if (t.year !== year) return false;
+      if (bondPlanIds.has(t.sourceId) && bondPlanIds.has(t.targetId)) return true;
+      warnings.push(`A transfer from ${bonds.find((b) => b.facts.id === t.sourceId)?.facts.name ?? 'a bond'} in ${taxYearLabel(year)} isn’t used: not every owner is a living client that year.`);
+      return false;
+    });
+    const nameOf = (personId: string) => { const q = clientsById.get(personId); return q ? fullName(q.person) : 'The client'; };
+    const bondMoves = bondTransfersForYear(year, bondTransfersNow, bondPlans, { holderName: nameOf });
+    warnings.push(...bondMoves.warnings);
+    allFees.push(...bondMoves.fees);
+    for (const fee of bondMoves.fees) if (fee.fromCash > 0) feesFromCash.set(fee.personId, (feesFromCash.get(fee.personId) ?? 0) + fee.fromCash);
+    const assignedIn = new Map<string, number>();
+    const leaving = (b: BondState) => bondMoves.surrenders.has(b.facts.id) || bondMoves.assignments.has(b.facts.id);
+    for (const bd of [...bonds].sort((x, y) => Number(leaving(y)) - Number(leaving(x)))) {
       if (bd.ended) continue;
-      const f = bd.facts;
+      // money paid in by a surrender into this bond (FAT-175): new premiums on 6 April. A bond surrendered the same year
+      // takes them after its own surrender, as a new policy
+      // its value on 6 April, before money comes in (what an assignment brings, it brings before then)
+      const before = bd.value - (assignedIn.get(bd.facts.id) ?? 0);
+      let paidIn = 0;
+      let outOfMarket = 0;
+      const payIn = () => { for (const pr of bondMoves.premiums.get(bd.facts.id) ?? []) {
+        const added = addPremium(bd.facts, { value: bd.value, allowance: bd.allowance, segments: bd.seg }, { date: `${year}-04-06`, amount: pr.amount, segments: pr.segments }, allowanceSettings);
+        bd.facts = { ...bd.facts, premiums: added.premiums };
+        bd.value = added.value;
+        bd.allowance = added.allowance;
+        bd.seg = added.segments;
+        bd.funded ||= bd.dormant;
+        bd.dormant = false;
+        paidIn += pr.amount;
+        outOfMarket += (pr.amount * pr.months) / 12; // not-config: months in a year
+        const from = bonds.find((b) => b.facts.id === pr.from)?.facts.name ?? 'a bond';
+        lines.push({
+          id: `${year}:asset:${bd.assetId}:premium:${pr.eventId}`, category: 'asset', bondId: bd.facts.id, assetId: bd.assetId, amount: pr.amount, label: `Premium from ${from}: ${bd.facts.name}`,
+          explanation: `${formatMoney(pr.amount)} from surrendering ${from}, paid in on 6 April: ${pr.segments} segment${pr.segments === 1 ? '' : 's'}, with its own ${percent(allowanceSettings.rate)} allowance from this policy year.`,
+        });
+      } };
+      const surrender = bondMoves.surrenders.get(bd.facts.id);
+      if (!surrender) payIn();
+      if (bd.dormant) continue;
+      const assignment = bondMoves.assignments.get(bd.facts.id);
+      if (assignment) {
+        // assigned to a spouse, not for money (ITTOIA 2005 s514): the receiving bond takes the policy whole
+        const tgt = bonds.find((b) => b.facts.id === assignment.targetId)!;
+        const from = nameOf(bd.owners[0].personId);
+        const to = nameOf(tgt.owners[0].personId);
+        if (tgt.facts.wrapper !== bd.facts.wrapper) warnings.push(`${tgt.facts.name} is taken as ${BOND_WRAPPER_NAMES[bd.facts.wrapper]}, as ${bd.facts.name} is: an assignment moves the same policy.`);
+        tgt.facts = { ...tgt.facts, wrapper: bd.facts.wrapper, premiums: bd.facts.premiums };
+        tgt.value = bd.value;
+        tgt.allowance = { ...bd.allowance };
+        tgt.seg = { ...bd.seg };
+        tgt.dormant = false;
+        tgt.funded = true;
+        assignedIn.set(tgt.facts.id, bd.value);
+        warnings.push(`${to} is taken as the life assured of ${tgt.facts.name} from ${taxYearLabel(year)}, as the projection treats a bond’s owners as its lives assured. If ${bd.facts.name} was written on ${from}’s life alone, it really ends on ${from}’s death.`);
+        const r0 = bondYear(bd.facts, { value: 0, allowance: bd.allowance, segments: bd.seg }, year, [], { growth: 0, charge: 0 }, allowanceSettings);
+        lines.push({
+          id: `${year}:asset:${bd.assetId}:assigned:${assignment.eventId}`, category: 'asset', personId: bd.owners[0].personId, bondId: bd.facts.id, assetId: bd.assetId, amount: bd.value,
+          label: `Assigned to ${to}: ${bd.facts.name}`,
+          explanation: `Assigned by ${from} to ${to} on 6 April, not for money, so not a chargeable event (ITTOIA 2005 s514). Its value of ${formatMoney(bd.value)}, premiums of ${formatMoney(bd.seg.premiums)} in ${bd.seg.segments} segment${bd.seg.segments === 1 ? '' : 's'}, ${formatMoney(bd.allowance.withdrawalsToDate)} withdrawn to date and its allowance go with it, as ${tgt.facts.name}; later gains are ${to}’s.`,
+        });
+        bondYears.push({
+          assetId: bd.assetId, liquid: true, opening: bd.value, growth: 0, charges: 0, contributions: 0, withdrawals: 0, transfersIn: 0, transfersOut: bd.value, closing: 0,
+          personId: bd.owners[0].personId, label: bd.facts.name,
+          bond: {
+            bondId: bd.facts.id, wrapper: bd.facts.wrapper, growthRate: 0, rateSource: 'own', chargeRate: 0, startDate: bondStart(bd.facts.premiums), premiumsPaid: bd.seg.premiums, segments: bd.seg.segments,
+            segmentsBought: bd.facts.premiums.reduce((t, x) => t + x.segments, 0), withdrawals: [], allowance: r0.allowance, withdrawalsToDate: bd.allowance.withdrawalsToDate, gainsToDate: bd.allowance.gainsTaxed,
+            owners: bd.owners.map((o) => ({ ...o })), events: [], assigned: true, ...(bondMoves.entries.has(bd.facts.id) ? { transfers: bondMoves.entries.get(bd.facts.id) } : {}),
+          },
+        });
+        bd.ended = true;
+        bd.value = 0;
+        continue;
+      }
+      const inByAssignment = assignedIn.get(bd.facts.id) ?? 0;
+      let f = bd.facts;
       const living = (personId: string) => { const q = clientsById.get(personId); return !!q && isAlive(q, year); };
       const label = `${f.name}`;
       const wrapperName = BOND_WRAPPER_NAMES[f.wrapper];
-      const start = bondStart(f.premiums);
+      let start = bondStart(f.premiums);
       const addShare = (personId: string, share: BondWithdrawalShare) => {
         saleProceeds.set(personId, (saleProceeds.get(personId) ?? 0) + share.amount);
         bondShares.set(personId, [...(bondShares.get(personId) ?? []), share]);
@@ -2119,6 +2222,12 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const rate = f.growthRate ?? rates('economic.investmentReturn', year);
       const charge = f.annualCharge ?? 0;
       let due = bd.withdrawals.length > 0 ? bondWithdrawalsDue(bd.withdrawals, year, bd.seg.premiums, rates) : [];
+      const surrenderTo = surrender ? bonds.find((b) => b.facts.id === surrender.targetId)!.facts.name : '';
+      if (surrender) {
+        // surrendered to move provider (FAT-175): everything, on 6 April, the exit charge kept by the provider first
+        if (due.length > 0) warnings.push(`The withdrawals from ${f.name} in ${taxYearLabel(year)} aren’t used: it’s surrendered on 6 April to move to ${surrenderTo}.`);
+        due = [{ withdrawalId: `${surrender.eventId}:surrender`, amount: 0, method: 'all' }];
+      }
       if (due.length > 0 && `${year}-04-06` < start) {
         warnings.push(`The withdrawals from ${f.name} in ${taxYearLabel(year)} aren’t used: the bond started on ${longDate(start)}, after 6 April.`);
         due = [];
@@ -2127,7 +2236,19 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         warnings.push(`The withdrawals from ${f.name} in ${taxYearLabel(year)} aren’t used: not every owner is a living client that year.`);
         due = [];
       }
-      const r = bondYear(f, { value: bd.value, allowance: bd.allowance, segments: bd.seg }, year, due, { growth: rate, charge }, allowanceSettings);
+      let r = bondYear(f, { value: bd.value - (surrender?.exitCharge ?? 0), allowance: bd.allowance, segments: bd.seg }, year, due, { growth: rate, charge }, allowanceSettings, outOfMarket);
+      if (surrender && bondMoves.premiums.has(f.id)) {
+        // surrendered and paid into the same year: the money paid in starts a new policy after the surrender
+        bd.facts = { ...f, premiums: [] };
+        bd.value = 0;
+        bd.allowance = { available: 0, asAt: `${year}-04-06`, withdrawalsToDate: 0, gainsTaxed: 0, previousExcessDate: null };
+        bd.seg = { segments: 0, premiums: 0, share: 1 };
+        payIn();
+        f = bd.facts;
+        start = bondStart(f.premiums);
+        const again = bondYear(f, { value: bd.value, allowance: bd.allowance, segments: bd.seg }, year, [], { growth: rate, charge }, allowanceSettings, outOfMarket);
+        r = { ...again, opening: r.opening, withdrawals: r.withdrawals, withdrawn: r.withdrawn, events: [...r.events, ...again.events] };
+      }
       const segmentsBefore = bd.seg.segments;
       const events: BondChargeableEvent[] = [...r.events];
       // the last life assured dies this year (and the bond is still held): a chargeable event, the deceased's, on its value
@@ -2139,7 +2260,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
       const joint = bd.owners.length > 1;
       const ownerNames = bd.owners.map((o) => fullName(clientsById.get(o.personId)?.person ?? { firstName: 'Someone', lastName: null } as ProjectPerson));
-      if (year === base) {
+      if (year === base && !bd.funded) {
         const a = initialAllowance(f, allowanceSettings);
         lines.push({
           id: `${year}:note:bond-value:${f.id}`, category: 'note', bondId: f.id, assetId: bd.assetId, amount: 0, label: `Investment bond: ${f.name}`,
@@ -2161,6 +2282,15 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           warnings.push(`A withdrawal from ${f.name} asks for ${formatMoney(w.requested)} in ${taxYearLabel(year)}, but only ${formatMoney(w.taken)} is left${w.taken > 0 ? ', so that’s taken' : ''}.`);
         }
         if (w.taken <= 0) continue;
+        if (surrender && w.withdrawalId === `${surrender.eventId}:surrender`) {
+          const arrives = w.taken - surrender.fromTransfer;
+          lines.push({
+            id: `${year}:asset:${bd.assetId}:surrender:${surrender.eventId}`, category: 'asset', bondId: f.id, assetId: bd.assetId, amount: w.taken, label: `Surrendered to move to ${surrenderTo}: ${f.name}`,
+            explanation: `${formatMoney(w.taken)} paid out on 6 April${surrender.exitCharge > 0 ? `, after the provider’s ${formatMoney(surrender.exitCharge)} exit charge` : ''}: all ${w.segments} segment${w.segments === 1 ? '' : 's'} cashed in, a chargeable event.`
+              + `${surrender.fromTransfer > 0 ? ` The ${formatMoney(surrender.fromTransfer)} adviser fee is taken from it;` : ''} ${formatMoney(arrives)} is paid into ${surrenderTo} as a new premium.`,
+          });
+          continue;
+        }
         const how = w.method === 'all'
           ? `the bond surrendered on 6 April: all ${w.segments} segment${w.segments === 1 ? '' : 's'} cashed in`
           : w.method === 'segments'
@@ -2211,14 +2341,17 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           explanation: `${percent(charge)} a year on the value after growth, ${formatMoney(r.invested + r.growth)}.`,
         });
       }
+      const moved = paidIn + inByAssignment;
       bondYears.push({
-        assetId: bd.assetId, liquid: true, opening: r.opening, growth: r.growth, charges: r.charges, contributions: 0, withdrawals: 0, transfersIn: 0, transfersOut: r.withdrawn,
+        assetId: bd.assetId, liquid: true, opening: before, growth: r.growth, charges: r.charges, contributions: 0, withdrawals: 0,
+        transfersIn: moved, transfersOut: r.withdrawn + (surrender?.exitCharge ?? 0),
         closing: r.closing, personId: joint ? undefined : bd.owners[0]?.personId, label,
         bond: {
           bondId: f.id, wrapper: f.wrapper, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', chargeRate: charge, startDate: start,
           premiumsPaid: r.segments.premiums, segments: r.segments.segments, segmentsBought: f.premiums.reduce((t, p) => t + p.segments, 0), withdrawals: r.withdrawals, allowance: r.allowance,
           withdrawalsToDate: r.state.withdrawalsToDate, gainsToDate: r.state.gainsTaxed, owners: bd.owners.map((o) => ({ ...o })), events,
           ...(r.ended ? { surrendered: true } : {}),
+          ...(bondMoves.entries.has(f.id) ? { transfers: bondMoves.entries.get(f.id) } : {}),
         },
       });
       bd.allowance = r.state;
@@ -2826,7 +2959,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     // investment bonds (FAT-93): next year's value; the owners are the lives assured, so on a death the share passes to the
     // other owners still living, and the bond ends on the last owner's death (paid out to the surviving client then)
     for (const bd of bonds) {
-      if (bd.ended) continue;
+      if (bd.ended || bd.dormant) continue;
       const y = bondYears.find((a) => a.assetId === bd.assetId)!;
       bd.value = y.closing;
       for (const o of [...bd.owners]) {

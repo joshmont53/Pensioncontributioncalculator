@@ -291,6 +291,8 @@ export function bondYear(
   due: readonly BondWithdrawalDue[],
   rates: { growth: number; charge: number },
   s: BondAllowanceSettings,
+  /** Money paid in this year still out of the market (FAT-175): the value × months out ÷ 12, earning no growth. */
+  outOfMarket = 0,
 ): BondYearResult {
   const sixth = `${year}-04-06`;
   const bondFrom = bondStart(b.premiums);
@@ -361,7 +363,7 @@ export function bondYear(
   }
 
   const invested = value;
-  const growth = invested * rates.growth;
+  const growth = Math.max(0, invested - outOfMarket) * rates.growth;
   const charges = (invested + growth) * rates.charge;
   const withdrawn = withdrawals.reduce((t, x) => t + x.taken, 0);
   const toCome = seg.share * b.premiums.reduce((t, p) => t + p.amount * s.rate * (s.years - allowanceYearsBegun(bondFrom, p.date, sixth, s.years)), 0);
@@ -370,6 +372,30 @@ export function bondYear(
     allowance: { policyYear: n, policyYearFrom: dates.from, policyYearTo: dates.to, broughtForward: st.available, added, available: available + surrendered, used, excess, carriedForward, toCome, surrendered, rate: s.rate, years: s.years },
     state: { available: carriedForward, asAt: sixth > st.asAt ? sixth : st.asAt, withdrawalsToDate: w, gainsTaxed: g, previousExcessDate },
     segments: seg,
+  };
+}
+
+/**
+ * A premium paid into a bond during the projection (FAT-175: what a bond surrendered into it brings), on 6 April. It
+ * buys its segments and builds up its own allowance from the policy year it's paid in. The older premiums' allowance
+ * still to build up is only that of the segments still held, so they're taken at that share from now on, and the
+ * share starts again at 1. A bond with no premiums starts with this one.
+ */
+export function addPremium(
+  b: Pick<BondFacts, 'premiums'>, start: { value: number; allowance: BondAllowanceState; segments: BondSegmentState }, premium: BondPremium, s: BondAllowanceSettings,
+): { premiums: BondPremium[]; value: number; allowance: BondAllowanceState; segments: BondSegmentState } {
+  const fresh = b.premiums.length === 0;
+  const older = start.segments.share === 1 ? b.premiums : b.premiums.map((p) => ({ ...p, amount: p.amount * start.segments.share }));
+  const premiums = [...older, premium];
+  // the allowance counts the policy years begun after `asAt`: a new bond's from the day before it starts; if the count
+  // has already passed the date it's paid (the first year's valuation date), its policy years to then are added now
+  const asAt = fresh ? dayBefore(premium.date) : start.allowance.asAt;
+  const begun = fresh ? 0 : allowanceYearsBegun(bondStart(premiums), premium.date, asAt, s.years);
+  return {
+    premiums,
+    value: start.value + premium.amount,
+    allowance: { ...start.allowance, asAt, available: start.allowance.available + premium.amount * s.rate * begun },
+    segments: { segments: start.segments.segments + premium.segments, premiums: start.segments.premiums + premium.amount, share: 1 },
   };
 }
 
