@@ -8,9 +8,11 @@ export { SegmentedControl, SegmentedLinks, type SegmentLink, type SegmentOption 
 export { ViewSwitch } from './ViewSwitch';
 export { PageHeader } from './PageHeader';
 export { RecordGroup, RecordRow } from './RecordList';
-export { RecordPanel } from './RecordPanel';
+export { panelSpace, RecordPanel } from './RecordPanel';
 export { TypeTiles, type TypeTile } from './TypeTiles';
 export { MoreDetail } from './MoreDetail';
+export { PanelSection } from './PanelSection';
+export { ChoicePills, type ChoicePill } from './ChoicePills';
 export { ScenarioTabs } from './ScenarioTabs';
 export { StepPage, type Step } from './StepPage';
 export type { ViewMode } from '@calc/core';
@@ -18,7 +20,7 @@ export { TabLinks, TabList, tabIds, type TabItem, type TabLinkItem } from './Tab
 export { DataTable, Th, Td, Tr } from './Table';
 export { KeyFigure } from './KeyFigure';
 export { EmptyState, ErrorState, InlineError, LoadingState, Notice } from './States';
-export { Field, Input, Label, NativeSelect, Textarea } from './Field';
+export { Field, Input, Label, MoneyInput, NativeSelect, Textarea } from './Field';
 export { ConfirmDialog, FormDialog } from './Dialog';
 export { InlineForm } from './InlineForm';
 export { Switch } from './Switch';

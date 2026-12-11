@@ -174,7 +174,8 @@ describe('client page (the workspace)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     // relationships are on each person's panel (FAT-186)
     fireEvent.click(page.getByRole('button', { name: 'Open Ann Smith' }));
-    expect(within(screen.getByRole('dialog', { name: 'Ann Smith' })).getByText('Ann Smith is the civil partner of Bob Smith')).toBeTruthy();
+    const card = within(within(screen.getByRole('dialog', { name: 'Edit: Ann Smith' })).getByRole('region', { name: 'Relationships' }));
+    expect(card.getByText('Civil partner of Bob Smith')).toBeTruthy();
   });
 
   it('stays on the client, with empty sections, when there is no case yet', async () => {

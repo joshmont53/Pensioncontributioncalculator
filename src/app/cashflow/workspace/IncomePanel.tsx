@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { isCapitalInflow, taxYearLabel, type Annuity, type DbPension, type IncomeType, type IncomeWithDetails, type Person, type Property, type StatePension } from '@calc/core/cashflow';
-import { Button, ConfirmDialog, InlineError, PageHeader, RecordGroup, RecordPanel, RecordRow, TypeTiles } from '../../kit';
+import { Button, ConfirmDialog, InlineError, PageHeader, panelSpace, RecordGroup, RecordPanel, RecordRow, TypeTiles } from '../../kit';
 import { fullName } from '../clients';
 import { IncomeForm } from '../components/IncomeForm';
 import { toRepositoryError } from '../data/errors';
@@ -125,7 +125,7 @@ export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, income
   );
 
   return (
-    <section aria-labelledby={TITLE_ID}>
+    <section aria-labelledby={TITLE_ID} className={panelSpace(open === 'new' || editing !== null)}>
       <PageHeader
         id={TITLE_ID}
         title="Income"

@@ -109,17 +109,16 @@ describe('property in the Assets section', () => {
     const fake = fakeRepository(data({ properties: [joint()] }));
     renderCashFlow(`${at}/people`, fake);
     fireEvent.click(await screen.findByRole('button', { name: 'Open Ann Smith' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Brought forward from before 2026/27' }));
-    expect(screen.getByText('Finance costs none · Capital losses none')).toBeTruthy();
-    const f = () => within(screen.getByRole('form', { name: 'Finance costs brought forward' }));
-    fireEvent.change(f().getByLabelText('Ann Smith (£)'), { target: { value: '-5' } });
-    fireEvent.click(f().getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Brought forward from before 2026/27' })).getByRole('button', { name: 'More detail ▾' }));
+    const s24 = (value: string) => fireEvent.change(screen.getByLabelText('Finance costs (Section 24) (optional)'), { target: { value } });
+    const save = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save changes' }));
+    s24('-5');
+    save();
     expect(await screen.findByText('The finance costs brought forward can’t be negative')).toBeTruthy();
-    fireEvent.change(f().getByLabelText('Ann Smith (£)'), { target: { value: '2,500' } });
-    fireEvent.click(f().getByRole('button', { name: 'Save' }));
+    s24('2,500');
+    save();
     await waitFor(() => expect(fake.db.profiles.find((p) => p.personId === ann.id)?.section24FinanceCostsBf).toBe(2_500));
     expect(fake.db.profiles.find((p) => p.personId === bob.id)?.section24FinanceCostsBf).toBe(0);
-    expect(await screen.findByText('Finance costs £2,500 · Capital losses none')).toBeTruthy();
   });
 
   it('joint tenants own equal shares: no share to enter', async () => {

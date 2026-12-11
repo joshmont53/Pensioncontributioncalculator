@@ -257,3 +257,16 @@ Sections 2 and 3 show only for a client who is not archived, has no date of deat
 - [ ] **Step 3:**
   - Run: `pnpm build`
   - Expected: OK. Commit the dist as before: `FAT-186: build`.
+
+---
+
+## Follow-up after sign-off: the person panel exactly as the FactPeople board (adviser, 2026-12-11)
+
+The adviser asked for the client's edit panel to look exactly like the mockup. Decisions:
+- **One Save** at the bottom saves everything on the person: details, then the age at death, the pension allowances and the brought-forward figures (each only if changed). Everything is checked first; nothing is saved if any check fails. This replaces the per-section Saves.
+- **Choice buttons** (pills) for sex, tax residency, protection and "ONS default / Set my own", as on the board.
+- **Sections** (Details; Life expectancy in this case; Pension allowances before {year} and Brought forward from before {year}, each folded with "More detail ▾" in its header) and the board's labels and notes.
+- **Relationships** become an inline card on the person ("Spouse of Bob Smith, since 5 May 2001", Edit; Add relationship opens an inline form with Save and Cancel; Delete in the form). The dialog and the household-wide list go.
+- **The panel doesn't cover the page:** no dimmed overlay, the list stays visible beside it (page padding), as on the board. Income gets the same panel chrome and list style (same board template).
+- **The list**: rows as on the board (sub line "Born 14 March 1981 · 45 · female · rest of the UK", "Client" on the right, grey tags), the grey case-settings note and the footer line.
+- Kept beyond the board: State Pension age (in the life expectancy hint), "Show archived", Restore. Not on the board's add form: in-case sections appear once the person is saved.

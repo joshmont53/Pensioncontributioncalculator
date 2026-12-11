@@ -36,11 +36,14 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
 const at = `/cash-flow/cases/${model.id}/scenarios/${base.id}/people`;
 const pensionsAt = `/cash-flow/cases/${model.id}/scenarios/${base.id}/pensions`;
 const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+/** Open Ann's panel and unfold her pension allowances (FAT-186: a section of her form, saved with it). */
 const openRow = async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Open Ann Smith' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Pension allowances before 2026/27' }));
+  const section = within(screen.getByRole('region', { name: 'Pension allowances before 2026/27' }));
+  fireEvent.click(section.getByRole('button', { name: 'More detail ▾' }));
 };
-const form = () => within(screen.getByRole('form', { name: 'Pension allowances, Ann Smith' }));
+const pick = (group: string, option: string) => fireEvent.click(within(screen.getByRole('group', { name: group })).getByRole('button', { name: option }));
+const save = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save changes' }));
 
 describe('the schema', () => {
   const ok = { ...ids, lsaUsed: 0, lsdbaUsed: 0, pensionProtection: 'none' as const, protectedAmount: null, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: null, smallPotsTaken: 0 };
@@ -85,16 +88,16 @@ describe('on the client in People', () => {
     const fake = fakeRepository(data());
     renderCashFlow(at, fake);
     await openRow();
-    set('Lump Sum Allowance used (£)', '25,000');
-    set('Lump Sum and Death Benefit Allowance used (£)', '100,000');
-    set('Protection', 'fp2016');
-    expect(screen.queryByLabelText('Protected amount (£)')).toBeNull();
-    fireEvent.click(form().getByRole('button', { name: 'Save allowances' }));
+    set('Lump sum allowance already used (optional)', '25,000');
+    set('Lump sum and death benefit allowance used (optional)', '100,000');
+    pick('Protection', 'FP 2016');
+    expect(screen.queryByLabelText('Protected amount')).toBeNull();
+    save();
     await waitFor(() => expect(fake.repo.profiles.setPensionAllowances).toHaveBeenCalledWith({
       ...ids, lsaUsed: 25_000, lsdbaUsed: 100_000, pensionProtection: 'fp2016', protectedAmount: null, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: null, smallPotsTaken: 0,
     }));
     expect(fake.db.profiles[0]).toMatchObject({ ageAtDeath: 90, lsaUsed: 25_000, pensionProtection: 'fp2016' });
-    expect(await screen.findByText('Fixed protection 2016, £25,000 of the LSA and £100,000 of the LSDBA used before')).toBeTruthy();
+    expect(fake.repo.profiles.setAgeAtDeath).not.toHaveBeenCalled();
   });
 
   it('records when the MPAA was triggered before the case (FAT-70)', async () => {
@@ -102,12 +105,12 @@ describe('on the client in People', () => {
     renderCashFlow(at, fake);
     await openRow();
     set('MPAA triggered on (optional)', '2015-04-05');
-    fireEvent.click(form().getByRole('button', { name: 'Save allowances' }));
+    save();
     expect(await screen.findByText('The MPAA began on 6 April 2015')).toBeTruthy();
     set('MPAA triggered on (optional)', '2022-05-01');
-    fireEvent.click(form().getByRole('button', { name: 'Save allowances' }));
+    save();
     await waitFor(() => expect(fake.db.profiles[0]).toMatchObject({ ageAtDeath: 90, mpaaTriggeredOn: '2022-05-01' }));
-    expect(await screen.findByText('Standard allowances, none used yet · MPAA triggered 1 May 2022')).toBeTruthy();
+    expect(await within(await screen.findByRole('button', { name: 'Open Ann Smith' })).findByText('MPAA triggered 1 May 2022')).toBeTruthy();
   });
 
   it('records small pots taken before the case (FAT-160)', async () => {
@@ -115,21 +118,20 @@ describe('on the client in People', () => {
     renderCashFlow(at, fake);
     await openRow();
     set('Small pots already taken', '1');
-    fireEvent.click(form().getByRole('button', { name: 'Save allowances' }));
+    save();
     await waitFor(() => expect(fake.db.profiles[0]).toMatchObject({ smallPotsTaken: 1 }));
-    expect(await screen.findByText('Standard allowances, none used yet · 1 small pot taken')).toBeTruthy();
   });
 
   it('asks individual protection for the protected amount', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(at, fake);
     await openRow();
-    set('Protection', 'ip2014');
-    fireEvent.click(form().getByRole('button', { name: 'Save allowances' }));
-    expect(await screen.findByText('Enter the protected amount')).toBeTruthy();
+    pick('Protection', 'IP 2014');
+    save();
+    expect(await screen.findByText('Enter the protected amount on the certificate')).toBeTruthy();
     expect(fake.repo.profiles.setPensionAllowances).not.toHaveBeenCalled();
-    set('Protected amount (£)', '1,400,000');
-    fireEvent.click(form().getByRole('button', { name: 'Save allowances' }));
+    set('Protected amount', '1,400,000');
+    save();
     await waitFor(() => expect(fake.repo.profiles.setPensionAllowances).toHaveBeenCalledWith(expect.objectContaining({ pensionProtection: 'ip2014', protectedAmount: 1_400_000 })));
   });
 
@@ -139,13 +141,12 @@ describe('on the client in People', () => {
     }));
     renderCashFlow(at, fake);
     await openRow();
-    expect(await screen.findByText('Enhanced protection: £640,000 and £1,800,000, none used yet')).toBeTruthy();
-    expect((screen.getByLabelText('Lump Sum Allowance (£)') as HTMLInputElement).value).toBe('640000');
-    set('Lump Sum and Death Benefit Allowance (£)', '500,000');
-    fireEvent.click(form().getByRole('button', { name: 'Save allowances' }));
+    expect((screen.getByLabelText('Protected lump sum allowance') as HTMLInputElement).value).toBe('640000');
+    set('Protected lump sum and death benefit allowance', '500,000');
+    save();
     expect(await screen.findByText('This can’t be less than the lump sum allowance')).toBeTruthy();
-    set('Lump Sum and Death Benefit Allowance (£)', '1,700,000');
-    fireEvent.click(form().getByRole('button', { name: 'Save allowances' }));
+    set('Protected lump sum and death benefit allowance', '1,700,000');
+    save();
     await waitFor(() => expect(fake.db.profiles[0]).toMatchObject({ protectedLsa: 640_000, protectedLsdba: 1_700_000 }));
   });
 

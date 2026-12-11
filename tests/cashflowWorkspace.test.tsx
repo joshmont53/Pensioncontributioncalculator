@@ -216,12 +216,15 @@ describe('section pages', () => {
   it('People shows each client’s State Pension age and age at death in this case', async () => {
     await open(`${at}/people`);
     const page = within(screen.getByRole('region', { name: 'People' }));
-    expect(page.getByText('46 · born 15 Jun 1980 · to age 90')).toBeTruthy();
+    const row = within(page.getByRole('button', { name: 'Open Ann Smith' }));
+    expect(row.getByText(/^Born 15 June 1980 · 46 · /)).toBeTruthy();
+    expect(row.getByText('Life expectancy 90 (set by adviser)')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(page.getByRole('button', { name: 'Open Ann Smith' }));
-    const box = within(within(screen.getByRole('dialog', { name: 'Ann Smith' })).getByRole('region', { name: 'Ann in Model 2026' }));
-    expect(box.getByText('68, on 15 Jun 2048')).toBeTruthy(); // born after 5 April 1978: 68 (Pensions Act 2007)
-    expect(box.getByText('90 (set by you)')).toBeTruthy();
+    const box = within(within(screen.getByRole('dialog', { name: 'Edit: Ann Smith' })).getByRole('region', { name: 'Life expectancy in this case' }));
+    expect(box.getByText(/State Pension age 68, on 15 June 2048$/)).toBeTruthy(); // born after 5 April 1978: 68 (Pensions Act 2007)
+    expect(within(box.getByRole('group', { name: 'Life expectancy' })).getByRole('button', { name: 'Set my own' }).getAttribute('aria-pressed')).toBe('true');
+    expect((box.getByLabelText('Age at death') as HTMLInputElement).value).toBe('90');
   });
 });
 

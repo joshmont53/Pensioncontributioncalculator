@@ -43,6 +43,28 @@ export function relationshipSentence(person: string, type: RelationshipType, rel
   return `${person} is the ${RELATIONSHIP_LABELS[type].toLowerCase()} of ${related}`;
 }
 
+/** What a relationship is to the other side's person, when it's recorded the other way round. */
+const SEEN_FROM_RELATED: Partial<Record<RelationshipType, string>> = {
+  spouse: 'Spouse', civil_partner: 'Civil partner', cohabiting_partner: 'Cohabiting partner', sibling: 'Sibling',
+  parent: 'Child', child: 'Parent', stepchild: 'Step-parent', grandchild: 'Grandparent',
+};
+
+/**
+ * A relationship as seen from one person, for their panel (FAT-186, board FactPeople): "Spouse of Bob Smith",
+ * "Child of Ann Smith"; where there's no word for the other way round, "Executor: Eve Smith".
+ */
+export function relationshipFromSide(r: { personId: string; relatedPersonId: string; relationshipType: RelationshipType }, me: string, nameOf: (id: string) => string): string {
+  if (r.personId === me) {
+    if (r.relationshipType === 'other') return `Connected to ${nameOf(r.relatedPersonId)}`;
+    if (r.relationshipType === 'other_relative') return `Relative of ${nameOf(r.relatedPersonId)}`;
+    return `${RELATIONSHIP_LABELS[r.relationshipType]} of ${nameOf(r.relatedPersonId)}`;
+  }
+  if (r.relationshipType === 'other') return `Connected to ${nameOf(r.personId)}`;
+  if (r.relationshipType === 'other_relative') return `Relative of ${nameOf(r.personId)}`;
+  const word = SEEN_FROM_RELATED[r.relationshipType];
+  return word ? `${word} of ${nameOf(r.personId)}` : `${RELATIONSHIP_LABELS[r.relationshipType]}: ${nameOf(r.personId)}`;
+}
+
 export const ROLE_LABELS: Record<HouseholdRole, string> = {
   client: 'Client',
   partner: 'Partner',

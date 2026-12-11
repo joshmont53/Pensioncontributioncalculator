@@ -1,16 +1,22 @@
 import type { ReactNode } from 'react';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../components/ui/sheet';
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from '../components/ui/sheet';
 import { Badge } from './Badge';
 import { Button } from './Button';
 
 /**
- * The panel for adding or editing a record on a facts page (FAT-184, board
- * FactIncome). 580px from the right; the body scrolls and the footer (Save,
- * Cancel, and Archive / Delete when editing) stays put. In edit mode
- * `typeLabel` shows the record's type, which can't change. A click outside
- * doesn't close it, so a stray click can't lose what was typed; Cancel, ×
- * and Escape do. With `formId`, Save submits that form (an InlineForm with
- * the same id); `notice` sits at the top of the body (FAT-186).
+ * Room for the record panel beside a facts page's list (FAT-186): the panel doesn't cover the page, so on a wide
+ * screen the list moves over and stays in view, as on the boards.
+ */
+// not-config: the panel's width, from the FAT-178 boards
+export const panelSpace = (open: boolean) => (open ? 'lg:pr-[580px]' : '');
+
+/**
+ * The panel for adding or editing a record on a facts page (FAT-184, board FactIncome / FactPeople). 580px from the
+ * right; the body scrolls and the footer (Save, Cancel, and Archive / Delete when editing) stays put. It doesn't
+ * dim or block the page (FAT-186): the list stays usable beside it. In edit mode `typeLabel` shows the record's type,
+ * which can't change. A click outside doesn't close it, so a stray click can't lose what was typed; Cancel, × and
+ * Escape do. With `formId`, Save submits that form (an InlineForm with the same id); `notice` sits at the top of the
+ * body.
  */
 export function RecordPanel({
   open, onOpenChange, kicker, title, typeLabel, saveLabel = 'Save', onSave, saving = false, onArchive, onDelete, formId, notice, children,
@@ -30,35 +36,44 @@ export function RecordPanel({
   children: ReactNode;
 }) {
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
       <SheetContent
         side="right"
+        showClose={false}
         // not-config: layout from the FAT-178 board
         className="w-full gap-0 border-line p-0 shadow-panel sm:max-w-[580px]"
         onInteractOutside={(e) => e.preventDefault()}
       >
-        <div className="border-b border-line px-6 pt-5 pb-4 pr-12">
-          {kicker && <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted">{kicker}</p>}
-          <SheetTitle className="text-lg font-semibold text-ink">{title}</SheetTitle>
-          <SheetDescription className="sr-only">{title}</SheetDescription>
+        <div className="flex items-start justify-between gap-3 border-b border-line px-6 pt-[18px] pb-3.5">
+          <div className="min-w-0">
+            {kicker && <p className="text-xs text-ink-muted">{kicker}</p>}
+            <SheetTitle asChild><h2 className="mt-0.5 text-lg font-semibold text-ink">{title}</h2></SheetTitle>
+            <SheetDescription className="sr-only">{title}</SheetDescription>
+          </div>
+          <SheetClose
+            aria-label="Close"
+            className="flex size-8 flex-none items-center justify-center rounded-[7px] border border-line-strong bg-surface text-lg leading-none text-ink outline-none hover:bg-surface-muted focus-visible:ring-[3px] focus-visible:ring-brand/30"
+          >
+            <span aria-hidden="true">×</span>
+          </SheetClose>
         </div>
-        <div data-panel-body className="flex-1 overflow-y-auto px-6 py-5">
-          {notice && <div className="mb-5">{notice}</div>}
+        <div data-panel-body className="flex-1 overflow-y-auto px-6 pt-4 pb-6">
+          {notice && <div className="mb-4">{notice}</div>}
           {typeLabel && (
-            <p className="mb-5 flex flex-wrap items-center gap-2">
+            <p className="mb-3.5 flex flex-wrap items-center gap-2">
               <Badge tone="brand">{typeLabel}</Badge>
-              <span className="text-[13px] text-ink-muted">The type can’t change once saved.</span>
+              <span className="text-xs text-ink-muted">The type can’t change once saved.</span>
             </p>
           )}
           {children}
         </div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-line px-6 py-4">
+        <div className="flex flex-wrap items-center gap-2 border-t border-line px-6 py-3">
           <Button type={formId ? 'submit' : 'button'} form={formId} onClick={formId ? undefined : onSave} disabled={saving}>{saving ? 'Saving…' : saveLabel}</Button>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>Cancel</Button>
           {(onArchive || onDelete) && (
             <span className="ml-auto flex gap-2">
-              {onArchive && <Button variant="ghost" onClick={onArchive}>Archive</Button>}
-              {onDelete && <Button variant="ghost" className="text-danger" onClick={onDelete}>Delete</Button>}
+              {onArchive && <Button variant="secondary" size="sm" onClick={onArchive}>Archive</Button>}
+              {onDelete && <Button variant="secondary" size="sm" className="border-danger-line text-danger" onClick={onDelete}>Delete</Button>}
             </span>
           )}
         </div>

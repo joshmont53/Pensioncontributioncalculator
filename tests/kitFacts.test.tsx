@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { InlineForm, MoreDetail, PageHeader, RecordGroup, RecordPanel, RecordRow, ScenarioTabs, StepPage, TypeTiles, ViewSwitch } from '../src/app/kit';
+import { ChoicePills, Field, InlineForm, MoneyInput, MoreDetail, PageHeader, PanelSection, RecordGroup, RecordPanel, RecordRow, ScenarioTabs, StepPage, TypeTiles, ViewSwitch } from '../src/app/kit';
 import { MemoryRouter } from 'react-router';
 
 // FAT-184: the shared pieces of the restyled facts pages.
@@ -286,5 +286,54 @@ describe('panel forms (FAT-186)', () => {
   it('PageHeader puts the id on the heading', () => {
     render(<PageHeader id="people-title" title="People" />);
     expect(screen.getByRole('heading', { level: 1 }).id).toBe('people-title');
+  });
+});
+
+describe('the person panel as on the board (FAT-186 follow-up)', () => {
+  it('ChoicePills is a named group of pressed buttons, none pressed when nothing is chosen', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<ChoicePills label="Sex" options={[{ value: 'female', label: 'Female' }, { value: 'male', label: 'Male' }]} value={null} onChange={onChange} />);
+    const group = within(screen.getByRole('group', { name: 'Sex' }));
+    expect(group.getAllByRole('button').map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+    fireEvent.click(group.getByRole('button', { name: 'Male' }));
+    expect(onChange).toHaveBeenCalledWith('male');
+    rerender(<ChoicePills label="Sex" options={[{ value: 'female', label: 'Female' }, { value: 'male', label: 'Male' }]} value="male" onChange={onChange} />);
+    expect(screen.getByRole('button', { name: 'Male' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('PanelSection: a titled section; with more, folded behind "More detail" in its header, kept mounted', () => {
+    render(<PanelSection title="Brought forward" note="Per person." more><input aria-label="Capital losses" defaultValue="5" /></PanelSection>);
+    expect(screen.getByRole('heading', { level: 3, name: 'Brought forward' })).toBeTruthy();
+    expect(screen.getByText('Per person.')).toBeTruthy();
+    const toggle = screen.getByRole('button', { name: 'More detail ▾' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByLabelText('Capital losses').closest('[hidden]')).not.toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Hide ▴' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByLabelText('Capital losses').closest('[hidden]')).toBeNull();
+  });
+
+  it('PanelSection opens itself when told to (e.g. an error inside)', () => {
+    render(<PanelSection title="Allowances" more forceOpen><input aria-label="LSA" /></PanelSection>);
+    expect(screen.getByLabelText('LSA').closest('[hidden]')).toBeNull();
+  });
+
+  it('MoneyInput shows £ before the box', () => {
+    render(<MoneyInput id="m" aria-label="Amount" value="5" onChange={vi.fn()} />);
+    expect(screen.getByLabelText('Amount').parentElement?.textContent).toContain('£');
+  });
+
+  it('Field marks an optional field in the label', () => {
+    render(<Field id="l" label="Last name" optional><input id="l" /></Field>);
+    expect(screen.getByLabelText('Last name (optional)')).toBeTruthy();
+  });
+
+  it("RecordPanel doesn't cover the page: what's beside it stays usable, and × closes it", () => {
+    const onOpenChange = vi.fn();
+    render(<><button type="button">On the page</button><RecordPanel open onOpenChange={onOpenChange} kicker="People · Person" title="Edit: Ann Smith" onSave={vi.fn()}><input aria-label="First name" /></RecordPanel></>);
+    expect(screen.getByRole('button', { name: 'On the page' })).toBeTruthy(); // not hidden from assistive tech
+    expect(screen.getByRole('heading', { level: 2, name: 'Edit: Ann Smith' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

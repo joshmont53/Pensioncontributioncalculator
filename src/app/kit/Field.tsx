@@ -22,13 +22,26 @@ export function NativeSelect({ className, ...props }: ComponentProps<'select'>) 
 export { Label };
 
 /** Label, control, optional hint and error, wired up for screen readers. */
-export function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: ReactNode; children: ReactNode }) {
+export function Field({ id, label, error, hint, optional = false, children }: { id: string; label: string; error?: string; hint?: ReactNode; optional?: boolean; children: ReactNode }) {
   return (
     <div className="space-y-2">
-      <Label htmlFor={id} className="text-ink">{label}</Label>
+      <Label htmlFor={id} className="text-ink">{label}{optional && <span className="font-normal text-ink-muted"> (optional)</span>}</Label>
       {children}
       {hint && !error && <p className="text-xs text-ink-muted">{hint}</p>}
       {error && <p id={`${id}-error`} className="text-sm text-danger">{error}</p>}
     </div>
   );
 }
+
+/** A £ amount box, the £ shown inside before the figure (the facts boards, FAT-186). */
+export const MoneyInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function MoneyInput({ className, ...props }, ref) {
+  return (
+    <div className={cn(
+      'flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand/20',
+      'has-[input[aria-invalid=true]]:border-danger', className,
+    )}>
+      <span aria-hidden="true" className="text-sm text-ink-muted">£</span>
+      <input ref={ref} inputMode="decimal" className="h-full min-w-0 flex-1 bg-transparent text-sm text-ink tabular-nums outline-none" {...props} />
+    </div>
+  );
+});

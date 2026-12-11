@@ -200,6 +200,9 @@
   --surface-sunken: #f3f4f6; /* segmented control track */
   --line: #e5e7eb;
   --line-soft: #f0f1f3;     /* row dividers */
+  --line-strong: #d1d5db;   /* control borders on the facts boards (FAT-186) */
+  --row-selected: #f3f6f4;  /* the record open in the panel */
+  --row-selected-line: #cfe0d6;
 
   /* Brand */
   --brand: #1d4e3a;
@@ -244,6 +247,9 @@
   --color-surface-sunken: var(--surface-sunken);
   --color-line: var(--line);
   --color-line-soft: var(--line-soft);
+  --color-line-strong: var(--line-strong);
+  --color-row-selected: var(--row-selected);
+  --color-row-selected-line: var(--row-selected-line);
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
   --color-brand-soft: var(--brand-soft);
