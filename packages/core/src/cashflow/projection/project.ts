@@ -30,8 +30,8 @@
 //                source contributions and Gift Aid extend the basic and higher
 //                rate limits and come off adjusted net income; a Gift Aid
 //                charge makes the tax up to what the charities claim (FAT-83)
-//   6. surplus   net income less outgoings (Gift Aid donations (FAT-83); the
-//                rest from Phase 4), less interest
+//   6. surplus   net income less outgoings (Gift Aid donations (FAT-83) and
+//                spending (FAT-100); debts and premiums later in Phase 4), less interest
 //                left in cash accounts, less the client's own pension
 //                contributions (net pay, relief at source), goes into the
 //                person's cash reserve; a shortfall comes out of it, and what
@@ -108,6 +108,8 @@ import { settingFlag, settingNumber, settingNumberOrNull } from '../tax/settings
 import { tradingProfit } from '../tax/tradingAllowance.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 import { buildTimeline, type Timeline } from '../timeline.js';
+import type { Outgoing } from '../schemas/outgoings.js';
+import { spendingSchedule, type SpendingChangeFacts, type SpendingItemYear } from '../spending/spending.js';
 import type { AssetYear, AuditLine, CapitalInflowYear, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
 
 export type ProjectPerson = Pick<Person, 'id' | 'firstName' | 'lastName' | 'dateOfBirth' | 'sex' | 'taxResidency' | 'isClient' | 'dateOfDeath' | 'archivedAt'>;
@@ -154,6 +156,8 @@ export interface CaseFacts {
   contributions?: readonly GiftAidFacts[];
   /** Student loans (FAT-86); none if left out. */
   studentLoans?: readonly StudentLoanFacts[];
+  /** Spending (FAT-100); none if left out. What a scenario changes is a scenario event. */
+  outgoings?: readonly Outgoing[];
 }
 
 /**
@@ -1612,6 +1616,52 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     return !p.person.dateOfBirth || p.person.dateOfBirth <= `${year + 1}-04-05`; // born by the end of the tax year
   };
 
+  // spending (FAT-100): each item's cost in each year, after this scenario's changes, and who pays it
+  const spendingByYear = new Map<number, SpendingItemYear[]>();
+  if ((facts.outgoings ?? []).length > 0 && clients.length > 0) {
+    const changes: SpendingChangeFacts[] = [];
+    for (const e of scenario.events ?? []) {
+      if (e.eventType !== 'spending_change' || !e.outgoingId) continue;
+      const r = eventParams(e);
+      if (!r.ok || r.eventType !== 'spending_change') { warnings.push(`A change to spending isn’t used: ${r.ok ? 'it isn’t a spending change' : r.reason}.`); continue; }
+      changes.push({ eventId: e.id, outgoingId: e.outgoingId, change: r.params.change, amount: r.params.amount, taxYear: e.triggerValue ?? null });
+    }
+    const ageIn = new Map(timeline.years.map((t) => [t.taxYear, t.ages]));
+    const EARNINGS: readonly IncomeType[] = ['employment', 'self_employment', 'partnership'];
+    const retired = new Map<string, number>();
+    for (const p of clients) {
+      const earnings = p.incomes.filter((i) => EARNINGS.includes(i.incomeType));
+      if (earnings.length === 0) retired.set(p.person.id, base);
+      else if (earnings.every((i) => i.endTaxYear != null)) retired.set(p.person.id, Math.max(base, ...earnings.map((i) => i.endTaxYear! + 1)));
+      else {
+        const spaYear = p.spa?.date ? taxYearOf(p.spa.date) : base;
+        retired.set(p.person.id, Math.max(base, spaYear));
+        if ((facts.outgoings ?? []).some((o) => o.startKind === 'retirement' || o.steps.some((st) => st.fromKind === 'retirement'))) {
+          warnings.push(`${fullName(p.person)}’s earnings have no end year, so spending “at retirement” is taken from their State Pension age, ${taxYearLabel(Math.max(base, spaYear))}.`);
+        }
+      }
+    }
+    const ctx = {
+      base, rates, clientIds: clients.map((p) => p.person.id),
+      ageOf: (id: string, y: number) => ageIn.get(y)?.[id] ?? null,
+      finalYear: (id: string) => timeline.finalYear[id] ?? null,
+      retirementYear: (id: string) => retired.get(id) ?? base,
+      alive: (id: string, y: number) => { const p = clients.find((x) => x.person.id === id); return !!p && isAlive(p, y); },
+    };
+    const allYears = timeline.years.map((t) => t.taxYear);
+    for (const o of facts.outgoings ?? []) {
+      if (o.startKind === 'age' || o.endKind === 'age') {
+        const who = (o.startKind === 'age' ? o.startAgePersonId : o.endAgePersonId) ?? o.personId ?? ctx.clientIds[0];
+        if (who && ctx.ageOf(who, base) == null) warnings.push(`“${o.description}” starts or ends at an age, but ${byPerson.get(who) ?? 'the person'} has no date of birth, so the age is left out.`);
+      }
+      for (const [y, item] of spendingSchedule(o, changes, allYears, ctx)) {
+        const list = spendingByYear.get(y) ?? [];
+        list.push(item);
+        spendingByYear.set(y, list);
+      }
+    }
+  }
+
   const years: ProjectionYear[] = timeline.years.map((ty) => {
     const year = ty.taxYear;
     const cfg = resolved.years[year - base];
@@ -2788,13 +2838,24 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     // surplus or shortfall, into or out of each living client's cash reserve
     let unfundedShortfall = 0;
     const assets: AssetYear[] = [];
+    // spending this year (FAT-100), and each client's part of it
+    const spendingItems = spendingByYear.get(year) ?? [];
+    const spendingOf = (personId: string) => spendingItems.reduce((t, it) => t + it.paidBy.filter((x) => x.personId === personId).reduce((u, x) => u + x.amount, 0), 0);
+    for (const it of spendingItems) {
+      lines.push({
+        id: `${year}:outgoing:spending:${it.outgoingId}`, category: 'outgoing', ...(it.paidBy.length === 1 ? { personId: it.paidBy[0].personId } : {}),
+        amount: it.amount, label: it.description, explanation: it.explanation,
+      });
+    }
     for (const p of clients) {
       if (!isAlive(p, year)) continue;
       const py = people.find((x) => x.personId === p.person.id)!;
       const assetId = cashReserveId(p.person.id);
       const opening = reserves.get(assetId) ?? 0;
-      // Gift Aid donations (FAT-83); other spending arrives in Phase 4
-      const outgoings = giftAidByPerson.get(p.person.id)?.paid ?? 0;
+      // Gift Aid donations (FAT-83) and spending (FAT-100)
+      const giftAidPaid = giftAidByPerson.get(p.person.id)?.paid ?? 0;
+      const spent = spendingOf(p.person.id);
+      const outgoings = giftAidPaid + spent;
       // savings interest is income, but stays in the cash accounts; so does reinvested investment income (FAT-89)
       const interest = savingsIncome.get(p.person.id);
       const interestKept = interest ? interest.taxable + interest.taxFree : 0;
@@ -2823,7 +2884,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: proceeds, transfersOut: 0, closing: opening + proceeds + contributions - withdrawals });
       if (proceeds > 0) lines.push({ id: `${year}:asset:${assetId}:sale-proceeds`, category: 'asset', personId: p.person.id, assetId, amount: proceeds, label: 'Sale proceeds', explanation: 'From the sales of investments and property, and bond withdrawals, at the start of the year (see each one).' });
       const keptText = [interestKept > 0 ? `${formatMoney(interestKept)} of interest left in cash accounts` : '', incomeKept > 0 ? `${formatMoney(incomeKept)} of investment income reinvested` : ''].filter(Boolean).join(' and ');
-      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${inflow > 0 ? `, with ${formatMoney(inflow)} of gifts, inheritances and payouts received,` : ''}${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${outgoings > 0 ? ` and after ${formatMoney(outgoings)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''}${lisaPaid > 0 ? ` and after ${formatMoney(lisaPaid)} paid into Lifetime ISAs,` : ''}${lisaCharge > 0 ? ` and after the ${formatMoney(lisaCharge)} Lifetime ISA withdrawal charge,` : ''}${subscribed > 0 ? ` and after ${formatMoney(subscribed)} of VCT, EIS and SEIS subscriptions,` : ''}${fees > 0 ? ` and after ${formatMoney(fees)} of adviser fees,` : ''} saved in the cash reserve.` });
+      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${inflow > 0 ? `, with ${formatMoney(inflow)} of gifts, inheritances and payouts received,` : ''}${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${spent > 0 ? ` and after ${formatMoney(spent)} of spending,` : ''}${giftAidPaid > 0 ? ` and after ${formatMoney(giftAidPaid)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''}${lisaPaid > 0 ? ` and after ${formatMoney(lisaPaid)} paid into Lifetime ISAs,` : ''}${lisaCharge > 0 ? ` and after the ${formatMoney(lisaCharge)} Lifetime ISA withdrawal charge,` : ''}${subscribed > 0 ? ` and after ${formatMoney(subscribed)} of VCT, EIS and SEIS subscriptions,` : ''}${fees > 0 ? ` and after ${formatMoney(fees)} of adviser fees,` : ''} saved in the cash reserve.` });
       if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
       if (fees > 0) lines.push({ id: `${year}:outgoing:${p.person.id}:adviser-fees`, category: 'outgoing', personId: p.person.id, amount: fees, label: 'Adviser fees', explanation: 'Initial adviser fees on this year’s transfers, paid from cash rather than from the money moved.' });
     }
@@ -3102,7 +3163,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         capitalGainsTax: sum(people, (p) => p.capitalGainsTax ?? 0),
         lisaWithdrawalCharge: sum(people, (p) => p.lisaWithdrawalCharge ?? 0),
         ventureSubscriptions: sum(people, (p) => (p.ventureSubscriptions ?? []).reduce((t, x) => t + x.amount, 0)),
-        outgoings: sum([...giftAidByPerson.values()], (g) => g.paid) + sum(allFees, (x) => x.fromCash),
+        outgoings: sum([...giftAidByPerson.values()], (g) => g.paid) + sum(allFees, (x) => x.fromCash) + sum(spendingItems, (it) => it.amount),
+        spending: sum(spendingItems, (it) => it.amount),
+        ...(spendingItems.length > 0 ? { spendingItems: spendingItems.map(({ outgoingId, description, category, isEssential, kind, amount }) => ({ outgoingId, description, category, isEssential, kind, amount })) } : {}),
         // exit charges, and Lifetime ISA charges taken from investment transfers (FAT-174)
         transferCharges: sum(allFees, (x) => x.exitCharge) + invMoves.lisaCharges,
         adviserFees: sum(allFees, (x) => x.fromTransfer),

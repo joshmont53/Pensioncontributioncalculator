@@ -13,7 +13,7 @@ import {
   CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioUpdateSchema,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientOpen, type ViewMode, type ViewPreference, ViewKeySchema, ViewModeSchema, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
-  type Relationship, type RelationshipCreate, type RelationshipUpdate, type Scenario,
+  type Relationship, type RelationshipCreate, type RelationshipUpdate, type Scenario, type Outgoing, type OutgoingSave, OutgoingSaveSchema, outgoingFromRows,
   type ScenarioCreate, type ScenarioDuplicate, type ScenarioUpdate,
   IncomeSaveSchema, type IncomeSave, type IncomeWithDetails,
   StatePensionSaveSchema, type StatePension, type StatePensionSave,
@@ -130,7 +130,7 @@ export function makeScenarioEvent(s: Pick<Scenario, 'id' | 'caseId'>, over: Part
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: s.caseId, scenarioId: s.id, personId: null, statePensionId: null, dbPensionId: null, dcPensionId: null, investmentId: null, propertyId: null, bondId: null,
-    assetId: null, targetAssetId: null,
+    assetId: null, targetAssetId: null, outgoingId: null,
     triggerKind: null, triggerValue: null, sortOrder: 0, createdAt: t, updatedAt: t, ...over,
   };
 }
@@ -303,6 +303,18 @@ export function makeStudentLoan(c: { id: string; clientId: string }, over: Parti
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, balance: 30_000, balanceAsAt: '2026-04-05', firstRepaymentTaxYear: 2020,
     firstLoanBeforeCutoff: false, createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+/** An item of spending (FAT-100): joint, £12,000 a year of living costs from now, rising with CPI, unless changed. */
+export function makeOutgoing(c: { id: string; clientId: string }, over: Partial<Outgoing> = {}): Outgoing {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, kind: 'regular', description: 'Household bills', category: 'living_costs', isEssential: true,
+    personId: null, amount: 12_000, frequency: 'annual', everyYears: null,
+    startKind: 'now', startTaxYear: null, startAge: null, startAgePersonId: null,
+    endKind: 'never', endTaxYear: null, endAge: null, endAgePersonId: null,
+    escalationType: 'cpi', escalationRate: null, survivorShare: null, gift: null, steps: [], createdAt: t, updatedAt: t, ...over,
   };
 }
 

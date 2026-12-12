@@ -25,6 +25,10 @@ import { id, timestamp } from './common.js';
 // FAT-173 adds transfers: each names its source plan (assetId) and receiving
 // plan (targetAssetId), an existing plan or one the scenario creates, and is in
 // a tax year (triggerKind 'tax_year'). The base scenario can have them too.
+//
+// FAT-100 adds spending changes: each names an item of spending (outgoingId) and changes it in this scenario: a
+// different amount, a later start or an earlier stop from a tax year (triggerKind 'tax_year'), or leaves it out
+// (no trigger). The base scenario can have them too.
 
 export const PENSION_CHOICE_TYPES = ['defer_state_pension', 'take_db_pension'] as const;
 export const DC_WITHDRAWAL_TYPES = ['dc_drawdown', 'dc_ufpls', 'dc_tfc_only', 'dc_small_pot'] as const;
@@ -38,7 +42,9 @@ export const TRANSFER_TYPES = ['transfer'] as const;
 /** How a GIA moves to another GIA (FAT-174): as it is (not a disposal), or sold and the cash moved. */
 export const TRANSFER_METHODS = ['in_specie', 'cash', 'surrender', 'assign_to_spouse'] as const;
 export type TransferMethod = (typeof TRANSFER_METHODS)[number];
-export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES, ...TRANSFER_TYPES] as const;
+/** Change an item of spending in this scenario (FAT-100). */
+export const SPENDING_CHANGE_TYPES = ['spending_change'] as const;
+export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES, ...TRANSFER_TYPES, ...SPENDING_CHANGE_TYPES] as const;
 export type PensionChoiceType = (typeof PENSION_CHOICE_TYPES)[number];
 export type DcWithdrawalType = (typeof DC_WITHDRAWAL_TYPES)[number];
 export const EVENT_TRIGGER_KINDS = ['age', 'tax_year'] as const;
@@ -333,6 +339,25 @@ export const TransferParamsSchema = z
   });
 export type TransferParams = z.infer<typeof TransferParamsSchema>;
 
+/** What a scenario changes about an item of spending (board AddSpending, "Different in a scenario"). */
+export const SPENDING_CHANGES = ['amount', 'later_start', 'earlier_stop', 'left_out'] as const;
+export type SpendingChange = (typeof SPENDING_CHANGES)[number];
+export const SPENDING_CHANGE_LABELS: Record<SpendingChange, string> = {
+  amount: 'A different amount', later_start: 'Starts later', earlier_stop: 'Stops earlier', left_out: 'Left out',
+};
+
+/** A different amount (in the case's base-year money, from the tax year in the trigger), a later start, an earlier stop, or left out. */
+export const SpendingChangeParamsSchema = z
+  .strictObject({
+    change: z.enum(SPENDING_CHANGES, { error: 'Choose what’s different' }),
+    amount: z.number({ error: 'Enter the amount' }).min(0, 'The amount can’t be negative').max(MAX_MONEY, 'The amount is too large').nullable().default(null),
+  })
+  .superRefine((v, ctx) => {
+    if (v.change === 'amount' && v.amount == null) ctx.addIssue({ code: 'custom', path: ['amount'], message: 'Enter the amount' });
+    if (v.change !== 'amount' && v.amount != null) ctx.addIssue({ code: 'custom', path: ['amount'], message: 'Only a different amount has an amount' });
+  });
+export type SpendingChangeParams = z.infer<typeof SpendingChangeParamsSchema>;
+
 export const ScenarioEventSchema = z.object({
   id,
   ownerId: id,
@@ -352,6 +377,8 @@ export const ScenarioEventSchema = z.object({
   /** A transfer's source plan and receiving plan (FAT-173). */
   assetId: id.nullable(),
   targetAssetId: id.nullable(),
+  /** The item of spending a change is to (FAT-100); absent on rows read before the column existed. */
+  outgoingId: id.nullable().default(null),
   triggerKind: z.enum(EVENT_TRIGGER_KINDS).nullable(),
   triggerValue: z.number().int().nullable(),
   /** Checked per event type by the schemas above (see eventParams). */
@@ -383,6 +410,12 @@ const notIntoItself = (v: { assetId: string; targetAssetId: string }, ctx: z.Ref
   if (v.assetId === v.targetAssetId) ctx.addIssue({ code: 'custom', path: ['targetAssetId'], message: 'A plan can’t be transferred into itself' });
 };
 
+const spendingChange = { ...base, outgoingId: id, triggerKind: z.literal('tax_year').nullable().default(null), triggerValue: saleYear('tax year').nullable().default(null) };
+const yearUnlessLeftOut = (v: { triggerKind: 'tax_year' | null; triggerValue: number | null; params: { change: SpendingChange } }, ctx: z.RefinementCtx) => {
+  if (v.params.change === 'left_out' && (v.triggerKind != null || v.triggerValue != null)) ctx.addIssue({ code: 'custom', path: ['triggerValue'], message: 'Left out has no tax year' });
+  if (v.params.change !== 'left_out' && (v.triggerKind !== 'tax_year' || v.triggerValue == null)) ctx.addIssue({ code: 'custom', path: ['triggerValue'], message: 'Choose the tax year' });
+};
+
 /** Create or replace a scenario's pension choice, DC withdrawal plan, investment sale, property sale or bond withdrawal (every field is saved). */
 export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...base, eventType: z.literal('defer_state_pension'), statePensionId: id, params: DeferStatePensionParamsSchema }),
@@ -396,6 +429,7 @@ export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...bondWithdrawal, eventType: z.literal('bond_withdrawal'), params: BondWithdrawalParamsSchema }).superRefine(lastAfterFirst),
   z.object({ ...sale, eventType: z.literal('investment_subscription'), params: InvestmentSubscriptionParamsSchema }).superRefine(lastAfterFirst),
   z.object({ ...transfer, eventType: z.literal('transfer'), params: TransferParamsSchema }).superRefine(notIntoItself),
+  z.object({ ...spendingChange, eventType: z.literal('spending_change'), params: SpendingChangeParamsSchema }).superRefine(yearUnlessLeftOut),
 ]);
 export type ScenarioEventSave = z.input<typeof ScenarioEventSaveSchema>;
 
@@ -411,7 +445,8 @@ export type EventParams =
   | { ok: true; eventType: 'property_sale'; params: PropertySaleParams }
   | { ok: true; eventType: 'bond_withdrawal'; params: BondWithdrawalParams }
   | { ok: true; eventType: 'investment_subscription'; params: InvestmentSubscriptionParams }
-  | { ok: true; eventType: 'transfer'; params: TransferParams };
+  | { ok: true; eventType: 'transfer'; params: TransferParams }
+  | { ok: true; eventType: 'spending_change'; params: SpendingChangeParams };
 
 const PARAMS_SCHEMAS = {
   defer_state_pension: DeferStatePensionParamsSchema,
@@ -425,6 +460,7 @@ const PARAMS_SCHEMAS = {
   bond_withdrawal: BondWithdrawalParamsSchema,
   investment_subscription: InvestmentSubscriptionParamsSchema,
   transfer: TransferParamsSchema,
+  spending_change: SpendingChangeParamsSchema,
 } as const satisfies Record<ScenarioEventType, z.ZodType>;
 
 /** A stored event's params, checked for its type; null (with the reason) if they don't fit. */
@@ -441,3 +477,4 @@ export const isInvestmentSale = (t: ScenarioEventType): t is (typeof INVESTMENT_
 export const isPropertySale = (t: ScenarioEventType): t is (typeof PROPERTY_SALE_TYPES)[number] => (PROPERTY_SALE_TYPES as readonly string[]).includes(t);
 export const isTransfer = (t: ScenarioEventType): t is (typeof TRANSFER_TYPES)[number] => (TRANSFER_TYPES as readonly string[]).includes(t);
 export const isBondWithdrawal = (t: ScenarioEventType): t is (typeof BOND_WITHDRAWAL_TYPES)[number] => (BOND_WITHDRAWAL_TYPES as readonly string[]).includes(t);
+export const isSpendingChange = (t: ScenarioEventType): t is (typeof SPENDING_CHANGE_TYPES)[number] => (SPENDING_CHANGE_TYPES as readonly string[]).includes(t);

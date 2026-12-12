@@ -1,6 +1,7 @@
 import type { BondTransferYear } from '../transfers/bondTransfers.js';
 import type { InvestmentTransferYear } from '../transfers/investmentTransfers.js';
 import type { StudentLoanBalanceYear } from '../studentLoans/balance.js';
+import type { OutgoingCategory, OutgoingKind } from '../schemas/outgoings.js';
 import type { VentureReliefYear, VentureScheme } from '../investments/ventureCapital.js';
 import type { MpaaStatus } from '../dcPension/mpaa.js';
 import type { DcTransferYear } from '../transfers/pensionTransfers.js';
@@ -381,6 +382,10 @@ export interface HouseholdYear {
   adviserFees: number;
   /** Adviser fees on this year's transfers paid from the cash reserves (FAT-173); part of `outgoings`. */
   adviserFeesFromCash: number;
+  /** Spending this year (FAT-100); part of `outgoings`. */
+  spending: number;
+  /** Each item of spending this year (FAT-100), for the categories. */
+  spendingItems?: { outgoingId: string; description: string; category: OutgoingCategory; isEssential: boolean; kind: OutgoingKind; amount: number }[];
   /** Σ asset contributions. */
   assetContributions: number;
   /** Money into assets from outside the household (FAT-82): employer pension contributions (salary sacrifice included), the provider's relief at source top-up and the Lifetime ISA bonus (FAT-97). */
