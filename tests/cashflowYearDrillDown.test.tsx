@@ -152,6 +152,34 @@ describe('the drill-down screen', () => {
     expect(card('At a glance').getAllByRole('listitem').map((l) => l.textContent)).toContain('Ann: Employee National Insurance is worked out on the year’s earnings as a whole. Payroll works it out each pay period, so a year with uneven pay (a large bonus month, or a job starting part-way through the year) can come out differently.');
   });
 
+  it('At a glance keeps to the height of money in against money out, with Show all to open it', async () => {
+    // jsdom has no layout: say the list is taller than its box
+    const sh = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+    const ch = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(150);
+    try {
+      await open();
+      const glance = card('At a glance');
+      const count = glance.getAllByRole('listitem').length;
+      const show = glance.getByRole('button', { name: `Show all ${count} ▾` });
+      expect(show.getAttribute('aria-expanded')).toBe('false');
+      expect(document.getElementById('at-a-glance-list')!.className).toContain('md:absolute');
+      fireEvent.click(show);
+      const less = glance.getByRole('button', { name: 'Show less ▴' });
+      expect(less.getAttribute('aria-expanded')).toBe('true');
+      expect(document.getElementById('at-a-glance-list')!.className).not.toContain('md:absolute');
+      fireEvent.click(less);
+      expect(glance.getByRole('button', { name: `Show all ${count} ▾` })).toBeTruthy();
+    } finally {
+      sh.mockRestore();
+      ch.mockRestore();
+    }
+  });
+
+  it('At a glance has no Show all when everything fits', async () => {
+    await open();
+    expect(card('At a glance').queryByRole('button', { name: /^Show all/ })).toBeNull();
+  });
+
   it('Income detail: the sources table, every amount an audit line', async () => {
     await open();
     fireEvent.click(screen.getByRole('tab', { name: /Income detail/ }));

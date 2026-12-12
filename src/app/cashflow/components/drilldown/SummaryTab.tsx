@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import type { ProjectionYear } from '@calc/core/cashflow';
 import { outflowCategories, outflowNote, yearCash } from '../../drilldown';
@@ -29,7 +29,7 @@ export function SummaryTab({ ctx }: { ctx: DrillContext }) {
   return (
     <div role="tabpanel" aria-label="Summary" className="grid gap-4 md:grid-cols-3">
       <Card title="Money in against money out" className="md:col-span-2"><MoneyFlows year={year} money={money} /></Card>
-      <Card title="At a glance"><AtAGlance year={year} name={ctx.name} money={money} /></Card>
+      <AtAGlance year={year} name={ctx.name} money={money} />
       <Card title={shortfall ? 'Shortfall and how it was funded' : 'Surplus and where it went'}><ShortfallOrSurplus ctx={ctx} /></Card>
       <Card title="Outflows by category"><Outflows year={year} money={money} /></Card>
       <Card title="Balance sheet"><BalanceSheetRows year={year} money={money} /></Card>
@@ -71,22 +71,59 @@ function MoneyFlows({ year, money }: { year: ProjectionYear; money: (v: number) 
   );
 }
 
+/**
+ * The year's events and notes. Beside "Money in against money out" the card is that card's height, not its own: the
+ * list is clipped with a fade and "Show all" opens it to full length. Stacked (below md) it's always full length.
+ */
 function AtAGlance({ year, name, money }: { year: ProjectionYear; name: (id: string) => string; money: (v: number) => string }) {
   const items = year.lines.filter((l) => l.category === 'event' || l.category === 'note');
-  if (items.length === 0) return <p className="py-1 text-[13px]" style={{ color: TX.hint }}>Nothing to note this year.</p>;
+  const [open, setOpen] = useState(false);
+  const [clipped, setClipped] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el || open) return;
+    const check = () => setClipped(el.scrollHeight > el.clientHeight + 1);
+    check();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [open, items.length]);
+  const fold = items.length > 0 && (open || clipped);
   return (
-    <ul>
-      {items.map((l) => (
-        <li key={l.id} className="mb-[9px] flex items-start gap-2 text-[13px] leading-[1.45]" style={{ color: TX.pri }}>
-          <Info className="mt-[3px] size-3.5 shrink-0 text-[#185FA5]" aria-hidden />
-          <span>
-            {l.category === 'note' && l.personId ? `${name(l.personId)}: ` : ''}
-            {l.category === 'note' && l.label !== 'Note' ? `${l.label}${l.amount !== 0 ? ` ${money(l.amount)}` : ''}. ` : ''}
-            {l.explanation ?? l.label}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <Card title="At a glance" className="flex flex-col">
+      {items.length === 0
+        ? <p className="py-1 text-[13px]" style={{ color: TX.hint }}>Nothing to note this year.</p>
+        : (
+          // the box fills what's left of the row; its list is out of flow from md up, so it doesn't make the row taller
+          <div className={`relative ${open ? '' : 'md:min-h-[96px] md:flex-1'}`}>
+            <div ref={listRef} id="at-a-glance-list" className={open ? '' : 'md:absolute md:inset-0 md:overflow-hidden'}>
+              <ul>
+                {items.map((l) => (
+                  <li key={l.id} className="mb-[9px] flex items-start gap-2 text-[13px] leading-[1.45]" style={{ color: TX.pri }}>
+                    <Info className="mt-[3px] size-3.5 shrink-0 text-[#185FA5]" aria-hidden />
+                    <span>
+                      {l.category === 'note' && l.personId ? `${name(l.personId)}: ` : ''}
+                      {l.category === 'note' && l.label !== 'Note' ? `${l.label}${l.amount !== 0 ? ` ${money(l.amount)}` : ''}. ` : ''}
+                      {l.explanation ?? l.label}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {!open && clipped && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-10 bg-gradient-to-t from-white md:block" />}
+          </div>
+        )}
+      {fold && (
+        <button
+          type="button" aria-expanded={open} aria-controls="at-a-glance-list" onClick={() => setOpen((o) => !o)}
+          className="mt-2 hidden self-start text-[13px] font-medium md:block" style={{ color: NET_BLUE }}
+        >
+          {open ? 'Show less ▴' : `Show all ${items.length} ▾`}
+        </button>
+      )}
+    </Card>
   );
 }
 
