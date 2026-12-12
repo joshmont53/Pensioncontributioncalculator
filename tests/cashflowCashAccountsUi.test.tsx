@@ -6,6 +6,9 @@ import { cashAccountSummary } from '../src/app/cashflow/cashAccounts';
 import { incomeSourceRows, taxBandPicture, yearCash } from '../src/app/cashflow/drilldown';
 import { fakeRepository, makeCase, makeCashAccount, makeClient, makeIncome, makePerson, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { dialog, openAsset, pick, pills, pressed, renderAssetForm, saveChanges, set } from './cashflow/assetPanel';
+import { CashAccountForm } from '../src/app/cashflow/components/CashAccountForm';
+import { findSurplusCard, taxWorking } from './cashflow/drillDown';
 
 // FAT-73: cash accounts in the Assets section, and their interest in the year drill-down.
 
@@ -32,9 +35,7 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
   clients: [{ ...household }], people: [{ ...ann }, { ...bob }], cases: [{ ...model }], scenarios: [{ ...base }], profiles, ...over,
 });
 const at = `/cash-flow/cases/${model.id}/scenarios/${base.id}`;
-const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const form = () => screen.getByRole('form');
-const addAccount = async () => fireEvent.click(within(await screen.findByRole('region', { name: 'Assets' })).getByRole('button', { name: 'Add cash account' }));
+const asset = { caseId: model.id, clientId: household.id, valuationDate: '2026-06-01', people: [ann, bob], label: 'Add cash account' };
 
 describe('helpers', () => {
   it('summarise an account', () => {
@@ -49,77 +50,78 @@ describe('helpers', () => {
 
 describe('the Assets section', () => {
   it('adds a joint account, split by the shares given', async () => {
-    const fake = fakeRepository(data());
-    renderCashFlow(`${at}/assets`, fake);
-    await addAccount();
-    set('Provider or account name', 'Nationwide');
-    set('Balance (£)', '50,000');
+    const f = renderAssetForm((p) => <CashAccountForm {...asset} {...p} />);
+    set('Name', 'Nationwide');
+    expect(pressed('Account type')).toBe('Easy access');
+    expect(pressed('Tax')).toBe('Taxable');
+    set('Balance', '50,000');
     expect((screen.getByLabelText('As at') as HTMLInputElement).value).toBe('2026-06-01');
-    set('Interest (% a year, optional)', '4');
-    set('Owner', 'joint');
-    expect((screen.getByLabelText('Ann Smith’s share (%)') as HTMLInputElement).value).toBe('50');
-    set('Ann Smith’s share (%)', '60');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add account' }));
-    await waitFor(() => expect(fake.db.cashAccounts).toHaveLength(1));
-    expect(fake.db.cashAccounts[0]).toMatchObject({
+    set(/^Interest a year/, '4');
+    expect(pills('Owner')).toEqual(['Ann', 'Bob', 'Joint']);
+    pick('Owner', 'Joint');
+    expect((screen.getByLabelText('Ann’s share') as HTMLInputElement).value).toBe('50');
+    set('Ann’s share', '60');
+    f.save();
+    await waitFor(() => expect(f.onSave).toHaveBeenCalled());
+    expect(f.saved()).toMatchObject({
       name: 'Nationwide', accountType: 'easy_access', balance: 50_000, interestRate: 0.04, isCashIsa: false,
       owners: [{ personId: ann.id, share: 0.6 }, { personId: bob.id, share: expect.closeTo(0.4, 9) }],
     });
-    const row = await screen.findByRole('listitem', { name: 'Nationwide cash account' });
-    expect(row.textContent).toContain('Joint');
-    expect(row.textContent).toContain('Joint: Ann Smith 60%, Bob Smith 40%');
   });
 
-  it('adds a cash ISA with the setting’s rate; a blank rate is the setting', async () => {
-    const fake = fakeRepository(data());
-    renderCashFlow(`${at}/assets`, fake);
-    await addAccount();
-    set('Provider or account name', 'Marcus ISA');
-    set('Interest', 'isa');
-    set('Balance (£)', '10000');
-    set('Owner', bob.id);
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add account' }));
-    await waitFor(() => expect(fake.db.cashAccounts).toHaveLength(1));
-    expect(fake.db.cashAccounts[0]).toMatchObject({ isCashIsa: true, interestRate: null, owners: [{ personId: bob.id, share: 1 }] });
-    expect((await screen.findByRole('listitem', { name: 'Marcus ISA cash account' })).textContent).toContain('Cash ISA');
+  it('adds a cash ISA with the setting’s rate; a blank rate is the setting; an ISA has one owner', async () => {
+    const f = renderAssetForm((p) => <CashAccountForm {...asset} {...p} />);
+    set('Name', 'Marcus ISA');
+    pick('Owner', 'Joint');
+    pick('Tax', 'Cash ISA');
+    expect(pills('Owner')).toEqual(['Ann', 'Bob']);
+    expect(pressed('Owner')).toBeNull();
+    set('Balance', '10000');
+    pick('Owner', 'Bob');
+    f.save();
+    await waitFor(() => expect(f.onSave).toHaveBeenCalled());
+    expect(f.saved()).toMatchObject({ isCashIsa: true, interestRate: null, owners: [{ personId: bob.id, share: 1 }] });
+  });
+
+  it('a preset fills the fields (the Add asset page’s product)', () => {
+    renderAssetForm((p) => <CashAccountForm {...asset} {...p} preset={{ name: 'Fixed saver', accountType: 'fixed_term', tax: 'isa' }} />);
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Fixed saver');
+    expect(pressed('Account type')).toBe('Fixed term');
+    expect(pressed('Tax')).toBe('Cash ISA');
   });
 
   it('says what’s wrong and saves nothing', async () => {
-    const fake = fakeRepository(data());
-    renderCashFlow(`${at}/assets`, fake);
-    await addAccount();
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add account' }));
-    await waitFor(() => expect(screen.getByLabelText('Provider or account name').getAttribute('aria-invalid')).toBe('true'));
-    expect(screen.getByLabelText('Owner').getAttribute('aria-invalid')).toBe('true');
-    set('Provider or account name', 'Joint ISA');
-    set('Balance (£)', '1000');
-    set('Interest', 'isa');
-    set('Owner', 'joint');
-    set('Ann Smith’s share (%)', '100');
-    set('Interest (% a year, optional)', '25');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add account' }));
-    expect(await within(form()).findByText('Enter a share between 0% and 100%')).toBeTruthy();
-    expect(within(form()).getByText('The interest rate must be 20% or less')).toBeTruthy();
-    set('Ann Smith’s share (%)', '50');
-    set('Interest (% a year, optional)', '');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add account' }));
-    expect(await within(form()).findByText('A cash ISA has one owner')).toBeTruthy();
-    expect(fake.db.cashAccounts).toHaveLength(0);
+    const f = renderAssetForm((p) => <CashAccountForm {...asset} {...p} />);
+    f.save();
+    await waitFor(() => expect(screen.getByLabelText('Name').getAttribute('aria-invalid')).toBe('true'));
+    expect(screen.getByText('Choose who owns it')).toBeTruthy();
+    set('Name', 'Joint saver');
+    set('Balance', '1000');
+    pick('Owner', 'Joint');
+    set('Ann’s share', '100');
+    set(/^Interest a year/, '25');
+    f.save();
+    expect(await screen.findByText('Enter a share between 0% and 100%')).toBeTruthy();
+    expect(screen.getByText('The interest rate must be 20% or less')).toBeTruthy();
+    expect(f.onSave).not.toHaveBeenCalled();
   });
 
-  it('edits and deletes', async () => {
+  it('edits and deletes in the record panel', async () => {
     const acct = makeCashAccount(model, ann.id, { name: 'Halifax' });
     const fake = fakeRepository(data({ cashAccounts: [acct] }));
     renderCashFlow(`${at}/assets`, fake);
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Halifax cash account' }));
-    expect((screen.getByLabelText('Owner') as HTMLSelectElement).value).toBe(ann.id);
-    set('Balance (£)', '25000');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Save changes' }));
+    expect((await screen.findByRole('heading', { level: 2, name: 'Cash' }))).toBeTruthy();
+    await openAsset('Open Halifax, Ann');
+    expect(dialog().getByRole('heading', { name: 'Edit: Halifax' })).toBeTruthy();
+    expect(dialog().getByText('Assets · Cash account')).toBeTruthy();
+    expect(pressed('Owner')).toBe('Ann');
+    set('Balance', '25000');
+    saveChanges();
     await waitFor(() => expect(fake.db.cashAccounts[0].balance).toBe(25_000));
     expect(fake.db.cashAccounts[0].id).toBe(acct.id);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Halifax cash account' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Halifax cash account' }));
+    await openAsset('Open Halifax, Ann');
+    fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
     expect((await screen.findByRole('alertdialog')).textContent).toContain('Delete the Halifax account?');
     fireEvent.click(screen.getByRole('button', { name: 'Delete account' }));
     await waitFor(() => expect(fake.db.cashAccounts).toHaveLength(0));
@@ -128,7 +130,7 @@ describe('the Assets section', () => {
   it('counts accounts in the sidebar', async () => {
     renderCashFlow(at, data({ cashAccounts: [makeCashAccount(model, ann.id), makeCashAccount(model, bob.id)] }));
     const facts = await screen.findByRole('navigation', { name: 'Facts' });
-    expect(within(facts).getByRole('button', { name: /^Assets/ }).textContent).toBe('Assets2');
+    expect(within(facts).getByRole('link', { name: /^Assets/ }).textContent).toBe('Assets2');
   });
 });
 
@@ -211,18 +213,17 @@ describe('in the year drill-down', () => {
   it('shows the savings tax on the tax card, the zone on the bar and the account on the Assets tab', async () => {
     renderCashFlow(`${at}/years/2026`, data({ people: [{ ...ann }], profiles: [profiles[0]], incomes: [salary], cashAccounts: cash }));
     // the Summary: £62,300 gross, less £15,242.60 tax and NI, less £2,300 kept in the accounts = £44,757.40 saved to the reserve
-    const summary = within(await screen.findByRole('region', { name: 'Net income vs outflows' }));
+    const summary = await findSurplusCard();
     expect(summary.getByText('-£2,300')).toBeTruthy();
-    expect(summary.getByText('+£44,757')).toBeTruthy();
-    expect(screen.getByText('+£44,757', { selector: 'div' })).toBeTruthy(); // the surplus box agrees
-    expect(within(screen.getAllByRole('region', { name: 'Surplus / shortfall' })[0]).getByText('£52,000')).toBeTruthy();
+    expect(summary.getAllByText('+£44,757').map((e) => e.tagName)).toEqual(['P', 'SPAN']); // the headline figure and the last row agree
+    // the account's £52,000 at the end of the year is on the Assets tab (below)
 
     fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
     const table = within(await screen.findByRole('table', { name: 'Income sources' }));
     expect(table.getByText('Income tax · savings, no NI')).toBeTruthy();
     expect(table.getByText('Tax-free (cash ISA)')).toBeTruthy();
 
-    const card = within(screen.getByRole('region', { name: 'Total tax liability' }));
+    const card = taxWorking();
     expect(card.getByText('Savings income tax')).toBeTruthy();
     expect(card.getByText('Personal savings allowance (0%)')).toBeTruthy();
     expect(card.getByText('on £500 of £500')).toBeTruthy();
@@ -231,7 +232,7 @@ describe('in the year drill-down', () => {
     expect(card.getByText('£11,432')).toBeTruthy();
     expect(card.getByText('£12,032')).toBeTruthy();
 
-    const surplus = within(screen.getAllByRole('region', { name: 'Surplus / shortfall' })[0]);
+    const surplus = within(screen.getByRole('region', { name: 'Against the spending target' }));
     expect(surplus.getByText('Of which interest kept in cash accounts')).toBeTruthy();
     expect(surplus.getByText(/£2,300 of it is interest that stays in the cash accounts; the rest is saved to the cash reserve/)).toBeTruthy();
 

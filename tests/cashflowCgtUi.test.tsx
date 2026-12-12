@@ -5,9 +5,10 @@ import { project } from '@calc/core/cashflow';
 import { chartRows, yearSummary } from '../src/app/cashflow/projection';
 import { fakeRepository, makeCase, makeClient, makePerson, makeProfile, makeProperty, makeScenario, makeScenarioEvent, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { taxWorking } from './cashflow/drillDown';
 
 // FAT-91: capital gains tax in the chart, the year panel, the drill-down (income sources, tax card, surplus) and the
-// capital losses brought forward in Assets.
+// capital losses brought forward, on each client in People (FAT-186).
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
@@ -69,7 +70,7 @@ describe('the year drill-down', () => {
     expect(table.getByText('Ann’s capital gains tax')).toBeTruthy();
     expect(table.getByText('£3,000 of the £3,000 annual exempt amount used, £0 left')).toBeTruthy();
 
-    const card = within(screen.getByRole('region', { name: 'Total tax liability' }));
+    const card = taxWorking();
     expect(card.getByText('Taxable gains')).toBeTruthy();
     expect(card.getByText('£71,000')).toBeTruthy();
     expect(card.getByText('Basic rate (18%)')).toBeTruthy();
@@ -88,25 +89,34 @@ describe('the year drill-down', () => {
 });
 
 describe('capital losses brought forward', () => {
-  it('are entered per client in Assets', async () => {
+  /** Open a client's panel and unfold "Brought forward" (FAT-186: a section of their form, saved with it). */
+  const openOn = async (name: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: `Open ${name}` }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Brought forward from before 2026/27' })).getByRole('button', { name: 'More detail ▾' }));
+  };
+  const losses = (value: string) => fireEvent.change(screen.getByLabelText('Capital losses (optional)'), { target: { value } });
+  const save = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save changes' }));
+
+  it('are entered per client in People', async () => {
     const fake = fakeRepository(data({ properties: [flat] }));
-    renderCashFlow(`${at}/assets`, fake);
-    const section = within(await screen.findByRole('region', { name: 'Capital gains' }));
-    expect(section.getByText('Ann none · Bob none')).toBeTruthy();
-    fireEvent.click(section.getByRole('button', { name: 'Edit capital losses brought forward' }));
-    fireEvent.change(screen.getByLabelText('Ann Smith (£)'), { target: { value: '12,000' } });
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Save' }));
+    renderCashFlow(`${at}/people`, fake);
+    await openOn('Ann Smith');
+    expect((screen.getByLabelText('Capital losses (optional)') as HTMLInputElement).value).toBe('');
+    losses('12,000');
+    save();
     await waitFor(() => expect(fake.db.profiles.find((p) => p.personId === ann.id)?.capitalLossesBf).toBe(12_000));
     expect(fake.db.profiles.find((p) => p.personId === bob.id)?.capitalLossesBf).toBe(0);
-    expect(await screen.findByText('Ann £12,000 · Bob none')).toBeTruthy();
+    await openOn('Ann Smith');
+    expect((screen.getByLabelText('Capital losses (optional)') as HTMLInputElement).value).toBe('12000');
   });
 
   it('refuses a negative figure', async () => {
     const fake = fakeRepository(data({ properties: [flat] }));
-    renderCashFlow(`${at}/assets`, fake);
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Capital gains' })).getByRole('button', { name: 'Edit capital losses brought forward' }));
-    fireEvent.change(screen.getByLabelText('Ann Smith (£)'), { target: { value: '-5' } });
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Save' }));
+    renderCashFlow(`${at}/people`, fake);
+    await openOn('Ann Smith');
+    losses('-5');
+    save();
     expect(await screen.findByText('The losses brought forward can’t be negative')).toBeTruthy();
+    expect(fake.repo.profiles.setCapitalLossesBroughtForward).not.toHaveBeenCalled();
   });
 });

@@ -40,7 +40,10 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
   dcPensions: [{ ...old }, { ...work }, { ...bobs }, { ...newSipp }], ...over,
 });
 const at = (s: { id: string }) => `/cash-flow/cases/${model.id}/scenarios/${s.id}`;
-const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const card = () => within(screen.getByRole('region', { name: 'Transfers in each scenario' }));
+const set = (label: string | RegExp, value: string) => fireEvent.change(card().getByLabelText(label), { target: { value } });
+const pick = (group: string, option: string) => fireEvent.click(within(card().getByRole('group', { name: group })).getByRole('button', { name: option }));
+const saveForm = () => fireEvent.click(within(card().getByRole('form')).getByRole('button', { name: 'Save' }));
 const pots = [old, newSipp];
 
 describe('transfer summaries', () => {
@@ -62,19 +65,24 @@ describe('transfer summaries', () => {
 });
 
 describe('transfers under a pot', () => {
-  const group = async () => within(await screen.findByRole('group', { name: 'Transfers from Old plan in Consolidate' }));
+  const group = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Personal pension (Old plan), Ann Smith' }));
+    expect(within(card().getByRole('group', { name: 'Scenario' })).getByRole('button', { name: 'Consolidate' }).getAttribute('aria-pressed')).toBe('true');
+    return card();
+  };
 
   it('offers the holder’s other plans, existing and new, and saves a transfer', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at(consolidate)}/pensions`, fake);
     fireEvent.click((await group()).getByRole('button', { name: 'Add transfer' }));
-    const to = [...(screen.getByLabelText('To') as HTMLSelectElement).options].map((o) => o.textContent);
+    const to = [...(card().getByLabelText('To') as HTMLSelectElement).options].map((o) => o.textContent);
     expect(to).toEqual(['Work plan', 'New SIPP (new in Consolidate)']);
-    for (const label of ['Tax year', 'Transfer', 'Exit charge', 'Adviser fee', 'Fee paid from', 'Months out of the market']) expect(screen.getByLabelText(label)).toBeTruthy();
-    expect((screen.getByRole('switch', { name: /Contributions follow the money/ })).getAttribute('aria-checked')).toBe('true');
+    for (const label of ['Tax year', 'Months out of the market']) expect(card().getByLabelText(label)).toBeTruthy();
+    for (const group of ['Transfer', 'Exit charge', 'Adviser fee', 'Fee paid from']) expect(card().getByRole('group', { name: group })).toBeTruthy();
+    expect((card().getByRole('switch', { name: 'Contributions follow the money after a full transfer' })).getAttribute('aria-checked')).toBe('true');
     set('To', newSipp.id);
     set('Tax year', '2027');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add transfer' }));
+    saveForm();
     await waitFor(() => expect(fake.repo.scenarioEvents.save).toHaveBeenCalledWith(null, expect.objectContaining({
       eventType: 'transfer', assetId: old.id, targetAssetId: newSipp.id, triggerKind: 'tax_year', triggerValue: 2027,
       params: expect.objectContaining({ amount: 'all', exitCharge: null, adviserFee: null, feeFrom: 'transfer', monthsOutOfMarket: 0, redirectContributions: true, blockTransfer: false }),
@@ -86,13 +94,13 @@ describe('transfers under a pot', () => {
     renderCashFlow(`${at(consolidate)}/pensions`, fake);
     fireEvent.click((await group()).getByRole('button', { name: 'Add transfer' }));
     set('To', work.id);
-    set('Transfer', 'amount');
-    expect(screen.queryByRole('switch', { name: /Contributions follow the money/ })).toBeNull();
-    set('Amount (£)', '20,000');
-    set('Adviser fee', 'amount');
-    set('Adviser fee (£)', '1500');
-    set('Fee paid from', 'cash');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add transfer' }));
+    pick('Transfer', 'An amount');
+    expect(card().queryByRole('switch', { name: /Contributions follow the money/ })).toBeNull();
+    set('Amount', '20,000');
+    pick('Adviser fee', '£');
+    set('Adviser fee amount', '1500');
+    pick('Fee paid from', 'Cash');
+    saveForm();
     await waitFor(() => expect(fake.repo.scenarioEvents.save).toHaveBeenCalledWith(null, expect.objectContaining({
       assetId: old.id, targetAssetId: work.id,
       params: expect.objectContaining({ amount: 20_000, adviserFee: { basis: 'amount', value: 1500 }, feeFrom: 'cash' }),
@@ -104,18 +112,19 @@ describe('transfers under a pot', () => {
     renderCashFlow(`${at(consolidate)}/pensions`, fake);
     fireEvent.click((await group()).getByRole('button', { name: 'Add transfer' }));
     set('To', work.id);
-    expect(screen.queryByRole('switch', { name: /Block transfer/ })).toBeNull();
+    expect(card().queryByRole('switch', { name: /Block transfer/ })).toBeNull();
     set('To', newSipp.id);
-    expect(screen.getByRole('switch', { name: /Block transfer/ })).toBeTruthy();
-    set('Transfer', 'amount');
-    expect(screen.queryByRole('switch', { name: /Block transfer/ })).toBeNull();
+    expect(card().getByRole('switch', { name: 'Block transfer: keeps protected tax-free cash and pension age' })).toBeTruthy();
+    expect(card().getByText('Everything, into a new plan with nothing else transferred in')).toBeTruthy();
+    pick('Transfer', 'An amount');
+    expect(card().queryByRole('switch', { name: /Block transfer/ })).toBeNull();
   });
 
   it('never offers a block transfer from an unprotected pot', async () => {
     renderCashFlow(`${at(consolidate)}/pensions`, fakeRepository(data()));
     fireEvent.click((await group()).getByRole('button', { name: 'Add transfer' }));
     set('To', newSipp.id);
-    expect(screen.queryByRole('switch', { name: /Block transfer/ })).toBeNull();
+    expect(card().queryByRole('switch', { name: /Block transfer/ })).toBeNull();
   });
 
   it('lists a saved transfer with its summary', async () => {
@@ -128,9 +137,10 @@ describe('the guaranteed annuity rate', () => {
   it('saves the switch and shows it in the summary', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at(base)}/pensions`, fake);
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Old plan pension, Ann Smith' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Personal pension (Old plan), Ann Smith' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More detail ▾' }));
     fireEvent.click(screen.getByRole('switch', { name: /Guaranteed annuity rate/ }));
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: /Save/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(fake.repo.dcPensions.save).toHaveBeenCalledWith(old.id, expect.objectContaining({ hasGuaranteedAnnuityRate: true })));
     expect(dcPensionSummary({ ...old, hasGuaranteedAnnuityRate: true })).toMatch(/ · guaranteed annuity rate$/);
   });

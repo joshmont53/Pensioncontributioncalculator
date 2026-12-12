@@ -1,13 +1,12 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { PROPERTY_USES, PropertySaveSchema, type Person, type Property, type PropertySave, type PropertyUse } from '@calc/core/cashflow';
-import { Button, Field, InlineForm, Input, NativeSelect } from '../../kit';
-import { fullName } from '../clients';
+import { ChoiceField, Input, PanelSection } from '../../kit';
+import { USE_PILLS } from '../assetList';
 import { toRepositoryError } from '../data/errors';
-import { fieldErrors, invalid } from '../formHelpers';
+import { fieldErrors } from '../formHelpers';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
-import { PROPERTY_USE_LABELS } from '../properties';
-
-const JOINT = 'joint';
+import { JOINT, OwnershipFields } from './OwnershipFields';
+import { PanelInput, type BoxKind } from './panelFields';
 
 type Fields = {
   name: string;
@@ -29,6 +28,8 @@ type Fields = {
   /** Mortgage interest a year (FAT-80; interim until Phase 4's mortgages). */
   annualFinanceCosts: string;
 };
+/** A new property's starting fields, from the Add asset page's product (FAT-188). */
+export type PropertyPreset = Partial<Omit<Fields, 'periods'>>;
 type ErrorKey = keyof PropertySave | 'firstShare';
 type Errors = Partial<Record<ErrorKey, string>>;
 
@@ -84,6 +85,8 @@ function toSave(f: Fields, people: Person[], caseId: string, clientId: string, n
 }
 
 interface Props {
+  /** The record panel's (or the Add asset page's) Save submits this form. */
+  formId: string;
   caseId: string;
   clientId: string;
   valuationDate: string;
@@ -93,28 +96,36 @@ interface Props {
   onSave: (values: PropertySave) => Promise<void>;
   onDone: () => void;
   label: string;
-  extra?: ReactNode;
+  /** A new property's starting fields. */
+  preset?: PropertyPreset;
+  /** Told the values as they're typed, unchecked (the Add asset page's live preview). */
+  onChange?: (values: PropertySave) => void;
 }
 
-/** Add or edit a property, in place in the Assets section (FAT-78). Same rules as the asset tables. */
-export function PropertyForm({ caseId, clientId, valuationDate, people, record, onSave, onDone, label, extra }: Props) {
-  const [fields, setFields] = useState<Fields>(() => fromRecord(record, people, valuationDate));
+/** Add or edit a property (FAT-78; as the FactAssets board from FAT-188). Same rules as the asset tables. */
+export function PropertyForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, preset, onChange }: Props) {
+  const [fields, setFields] = useState<Fields>(() => ({ ...fromRecord(record, people, valuationDate), ...(record ? {} : preset) }));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  useEffect(() => {
+    if (!changed.current) return;
+    changed.current(toSave(fields, people, caseId, clientId, record?.notes ?? null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fields]);
 
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setFields((f) => ({ ...f, [k]: v }));
-  const text = (k: keyof Fields) => (e: { target: { value: string } }) => set(k, e.target.value as never);
-  const box = (id: string, k: keyof Fields & ErrorKey, lab: string, hint?: string, type?: string) => (
-    <Field id={id} label={lab} error={errors[k]} hint={hint}>
-      <Input id={id} type={type} inputMode={type ? undefined : 'decimal'} value={fields[k] as string} onChange={text(k)} {...invalid(id, errors[k])} />
-    </Field>
+  const input = (id: string, k: keyof Fields & ErrorKey, lab: string, kind: BoxKind, opts: { optional?: boolean; hint?: string; placeholder?: string } = {}) => (
+    <PanelInput id={id} label={lab} kind={kind} value={fields[k] as string} onChange={(v) => set(k, v as never)} error={errors[k]} {...opts} />
   );
   const joint = fields.owner === JOINT;
   const setPeriod = (i: number, k: 'from' | 'to', v: string) => set('periods', fields.periods.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (saving) return;
     const errs: Errors = {};
     const share = parsePercent(fields.firstShare);
     if (joint && fields.tenancy === 'in_common' && (share == null || Number.isNaN(share) || share <= 0 || share >= 1)) errs.firstShare = 'Enter a share between 0% and 100%';
@@ -136,82 +147,75 @@ export function PropertyForm({ caseId, clientId, valuationDate, people, record, 
     }
   }
 
+  const purchaseErrors = Boolean(errors.purchasePrice || errors.purchaseDate || errors.purchaseCosts || errors.capitalImprovements || errors.residencePeriods || errors.annualFinanceCosts);
   return (
-    <InlineForm label={label} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={record ? 'Save changes' : 'Add property'} extra={extra}>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {box('property-name', 'name', 'Name or address', undefined, 'text')}
-        <Field id="property-use" label="Use" error={errors.propertyUse} hint="Buy-to-let and holiday lets have rental income; add it under Income.">
-          <NativeSelect id="property-use" value={fields.propertyUse} onChange={text('propertyUse')}>
-            {PROPERTY_USES.map((u) => <option key={u} value={u}>{PROPERTY_USE_LABELS[u]}</option>)}
-          </NativeSelect>
-        </Field>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        {box('property-value', 'value', 'Value (£)', 'Used as the value at the start of the first tax year.')}
-        {box('property-as-at', 'valueAsAt', 'As at', undefined, 'date')}
-        {box('property-growth', 'growthRate', 'Growth (% a year, optional)', 'Blank: the property growth setting.')}
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field id="property-owner" label="Owner" error={errors.owners} hint="Rent is split by the owners’ shares and taxed on each.">
-          <NativeSelect id="property-owner" value={fields.owner} onChange={text('owner')} {...invalid('property-owner', errors.owners)}>
-            <option value="">Choose…</option>
-            {people.map((p) => <option key={p.id} value={p.id}>{fullName(p)}</option>)}
-            {people.length >= 2 && <option value={JOINT}>Joint: {fullName(people[0])} and {fullName(people[1])}</option>}
-          </NativeSelect>
-        </Field>
-        {joint && (
-          <Field id="property-tenancy" label="Held as" error={errors.jointTenancy} hint="Joint tenants own equal shares, and a share passes to the other owner on death.">
-            <NativeSelect id="property-tenancy" value={fields.tenancy} onChange={text('tenancy')}>
-              <option value="in_common">Tenants in common</option>
-              <option value="joint">Joint tenants</option>
-            </NativeSelect>
-          </Field>
-        )}
-        {joint && fields.tenancy === 'in_common' && box('property-share', 'firstShare', `${fullName(people[0])}’s share (%)`, `${fullName(people[1])} owns the rest.`)}
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {box('property-price', 'purchasePrice', 'Purchase price (£, optional)', 'Needed to work out the gain on a sale. For an inherited property, its value then.')}
-        {box('property-bought', 'purchaseDate', 'Purchase date (optional)', undefined, 'date')}
-        {box('property-costs', 'purchaseCosts', 'Purchase costs (£, optional)', 'Stamp duty, legal and survey fees.')}
-        {box('property-improvements', 'capitalImprovements', 'Capital improvements (£, optional)', 'Extensions and other improvements, not repairs. Part of the base cost.')}
-      </div>
-
-      <fieldset className="space-y-2" aria-describedby="property-periods-hint">
-        <legend className="text-sm font-medium text-ink">Lived in as the main home (optional)</legend>
-        <p id="property-periods-hint" className="text-xs text-ink-muted">
-          For private residence relief on a sale. Leave empty for a main residence lived in throughout. Add any time HMRC treats as lived in
-          (working abroad, up to 4 years working elsewhere in the UK, up to 3 years for any reason). The last 9 months always count.
-        </p>
-        {fields.periods.map((r, i) => (
-          <div key={i} className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]">
-            <Field id={`property-period-from-${i}`} label={`Period ${i + 1}: from`}>
-              <Input id={`property-period-from-${i}`} type="date" value={r.from} onChange={(e) => setPeriod(i, 'from', e.target.value)} />
-            </Field>
-            <Field id={`property-period-to-${i}`} label={`Period ${i + 1}: to`} hint="Blank: to the sale.">
-              <Input id={`property-period-to-${i}`} type="date" value={r.to} onChange={(e) => setPeriod(i, 'to', e.target.value)} />
-            </Field>
-            <Button type="button" size="sm" variant="secondary" onClick={() => set('periods', fields.periods.filter((_, j) => j !== i))} aria-label={`Remove period ${i + 1}`}>Remove</Button>
+    <form id={formId} aria-label={label} noValidate onSubmit={submit}>
+      <PanelSection title="The property">
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          {input('property-name', 'name', 'Name', 'text', { hint: 'Its name or address.' })}
+          <div className="sm:col-span-2">
+            <ChoiceField
+              id="property-use" label="Use" error={errors.propertyUse} hint="Buy-to-let and holiday lets have rental income; add it under Income."
+              options={PROPERTY_USES.map((u) => ({ value: u, label: USE_PILLS[u] }))} value={fields.propertyUse} onChange={(v: PropertyUse) => set('propertyUse', v)}
+            />
           </div>
-        ))}
-        <Button type="button" size="sm" variant="secondary" onClick={() => set('periods', [...fields.periods, { from: '', to: '' }])}>Add a period</Button>
-        {errors.residencePeriods && <p role="alert" className="text-sm text-danger">{errors.residencePeriods}</p>}
-      </fieldset>
+          {input('property-value', 'value', 'Value', 'money', { hint: 'Used as the value at the start of the first tax year.' })}
+          {input('property-as-at', 'valueAsAt', 'Valued at', 'date')}
+          {input('property-growth', 'growthRate', 'Growth a year', 'pct', { optional: true, placeholder: 'Property growth assumption', hint: 'Blank: the property growth setting.' })}
+        </div>
+      </PanelSection>
 
-      {fields.propertyUse !== 'main_residence' && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          {box(
-            'property-interest', 'annualFinanceCosts', 'Mortgage interest a year (£, optional)',
-            fields.propertyUse === 'commercial' || fields.propertyUse === 'land'
-              ? 'Interest only, not repayments. Taken off the rent as an expense. Mortgages themselves come with liabilities (Phase 4).'
-              : 'Interest only, not repayments. On a let home it isn’t taken off the rent: it gives a basic rate tax reduction (Section 24). Mortgages themselves come with liabilities (Phase 4).',
+      <PanelSection title="Ownership">
+        <OwnershipFields
+          idPrefix="property" people={people} owner={fields.owner} onOwner={(v) => set('owner', v)} allowJoint
+          share={fields.firstShare} onShare={(v) => set('firstShare', v)} showShare={fields.tenancy === 'in_common'} errors={errors}
+          hint="Rent is split by the owners’ shares and taxed on each."
+        >
+          <div className="sm:col-span-2">
+            <ChoiceField
+              id="property-tenancy" label="Held as" error={errors.jointTenancy} hint="Joint tenants own equal shares, and a share passes to the other owner on death."
+              options={[{ value: 'joint', label: 'Joint tenants' }, { value: 'in_common', label: 'Tenants in common' }]} value={fields.tenancy}
+              onChange={(v: 'joint' | 'in_common') => set('tenancy', v)}
+            />
+          </div>
+        </OwnershipFields>
+      </PanelSection>
+
+      <PanelSection title="Purchase, for capital gains tax" more forceOpen={purchaseErrors}>
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          {input('property-price', 'purchasePrice', 'Purchase price', 'money', { optional: true, hint: 'Needed to work out the gain on a sale. For an inherited property, its value then.' })}
+          {input('property-bought', 'purchaseDate', 'Purchase date', 'date', { optional: true })}
+          {input('property-costs', 'purchaseCosts', 'Purchase costs', 'money', { optional: true, hint: 'Stamp duty, legal and survey fees.' })}
+          {input('property-improvements', 'capitalImprovements', 'Capital improvements', 'money', { optional: true, hint: 'Extensions and other improvements, not repairs. Part of the base cost.' })}
+          <div role="group" aria-label="Lived in as the main home" className="space-y-2 sm:col-span-2">
+            <p className="text-sm font-medium text-ink">Lived in as the main home <span className="font-normal text-ink-muted">(optional)</span></p>
+            <p className="text-xs text-ink-muted">
+              For private residence relief on a sale. Leave empty for a main residence lived in throughout. Add any time HMRC treats as lived in
+              (working abroad, up to 4 years working elsewhere in the UK, up to 3 years for any reason). The last 9 months always count. A blank To runs to the sale.
+            </p>
+            {fields.periods.length > 0 && <div className="grid grid-cols-[1fr_1fr_32px] gap-2 text-xs text-ink-muted"><span>From</span><span>To</span><span /></div>}
+            {fields.periods.map((r, i) => (
+              <div key={i} className="grid grid-cols-[1fr_1fr_32px] items-start gap-2">
+                <Input aria-label={`Period ${i + 1}: from`} type="date" value={r.from} onChange={(e) => setPeriod(i, 'from', e.target.value)} />
+                <Input aria-label={`Period ${i + 1}: to`} type="date" value={r.to} onChange={(e) => setPeriod(i, 'to', e.target.value)} />
+                <button type="button" aria-label={`Remove period ${i + 1}`} onClick={() => set('periods', fields.periods.filter((_, j) => j !== i))} className="h-9 rounded-md text-lg text-ink-muted hover:text-ink">×</button>
+              </div>
+            ))}
+            <button type="button" onClick={() => set('periods', [...fields.periods, { from: '', to: '' }])} className="text-[13px] font-medium text-brand hover:underline">+ Add another</button>
+            {errors.residencePeriods && <p role="alert" className="text-sm text-danger">{errors.residencePeriods}</p>}
+          </div>
+          {fields.propertyUse !== 'main_residence' && input(
+            'property-interest', 'annualFinanceCosts', 'Mortgage interest a year', 'money', {
+              optional: true,
+              hint: fields.propertyUse === 'commercial' || fields.propertyUse === 'land'
+                ? 'Interest only, not repayments. Taken off the rent as an expense. Mortgages themselves come with liabilities (Phase 4).'
+                : 'Interest only, not repayments. On a let home it isn’t taken off the rent: it gives a basic rate tax reduction (Section 24). Mortgages themselves come with liabilities (Phase 4).',
+            },
           )}
         </div>
-      )}
+      </PanelSection>
 
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    </InlineForm>
+      {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
+    </form>
   );
 }

@@ -7,6 +7,7 @@ import {
   fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeScenario, makeStudentLoan, type FakeData,
 } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { findTaxWorking } from './cashflow/drillDown';
 
 // FAT-86: the Liabilities section: each client's student loans (add, edit, delete).
 
@@ -32,10 +33,15 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
   profiles: [makeProfile(model, ann.id, { ageAtDeath: 90 })], incomes: [{ ...job }], ...over,
 });
 const at = `/cash-flow/cases/${model.id}/scenarios/${base.id}`;
-const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const loansOf = async () => within(await screen.findByRole('group', { name: 'Ann Smith’s student loans' }));
-const form = () => within(screen.getByRole('form', { name: 'Student loan for Ann Smith' }));
-const submit = (label = 'Add loan') => fireEvent.click(form().getByRole('button', { name: label }));
+const dialog = () => within(screen.getByRole('dialog'));
+const set = (label: string | RegExp, value: string) => fireEvent.change(dialog().getByLabelText(label), { target: { value } });
+const pick = (group: string, option: string) => fireEvent.click(within(dialog().getByRole('group', { name: group })).getByRole('button', { name: option }));
+const pills = (group: string) => within(dialog().getByRole('group', { name: group })).getAllByRole('button') as HTMLButtonElement[];
+const addLoan = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Add liability' }));
+  fireEvent.click(within(dialog().getByRole('group', { name: 'What are you adding?' })).getByRole('button', { name: /^Student loan/ }));
+};
+const save = (name: string) => fireEvent.click(dialog().getByRole('button', { name }));
 const loan = (over = {}) => makeStudentLoan(model, { personId: ann.id, plan: 'plan_2', balance: 42_000, balanceAsAt: '2026-04-05', firstRepaymentTaxYear: 2019, ...over });
 
 describe('the rules', () => {
@@ -70,76 +76,97 @@ describe('summaries and year choices', () => {
 });
 
 describe('the Liabilities section', () => {
+  it('has the board’s header; mortgages and loans arrive in Phase 4', async () => {
+    renderCashFlow(`${at}/liabilities`, data());
+    expect(await screen.findByRole('heading', { level: 1, name: 'Liabilities' })).toBeTruthy();
+    expect(screen.getByText('Mortgages, loans, credit and student loans.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Import from a fact-find' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Add liability' }));
+    const tiles = within(dialog().getByRole('group', { name: 'What are you adding?' }));
+    for (const name of [/^Mortgage/, /^Loan or credit/]) {
+      const t = tiles.getByRole('button', { name }) as HTMLButtonElement;
+      expect(t.disabled).toBe(true);
+      expect(t.getAttribute('title')).toBe('Arrives in Phase 4');
+    }
+    expect((tiles.getByRole('button', { name: /^Student loan/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('adds a Plan 2 loan', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/liabilities`, fake);
-    const l = await loansOf();
-    expect(l.getByText('None.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Add student loan for Ann Smith' }));
-    set('Plan', 'plan_2');
-    expect(form().queryByLabelText('First loan taken out')).toBeNull();
-    set('Balance (£)', '42,000');
+    await addLoan();
+    expect(within(dialog().getByRole('group', { name: 'Whose' })).getByRole('button', { name: 'Ann' }).getAttribute('aria-pressed')).toBe('true');
+    expect(pills('Plan').map((b) => b.textContent)).toEqual(['Plan 1', 'Plan 2', 'Plan 4', 'Plan 5', 'Postgraduate']);
+    pick('Plan', 'Plan 2');
+    expect(dialog().queryByRole('switch')).toBeNull();
+    set('Balance', '42,000');
     set('As at', '2026-04-05');
-    set('Repayments due from', '2019');
-    submit();
+    set('First repayment tax year', '2019');
+    save('Add liability');
     await waitFor(() => expect(fake.repo.studentLoans.save).toHaveBeenCalledWith(null, {
       caseId: model.id, clientId: household.id, personId: ann.id, plan: 'plan_2', balance: 42_000, balanceAsAt: '2026-04-05',
       firstRepaymentTaxYear: 2019, firstLoanBeforeCutoff: false,
     }));
-    expect(await l.findByText('Plan 2: £42,000 (5 April 2026), repaying from 2019/20')).toBeTruthy();
+    const row = await screen.findByRole('button', { name: 'Open Plan 2, Ann Smith' });
+    expect(row.textContent).toContain('Ann · repayments from 2019/20');
+    expect(row.textContent).toContain('£42,000');
   });
 
-  it('asks about the cut-off for Plan 1 only, and saves it', async () => {
+  it('asks about the cut-off for Plan 1 and Plan 4 only, and saves it', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/liabilities`, fake);
-    await loansOf();
-    fireEvent.click(screen.getByRole('button', { name: 'Add student loan for Ann Smith' }));
-    set('Plan', 'plan_1');
-    set('Balance (£)', '8000');
-    set('Repayments due from', '2005');
-    set('First loan taken out', 'yes');
-    submit();
+    await addLoan();
+    pick('Plan', 'Plan 4');
+    expect(dialog().getByRole('switch', { name: 'First loan before the cut-off date (Plan 1 or 4 rules)' })).toBeTruthy();
+    pick('Plan', 'Plan 5');
+    expect(dialog().queryByRole('switch')).toBeNull();
+    pick('Plan', 'Plan 1');
+    set('Balance', '8000');
+    set('First repayment tax year', '2005');
+    fireEvent.click(dialog().getByRole('switch', { name: 'First loan before the cut-off date (Plan 1 or 4 rules)' }));
+    expect(dialog().getByText(/Loans from before .* are written off at 65\./)).toBeTruthy();
+    save('Add liability');
     await waitFor(() => expect(fake.db.studentLoans[0]).toMatchObject({ plan: 'plan_1', balance: 8_000, firstRepaymentTaxYear: 2005, firstLoanBeforeCutoff: true, balanceAsAt: '2026-06-01' }));
   });
 
   it('says what’s missing', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/liabilities`, fake);
-    await loansOf();
-    fireEvent.click(screen.getByRole('button', { name: 'Add student loan for Ann Smith' }));
-    submit();
+    await addLoan();
+    save('Add liability');
     expect(await screen.findByText('Choose the plan')).toBeTruthy();
-    set('Plan', 'plan_2');
-    submit();
+    pick('Plan', 'Plan 2');
+    save('Add liability');
     expect(await screen.findByText('Enter the balance')).toBeTruthy();
     expect(fake.repo.studentLoans.save).not.toHaveBeenCalled();
   });
 
-  it('offers only plans not already held', async () => {
+  it('a plan already held is disabled', async () => {
     renderCashFlow(`${at}/liabilities`, fakeRepository(data({ studentLoans: [loan()] })));
-    await loansOf();
-    fireEvent.click(screen.getByRole('button', { name: 'Add student loan for Ann Smith' }));
-    const options = within(screen.getByLabelText('Plan')).getAllByRole('option').map((o) => o.textContent);
-    expect(options).toEqual(['Choose…', 'Plan 1', 'Plan 4', 'Plan 5', 'Postgraduate Loan']);
+    await addLoan();
+    expect(pills('Plan').filter((b) => b.disabled).map((b) => b.textContent)).toEqual(['Plan 2']);
   });
 
-  it('edits and deletes', async () => {
+  it('edits and deletes in the record panel', async () => {
     const fake = fakeRepository(data({ studentLoans: [loan()] }));
     renderCashFlow(`${at}/liabilities`, fake);
-    const l = await loansOf();
-    fireEvent.click(l.getByRole('button', { name: 'Edit Plan 2: £42,000 (5 April 2026), repaying from 2019/20' }));
-    set('Balance (£)', '40000');
-    submit('Save loan');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Student loans' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Plan 2, Ann Smith' }));
+    expect(dialog().getByRole('heading', { name: 'Edit: Plan 2, Ann Smith' })).toBeTruthy();
+    expect(dialog().getByText('Liabilities · Student loan')).toBeTruthy();
+    set('Balance', '40000');
+    save('Save changes');
     await waitFor(() => expect(fake.db.studentLoans[0].balance).toBe(40_000));
-    fireEvent.click(await l.findByRole('button', { name: 'Delete Plan 2: £40,000 (5 April 2026), repaying from 2019/20' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete loan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Plan 2, Ann Smith' }));
+    fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete loan' }));
     await waitFor(() => expect(fake.db.studentLoans).toHaveLength(0));
   });
 
   it('the sidebar counts liabilities', async () => {
     renderCashFlow(at, fakeRepository(data({ studentLoans: [loan()] })));
     const facts = await screen.findByRole('navigation', { name: 'Facts' });
-    expect(within(facts).getByRole('button', { name: /Liabilities\s*1/ })).toBeTruthy();
+    expect(within(facts).getByRole('link', { name: /Liabilities\s*1/ })).toBeTruthy();
   });
 });
 
@@ -175,7 +202,7 @@ describe('the year view', () => {
   it('the tax card shows the income repaid on', async () => {
     renderCashFlow(`${at}/years/2026`, fakeRepository(data({ studentLoans: [p2()] })));
     fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
-    const tax = within(await screen.findByRole('region', { name: 'Total tax liability' }));
+    const tax = await findTaxWorking();
     expect(tax.getByText('Income repaid on')).toBeTruthy();
     expect(tax.getByText('Student loan repayments')).toBeTruthy();
   });

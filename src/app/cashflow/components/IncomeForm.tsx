@@ -1,9 +1,9 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  CERTAINTIES, DEFAULT_ESCALATION, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES_ENTERABLE, IncomeSaveSchema, taxYearLabel,
+  CERTAINTIES, DEFAULT_ESCALATION, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES_ENTERABLE, IncomeSaveSchema, isCapitalInflow, taxYearLabel,
   type Certainty, type EscalationType, type Frequency, type IncomeSave, type IncomeType, type IncomeWithDetails, type Person, type Property,
 } from '@calc/core/cashflow';
-import { Field, InlineForm, Input, Label, NativeSelect, Switch } from '../../kit';
+import { Field, InlineForm, Input, Label, MoreDetail, NativeSelect, Switch } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
 import { invalid } from '../formHelpers';
@@ -43,14 +43,17 @@ type Errors = Partial<Record<ErrorKey, string>>;
 
 const money = (n: number | undefined) => (n == null ? '' : String(n));
 
-function fromIncome(i: IncomeWithDetails | undefined, recipients: Person[], properties: Property[]): Fields {
-  const type: IncomeType = i?.incomeType ?? 'employment';
+/** How often a new income of this type starts: rent monthly, money received once (FAT-186), the rest yearly. */
+const newFrequency = (t: IncomeType): Frequency => (t === 'rental' ? 'monthly' : isCapitalInflow(t) ? 'one_off' : 'annual');
+
+function fromIncome(i: IncomeWithDetails | undefined, recipients: Person[], properties: Property[], fixedType?: IncomeType): Fields {
+  const type: IncomeType = i?.incomeType ?? fixedType ?? 'employment';
   return {
     personId: i?.personId ?? (recipients.length === 1 ? recipients[0].id : ''),
     incomeType: type,
     description: i?.description ?? '',
     amount: money(i?.amount),
-    frequency: i?.frequency ?? 'annual',
+    frequency: i?.frequency ?? (fixedType ? newFrequency(type) : 'annual'),
     startTaxYear: i?.startTaxYear == null ? '' : String(i.startTaxYear),
     endTaxYear: i?.endTaxYear == null ? '' : String(i.endTaxYear),
     escalationType: i?.escalationType ?? DEFAULT_ESCALATION[type],
@@ -135,11 +138,15 @@ interface Props {
   label: string;
   /** Extra actions on the right, e.g. Delete. */
   extra?: ReactNode;
+  /** In a RecordPanel: the panel's Save submits the form (FAT-186). */
+  formId?: string;
+  /** The type, chosen outside the form (a tile when adding, or the saved type): no type box is shown. */
+  fixedType?: IncomeType;
 }
 
 /** Add or edit an income, in place in the Income panel. Same rules as save_income and the database constraints. */
-export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, properties = [], income, onSave, onDone, label, extra }: Props) {
-  const [fields, setFields] = useState<Fields>(() => fromIncome(income, recipients, properties));
+export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, properties = [], income, onSave, onDone, label, extra, formId, fixedType }: Props) {
+  const [fields, setFields] = useState<Fields>(() => fromIncome(income, recipients, properties, fixedType));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -150,10 +157,13 @@ export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, pro
   function setType(t: IncomeType) {
     setFields((f) => ({
       ...f, incomeType: t, escalationType: f.escalationChosen ? f.escalationType : DEFAULT_ESCALATION[t],
-      // rent is usually monthly; a new income switched to rental starts there
-      frequency: t === 'rental' && !income && f.frequency === 'annual' ? 'monthly' : f.frequency,
+      frequency: income ? f.frequency : switchedFrequency(f.incomeType, t, f.frequency),
     }));
   }
+  // a new income's type tile changed: same as picking it in the type box
+  useEffect(() => {
+    if (fixedType && fixedType !== fields.incomeType) setType(fixedType);
+  }, [fixedType]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -197,49 +207,180 @@ export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, pro
   const escalations = ESCALATION_TYPES.filter((t) => t !== 'rental' || rental || fields.escalationType === 'rental');
   const frequencies = rental ? FREQUENCIES.filter((f) => f !== 'one_off' || fields.frequency === 'one_off') : FREQUENCIES;
 
-  return (
-    <InlineForm label={label} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={income ? 'Save changes' : 'Add income'} extra={extra}>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {rental ? (
-          <Field
-            id="income-property" label="Property" error={errors.propertyAssetId}
-            hint={properties.length === 0 ? 'Add the property under Assets first.' : 'Split between its owners by their shares.'}
-          >
-            <NativeSelect id="income-property" value={fields.propertyAssetId} onChange={text('propertyAssetId')} {...invalid('income-property', errors.propertyAssetId)}>
-              <option value="">Choose…</option>
-              {properties.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-        ) : (
-          <Field id="income-person" label="Received by" error={errors.personId}>
-            <NativeSelect id="income-person" value={fields.personId} onChange={text('personId')} {...invalid('income-person', errors.personId)}>
-              <option value="">Choose…</option>
-              {recipients.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {fullName(p)}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-        )}
-        <Field id="income-type" label="Type of income" error={errors.incomeType}>
-          <NativeSelect id="income-type" value={fields.incomeType} onChange={(e) => setType(e.target.value as IncomeType)}>
-            {types.map((t) => (
-              <option key={t} value={t}>
-                {INCOME_TYPE_LABELS[t]}
-              </option>
-            ))}
-          </NativeSelect>
+  const moneyReceived = isCapitalInflow(fields.incomeType);
+  const heading = (text: string) => <h3 className="pt-2 text-xs font-semibold tracking-[0.06em] text-ink-muted uppercase">{text}</h3>;
+
+  const recipientField = rental ? (
+    <Field
+      id="income-property" label="Property" error={errors.propertyAssetId}
+      hint={properties.length === 0 ? 'Add the property under Assets first.' : 'Split between its owners by their shares.'}
+    >
+      <NativeSelect id="income-property" value={fields.propertyAssetId} onChange={text('propertyAssetId')} {...invalid('income-property', errors.propertyAssetId)}>
+        <option value="">Choose…</option>
+        {properties.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </NativeSelect>
+    </Field>
+  ) : (
+    <Field id="income-person" label="Received by" error={errors.personId}>
+      <NativeSelect id="income-person" value={fields.personId} onChange={text('personId')} {...invalid('income-person', errors.personId)}>
+        <option value="">Choose…</option>
+        {recipients.map((p) => (
+          <option key={p.id} value={p.id}>
+            {fullName(p)}
+          </option>
+        ))}
+      </NativeSelect>
+    </Field>
+  );
+  const typeField = !fixedType && (
+    <Field id="income-type" label="Type of income" error={errors.incomeType}>
+      <NativeSelect id="income-type" value={fields.incomeType} onChange={(e) => setType(e.target.value as IncomeType)}>
+        {types.map((t) => (
+          <option key={t} value={t}>
+            {INCOME_TYPE_LABELS[t]}
+          </option>
+        ))}
+      </NativeSelect>
+    </Field>
+  );
+  const descriptionField = (
+    <Field id="income-description" label="Description (optional)" hint="For example the employer or business name.">
+      <Input id="income-description" value={fields.description} onChange={text('description')} />
+    </Field>
+  );
+  const amountField = (
+    <Field id="income-amount" label="Amount (£)" error={errors.amount} hint={amountHint}>
+      <Input id="income-amount" inputMode="decimal" value={fields.amount} onChange={text('amount')} {...invalid('income-amount', errors.amount)} />
+    </Field>
+  );
+  const frequencyField = (
+    <Field id="income-frequency" label="How often" error={errors.frequency}>
+      <NativeSelect id="income-frequency" value={fields.frequency} onChange={text('frequency')}>
+        {frequencies.map((f) => (
+          <option key={f} value={f}>
+            {FREQUENCY_LABELS[f]}
+          </option>
+        ))}
+      </NativeSelect>
+    </Field>
+  );
+  const startField = (
+    <Field id="income-start" label={oneOff ? 'Tax year received' : 'First tax year'} error={errors.startTaxYear}>
+      <NativeSelect id="income-start" value={fields.startTaxYear} onChange={text('startTaxYear')}>
+        <option value="">{oneOff ? `${firstYear} (the case’s first year)` : `From the start (${firstYear})`}</option>
+        {years.map((y) => (
+          <option key={y} value={y}>
+            {taxYearLabel(y)}
+          </option>
+        ))}
+      </NativeSelect>
+    </Field>
+  );
+  const endField = !oneOff && (
+    <Field id="income-end" label="Last tax year" error={errors.endTaxYear} hint="Leave open if it runs until retirement or death.">
+      <NativeSelect id="income-end" value={fields.endTaxYear} onChange={text('endTaxYear')} {...invalid('income-end', errors.endTaxYear)}>
+        <option value="">No end date</option>
+        {years.map((y) => (
+          <option key={y} value={y}>
+            {taxYearLabel(y)}
+          </option>
+        ))}
+      </NativeSelect>
+    </Field>
+  );
+  const escalationFields = (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field
+        id="income-escalation"
+        label={byYield ? 'How the expenses increase' : 'How it increases'}
+        error={errors.escalationType}
+        hint={byYield
+          ? 'The rent follows the property’s value; this is for the expenses. Rates come from the case’s settings.'
+          : 'Rates come from the case’s settings. Increases start the year after the first projected year.'}
+      >
+        <NativeSelect
+          id="income-escalation"
+          value={fields.escalationType}
+          onChange={(e) => setFields((f) => ({ ...f, escalationType: e.target.value as EscalationType, escalationChosen: true }))}
+        >
+          {escalations.map((t) => (
+            <option key={t} value={t}>
+              {ESCALATION_LABELS[t]}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      {fields.escalationType === 'fixed' && (
+        <Field id="income-rate" label="Increase a year (%)" error={errors.escalationRate}>
+          <Input id="income-rate" inputMode="decimal" value={fields.escalationRate} onChange={text('escalationRate')} {...invalid('income-rate', errors.escalationRate)} />
         </Field>
+      )}
+    </div>
+  );
+  const certaintyField = (
+    <Field id="income-certainty" label="Certainty" hint="For reference only: every income is included in the projection.">
+      <NativeSelect id="income-certainty" value={fields.certainty} onChange={text('certainty')}>
+        {CERTAINTIES.map((c) => (
+          <option key={c} value={c}>
+            {CERTAINTY_LABELS[c]}
+          </option>
+        ))}
+      </NativeSelect>
+    </Field>
+  );
+  const saveError = error && (
+    <p role="alert" className="text-sm text-danger">
+      {error}
+    </p>
+  );
+  const form = (children: ReactNode) => (
+    <InlineForm label={label} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={income ? 'Save changes' : 'Add income'} extra={extra} formId={formId}>
+      {children}
+    </InlineForm>
+  );
+
+  // money received (FAT-99): the board's details; how often and growth, rarely needed, under More detail (FAT-186)
+  if (moneyReceived) {
+    return form(
+      <>
+        {heading('Details')}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {recipientField}
+          {typeField}
+        </div>
+        {descriptionField}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {amountField}
+          {startField}
+        </div>
+        {certaintyField}
+        <MoreDetail>
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              {frequencyField}
+              {endField}
+            </div>
+            {escalationFields}
+          </div>
+        </MoreDetail>
+        {saveError}
+      </>,
+    );
+  }
+
+  return form(
+    <>
+      {heading('Details')}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {recipientField}
+        {typeField}
       </div>
 
-      <Field id="income-description" label="Description (optional)" hint="For example the employer or business name.">
-        <Input id="income-description" value={fields.description} onChange={text('description')} />
-      </Field>
+      {descriptionField}
 
       {rental && (
         <Field id="income-rent-basis" label="Rent given as">
@@ -256,18 +397,8 @@ export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, pro
         </Field>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field id="income-amount" label="Amount (£)" error={errors.amount} hint={amountHint}>
-            <Input id="income-amount" inputMode="decimal" value={fields.amount} onChange={text('amount')} {...invalid('income-amount', errors.amount)} />
-          </Field>
-          <Field id="income-frequency" label="How often" error={errors.frequency}>
-            <NativeSelect id="income-frequency" value={fields.frequency} onChange={text('frequency')}>
-              {frequencies.map((f) => (
-                <option key={f} value={f}>
-                  {FREQUENCY_LABELS[f]}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
+          {amountField}
+          {frequencyField}
         </div>
       )}
 
@@ -319,74 +450,24 @@ export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, pro
         </div>
       )}
 
+      {heading('When')}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="income-start" label={oneOff ? 'Tax year received' : 'First tax year'} error={errors.startTaxYear}>
-          <NativeSelect id="income-start" value={fields.startTaxYear} onChange={text('startTaxYear')}>
-            <option value="">{oneOff ? `${firstYear} (the case’s first year)` : `From the start (${firstYear})`}</option>
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {taxYearLabel(y)}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        {!oneOff && (
-          <Field id="income-end" label="Last tax year" error={errors.endTaxYear} hint="Leave open if it runs until retirement or death.">
-            <NativeSelect id="income-end" value={fields.endTaxYear} onChange={text('endTaxYear')} {...invalid('income-end', errors.endTaxYear)}>
-              <option value="">No end date</option>
-              {years.map((y) => (
-                <option key={y} value={y}>
-                  {taxYearLabel(y)}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-        )}
+        {startField}
+        {endField}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field
-          id="income-escalation"
-          label={byYield ? 'How the expenses increase' : 'How it increases'}
-          error={errors.escalationType}
-          hint={byYield
-            ? 'The rent follows the property’s value; this is for the expenses. Rates come from the case’s settings.'
-            : 'Rates come from the case’s settings. Increases start the year after the first projected year.'}
-        >
-          <NativeSelect
-            id="income-escalation"
-            value={fields.escalationType}
-            onChange={(e) => setFields((f) => ({ ...f, escalationType: e.target.value as EscalationType, escalationChosen: true }))}
-          >
-            {escalations.map((t) => (
-              <option key={t} value={t}>
-                {ESCALATION_LABELS[t]}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        {fields.escalationType === 'fixed' && (
-          <Field id="income-rate" label="Increase a year (%)" error={errors.escalationRate}>
-            <Input id="income-rate" inputMode="decimal" value={fields.escalationRate} onChange={text('escalationRate')} {...invalid('income-rate', errors.escalationRate)} />
-          </Field>
-        )}
-      </div>
+      {heading('Growth and certainty')}
+      {escalationFields}
+      {certaintyField}
 
-      <Field id="income-certainty" label="Certainty" hint="For reference only: every income is included in the projection.">
-        <NativeSelect id="income-certainty" value={fields.certainty} onChange={text('certainty')}>
-          {CERTAINTIES.map((c) => (
-            <option key={c} value={c}>
-              {CERTAINTY_LABELS[c]}
-            </option>
-          ))}
-        </NativeSelect>
-      </Field>
-
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-    </InlineForm>
+      {saveError}
+    </>,
   );
+}
+
+/** A new income's frequency when its type changes: rent starts monthly, money received once; a default is undone. */
+function switchedFrequency(from: IncomeType, to: IncomeType, current: Frequency): Frequency {
+  if (current === newFrequency(from)) return newFrequency(to);
+  if (to === 'rental' && current === 'annual') return 'monthly';
+  return current;
 }

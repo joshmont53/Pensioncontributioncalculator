@@ -1,6 +1,6 @@
 // Income screen helpers (FAT-56). No components, so Vite can hot-reload.
 
-import { MAX_TAX_YEAR, taxYearLabel, type IncomeWithDetails, type Person } from '@calc/core/cashflow';
+import { isCapitalInflow, MAX_TAX_YEAR, PAYMENTS_PER_YEAR, taxYearLabel, type IncomeWithDetails, type Person } from '@calc/core/cashflow';
 import { ESCALATION_LABELS, PER_FREQUENCY } from './labels';
 import { formatMoney, formatRate } from '../format';
 
@@ -14,6 +14,18 @@ export function incomeYearChoices(caseStartTaxYear: number, keep: (number | null
   for (let y = caseStartTaxYear; y <= last; y++) years.add(y);
   for (const k of keep) if (k != null) years.add(k);
   return [...years].sort((a, b) => a - b);
+}
+
+/**
+ * A person's regular income a year, for their group's total on the Income page (FAT-186): each income running in
+ * `year`, a year's payments plus any bonus, in today's money. One-offs, money received and rent (which may be set as
+ * a yield, so has no amount) are left out.
+ */
+export function annualIncomeTotal(incomes: IncomeWithDetails[], year: number): number {
+  return incomes
+    .filter((i) => i.frequency !== 'one_off' && !isCapitalInflow(i.incomeType) && i.incomeType !== 'rental')
+    .filter((i) => (i.startTaxYear == null || i.startTaxYear <= year) && (i.endTaxYear == null || i.endTaxYear >= year))
+    .reduce((t, i) => t + i.amount * PAYMENTS_PER_YEAR[i.frequency] + (i.employment?.bonusAmount ?? 0), 0);
 }
 
 /**

@@ -1,14 +1,16 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { INCOME_TREATMENTS, INVESTMENT_WRAPPER_LABELS, INVESTMENT_WRAPPERS, InvestmentSaveSchema, hasNoBaseCost, isOneOwnerWrapper, isTaxFreeWrapper, isVentureWrapper, type IncomeTreatment, type Investment, type InvestmentSave, type InvestmentWrapper, type Person, type VentureSettings } from '@calc/core/cashflow';
-import { Field, InlineForm, Input, NativeSelect } from '../../kit';
-import { fullName } from '../clients';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { INCOME_TREATMENTS, INVESTMENT_WRAPPERS, InvestmentSaveSchema, hasNoBaseCost, isOneOwnerWrapper, isTaxFreeWrapper, isVentureWrapper, type IncomeTreatment, type Investment, type InvestmentSave, type InvestmentWrapper, type Person, type VentureSettings } from '@calc/core/cashflow';
+import { ChoiceField, PanelSection } from '../../kit';
+import { WRAPPER_PILLS, INCOME_PILLS } from '../assetList';
 import { toRepositoryError } from '../data/errors';
-import { fieldErrors, invalid } from '../formHelpers';
+import { fieldErrors } from '../formHelpers';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
-import { INCOME_TREATMENT_LABELS, ventureTermsText } from '../investments';
+import { ventureTermsText } from '../investments';
+import { JOINT, OwnershipFields } from './OwnershipFields';
+import { PanelInput, type BoxKind } from './panelFields';
 import { ScenarioPlanSwitch, type ScenarioPlanTarget } from './ScenarioPlanSwitch';
 
-const JOINT = 'joint';
+/** The Income pills, as the FactAssets board. */
 
 type Fields = {
   wrapper: InvestmentWrapper;
@@ -27,6 +29,8 @@ type Fields = {
   /** A new plan in the open scenario (FAT-172): no value or base cost of its own, its money comes from transfers. */
   scenarioPlan: boolean;
 };
+/** A new account's starting fields, from the Add asset page's product (FAT-188). */
+export type InvestmentPreset = Partial<Fields>;
 type ErrorKey = keyof InvestmentSave | 'firstShare';
 type Errors = Partial<Record<ErrorKey, string>>;
 
@@ -81,6 +85,8 @@ function toSave(f: Fields, people: Person[], caseId: string, clientId: string, n
 }
 
 interface Props {
+  /** The record panel's (or the Add asset page's) Save submits this form. */
+  formId: string;
   caseId: string;
   clientId: string;
   valuationDate: string;
@@ -90,29 +96,38 @@ interface Props {
   onSave: (values: InvestmentSave) => Promise<void>;
   onDone: () => void;
   label: string;
-  extra?: ReactNode;
   /** The VCT, EIS and SEIS terms in the case's first year (FAT-98), for the note. */
   venture?: VentureSettings;
   /** The open scenario: an account added can be new in it. */
   scenario?: ScenarioPlanTarget | null;
+  /** A new account's starting fields. */
+  preset?: InvestmentPreset;
+  /** Told the values as they're typed, unchecked (the Add asset page's live preview). */
+  onChange?: (values: InvestmentSave) => void;
 }
 
 /**
- * Add or edit a general investment account (FAT-89) or a stocks and shares ISA (FAT-167), in place in the Assets section.
- * Same rules as the asset tables. The account type can't be changed once saved.
+ * Add or edit a general investment account (FAT-89), an ISA (FAT-167), a Lifetime ISA (FAT-97) or a VCT, EIS or SEIS
+ * holding (FAT-98), as the FactAssets board (FAT-188). Same rules as the asset tables. The account type can't be changed
+ * once saved.
  */
-export function InvestmentForm({ caseId, clientId, valuationDate, people, record, onSave, onDone, label, extra, venture, scenario = null }: Props) {
-  const [fields, setFields] = useState<Fields>(() => fromRecord(record, people, valuationDate));
+export function InvestmentForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, venture, scenario = null, preset, onChange }: Props) {
+  const [fields, setFields] = useState<Fields>(() => ({ ...fromRecord(record, people, valuationDate), ...(record ? {} : preset) }));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  useEffect(() => {
+    if (!changed.current) return;
+    const scenarioId = record ? record.scenarioId : fields.scenarioPlan && scenario ? scenario.id : null;
+    changed.current(toSave(fields, people, caseId, clientId, record?.notes ?? null, scenarioId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fields]);
 
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setFields((f) => ({ ...f, [k]: v }));
-  const text = (k: keyof Fields) => (e: { target: { value: string } }) => set(k, e.target.value as never);
-  const box = (id: string, k: keyof Fields & ErrorKey, lab: string, hint?: string, type?: string) => (
-    <Field id={id} label={lab} error={errors[k]} hint={hint}>
-      <Input id={id} type={type} inputMode={type ? undefined : 'decimal'} value={fields[k] as string} onChange={text(k)} {...invalid(id, errors[k])} />
-    </Field>
+  const input = (id: string, k: keyof Fields & ErrorKey, lab: string, kind: BoxKind, opts: { optional?: boolean; hint?: string; placeholder?: string } = {}) => (
+    <PanelInput id={id} label={lab} kind={kind} value={fields[k] as string} onChange={(v) => set(k, v as never)} error={errors[k]} {...opts} />
   );
   const isa = isTaxFreeWrapper(fields.wrapper);
   const scheme = isVentureWrapper(fields.wrapper) ? fields.wrapper : null;
@@ -122,6 +137,7 @@ export function InvestmentForm({ caseId, clientId, valuationDate, people, record
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (saving) return;
     const errs: Errors = {};
     const share = parsePercent(fields.firstShare);
     if (joint && (share == null || Number.isNaN(share) || share <= 0 || share >= 1)) errs.firstShare = 'Enter a share between 0% and 100%';
@@ -148,54 +164,63 @@ export function InvestmentForm({ caseId, clientId, valuationDate, people, record
   // a scenario can't create a VCT, EIS or SEIS holding: their shares can't be transferred
   const wrappers = fields.scenarioPlan && !record ? INVESTMENT_WRAPPERS.filter((w) => !isVentureWrapper(w)) : INVESTMENT_WRAPPERS;
   const setScenarioPlan = (v: boolean) => setFields((f) => ({ ...f, scenarioPlan: v, wrapper: v && isVentureWrapper(f.wrapper) ? 'gia' : f.wrapper }));
+  const setWrapper = (w: InvestmentWrapper) => setFields((f) => ({ ...f, wrapper: w, owner: isOneOwnerWrapper(w) && f.owner === JOINT ? '' : f.owner }));
+  const typeHint = record ? 'The type can’t change once saved.' : scheme ? (venture ? ventureTermsText(scheme, venture) : undefined)
+    : fields.wrapper === 'lisa' ? 'Tax-free, with a government bonus on payments in (add them under Contributions). Some withdrawals are charged: see the sale form.'
+      : isa ? 'Tax-free: no tax on the income, no capital gain on sales.' : undefined;
 
   return (
-    <InlineForm label={label} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={record ? 'Save changes' : 'Add investment'} extra={extra}>
-      {scenario && (!record || fields.scenarioPlan) && (
-        <ScenarioPlanSwitch id="investment-scenario-plan" scenario={scenario} checked={fields.scenarioPlan} onChange={setScenarioPlan} readOnly={Boolean(record)} />
-      )}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field id="investment-wrapper" label="Account type" error={errors.wrapper} hint={record ? 'Can’t be changed once saved.' : scheme ? (venture ? ventureTermsText(scheme, venture) : undefined) : fields.wrapper === 'lisa' ? 'Tax-free, with a government bonus on payments in (add them under Contributions). Some withdrawals are charged: see the sale form.' : isa ? 'Tax-free: no tax on the income, no capital gain on sales.' : undefined}>
-          <NativeSelect id="investment-wrapper" value={fields.wrapper} disabled={!!record} onChange={(e) => set('wrapper', e.target.value as InvestmentWrapper)}>
-            {wrappers.map((w) => <option key={w} value={w}>{INVESTMENT_WRAPPER_LABELS[w]}</option>)}
-          </NativeSelect>
-        </Field>
-        {box('investment-name', 'name', 'Provider or account name', undefined, 'text')}
-        <Field id="investment-owner" label="Owner" error={errors.owners} hint={oneOwner ? `${oneOwnerText}.` : 'Income, sales and gains are split by the owners’ shares.'}>
-          <NativeSelect id="investment-owner" value={fields.owner} onChange={text('owner')} {...invalid('investment-owner', errors.owners)}>
-            <option value="">Choose…</option>
-            {people.map((p) => <option key={p.id} value={p.id}>{fullName(p)}</option>)}
-            {people.length >= 2 && !oneOwner && <option value={JOINT}>Joint: {fullName(people[0])} and {fullName(people[1])}</option>}
-          </NativeSelect>
-        </Field>
-      </div>
-      {joint && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          {box('investment-share', 'firstShare', `${fullName(people[0])}’s share (%)`, `${fullName(people[1])} owns the rest.`)}
+    <form id={formId} aria-label={label} noValidate onSubmit={submit}>
+      <PanelSection title="The account">
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <ChoiceField
+              id="investment-wrapper" label="Account type" error={errors.wrapper} hint={typeHint}
+              options={wrappers.map((w) => ({ value: w, label: WRAPPER_PILLS[w], disabled: Boolean(record) && w !== fields.wrapper }))}
+              value={fields.wrapper} onChange={setWrapper}
+            />
+          </div>
+          {input('investment-name', 'name', 'Name', 'text')}
+          {!fields.scenarioPlan && (
+            <>
+              {input('investment-value', 'value', 'Value', 'money', { hint: 'Used as the value at the start of the first tax year.' })}
+              {input('investment-as-at', 'valueAsAt', 'Valued at', 'date')}
+              {!hasNoBaseCost(fields.wrapper) && input('investment-cost', 'baseCost', 'Base cost', 'money', { hint: 'For capital gains tax: what the holdings cost, as the pooled cost on the valuation date.' })}
+            </>
+          )}
         </div>
+      </PanelSection>
+
+      <PanelSection title="Growth, charges and income">
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          {input('investment-growth', 'growthRate', 'Growth a year', 'pct', { optional: true, placeholder: 'The investment return setting', hint: 'A total return, the yield included.' })}
+          {input('investment-charge', 'annualCharge', 'Annual charge', 'pct', { optional: true, hint: 'Platform and fund charges, on the value after growth.' })}
+          {input('investment-yield', 'yieldRate', 'Income yield', 'pct', { optional: true, hint: isa ? 'Part of the growth; tax-free in an ISA.' : scheme === 'vct' ? 'Part of the growth; VCT dividends are tax-free.' : 'Part of the growth, taxed as dividends.' })}
+          <div className="sm:col-span-2">
+            <ChoiceField
+              id="investment-income" label="Income" error={errors.incomeTreatment}
+              hint={isa ? 'Reinvested income stays in the ISA.' : scheme ? 'Reinvested income stays in the holding.' : 'Reinvested income still counts as income, and adds to the base cost.'}
+              options={INCOME_TREATMENTS.map((t) => ({ value: t, label: INCOME_PILLS[t] }))} value={fields.incomeTreatment} onChange={(v: IncomeTreatment) => set('incomeTreatment', v)}
+            />
+          </div>
+        </div>
+      </PanelSection>
+
+      <PanelSection title="Ownership">
+        <OwnershipFields
+          idPrefix="investment" people={people} owner={fields.owner} onOwner={(v) => set('owner', v)} allowJoint={!oneOwner}
+          share={fields.firstShare} onShare={(v) => set('firstShare', v)} errors={errors}
+          hint={oneOwner ? `${oneOwnerText}.` : 'Income, sales and gains are split by the owners’ shares.'}
+        />
+      </PanelSection>
+
+      {scenario && (!record || fields.scenarioPlan) && (
+        <PanelSection title="Scenario" more forceOpen={!record && Boolean(preset?.scenarioPlan)}>
+          <ScenarioPlanSwitch id="investment-scenario-plan" scenario={scenario} checked={fields.scenarioPlan} onChange={setScenarioPlan} readOnly={Boolean(record)} />
+        </PanelSection>
       )}
 
-      {!fields.scenarioPlan && <div className="grid gap-4 sm:grid-cols-3">
-        {box('investment-value', 'value', 'Value (£)', 'Used as the value at the start of the first tax year.')}
-        {box('investment-as-at', 'valueAsAt', 'As at', undefined, 'date')}
-        {!hasNoBaseCost(fields.wrapper) && box('investment-cost', 'baseCost', 'Base cost (£)', 'What the holdings cost, as the pooled cost on the valuation date: for capital gains tax on sales.')}
-      </div>}
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        {box('investment-growth', 'growthRate', 'Growth (% a year, optional)', 'A total return, the yield included. Blank: the investment return setting.')}
-        {box('investment-charge', 'annualCharge', 'Charges (% a year, optional)', 'Platform and fund charges, on the value after growth.')}
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        {box('investment-yield', 'yieldRate', 'Yield (% a year, optional)', isa ? 'Part of the growth; tax-free in an ISA.' : scheme === 'vct' ? 'Part of the growth; VCT dividends are tax-free.' : 'Part of the growth, taxed as dividends.')}
-        <Field id="investment-income" label="Income" error={errors.incomeTreatment} hint={isa ? 'Reinvested income stays in the ISA.' : scheme ? 'Reinvested income stays in the holding.' : 'Reinvested income still counts as income, and adds to the base cost.'}>
-          <NativeSelect id="investment-income" value={fields.incomeTreatment} onChange={text('incomeTreatment')}>
-            {INCOME_TREATMENTS.map((t) => <option key={t} value={t}>{INCOME_TREATMENT_LABELS[t]}</option>)}
-          </NativeSelect>
-        </Field>
-      </div>
-
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    </InlineForm>
+      {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
+    </form>
   );
 }

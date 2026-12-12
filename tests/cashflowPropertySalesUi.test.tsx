@@ -6,6 +6,8 @@ import { capitalSourceNote, capitalSourceRows } from '../src/app/cashflow/drilld
 import { propertySaleSummary, propertySummary } from '../src/app/cashflow/properties';
 import { fakeRepository, makeCase, makeClient, makePerson, makeProfile, makeProperty, makeScenario, makeScenarioEvent, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { card, dialog, moreDetail, openAsset, pick, renderAssetForm } from './cashflow/assetPanel';
+import { PropertyForm } from '../src/app/cashflow/components/PropertyForm';
 
 // FAT-90: a property's purchase details and the periods lived in, its sale in the open scenario, and the sale in the
 // year drill-down with private residence relief.
@@ -57,28 +59,28 @@ describe('helpers', () => {
 
 describe('the property form', () => {
   it('records improvements and the periods lived in', async () => {
-    const fake = fakeRepository(data());
-    renderCashFlow(`${at}/assets`, fake);
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Assets' })).getByRole('button', { name: 'Add property' }));
-    set('Name or address', '14 Mill Lane');
-    set('Value (£)', '250,000');
-    set('Owner', ann.id);
-    set('Purchase price (£, optional)', '150,000');
-    set('Purchase date (optional)', '2016-04-06');
-    set('Capital improvements (£, optional)', '15,000');
-    fireEvent.click(screen.getByRole('button', { name: 'Add a period' }));
+    const f = renderAssetForm((p) => <PropertyForm caseId={model.id} clientId={household.id} valuationDate="2026-06-01" people={[ann, bob]} label="Add property" {...p} />);
+    set('Name', '14 Mill Lane');
+    set('Value', '250,000');
+    pick('Owner', 'Ann');
+    moreDetail();
+    set(/^Purchase price/, '150,000');
+    set(/^Purchase date/, '2016-04-06');
+    set(/^Capital improvements/, '15,000');
+    const periods = within(screen.getByRole('group', { name: 'Lived in as the main home' }));
+    fireEvent.click(periods.getByRole('button', { name: '+ Add another' }));
     set('Period 1: from', '2016-04-06');
     set('Period 1: to', '2021-04-06');
-    fireEvent.click(screen.getByRole('button', { name: 'Add a period' }));
+    fireEvent.click(periods.getByRole('button', { name: '+ Add another' }));
     set('Period 2: from', '2019-01-01');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add property' }));
+    f.save();
     expect(await screen.findByText('Periods must be in date order and not overlap')).toBeTruthy();
-    expect(fake.db.properties).toHaveLength(0);
+    expect(f.onSave).not.toHaveBeenCalled();
 
     set('Period 2: from', '2024-04-06');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add property' }));
-    await waitFor(() => expect(fake.db.properties).toHaveLength(1));
-    expect(fake.db.properties[0]).toMatchObject({
+    f.save();
+    await waitFor(() => expect(f.onSave).toHaveBeenCalled());
+    expect(f.saved()).toMatchObject({
       capitalImprovements: 15_000,
       residencePeriods: [{ fromDate: '2016-04-06', toDate: '2021-04-06' }, { fromDate: '2024-04-06', toDate: null }],
     });
@@ -88,34 +90,38 @@ describe('the property form', () => {
 describe('a sale in the open scenario', () => {
   it('needs the purchase price first', async () => {
     renderCashFlow(`${at}/assets`, data({ properties: [flat({ purchasePrice: null, purchaseDate: null, residencePeriods: [] })] }));
-    const group = within(await screen.findByRole('group', { name: `Sale of 14 Mill Lane in ${base.name}` }));
-    expect((group.getByRole('button', { name: 'Add sale' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(group.getByText(/first enter the purchase price/)).toBeTruthy();
+    await openAsset(/^Open 14 Mill Lane/);
+    const sale = card('Sale in each scenario');
+    expect((sale.getByRole('button', { name: 'Add sale' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(sale.getByText(/first enter the purchase price/)).toBeTruthy();
   });
 
   it('adds, edits and deletes a sale', async () => {
     const house = flat();
     const fake = fakeRepository(data({ properties: [house] }));
     renderCashFlow(`${at}/assets`, fake);
-    const group = () => within(screen.getByRole('group', { name: `Sale of 14 Mill Lane in ${base.name}` }));
-    await screen.findByRole('group', { name: `Sale of 14 Mill Lane in ${base.name}` });
-    fireEvent.click(group().getByRole('button', { name: 'Add sale' }));
+    await openAsset(/^Open 14 Mill Lane/);
+    const sale = () => card('Sale in each scenario');
+    const saveSale = () => fireEvent.click(within(sale().getByRole('form')).getByRole('button', { name: 'Save' }));
+    fireEvent.click(sale().getByRole('button', { name: 'Add sale' }));
     const year = screen.getByLabelText('Tax year') as HTMLSelectElement;
     expect([...year.options].find((o) => o.value === '2030')?.textContent).toBe('2030/31 · Ann 54, Bob 57');
     set('Tax year', '2030');
-    set('Sale costs (% of the price, optional)', '1.5');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add sale' }));
+    expect((screen.getByLabelText(/^Price/) as HTMLInputElement).placeholder).toBe('Its projected value');
+    set(/^Sale costs/, '1.5');
+    saveSale();
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(1));
     expect(fake.db.scenarioEvents[0]).toMatchObject({ eventType: 'property_sale', propertyId: house.id, triggerValue: 2030, params: { price: null, saleCostsRate: 0.015 } });
     expect(await screen.findByText('Sell in 2030/31 at its projected value, with 1.5% sale costs')).toBeTruthy();
 
-    fireEvent.click(group().getByRole('button', { name: 'Edit the sale of 14 Mill Lane' }));
-    set('Price (£, optional)', '300,000');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Save sale' }));
+    fireEvent.click(sale().getByRole('button', { name: 'Edit the sale of 14 Mill Lane' }));
+    set(/^Price/, '300,000');
+    saveSale();
     expect(await screen.findByText('Sell in 2030/31 for £300,000, with 1.5% sale costs')).toBeTruthy();
     expect(fake.db.scenarioEvents).toHaveLength(1);
 
-    fireEvent.click(group().getByRole('button', { name: 'Delete the sale of 14 Mill Lane' }));
+    fireEvent.click(sale().getByRole('button', { name: 'Edit the sale of 14 Mill Lane' }));
+    fireEvent.click(within(sale().getByRole('form')).getByRole('button', { name: 'Delete' }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete sale' }));
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(0));
   });
@@ -123,11 +129,12 @@ describe('a sale in the open scenario', () => {
   it('warns that deleting the property deletes its sales', async () => {
     const house = flat();
     renderCashFlow(`${at}/assets`, data({ properties: [house], scenarioEvents: [saleOf(house.id, 2030)] }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit 14 Mill Lane property' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete 14 Mill Lane property' }));
+    await openAsset(/^Open 14 Mill Lane/);
+    fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
     expect(within(await screen.findByRole('alertdialog')).getByText(/every scenario in it, with its sales\./)).toBeTruthy();
   });
 });
+
 
 describe('the year drill-down', () => {
   const house = flat();

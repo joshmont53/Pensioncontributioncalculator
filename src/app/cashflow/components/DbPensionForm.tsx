@@ -1,13 +1,12 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   DB_INDEXATION_TYPES, DbPensionSaveSchema, TAX_FREE_CASH_CHOICES,
   type DbIndexation, type DbPension, type DbPensionSave, type Person, type TaxFreeCashChoice,
 } from '@calc/core/cashflow';
-import { Field, InlineForm, Input, Label, NativeSelect, Switch } from '../../kit';
-import { fullName } from '../clients';
+import { ChoiceField, Field, Label, NativeSelect, PanelSection, Switch } from '../../kit';
 import { toRepositoryError } from '../data/errors';
-import { INDEXATION_LABELS } from '../dbPensions';
-import { fieldErrors, invalid } from '../formHelpers';
+import { fieldErrors } from '../formHelpers';
+import { PanelInput, type BoxKind } from './panelFields';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
 
 type Fields = {
@@ -105,7 +104,13 @@ function toSave(f: Fields, caseId: string, clientId: string): DbPensionSave {
   };
 }
 
+/** The board's short names (FactPensions). */
+const INDEXATION_SHORT: Record<DbIndexation, string> = { cpi: 'CPI', rpi: 'RPI', fixed: 'Fixed', none: 'None' };
+const TAX_FREE_CASH_SHORT: Record<TaxFreeCashChoice, string> = { none: 'None', maximum: 'Maximum', amount: 'An amount' };
+
 interface Props {
+  /** The record panel's Save submits this form. */
+  formId: string;
   caseId: string;
   clientId: string;
   valuationDate: string;
@@ -114,12 +119,15 @@ interface Props {
   record?: DbPension;
   onSave: (values: DbPensionSave) => Promise<void>;
   onDone: () => void;
+  /** Names the form. */
   label: string;
-  extra?: ReactNode;
 }
 
-/** Add or edit a defined benefit pension, in place in the Pensions section (FAT-64). Same rules as the db_pensions table. */
-export function DbPensionForm({ caseId, clientId, valuationDate, people, record, onSave, onDone, label, extra }: Props) {
+/**
+ * Add or edit a defined benefit pension, in the Pensions record panel (FAT-64; as the FactPensions board from
+ * FAT-187). Same rules as the db_pensions table.
+ */
+export function DbPensionForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label }: Props) {
   const [fields, setFields] = useState<Fields>(() => fromRecord(record, record?.personId ?? (people.length === 1 ? people[0].id : ''), valuationDate));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
@@ -127,28 +135,26 @@ export function DbPensionForm({ caseId, clientId, valuationDate, people, record,
 
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setFields((f) => ({ ...f, [k]: v }));
   const text = (k: keyof Fields) => (e: { target: { value: string } }) => set(k, e.target.value as never);
-  const box = (id: string, k: keyof Fields & ErrorKey, lab: string, hint?: string, type?: string) => (
-    <Field id={id} label={lab} error={errors[k]} hint={hint}>
-      <Input id={id} type={type} inputMode={type ? undefined : 'decimal'} value={fields[k] as string} onChange={text(k)} {...invalid(id, errors[k])} />
-    </Field>
+  const input = (id: string, k: keyof Fields & ErrorKey, lab: string, kind: BoxKind, opts: { optional?: boolean; hint?: string; placeholder?: string } = {}) => (
+    <PanelInput id={id} label={lab} kind={kind} value={fields[k] as string} onChange={(v) => set(k, v as never)} error={errors[k]} {...opts} />
   );
-  const indexation = (prefix: 'revaluation' | 'increase', title: string, hint: string) => {
+  /** Revaluation or increases: the type as pills, then its rate or cap. */
+  const indexation = (prefix: 'revaluation' | 'increase', title: string) => {
     const type = fields[`${prefix}Type`];
     return (
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field id={`db-${prefix}`} label={title} hint={hint}>
-          <NativeSelect id={`db-${prefix}`} value={type} onChange={(e) => set(`${prefix}Type`, e.target.value as DbIndexation)}>
-            {DB_INDEXATION_TYPES.map((t) => <option key={t} value={t}>{INDEXATION_LABELS[t]}</option>)}
-          </NativeSelect>
-        </Field>
-        {type === 'fixed' && box(`db-${prefix}-rate`, `${prefix}Rate`, 'Rate a year (%)')}
-        {(type === 'cpi' || type === 'rpi') && box(`db-${prefix}-cap`, `${prefix}Cap`, 'Capped at (% a year, optional)', 'Statutory minimums: 5% for older service, 2.5% for recent.')}
-      </div>
+      <>
+        <div className="sm:col-span-2">
+          <ChoiceField id={`db-${prefix}`} label={title} options={DB_INDEXATION_TYPES.map((t) => ({ value: t, label: INDEXATION_SHORT[t] }))} value={type} onChange={(v) => set(`${prefix}Type`, v)} />
+        </div>
+        {type === 'fixed' && input(`db-${prefix}-rate`, `${prefix}Rate`, 'Rate', 'pct')}
+        {(type === 'cpi' || type === 'rpi') && input(`db-${prefix}-cap`, `${prefix}Cap`, 'Capped at', 'pct', { optional: true })}
+      </>
     );
   };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (saving) return;
     const values = toSave(fields, caseId, clientId);
     const parsed = DbPensionSaveSchema.safeParse(values);
     const errs = parsed.success ? {} : fieldErrors<ErrorKey>(parsed.error.issues);
@@ -168,72 +174,73 @@ export function DbPensionForm({ caseId, clientId, valuationDate, people, record,
   }
 
   const paid = fields.inPayment;
+  const whose = record ? people.filter((p) => p.id === record.personId) : people;
+  const has = (...keys: ErrorKey[]) => keys.some((k) => errors[k]);
   return (
-    <InlineForm label={label} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={record ? 'Save changes' : 'Add scheme'} extra={extra}>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="db-person" label="Whose pension" error={errors.personId}>
-          <NativeSelect id="db-person" value={fields.personId} onChange={text('personId')} disabled={Boolean(record)} {...invalid('db-person', errors.personId)}>
-            <option value="">Choose…</option>
-            {people.map((p) => <option key={p.id} value={p.id}>{fullName(p)}</option>)}
-          </NativeSelect>
-        </Field>
-        {box('db-name', 'schemeName', 'Scheme name', undefined, 'text')}
-      </div>
-
-      <div className="flex items-start gap-3 rounded-lg border border-line p-3">
-        <Switch id="db-in-payment" checked={paid} onCheckedChange={(v) => set('inPayment', v)} />
-        <div className="space-y-1">
-          <Label htmlFor="db-in-payment">Already being paid</Label>
-          <p className="text-xs text-ink-muted">On: enter the pension being paid now; only the increases apply.</p>
+    <form id={formId} aria-label={label} noValidate onSubmit={submit}>
+      <PanelSection title="The scheme">
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <ChoiceField id="db-person" label="Whose pension" options={whose.map((p) => ({ value: p.id, label: p.firstName }))} value={fields.personId || null} onChange={(v) => set('personId', v)} error={errors.personId} />
+          </div>
+          {input('db-name', 'schemeName', 'Scheme name', 'text')}
+          <div className="sm:col-span-2">
+            <div className="flex items-start gap-2.5">
+              <Switch id="db-in-payment" checked={paid} onCheckedChange={(v) => set('inPayment', v)} />
+              <Label htmlFor="db-in-payment" className="text-[13.5px] font-normal leading-snug text-ink">Already being paid</Label>
+            </div>
+            <p className="mt-1 text-xs text-ink-muted">On: enter the pension being paid now; only the increases apply.</p>
+          </div>
+          {input('db-amount', 'annualPension', 'Pension a year', 'money', { hint: paid ? undefined : 'At normal retirement age, from the latest statement, before any tax-free cash.' })}
+          {input('db-as-at', 'pensionAsAt', 'As at', 'date')}
+          {!paid && (
+            <>
+              {input('db-nra', 'normalRetirementAge', 'Normal retirement age', 'num')}
+              {input('db-start', 'startAgeYears', 'Taken at (age)', 'num', { hint: 'and months, if any. Blank: the normal retirement age.' })}
+              <Field id="db-start-months" label="and months">
+                <NativeSelect id="db-start-months" value={fields.startAgeMonths} onChange={text('startAgeMonths')} disabled={fields.startAgeYears.trim() === ''}>
+                  {Array.from({ length: 12 }, (_, m) => <option key={m} value={m}>{m}</option>)}
+                </NativeSelect>
+              </Field>
+            </>
+          )}
         </div>
-      </div>
+      </PanelSection>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        {box('db-amount', 'annualPension', paid ? 'Pension being paid (£ a year)' : 'Pension at normal retirement age (£ a year)', paid ? undefined : 'From the latest statement, before any tax-free cash.')}
-        {box('db-as-at', 'pensionAsAt', 'As at', undefined, 'date')}
-      </div>
+      <PanelSection title="Increases">
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          {!paid && indexation('revaluation', 'Revaluation before it’s paid')}
+          {indexation('increase', 'Increases once paid')}
+        </div>
+      </PanelSection>
 
       {!paid && (
-        <>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {box('db-nra', 'normalRetirementAge', 'Normal retirement age')}
-            <Field id="db-start" label="Taken at (age)" error={errors.startAgeYears} hint="Leave blank for the normal retirement age.">
-              <Input id="db-start" inputMode="numeric" value={fields.startAgeYears} onChange={text('startAgeYears')} {...invalid('db-start', errors.startAgeYears)} />
-            </Field>
-            <Field id="db-start-months" label="and months">
-              <NativeSelect id="db-start-months" value={fields.startAgeMonths} onChange={text('startAgeMonths')} disabled={fields.startAgeYears.trim() === ''}>
-                {Array.from({ length: 12 }, (_, m) => <option key={m} value={m}>{m}</option>)}
-              </NativeSelect>
-            </Field>
+        <PanelSection title="Early and late retirement" more forceOpen={has('earlyRetirementFactor', 'lateRetirementFactor', 'commutationFactor')}>
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            {input('db-erf', 'earlyRetirementFactor', 'Early retirement reduction a year', 'pct')}
+            {input('db-lrf', 'lateRetirementFactor', 'Late retirement increase a year', 'pct')}
+            {input('db-commutation', 'commutationFactor', 'Commutation factor', 'num', { hint: '£ of cash for each £1 of pension given up' })}
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {box('db-erf', 'earlyRetirementFactor', 'Early retirement reduction (% a year)', 'For each year before normal retirement age, pro rata by month.')}
-            {box('db-lrf', 'lateRetirementFactor', 'Late retirement increase (% a year)', 'For each year after normal retirement age, pro rata by month.')}
-          </div>
-          {indexation('revaluation', 'Revaluation until it starts', 'How the pension grows while deferred.')}
-        </>
+        </PanelSection>
       )}
-      {indexation('increase', 'Increases once paid', 'Each April after it starts.')}
 
-      {!paid && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field id="db-tfc" label="Tax-free cash" error={errors.taxFreeCash}>
-            <NativeSelect id="db-tfc" value={fields.taxFreeCash} onChange={(e) => set('taxFreeCash', e.target.value as TaxFreeCashChoice)}>
-              {TAX_FREE_CASH_CHOICES.map((c) => <option key={c} value={c}>{TAX_FREE_CASH_LABELS[c]}</option>)}
-            </NativeSelect>
-          </Field>
-          {fields.taxFreeCash === 'amount' && box('db-tfc-amount', 'taxFreeCashAmount', 'Amount (£)')}
-          {box('db-commutation', 'commutationFactor', 'Commutation factor', '£ of cash for each £1 a year of pension given up.')}
+      <PanelSection title="Tax-free cash, death and transfer value" more forceOpen={has('taxFreeCash', 'taxFreeCashAmount', 'survivorRate', 'cetv', 'cetvAsAt')}>
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          {!paid && (
+            <>
+              <div className="sm:col-span-2">
+                <ChoiceField id="db-tfc" label="Tax-free cash" options={TAX_FREE_CASH_CHOICES.map((c) => ({ value: c, label: TAX_FREE_CASH_SHORT[c] }))} value={fields.taxFreeCash} onChange={(v) => set('taxFreeCash', v)} error={errors.taxFreeCash} />
+              </div>
+              {fields.taxFreeCash === 'amount' && input('db-tfc-amount', 'taxFreeCashAmount', 'Amount', 'money')}
+            </>
+          )}
+          {input('db-survivor', 'survivorRate', 'Spouse’s pension', 'pct', { optional: true, hint: 'Used from Phase 8.' })}
+          {input('db-cetv', 'cetv', 'Transfer value (CETV)', 'money', { optional: true })}
+          {input('db-cetv-date', 'cetvAsAt', 'CETV date', 'date', { optional: true })}
         </div>
-      )}
+      </PanelSection>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        {box('db-survivor', 'survivorRate', 'Survivor’s pension (%, optional)', 'Used from Phase 8.')}
-        {box('db-cetv', 'cetv', 'Transfer value (£, optional)')}
-        {box('db-cetv-date', 'cetvAsAt', 'Transfer value date', undefined, 'date')}
-      </div>
-
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    </InlineForm>
+      {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
+    </form>
   );
 }

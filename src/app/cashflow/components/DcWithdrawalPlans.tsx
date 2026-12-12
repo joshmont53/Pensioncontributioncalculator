@@ -1,67 +1,82 @@
 import { useState, type FormEvent } from 'react';
 import {
-  DC_WITHDRAWAL_TYPES, PLAN_INCREASE_TYPES, ScenarioEventSaveSchema, eventParams, isOccupationalPot,
+  ScenarioEventSaveSchema, eventParams, isOccupationalPot,
   type DcPension, type DcWithdrawalType, type PlanIncreaseType, type ScenarioEvent, type ScenarioEventSave,
 } from '@calc/core/cashflow';
-import { Button, ConfirmDialog, Field, InlineForm, Input, NativeSelect } from '../../kit';
+import { ChoiceField, ConfirmDialog, SubCard, SubForm } from '../../kit';
 import { toRepositoryError } from '../data/errors';
-import { invalid } from '../formHelpers';
-import { DC_WITHDRAWAL_LABELS, PLAN_INCREASE_LABELS, planSummary } from '../dcWithdrawals';
+import { planSummary, plansFor } from '../dcWithdrawals';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
+import { PanelInput } from './panelFields';
+
+type ScenarioRef = { id: string; name: string; caseId: string };
 
 interface Props {
-  scenario: { id: string; name: string; caseId: string };
+  /** The scenarios the pot is in (a pot new in a scenario is only in that one). */
+  scenarios: ScenarioRef[];
+  /** The scenario shown first: the open one. */
+  scenarioId: string;
   pot: DcPension;
-  /** This scenario's withdrawal plans for the pot. */
-  plans: ScenarioEvent[];
+  /** The case's scenario events: each scenario's plans for the pot are picked out. */
+  events: ScenarioEvent[];
   onSave: (id: string | null, values: ScenarioEventSave) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }
 
+/** The withdrawal types and increases as the FactPensions board names them. */
+const TYPES: { value: DcWithdrawalType; label: string }[] = [
+  { value: 'dc_drawdown', label: 'Drawdown' },
+  { value: 'dc_ufpls', label: 'Lump sums (UFPLS)' },
+  { value: 'dc_tfc_only', label: 'Tax-free cash only' },
+  { value: 'dc_small_pot', label: 'Small pot' },
+];
+const INCREASES: { value: PlanIncreaseType; label: string }[] = [
+  { value: 'none', label: 'None' }, { value: 'cpi', label: 'CPI' }, { value: 'fixed', label: 'Fixed rate' },
+];
+
 /**
- * A pot's withdrawal plans in the open scenario (FAT-68), under its row in the
- * Pensions section. The base scenario has them too: a pot has no default plan.
+ * A pot's withdrawal plans in each scenario (FAT-68; a sub-card from FAT-187): pills choose the scenario, Base
+ * included (a pot has no default plan), and each plan is added and edited in the card's grey form.
  */
-export function DcWithdrawalPlans({ scenario, pot, plans, onSave, onDelete }: Props) {
+export function DcWithdrawalPlans({ scenarios, scenarioId, pot, events, onSave, onDelete }: Props) {
+  const [sel, setSel] = useState(scenarios.some((s) => s.id === scenarioId) ? scenarioId : scenarios[0]?.id ?? '');
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ScenarioEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const scenario = scenarios.find((s) => s.id === sel);
+  if (!scenario) return null;
+  const plans = plansFor(events, scenario.id, pot.id);
+  const current = editing && editing !== 'new' ? plans.find((e) => e.id === editing) ?? null : null;
 
   async function remove(e: ScenarioEvent) {
     setError(null);
     try {
       await onDelete(e.id);
+      setEditing(null);
     } catch (err) {
       setError(toRepositoryError(err).message);
     }
   }
 
   return (
-    <div className="border-t border-line px-4 py-3 text-sm" role="group" aria-label={`Withdrawals from ${pot.provider} in ${scenario.name}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-medium text-ink">Withdrawals in {scenario.name}</span>
-        {editing !== 'new' && <Button type="button" size="sm" variant="secondary" onClick={() => setEditing('new')}>Add withdrawal</Button>}
-      </div>
-      {plans.length === 0 && editing !== 'new' && <p className="mt-1 text-ink-muted">None: the pot just grows.</p>}
-      <ul className="mt-1 space-y-1">
-        {plans.map((e) => (
-          <li key={e.id} aria-label={planSummary(e)}>
-            {editing === e.id ? (
-              <PlanForm scenario={scenario} pot={pot} event={e} onSave={onSave} onDone={() => setEditing(null)} />
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 py-1">
-                <span className="text-ink">{planSummary(e)}</span>
-                <span className="flex gap-2">
-                  <Button type="button" size="sm" variant="secondary" onClick={() => setEditing(e.id)} aria-label={`Edit ${planSummary(e)}`}>Edit</Button>
-                  <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeleting(e)} aria-label={`Delete ${planSummary(e)}`}>Delete</Button>
-                </span>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-      {editing === 'new' && <PlanForm scenario={scenario} pot={pot} event={null} onSave={onSave} onDone={() => setEditing(null)} />}
-      {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
+    <SubCard
+      title="Withdrawals in each scenario"
+      addLabel="Add withdrawal"
+      adding={editing !== null}
+      onAdd={() => setEditing(editing === null ? 'new' : null)}
+      scenarios={scenarios}
+      scenarioId={sel}
+      onScenario={(id) => { setSel(id); setEditing(null); setError(null); }}
+      items={plans.map((e) => ({ key: e.id, text: planSummary(e), editLabel: `Edit ${planSummary(e)}`, onEdit: () => setEditing(e.id) }))}
+      empty={`None in ${scenario.name}.`}
+      form={editing !== null && (
+        <PlanForm
+          key={`${sel}:${editing}`} scenario={scenario} pot={pot} event={current} onSave={onSave} onDone={() => setEditing(null)}
+          onDelete={current ? () => setDeleting(current) : undefined}
+        />
+      )}
+    >
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
@@ -70,7 +85,7 @@ export function DcWithdrawalPlans({ scenario, pot, plans, onSave, onDelete }: Pr
         confirmLabel="Delete withdrawal"
         onConfirm={() => deleting && remove(deleting)}
       />
-    </div>
+    </SubCard>
   );
 }
 
@@ -80,10 +95,12 @@ type Key = 'triggerValue' | 'crystallise' | 'crystalliseAmount' | 'annualIncome'
 const whole = (t: string) => (t.trim() === '' ? null : /^\d+$/.test(t.trim()) ? Number(t) : Number.NaN);
 const str = (n: unknown) => (n == null ? '' : String(n));
 
-function PlanForm({ scenario, pot, event, onSave, onDone }: { scenario: Props['scenario']; pot: DcPension; event: ScenarioEvent | null; onSave: Props['onSave']; onDone: () => void }) {
+function PlanForm({ scenario, pot, event, onSave, onDone, onDelete }: {
+  scenario: ScenarioRef; pot: DcPension; event: ScenarioEvent | null; onSave: Props['onSave']; onDone: () => void; onDelete?: () => void;
+}) {
   const current = event ? eventParams(event) : null;
   const p = (current?.ok ? current.params : {}) as Record<string, unknown>;
-  const [type, setType] = useState<DcWithdrawalType>(current?.ok && current.eventType !== 'defer_state_pension' && current.eventType !== 'take_db_pension' ? current.eventType : 'dc_drawdown');
+  const [type, setType] = useState<DcWithdrawalType>(current?.ok && current.eventType !== 'defer_state_pension' && current.eventType !== 'take_db_pension' && current.eventType !== 'transfer' ? current.eventType as DcWithdrawalType : 'dc_drawdown');
   const [startAge, setStartAge] = useState(str(event?.triggerValue));
   const [crystallise, setCrystallise] = useState<Crystallise>((p.crystallise as Crystallise) ?? 'all');
   const [crystalliseAmount, setCrystalliseAmount] = useState(str(p.crystalliseAmount));
@@ -142,59 +159,40 @@ function PlanForm({ scenario, pot, event, onSave, onDone }: { scenario: Props['s
   }
 
   const amountKey: Key = type === 'dc_ufpls' ? 'annualAmount' : 'annualIncome';
-  const box = (id: string, k: Key, label: string, value: string, set: (v: string) => void, hint?: string, inputMode: 'decimal' | 'numeric' = 'decimal') => (
-    <Field id={id} label={label} error={errors[k]} hint={hint}>
-      <Input id={id} inputMode={inputMode} value={value} onChange={(e) => set(e.target.value)} {...invalid(id, errors[k])} />
-    </Field>
-  );
-
   return (
-    <InlineForm label={`${scenario.name}: withdrawal from ${pot.provider}`} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={event ? 'Save withdrawal' : 'Add withdrawal'}>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field id="plan-type" label="Type">
-          <NativeSelect id="plan-type" value={type} onChange={(e) => setType(e.target.value as DcWithdrawalType)}>
-            {DC_WITHDRAWAL_TYPES.map((t) => <option key={t} value={t}>{DC_WITHDRAWAL_LABELS[t]}</option>)}
-          </NativeSelect>
-        </Field>
-        {type === 'dc_small_pot'
-          ? box('plan-start', 'triggerValue', 'Age', startAge, setStartAge, 'Paid in the first tax year they’re this age on 6 April, if the pot is then no more than the small pot limit (a setting) and they can draw on it.', 'numeric')
-          : box('plan-start', 'triggerValue', 'Start age', startAge, setStartAge, 'Ages are on 6 April: it starts in the first tax year they’re this age then, once the pot can be drawn on.', 'numeric')}
-        {regular && box('plan-end', 'endAge', 'End age (optional)', endAge, setEndAge, 'The last tax year they’re this age on 6 April. Blank: for life.', 'numeric')}
+    <SubForm label={`${scenario.name}: withdrawal from ${pot.provider}`} onSubmit={submit} onCancel={onDone} saving={saving} onDelete={onDelete}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <ChoiceField id="plan-type" label="Type" options={TYPES} value={type} onChange={setType} />
+        </div>
+        <PanelInput id="plan-start" label="Starts at age" kind="num" value={startAge} onChange={setStartAge} error={errors.triggerValue} />
+        {regular && <PanelInput id="plan-end" label="Ends at age" kind="num" optional value={endAge} onChange={setEndAge} error={errors.endAge} />}
+        {crystallises && (
+          <div className="sm:col-span-2">
+            <ChoiceField
+              id="plan-crystallise" label="Crystallise when it starts" value={cryst} onChange={setCrystallise} error={errors.crystallise}
+              options={[{ value: 'all', label: 'All of it' }, { value: 'amount', label: 'An amount' }, ...(type === 'dc_drawdown' ? [{ value: 'none' as const, label: 'None' }] : [])]}
+            />
+          </div>
+        )}
+        {crystallises && cryst === 'amount' && <PanelInput id="plan-crystallise-amount" label="Amount to crystallise" kind="money" value={crystalliseAmount} onChange={setCrystalliseAmount} error={errors.crystalliseAmount} />}
+        {type === 'dc_drawdown' && <PanelInput id="plan-amount" label="Income a year" kind="money" optional value={amount} onChange={setAmount} error={errors[amountKey]} />}
+        {type === 'dc_ufpls' && <PanelInput id="plan-amount" label="Amount a year" kind="money" value={amount} onChange={setAmount} error={errors[amountKey]} />}
+        {type === 'dc_small_pot' && (
+          <p className="rounded-lg bg-surface px-2.5 py-2 text-[12.5px] leading-snug text-ink-2 sm:col-span-2">
+            {isOccupationalPot(pot.pensionType)
+              ? 'Small pot: the whole pot as one lump sum, 25% tax-free. A workplace pot doesn’t count towards the three allowed in a lifetime.'
+              : 'Small pot: the whole pot as one lump sum, 25% tax-free; up to three in a lifetime.'}
+          </p>
+        )}
+        {regular && (
+          <div className="sm:col-span-2">
+            <ChoiceField id="plan-increase" label="Increases" options={INCREASES} value={increase} onChange={setIncrease} error={errors.increase} />
+          </div>
+        )}
+        {regular && increase === 'fixed' && <PanelInput id="plan-increase-rate" label="Increase a year" kind="pct" value={increaseRate} onChange={setIncreaseRate} error={errors.increaseRate} />}
       </div>
-
-      {crystallises && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field id="plan-crystallise" label="Crystallise when it starts" error={errors.crystallise}
-            hint={`${pot.tfcRate != null ? `${Number((pot.tfcRate * 100).toFixed(2))}% (the pot’s protected rate)` : 'A quarter'} is paid as tax-free cash; the rest goes into drawdown.`}>
-            <NativeSelect id="plan-crystallise" value={cryst} onChange={(e) => setCrystallise(e.target.value as Crystallise)}>
-              <option value="all">The whole pot</option>
-              <option value="amount">An amount</option>
-              {type === 'dc_drawdown' && <option value="none">Nothing more</option>}
-            </NativeSelect>
-          </Field>
-          {cryst === 'amount' && box('plan-crystallise-amount', 'crystalliseAmount', 'Amount to crystallise (£)', crystalliseAmount, setCrystalliseAmount)}
-        </div>
-      )}
-
-      {regular && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          {box('plan-amount', amountKey, type === 'dc_ufpls' ? 'Amount a year (£)' : 'Income a year (£, optional)', amount, setAmount,
-            type === 'dc_ufpls' ? 'Gross; a quarter is tax-free. The first year’s amount.' : 'Gross, taxed as pension income. The first year’s amount. Blank: none.')}
-          <Field id="plan-increase" label="Increases" error={errors.increase}>
-            <NativeSelect id="plan-increase" value={increase} onChange={(e) => setIncrease(e.target.value as PlanIncreaseType)}>
-              {PLAN_INCREASE_TYPES.map((t) => <option key={t} value={t}>{PLAN_INCREASE_LABELS[t]}</option>)}
-            </NativeSelect>
-          </Field>
-          {increase === 'fixed' && box('plan-increase-rate', 'increaseRate', 'Increase (% a year)', increaseRate, setIncreaseRate)}
-        </div>
-      )}
-      {type === 'dc_small_pot' && (
-        <p className="text-sm text-ink-muted">
-          The whole pot is paid out: a quarter of the uncrystallised part is tax-free and the rest is taxed as pension income. It uses none of the Lump Sum Allowance and doesn’t trigger the money purchase annual allowance.
-          {isOccupationalPot(pot.pensionType) ? '' : ' A personal pension counts towards the 3 small pots allowed in a lifetime.'}
-        </p>
-      )}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    </InlineForm>
+    </SubForm>
   );
 }

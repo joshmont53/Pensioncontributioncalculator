@@ -12,7 +12,7 @@ import {
   AgeAtDeathSetSchema, PensionAllowancesSetSchema, Section24BroughtForwardSetSchema, CapitalLossesBroughtForwardSetSchema, type AgeAtDeathSet, type Section24BroughtForwardSet, type CapitalLossesBroughtForwardSet, type CasePersonProfile, type PensionAllowancesSet,
   CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioUpdateSchema,
-  type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientOpen, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
+  type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientOpen, type ViewMode, type ViewPreference, ViewKeySchema, ViewModeSchema, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
   type Relationship, type RelationshipCreate, type RelationshipUpdate, type Scenario,
   type ScenarioCreate, type ScenarioDuplicate, type ScenarioUpdate,
   IncomeSaveSchema, type IncomeSave, type IncomeWithDetails,
@@ -275,6 +275,7 @@ export interface FakeData {
   bonds?: Bond[];
   scenarioEvents?: ScenarioEvent[];
   clientOpens?: ClientOpen[];
+  viewPreferences?: ViewPreference[];
 }
 
 function check<T>(schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: unknown } }, v: unknown): T {
@@ -328,6 +329,7 @@ export function fakeRepository(initial: FakeData = {}) {
     bonds: [...(initial.bonds ?? [])],
     scenarioEvents: [...(initial.scenarioEvents ?? [])],
     clientOpens: [...(initial.clientOpens ?? [])],
+    viewPreferences: [...(initial.viewPreferences ?? [])],
   };
 
   const findClient = (id: string) => {
@@ -379,6 +381,18 @@ export function fakeRepository(initial: FakeData = {}) {
         if (row) row.lastOpenedAt = at;
         else db.clientOpens.push({ clientId, ownerId: c.ownerId, lastOpenedAt: at });
         return { clientId, ownerId: c.ownerId, lastOpenedAt: at };
+      }),
+    },
+    viewPreferences: {
+      list: vi.fn(async () => db.viewPreferences.map((p) => ({ ...p }))),
+      set: vi.fn(async (viewKey: string, view: ViewMode) => {
+        const key = check(ViewKeySchema, viewKey);
+        const v = check(ViewModeSchema, view);
+        const at = tick();
+        const row = db.viewPreferences.find((p) => p.viewKey === key);
+        if (row) Object.assign(row, { view: v, updatedAt: at });
+        else db.viewPreferences.push({ ownerId: OWNER, viewKey: key, view: v, updatedAt: at });
+        return { ownerId: OWNER, viewKey: key, view: v, updatedAt: at };
       }),
     },
     people: {

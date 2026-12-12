@@ -59,8 +59,8 @@ const caseMenu = async () => {
 const scenarioNames = () =>
   within(screen.getByRole('navigation', { name: 'Scenarios' })).getAllByRole('listitem').map((li) => li.getAttribute('aria-label'));
 const scenarioAt = (caseId: string, scenarioId: string) => `${caseAt(caseId)}/scenarios/${scenarioId}`;
-/** The line under the heading: "Model 2026 (Active) · valued … · from …". */
-const caseLine = () => screen.getByText(/· valued /);
+/** The line under the heading on the cash flow page (FAT-191): "2026/27 to 2070/71 · Ann to 90". The case's details are in the case menu. */
+const spanLine = () => screen.getByText(/^\d{4}\/\d{2} to \d{4}\/\d{2}/);
 
 describe('the case switcher', () => {
   it('lists cases newest first, with status, and the open case’s dates and where it was cloned from', async () => {
@@ -159,9 +159,12 @@ describe('a case in the workspace', () => {
     await waitFor(() => expect(currentPath()).toBe(scenarioAt(model2026.id, base.id)));
     expect(await screen.findByRole('heading', { name: 'Base' })).toBeTruthy();
     expect(screen.getByText('Current plan')).toBeTruthy();
-    expect(caseLine().textContent).toMatch(/^Model 2026 \(Active\) · valued 1 Dec 2026 · from 2026\/27/);
+    expect(spanLine().textContent).toMatch(/^2026\/27 to \d{4}\/\d{2}/);
     expect(scenarioNames()).toEqual(['Base', 'Retire at 60']);
-    expect((await caseMenu()).getByText('Annual review')).toBeTruthy();
+    const menu = await caseMenu();
+    expect(menu.getByText('Annual review')).toBeTruthy();
+    expect(menu.getAllByRole('menuitem').find((i) => i.tagName === 'A')!.textContent).toBe('Model 2026 (open)Active');
+    expect(menu.getByText(/^Valued 1 Dec 2026 · from 2026\/27/)).toBeTruthy();
   });
 
   it.each([
@@ -221,10 +224,11 @@ describe('cloning a case', () => {
     expect(fake.repo.cases.clone).toHaveBeenCalledWith(model2026.id, { name: 'Model 2027', valuationDate: '2027-11-15', startTaxYear: 2027 });
     const copy = fake.db.cases.at(-1)!;
     await waitFor(() => expect(currentPath()).toMatch(new RegExp(`^${caseAt(copy.id)}/scenarios/`)));
-    expect(caseLine().textContent).toMatch(/^Model 2027 \(Draft\)/);
-    expect(screen.getByRole('link', { name: 'Model 2026' })).toBeTruthy(); // "cloned from"
     expect(scenarioNames()).toEqual(['Base', 'Retire at 60']);
-    expect((await caseMenu()).getByText('Annual review')).toBeTruthy();
+    const menu = await caseMenu();
+    expect(menu.getByText('Annual review')).toBeTruthy();
+    expect(menu.getAllByRole('menuitem').filter((i) => i.tagName === 'A')[0].textContent).toBe('Model 2027 (open)Draft');
+    expect(menu.getByText(/· cloned from Model 2026$/)).toBeTruthy();
 
     // the original is untouched
     expect(fake.db.cases.find((c) => c.id === model2026.id)).toMatchObject({ name: 'Model 2026', status: 'active' });

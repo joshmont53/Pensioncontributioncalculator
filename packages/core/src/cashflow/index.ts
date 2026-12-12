@@ -13,6 +13,7 @@ export {
   type RelationshipType,
 } from './schemas/common.js';
 export * from './schemas/clients.js';
+export * from './schemas/viewPreferences.js';
 export * from './schemas/people.js';
 export * from './schemas/relationships.js';
 export * from './schemas/cases.js';

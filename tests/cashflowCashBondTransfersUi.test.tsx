@@ -46,9 +46,15 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
 });
 const at = (s: { id: string }) => `/cash-flow/cases/${model.id}/scenarios/${s.id}`;
 const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const group = async (name: string) => within(await screen.findByRole('group', { name: `Transfers from ${name} in Move` }));
+const pick = (group: string, option: string) => fireEvent.click(within(screen.getByRole('group', { name: group })).getByRole('button', { name: option }));
+const pills = (group: string) => within(screen.getByRole('group', { name: group })).getAllByRole('button').map((b) => b.textContent);
+const group = async (name: string) => {
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^Open ${name}, `) }));
+  return within(screen.getByRole('region', { name: 'Transfers in each scenario' }));
+};
+const transferSave = () => fireEvent.click(within(within(screen.getByRole('region', { name: 'Transfers in each scenario' })).getByRole('form')).getByRole('button', { name: 'Save' }));
 const options = (label = 'To') => [...(screen.getByLabelText(label) as HTMLSelectElement).options].map((o) => o.textContent);
-const submit = () => fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add transfer' }));
+const submit = () => transferSave();
 
 describe('transfer summaries', () => {
   it('names a surrender, an assignment and cash paid into an ISA', () => {
@@ -69,9 +75,9 @@ describe('transfers under a cash account', () => {
     fireEvent.click((await group('Easy saver')).getByRole('button', { name: 'Add transfer' }));
     expect(options()).toEqual(['Vanguard ISA (new in Move)', 'Saver two', 'Cash ISA']);
     set('To', isa.id);
-    expect(options('Transfer')).toEqual(['The rest of the ISA allowance', 'An amount']);
-    set('Transfer', 'amount');
-    set('Amount (£)', '15000');
+    expect(pills('Transfer')).toEqual(['The rest of the ISA allowance', 'An amount']);
+    pick('Transfer', 'An amount');
+    set('Amount', '15000');
     submit();
     await waitFor(() => expect(fake.repo.scenarioEvents.save).toHaveBeenCalledWith(null, expect.objectContaining({
       assetId: saver.id, targetAssetId: isa.id, params: expect.objectContaining({ amount: 15_000, method: null }),

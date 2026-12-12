@@ -4,8 +4,8 @@ import type { Case, Client, OverrideLevel, Person, Scenario } from '@calc/core/c
 import { CaseSwitcher } from './CaseSwitcher';
 import { HouseholdHeader } from './HouseholdHeader';
 import { ScenarioList } from './ScenarioList';
-import { FACT_SECTIONS, type FactSection, type PageSection } from './sections';
-import { NewTabIcon, SidebarIcon } from './icons';
+import { SECTIONS, type Section, type SectionKey } from './sections';
+import { SidebarIcon } from './icons';
 
 const COLLAPSED_KEY = 'cashflow.sidebar.collapsed';
 
@@ -45,11 +45,12 @@ interface Props {
   contributionCount?: number;
   /** Student loans so far (FAT-86). */
   liabilityCount?: number;
-  /** Section that's open in the slide-over, if any. */
-  panel: FactSection | null;
-  onOpenSection: (s: FactSection) => void;
-  /** A section's own page, for "open in a new tab" (null if it can't have one here). */
-  sectionHref: (s: PageSection) => string | null;
+  /** The open scenario's transfers (FAT-189), shown as "Base · 2". */
+  transferCount?: number;
+  /** The section whose page is open, marked in the sidebar. */
+  current: SectionKey | null;
+  /** A section's page; null when it can't open here (no case yet). */
+  sectionHref: (key: SectionKey) => string | null;
   scenarioHref: (s: Scenario) => string;
   settingsHref: string | null;
   settingsCurrent: boolean;
@@ -72,7 +73,9 @@ const heading = 'mb-1.5 text-[11px] font-semibold tracking-wide text-ink-muted u
 export function WorkspaceSidebar(p: Props) {
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const living = p.people.filter((x) => !x.archivedAt);
-  const notes: Partial<Record<FactSection, string>> = { people: String(living.length), income: p.caseRecord ? String(p.incomeCount) : '', pensions: p.caseRecord ? String(p.pensionCount) : '', contributions: p.caseRecord ? String(p.contributionCount ?? 0) : '', assets: p.caseRecord ? String(p.assetCount ?? 0) : '', liabilities: p.caseRecord ? String(p.liabilityCount ?? 0) : '' };
+  const notes: Partial<Record<SectionKey, string>> = { people: String(living.length), income: p.caseRecord ? String(p.incomeCount) : '', pensions: p.caseRecord ? String(p.pensionCount) : '', contributions: p.caseRecord ? String(p.contributionCount ?? 0) : '', assets: p.caseRecord ? String(p.assetCount ?? 0) : '', liabilities: p.caseRecord ? String(p.liabilityCount ?? 0) : '' };
+  const open = p.scenarios.find((s) => s.id === p.scenarioId);
+  if (p.caseRecord && open) notes.transfers = `${open.name} · ${p.transferCount ?? 0}`;
 
   return (
     <aside
@@ -103,34 +106,14 @@ export function WorkspaceSidebar(p: Props) {
               <ScenarioList caseId={p.caseRecord.id} scenarios={p.scenarios} currentId={p.scenarioId} linkTo={p.scenarioHref} reload={p.reload} />
             )}
 
-            <nav aria-label="Facts">
-              <h2 className={heading}>Facts</h2>
-              <ul className="space-y-0.5">
-                {FACT_SECTIONS.map((s) => {
-                  const needsCase = s.key !== 'people' && !s.later && !p.caseRecord;
-                  const href = !s.later ? p.sectionHref(s.key as PageSection) : null;
-                  const note = s.later ? s.later.when : needsCase ? 'Needs a case' : notes[s.key];
-                  return (
-                    <li key={s.key} className={`flex items-center rounded-lg ${p.panel === s.key ? 'bg-surface-muted' : 'hover:bg-surface-muted'}`}>
-                      <button
-                        type="button"
-                        disabled={needsCase}
-                        onClick={() => p.onOpenSection(s.key)}
-                        className="flex min-w-0 flex-1 items-center justify-between gap-2 px-2.5 py-2 text-left text-sm text-ink-2 disabled:text-ink-muted"
-                      >
-                        <span>{s.label}</span>
-                        <span className={`text-xs tabular-nums ${s.later ? 'text-ink-muted' : 'text-ink-muted'}`}>{note}</span>
-                      </button>
-                      {href && (
-                        <a href={href} target="_blank" rel="noreferrer" aria-label={`Open ${s.label} in a new tab`} className="mr-1 flex size-7 flex-none items-center justify-center rounded-md text-ink-3 hover:text-ink">
-                          <NewTabIcon />
-                        </a>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </nav>
+            <SectionNav title="Plan" sections={SECTIONS.filter((s) => s.group === 'plan')} current={p.current} href={p.sectionHref} note={(s) => (s.later ? s.later.when : '')} />
+            <SectionNav
+              title="Facts"
+              sections={SECTIONS.filter((s) => s.group === 'facts')}
+              current={p.current}
+              href={p.sectionHref}
+              note={(s) => (s.later ? s.later.when : p.sectionHref(s.key) === null ? 'Needs a case' : notes[s.key] ?? '')}
+            />
 
             {p.settingsHref && (
               <div className="border-t border-line pt-3">
@@ -147,6 +130,39 @@ export function WorkspaceSidebar(p: Props) {
         )}
       </div>
     </aside>
+  );
+}
+
+/** One group of sections (Plan or Facts): links to each section's page, the open one marked. */
+function SectionNav({ title, sections, current, href, note }: {
+  title: string; sections: Section[]; current: SectionKey | null; href: (key: SectionKey) => string | null; note: (s: Section) => string;
+}) {
+  return (
+    <nav aria-label={title}>
+      <h2 className={heading}>{title}</h2>
+      <ul className="space-y-0.5">
+        {sections.map((s) => {
+          const to = href(s.key);
+          const on = s.key === current;
+          const body = (
+            <>
+              <span>{s.label}</span>
+              <span className="text-xs text-ink-muted tabular-nums">{note(s)}</span>
+            </>
+          );
+          const row = 'flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm';
+          return (
+            <li key={s.key}>
+              {to ? (
+                <Link to={to} aria-current={on ? 'page' : undefined} className={`${row} ${on ? 'bg-brand-soft font-medium text-brand' : 'text-ink-2 hover:bg-surface-muted'}`}>{body}</Link>
+              ) : (
+                <span aria-disabled="true" className={`${row} text-ink-muted`}>{body}</span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }
 

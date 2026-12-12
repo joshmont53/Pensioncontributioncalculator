@@ -27,7 +27,11 @@ export function CashFlowRoutes() {
         <Route path="cases/:caseId/scenarios/:scenarioId/pensions" element={<WorkspacePage view="pensions" />} />
         <Route path="cases/:caseId/scenarios/:scenarioId/contributions" element={<WorkspacePage view="contributions" />} />
         <Route path="cases/:caseId/scenarios/:scenarioId/assets" element={<WorkspacePage view="assets" />} />
+        <Route path="cases/:caseId/scenarios/:scenarioId/assets/new" element={<WorkspacePage view="add-asset" />} />
+        <Route path="cases/:caseId/scenarios/:scenarioId/transfers" element={<WorkspacePage view="transfers" />} />
         <Route path="cases/:caseId/scenarios/:scenarioId/liabilities" element={<WorkspacePage view="liabilities" />} />
+        {/* sections from later phases ("Arrives in …"); anything else here is Page not found (FAT-185) */}
+        <Route path="cases/:caseId/scenarios/:scenarioId/:section" element={<WorkspacePage view="section" />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to={CASH_FLOW_HOME} replace />} />

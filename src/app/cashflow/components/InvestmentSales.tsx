@@ -3,72 +3,77 @@ import {
   LISA_WITHDRAWAL_REASON_LABELS, LISA_WITHDRAWAL_REASONS, PLAN_INCREASE_TYPES, ScenarioEventSaveSchema, ageOn6April, eventParams, isTaxFreeWrapper, isVentureWrapper, taxYearLabel,
   type Investment, type LisaSettings, type LisaWithdrawalReason, type Person, type PlanIncreaseType, type SaleChoice, type ScenarioEvent, type ScenarioEventSave,
 } from '@calc/core/cashflow';
-import { Button, ConfirmDialog, Field, InlineForm, Input, NativeSelect } from '../../kit';
+import { ChoiceField, ConfirmDialog, Field, NativeSelect, SubCard, SubForm } from '../../kit';
 import { toRepositoryError } from '../data/errors';
 import { invalid } from '../formHelpers';
 import { incomeYearChoices, parseMoney, parsePercent, percentInput } from '../incomes';
-import { PLAN_INCREASE_LABELS, saleSummary } from '../investments';
-import { formatMoney, formatRate } from '../../format';
+import { PLAN_INCREASE_LABELS, saleSummary, salesFor } from '../investments';
+import { formatRate } from '../../format';
+import { PanelInput } from './panelFields';
+
+type ScenarioRef = { id: string; name: string; caseId: string };
 
 interface Props {
-  scenario: { id: string; name: string; caseId: string };
+  /** The scenarios the investment is in (one new in a scenario is only in that one). */
+  scenarios: ScenarioRef[];
+  /** The scenario shown first: the open one. */
+  scenarioId: string;
   investment: Investment;
   /** The case's first tax year, the default first year of a sale. */
   caseStartTaxYear: number;
   /** The household, for the owners' ages beside each tax year. */
   people: Pick<Person, 'id' | 'firstName' | 'dateOfBirth'>[];
-  /** This scenario's sales from the investment. */
-  sales: ScenarioEvent[];
+  /** The case's scenario events: each scenario's sales from the investment are picked out. */
+  events: readonly ScenarioEvent[];
   onSave: (id: string | null, values: ScenarioEventSave) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
-  /** A Lifetime ISA's terms (FAT-97): its sales then have a reason, and the note says when they're charged. */
-  lisa?: LisaSettings;
+  /** A Lifetime ISA's terms in a scenario (FAT-97): its sales then have a reason, and the note says when they're charged. */
+  lisa?: (scenarioId: string) => LisaSettings;
 }
 
 /**
- * An investment's sales in the open scenario (FAT-89), under its row in the Assets section. The base scenario has
- * them too: an investment has no default sale.
+ * An investment's sales in each scenario (FAT-89; a sub-card as the FactAssets board from FAT-188): pills choose the
+ * scenario, Base included (an investment has no default sale).
  */
-export function InvestmentSales({ scenario, investment, caseStartTaxYear, people, sales, onSave, onDelete, lisa }: Props) {
+export function InvestmentSales({ scenarios, scenarioId, investment, caseStartTaxYear, people, events, onSave, onDelete, lisa }: Props) {
+  const [sel, setSel] = useState(scenarios.some((s) => s.id === scenarioId) ? scenarioId : scenarios[0]?.id ?? '');
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ScenarioEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const scenario = scenarios.find((s) => s.id === sel);
+  if (!scenario) return null;
+  const sales = salesFor(events, scenario.id, investment.id);
+  const current = editing && editing !== 'new' ? sales.find((e) => e.id === editing) ?? null : null;
 
   async function remove(e: ScenarioEvent) {
     setError(null);
     try {
       await onDelete(e.id);
+      setEditing(null);
     } catch (err) {
       setError(toRepositoryError(err).message);
     }
   }
 
   return (
-    <div className="border-t border-line px-4 py-3 text-sm" role="group" aria-label={`Sales from ${investment.name} in ${scenario.name}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-medium text-ink">Sales in {scenario.name}</span>
-        {editing !== 'new' && <Button type="button" size="sm" variant="secondary" onClick={() => setEditing('new')}>Add sale</Button>}
-      </div>
-      {sales.length === 0 && editing !== 'new' && <p className="mt-1 text-ink-muted">None: the investment just grows.</p>}
-      <ul className="mt-1 space-y-1">
-        {sales.map((e) => (
-          <li key={e.id} aria-label={saleSummary(e)}>
-            {editing === e.id ? (
-              <SaleForm scenario={scenario} investment={investment} caseStartTaxYear={caseStartTaxYear} people={people} event={e} onSave={onSave} onDone={() => setEditing(null)} lisa={lisa} />
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 py-1">
-                <span className="text-ink">{saleSummary(e)}</span>
-                <span className="flex gap-2">
-                  <Button type="button" size="sm" variant="secondary" onClick={() => setEditing(e.id)} aria-label={`Edit ${saleSummary(e)}`}>Edit</Button>
-                  <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeleting(e)} aria-label={`Delete ${saleSummary(e)}`}>Delete</Button>
-                </span>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-      {editing === 'new' && <SaleForm scenario={scenario} investment={investment} caseStartTaxYear={caseStartTaxYear} people={people} event={null} onSave={onSave} onDone={() => setEditing(null)} lisa={lisa} />}
-      {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
+    <SubCard
+      title="Sales in each scenario"
+      addLabel="Add sale"
+      adding={editing !== null}
+      onAdd={() => setEditing(editing === null ? 'new' : null)}
+      scenarios={scenarios}
+      scenarioId={sel}
+      onScenario={(id) => { setSel(id); setEditing(null); setError(null); }}
+      items={sales.map((e) => ({ key: e.id, text: saleSummary(e), editLabel: `Edit ${saleSummary(e)}`, onEdit: () => setEditing(e.id) }))}
+      empty={`None in ${scenario.name}: the investment just grows.`}
+      form={editing !== null && (
+        <SaleForm
+          key={`${sel}:${editing}`} scenario={scenario} investment={investment} caseStartTaxYear={caseStartTaxYear} people={people} event={current}
+          onSave={onSave} onDone={() => setEditing(null)} lisa={lisa?.(scenario.id)} onDelete={current ? () => setDeleting(current) : undefined}
+        />
+      )}
+    >
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
@@ -77,7 +82,7 @@ export function InvestmentSales({ scenario, investment, caseStartTaxYear, people
         confirmLabel="Delete sale"
         onConfirm={() => deleting && remove(deleting)}
       />
-    </div>
+    </SubCard>
   );
 }
 
@@ -92,9 +97,12 @@ export function saleYearLabel(year: number, owners: Pick<Person, 'firstName' | '
   return ages.length ? `${taxYearLabel(year)} · ${ages.join(', ')}` : taxYearLabel(year);
 }
 
-function SaleForm({ scenario, investment, caseStartTaxYear, people, event, onSave, onDone, lisa }: {
-  scenario: Props['scenario']; investment: Investment; caseStartTaxYear: number; people: Props['people']; event: ScenarioEvent | null; onSave: Props['onSave']; onDone: () => void;
-  lisa?: LisaSettings;
+/** The Increases pills, as the boards. */
+const INCREASE_PILLS: Partial<Record<PlanIncreaseType, string>> = { none: 'None', cpi: 'CPI', fixed: 'Fixed rate' };
+
+function SaleForm({ scenario, investment, caseStartTaxYear, people, event, onSave, onDone, onDelete, lisa }: {
+  scenario: ScenarioRef; investment: Investment; caseStartTaxYear: number; people: Props['people']; event: ScenarioEvent | null; onSave: Props['onSave']; onDone: () => void;
+  onDelete?: () => void; lisa?: LisaSettings;
 }) {
   const current = event ? eventParams(event) : null;
   const p = (current?.ok && current.eventType === 'investment_sale' ? current.params : {}) as Record<string, unknown>;
@@ -149,8 +157,8 @@ function SaleForm({ scenario, investment, caseStartTaxYear, people, event, onSav
   const owners = investment.owners.map((o) => people.find((x) => x.id === o.personId)).filter((x) => x != null);
   // the case's years (and any saved year outside them, so editing never loses it)
   const years = incomeYearChoices(caseStartTaxYear, [event?.triggerValue ?? null, (p.endTaxYear as number | null) ?? null]);
-  const yearSelect = (id: string, k: Key, label: string, value: string, set: (v: string) => void, blank: string | null, hint: string) => (
-    <Field id={id} label={label} error={errors[k]} hint={hint}>
+  const yearSelect = (id: string, k: Key, label: string, value: string, set: (v: string) => void, blank: string | null, hint: string, optional = false) => (
+    <Field id={id} label={label} optional={optional} error={errors[k]} hint={hint}>
       <NativeSelect id={id} value={value} onChange={(e) => set(e.target.value)} {...invalid(id, errors[k])}>
         {blank != null && <option value="">{blank}</option>}
         {years.map((y) => <option key={y} value={String(y)}>{saleYearLabel(y, owners)}</option>)}
@@ -158,45 +166,31 @@ function SaleForm({ scenario, investment, caseStartTaxYear, people, event, onSav
     </Field>
   );
 
-  const box = (id: string, k: Key, label: string, value: string, set: (v: string) => void, hint?: string) => (
-    <Field id={id} label={label} error={errors[k]} hint={hint}>
-      <Input id={id} inputMode="decimal" value={value} onChange={(e) => set(e.target.value)} {...invalid(id, errors[k])} />
-    </Field>
-  );
-
   return (
-    <InlineForm label={`${scenario.name}: sale from ${investment.name}`} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={event ? 'Save sale' : 'Add sale'}>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field id="sale-sell" label="Sell" error={errors.sell}>
-          <NativeSelect id="sale-sell" value={sell} onChange={(e) => setSell(e.target.value as SaleChoice)}>
-            <option value="amount">An amount</option>
-            <option value="all">Everything</option>
-          </NativeSelect>
-        </Field>
+    <SubForm label={`${scenario.name}: sale from ${investment.name}`} onSubmit={submit} onCancel={onDone} saving={saving} onDelete={onDelete}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <ChoiceField id="sale-sell" label="Sell" options={[{ value: 'amount', label: 'An amount' }, { value: 'all', label: 'All of it' }]} value={sell} onChange={setSell} error={errors.sell} />
+        </div>
+        {!all && <PanelInput id="sale-amount" label="Amount a year" kind="money" value={amount} onChange={setAmount} error={errors.amount} hint="The first year’s amount. If there’s less left, what’s left is sold." />}
         {yearSelect('sale-first', 'triggerValue', all ? 'Tax year' : 'First tax year', firstYear, setFirstYear, null, 'Sold at the start of the tax year. Ages are on 6 April.')}
-        {!all && yearSelect('sale-last', 'endTaxYear', 'Last tax year', endYear, setEndYear, 'Once only', 'Sold each year up to and including this one.')}
+        {!all && yearSelect('sale-last', 'endTaxYear', 'Last tax year', endYear, setEndYear, 'Once only', 'Sold each year up to and including this one.', true)}
+        {!all && (
+          <div className="sm:col-span-2">
+            <ChoiceField id="sale-increase" label="Increases" options={PLAN_INCREASE_TYPES.map((t) => ({ value: t, label: INCREASE_PILLS[t] ?? PLAN_INCREASE_LABELS[t] }))} value={increase} onChange={setIncrease} error={errors.increase} />
+          </div>
+        )}
+        {!all && increase === 'fixed' && <PanelInput id="sale-increase-rate" label="Increase a year" kind="pct" value={increaseRate} onChange={setIncreaseRate} error={errors.increaseRate} />}
+        {lisa && (
+          <div className="sm:col-span-2">
+            <ChoiceField
+              id="sale-reason" label="Reason (Lifetime ISA only)" options={LISA_WITHDRAWAL_REASONS.map((r) => ({ value: r, label: LISA_WITHDRAWAL_REASON_LABELS[r] }))}
+              value={reason} onChange={setReason} hint={`Other reasons pay the ${formatRate(lisa.chargeRate)} withdrawal charge`}
+            />
+          </div>
+        )}
       </div>
-      {!all && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          {box('sale-amount', 'amount', 'Amount (£)', amount, setAmount, 'The first year’s amount. If there’s less left, what’s left is sold.')}
-          <Field id="sale-increase" label="Increases" error={errors.increase}>
-            <NativeSelect id="sale-increase" value={increase} onChange={(e) => setIncrease(e.target.value as PlanIncreaseType)}>
-              {PLAN_INCREASE_TYPES.map((t) => <option key={t} value={t}>{PLAN_INCREASE_LABELS[t]}</option>)}
-            </NativeSelect>
-          </Field>
-          {increase === 'fixed' && box('sale-increase-rate', 'increaseRate', 'Increase (% a year)', increaseRate, setIncreaseRate)}
-        </div>
-      )}
-      {lisa && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field id="sale-reason" label="Reason">
-            <NativeSelect id="sale-reason" value={reason} onChange={(e) => setReason(e.target.value as LisaWithdrawalReason)}>
-              {LISA_WITHDRAWAL_REASONS.map((r) => <option key={r} value={r}>{LISA_WITHDRAWAL_REASON_LABELS[r]}</option>)}
-            </NativeSelect>
-          </Field>
-        </div>
-      )}
-      <p className="text-sm text-ink-muted">
+      <p className="text-[12.5px] leading-snug text-ink-muted">
         {lisa
           ? `The proceeds go to the owner’s cash reserve, tax-free. No charge from ${lisa.chargeFreeAge}, for a first home (costing up to £450,000, with the account open at least 12 months) or for terminal illness. Otherwise ${formatRate(lisa.chargeRate)} of the amount is taken off, paid from the cash reserve.`
           : isTaxFreeWrapper(investment.wrapper)
@@ -206,6 +200,6 @@ function SaleForm({ scenario, investment, caseStartTaxYear, people, event, onSav
             : 'The proceeds go to the owners’ cash reserves by their shares. Each sale takes its share of the base cost (the cost × the amount sold ÷ the value then), and the rest is a gain or a loss for capital gains tax.'}
       </p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    </InlineForm>
+    </SubForm>
   );
 }

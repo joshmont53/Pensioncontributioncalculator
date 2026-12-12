@@ -1,76 +1,83 @@
 import { useState, type FormEvent } from 'react';
 import {
-  PLAN_INCREASE_TYPES, ScenarioEventSaveSchema, eventParams,
+  ScenarioEventSaveSchema, eventParams,
   type Bond, type BondWithdrawalBasis, type BondWithdrawalMethod, type Person, type PlanIncreaseType, type ScenarioEvent, type ScenarioEventSave,
 } from '@calc/core/cashflow';
 import type { BondAllowanceTerms } from '../bonds';
-import { Button, ConfirmDialog, Field, InlineForm, Input, NativeSelect } from '../../kit';
+import { ChoiceField, ConfirmDialog, Field, NativeSelect, SubCard, SubForm } from '../../kit';
 import { toRepositoryError } from '../data/errors';
 import { invalid } from '../formHelpers';
 import { incomeYearChoices, parseMoney, parsePercent, percentInput } from '../incomes';
-import { PLAN_INCREASE_LABELS } from '../investments';
-import { withdrawalSummary } from '../bonds';
+import { withdrawalSummary, withdrawalsFor } from '../bonds';
 import { saleYearLabel } from './InvestmentSales';
+import { PanelInput } from './panelFields';
+
+type ScenarioRef = { id: string; name: string; caseId: string };
 
 interface Props {
-  scenario: { id: string; name: string; caseId: string };
+  /** The scenarios the bond is in (one new in a scenario is only in that one). */
+  scenarios: ScenarioRef[];
+  /** The scenario shown first: the open one. */
+  scenarioId: string;
   bond: Bond;
   /** The case's first tax year, the default first year of a withdrawal. */
   caseStartTaxYear: number;
   /** The household, for the owners' ages beside each tax year. */
   people: Pick<Person, 'id' | 'firstName' | 'dateOfBirth'>[];
-  /** This scenario's withdrawal plans from the bond. */
-  withdrawals: ScenarioEvent[];
+  /** The case's scenario events: each scenario's withdrawals from the bond are picked out. */
+  events: readonly ScenarioEvent[];
   onSave: (id: string | null, values: ScenarioEventSave) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
-  /** The withdrawal allowance's terms from the settings: the default rate and the wording. */
-  allowance: BondAllowanceTerms;
+  /** The withdrawal allowance's terms in a scenario (the settings): the default rate and the wording. */
+  allowance: (scenarioId: string) => BondAllowanceTerms;
 }
 
+/** The Increases pills, as the boards. */
+const INCREASES: { value: PlanIncreaseType; label: string }[] = [{ value: 'none', label: 'None' }, { value: 'cpi', label: 'CPI' }, { value: 'fixed', label: 'Fixed rate' }];
+
 /**
- * A bond's withdrawals in the open scenario (FAT-93), under its row in the Assets section. The base scenario has them
- * too: a bond has no default withdrawal.
+ * A bond's withdrawals in each scenario (FAT-93; a sub-card as the FactAssets board from FAT-188): pills choose the
+ * scenario, Base included (a bond has no default withdrawal).
  */
-export function BondWithdrawals({ scenario, bond, caseStartTaxYear, people, withdrawals, onSave, onDelete, allowance }: Props) {
+export function BondWithdrawals({ scenarios, scenarioId, bond, caseStartTaxYear, people, events, onSave, onDelete, allowance }: Props) {
+  const [sel, setSel] = useState(scenarios.some((s) => s.id === scenarioId) ? scenarioId : scenarios[0]?.id ?? '');
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ScenarioEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const scenario = scenarios.find((s) => s.id === sel);
+  if (!scenario) return null;
+  const withdrawals = withdrawalsFor(events, scenario.id, bond.id);
+  const current = editing && editing !== 'new' ? withdrawals.find((e) => e.id === editing) ?? null : null;
 
   async function remove(e: ScenarioEvent) {
     setError(null);
     try {
       await onDelete(e.id);
+      setEditing(null);
     } catch (err) {
       setError(toRepositoryError(err).message);
     }
   }
 
   return (
-    <div className="border-t border-line px-4 py-3 text-sm" role="group" aria-label={`Withdrawals from ${bond.name} in ${scenario.name}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-medium text-ink">Withdrawals in {scenario.name}</span>
-        {editing !== 'new' && <Button type="button" size="sm" variant="secondary" onClick={() => setEditing('new')}>Add withdrawal</Button>}
-      </div>
-      {withdrawals.length === 0 && editing !== 'new' && <p className="mt-1 text-ink-muted">None: the bond just grows.</p>}
-      <ul className="mt-1 space-y-1">
-        {withdrawals.map((e) => (
-          <li key={e.id} aria-label={withdrawalSummary(e)}>
-            {editing === e.id ? (
-              <WithdrawalForm scenario={scenario} bond={bond} caseStartTaxYear={caseStartTaxYear} people={people} allowance={allowance} event={e} onSave={onSave} onDone={() => setEditing(null)} />
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 py-1">
-                <span className="text-ink">{withdrawalSummary(e)}</span>
-                <span className="flex gap-2">
-                  <Button type="button" size="sm" variant="secondary" onClick={() => setEditing(e.id)} aria-label={`Edit ${withdrawalSummary(e)}`}>Edit</Button>
-                  <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeleting(e)} aria-label={`Delete ${withdrawalSummary(e)}`}>Delete</Button>
-                </span>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-      {editing === 'new' && <WithdrawalForm scenario={scenario} bond={bond} caseStartTaxYear={caseStartTaxYear} people={people} allowance={allowance} event={null} onSave={onSave} onDone={() => setEditing(null)} />}
-      {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
+    <SubCard
+      title="Withdrawals in each scenario"
+      addLabel="Add withdrawal"
+      adding={editing !== null}
+      onAdd={() => setEditing(editing === null ? 'new' : null)}
+      scenarios={scenarios}
+      scenarioId={sel}
+      onScenario={(id) => { setSel(id); setEditing(null); setError(null); }}
+      items={withdrawals.map((e) => ({ key: e.id, text: withdrawalSummary(e), editLabel: `Edit ${withdrawalSummary(e)}`, onEdit: () => setEditing(e.id) }))}
+      empty={`None in ${scenario.name}: the bond just grows.`}
+      form={editing !== null && (
+        <WithdrawalForm
+          key={`${sel}:${editing}`} scenario={scenario} bond={bond} caseStartTaxYear={caseStartTaxYear} people={people} allowance={allowance(scenario.id)} event={current}
+          onSave={onSave} onDone={() => setEditing(null)} onDelete={current ? () => setDeleting(current) : undefined}
+        />
+      )}
+    >
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
@@ -79,7 +86,7 @@ export function BondWithdrawals({ scenario, bond, caseStartTaxYear, people, with
         confirmLabel="Delete withdrawal"
         onConfirm={() => deleting && remove(deleting)}
       />
-    </div>
+    </SubCard>
   );
 }
 
@@ -88,8 +95,9 @@ type Key = 'triggerValue' | 'basis' | 'amount' | 'rate' | 'endTaxYear' | 'increa
 const yearOf = (v: string) => (v === '' ? null : Number(v));
 const yearValue = (y: number | null | undefined) => (y == null ? '' : String(y));
 
-function WithdrawalForm({ scenario, bond, caseStartTaxYear, people, allowance, event, onSave, onDone }: {
-  scenario: Props['scenario']; bond: Bond; caseStartTaxYear: number; people: Props['people']; allowance: BondAllowanceTerms; event: ScenarioEvent | null; onSave: Props['onSave']; onDone: () => void;
+function WithdrawalForm({ scenario, bond, caseStartTaxYear, people, allowance, event, onSave, onDone, onDelete }: {
+  scenario: ScenarioRef; bond: Bond; caseStartTaxYear: number; people: Props['people']; allowance: BondAllowanceTerms; event: ScenarioEvent | null; onSave: Props['onSave']; onDone: () => void;
+  onDelete?: () => void;
 }) {
   const current = event ? eventParams(event) : null;
   const p = (current?.ok && current.eventType === 'bond_withdrawal' ? current.params : {}) as Record<string, unknown>;
@@ -144,53 +152,44 @@ function WithdrawalForm({ scenario, bond, caseStartTaxYear, people, allowance, e
   const owners = bond.owners.map((o) => people.find((x) => x.id === o.personId)).filter((x) => x != null);
   // the case's years (and any saved year outside them, so editing never loses it)
   const years = incomeYearChoices(caseStartTaxYear, [event?.triggerValue ?? null, (p.endTaxYear as number | null) ?? null]);
-  const yearSelect = (id: string, k: Key, label: string, value: string, set: (v: string) => void, blank: string | null, hint: string) => (
-    <Field id={id} label={label} error={errors[k]} hint={hint}>
+  const yearSelect = (id: string, k: Key, label: string, value: string, set: (v: string) => void, blank: string | null, hint: string, optional = false) => (
+    <Field id={id} label={label} optional={optional} error={errors[k]} hint={hint}>
       <NativeSelect id={id} value={value} onChange={(e) => set(e.target.value)} {...invalid(id, errors[k])}>
         {blank != null && <option value="">{blank}</option>}
         {years.map((y) => <option key={y} value={String(y)}>{saleYearLabel(y, owners)}</option>)}
       </NativeSelect>
     </Field>
   );
-  const box = (id: string, k: Key, label: string, value: string, set: (v: string) => void, hint?: string) => (
-    <Field id={id} label={label} error={errors[k]} hint={hint}>
-      <Input id={id} inputMode="decimal" value={value} onChange={(e) => set(e.target.value)} {...invalid(id, errors[k])} />
-    </Field>
-  );
 
   return (
-    <InlineForm label={`${scenario.name}: withdrawal from ${bond.name}`} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={event ? 'Save withdrawal' : 'Add withdrawal'}>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field id="withdrawal-basis" label="Withdraw" error={errors.basis}>
-          <NativeSelect id="withdrawal-basis" value={basis} onChange={(e) => setBasis(e.target.value as BondWithdrawalBasis)}>
-            <option value="premiums">A share of the premiums</option>
-            <option value="amount">An amount</option>
-            <option value="all">Everything (surrender the bond)</option>
-          </NativeSelect>
-        </Field>
-        {yearSelect('withdrawal-first', 'triggerValue', all ? 'Tax year' : 'First tax year', firstYear, setFirstYear, null, 'Taken on 6 April. Ages are on 6 April.')}
-        {!all && yearSelect('withdrawal-last', 'endTaxYear', 'Last tax year', endYear, setEndYear, 'Once only', 'Taken each year up to and including this one.')}
-      </div>
-      {!all && <div className="grid gap-4 sm:grid-cols-3">
-        <Field id="withdrawal-method" label="How" error={errors.method}>
-          <NativeSelect id="withdrawal-method" value={method} onChange={(e) => setMethod(e.target.value as BondWithdrawalMethod)}>
-            <option value="across">Across all the segments</option>
-            <option value="segments">By cashing in whole segments</option>
-          </NativeSelect>
-        </Field>
-        {premiums
-          ? box('withdrawal-rate', 'rate', 'Share of the premiums (% a year)', rate, setRate, `${allowance.rateText} a year is the allowance: no tax now, until it’s used up.`)
-          : box('withdrawal-amount', 'amount', 'Amount (£)', amount, setAmount, 'The first year’s amount. If there’s less left, what’s left is taken.')}
-        {!premiums && (
-          <Field id="withdrawal-increase" label="Increases" error={errors.increase}>
-            <NativeSelect id="withdrawal-increase" value={increase} onChange={(e) => setIncrease(e.target.value as PlanIncreaseType)}>
-              {PLAN_INCREASE_TYPES.map((t) => <option key={t} value={t}>{PLAN_INCREASE_LABELS[t]}</option>)}
-            </NativeSelect>
-          </Field>
+    <SubForm label={`${scenario.name}: withdrawal from ${bond.name}`} onSubmit={submit} onCancel={onDone} saving={saving} onDelete={onDelete}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <ChoiceField
+            id="withdrawal-basis" label="Withdraw" error={errors.basis} value={basis} onChange={setBasis}
+            options={[{ value: 'amount', label: 'An amount' }, { value: 'premiums', label: '% of premiums' }, { value: 'all', label: 'All of it' }]}
+          />
+        </div>
+        {basis === 'amount' && <PanelInput id="withdrawal-amount" label="Amount a year" kind="money" value={amount} onChange={setAmount} error={errors.amount} hint="The first year’s amount. If there’s less left, what’s left is taken." />}
+        {premiums && <PanelInput id="withdrawal-rate" label="Rate a year" kind="pct" value={rate} onChange={setRate} error={errors.rate} hint={`Of the premiums. ${allowance.rateText} a year is the allowance: no tax now, until it’s used up.`} />}
+        {!all && (
+          <div className="sm:col-span-2">
+            <ChoiceField
+              id="withdrawal-method" label="How" error={errors.method} value={method} onChange={setMethod}
+              options={[{ value: 'across', label: 'Across all segments' }, { value: 'segments', label: 'By cashing in whole segments' }]}
+            />
+          </div>
         )}
-        {!premiums && increase === 'fixed' && box('withdrawal-increase-rate', 'increaseRate', 'Increase (% a year)', increaseRate, setIncreaseRate)}
-      </div>}
-      <p className="text-sm text-ink-muted">
+        {yearSelect('withdrawal-first', 'triggerValue', all ? 'Tax year' : 'First tax year', firstYear, setFirstYear, null, 'Taken on 6 April. Ages are on 6 April.')}
+        {!all && yearSelect('withdrawal-last', 'endTaxYear', 'Last tax year', endYear, setEndYear, 'Once only', 'Taken each year up to and including this one.', true)}
+        {basis === 'amount' && (
+          <div className="sm:col-span-2">
+            <ChoiceField id="withdrawal-increase" label="Increases" options={INCREASES} value={increase} onChange={setIncrease} error={errors.increase} />
+          </div>
+        )}
+        {basis === 'amount' && increase === 'fixed' && <PanelInput id="withdrawal-increase-rate" label="Increase a year" kind="pct" value={increaseRate} onChange={setIncreaseRate} error={errors.increaseRate} />}
+      </div>
+      <p className="text-[12.5px] leading-snug text-ink-muted">
         {all
           ? 'Every segment is cashed in on 6 April and the bond ends. The gain is what it pays out plus the withdrawals before, less the premiums and the gains already taxed; it’s shared by the owners.'
           : method === 'segments'
@@ -199,6 +198,6 @@ function WithdrawalForm({ scenario, bond, caseStartTaxYear, people, allowance, e
         {' '}Paid to the owners’ cash reserves by their shares.
       </p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    </InlineForm>
+    </SubForm>
   );
 }

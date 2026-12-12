@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type {
-  Annuity, AnnuitySave, CasePersonProfile, Contribution, ContributionSave, IncomeWithDetails, DcPension, DcPensionSave, DbPension, DbPensionSave, PensionAllowancesSet, Person, Scenario, ScenarioEvent, ScenarioEventSave,
+  Annuity, AnnuitySave, Contribution, IncomeWithDetails, DcPension, DcPensionSave, DbPension, DbPensionSave, Person, Scenario, ScenarioEvent, ScenarioEventSave,
   StatePension, StatePensionSave,
 } from '@calc/core/cashflow';
-import { Badge, Button, ConfirmDialog, InlineError, Menu, MenuItem, MenuNote } from '../../kit';
+import { Button, ConfirmDialog, InlineError, PageHeader, panelSpace, RecordGroup, RecordPanel, RecordRow, SubCard, TypeTiles } from '../../kit';
 import { annuitySummary } from '../annuities';
 import { fullName } from '../clients';
 import { AnnuityForm } from '../components/AnnuityForm';
@@ -14,18 +14,15 @@ import { StatePensionForm } from '../components/StatePensionForm';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { dbPensionSummary } from '../dbPensions';
-import { dcPensionSummary } from '../dcPensions';
-import { plansFor } from '../dcWithdrawals';
+import { DC_PENSION_TYPE_LABELS } from '../dcPensions';
+import { planSummary, plansFor } from '../dcWithdrawals';
 import { DcWithdrawalPlans } from '../components/DcWithdrawalPlans';
 import { DcTransfers } from '../components/DcTransfers';
-import { transfersFor } from '../transfers';
-import { PensionContributions } from '../components/PensionContributions';
-import { contributionsFor } from '../contributions';
-import { PensionAllowancesForm } from '../components/PensionAllowancesForm';
-import { allowanceSummary } from '../lumpSumAllowance';
+import { contributionSummary, contributionsFor } from '../contributions';
+import { contributionTag, pensionGroupTotal, perYear, statePensionValue } from '../pensionList';
 import { newInText } from '../scenarios';
-import { choiceFor } from '../scenarioChoices';
 import { statePensionSummary } from '../statePensions';
+import { formatMoney } from '../../format';
 
 interface Props {
   caseId: string;
@@ -43,37 +40,74 @@ interface Props {
   contributions?: Contribution[];
   /** The case's incomes: each pot holder's employments, to pay contributions through. */
   incomes?: IncomeWithDetails[];
-  /** The case's person profiles: each client's lump sum allowances (FAT-69). */
-  profiles?: CasePersonProfile[];
   /** The open scenario and the case's scenario choices (FAT-159): a scenario other than the base can change a pension's default choice. */
   scenario?: Scenario | null;
   events?: ScenarioEvent[];
-  /** Opens this record's form straight away (from the Income section's link). */
+  /** Opens this record's panel straight away (from the Income and Contributions pages' links). */
   initialOpen?: string | null;
+  /** From the Transfers page's "+ A new plan": open Add pension on a defined contribution pot new in the scenario. */
+  addForTransfer?: boolean;
+  /** After that pot is saved: back to the Transfers page. */
+  onAddedForTransfer?: (id: string) => void;
+  /** The case's scenarios, for the pills on what hangs off a record. */
+  scenarios?: Scenario[];
+  /** Every DC pot in the case, new in any scenario included: where a transfer in another scenario can go. */
+  everyDcPension?: DcPension[];
+  /** Opens a contribution on the Contributions page, or adds one into a pot (FAT-187: they're edited there). */
+  onOpenContribution?: (to: { id: string } | { potId: string }) => void;
   reload: () => void;
 }
 
-/** What else deleting a DC pot removes: its withdrawals, and transfers out of or into it (FAT-173). */
-function dcDeleteNote(events: ScenarioEvent[], id: string): string {
+type Kind = 'dc' | 'db' | 'state' | 'annuity';
+type Rec =
+  | { kind: 'dc'; record: DcPension } | { kind: 'db'; record: DbPension } | { kind: 'state'; record: StatePension } | { kind: 'annuity'; record: Annuity };
+
+/** The panel's type names and the add tiles, as the FactPensions board. */
+const TYPE_LABELS: Record<Kind, string> = { dc: 'Defined contribution', db: 'Defined benefit', state: 'State Pension', annuity: 'Annuity' };
+const TILES: { value: Kind; label: string; description: string }[] = [
+  { value: 'dc', label: 'Defined contribution', description: 'SIPP, personal, workplace, GPP, SSAS' },
+  { value: 'db', label: 'Defined benefit', description: 'Final salary or career average' },
+  { value: 'state', label: 'State Pension', description: 'From a forecast or qualifying years' },
+  { value: 'annuity', label: 'Annuity', description: 'Already bought, in payment' },
+];
+/** What can be added to a saved record of each type, for the add panel's note. */
+const LATER: Record<Kind, string> = {
+  dc: 'contributions; withdrawals in each scenario; transfers in each scenario',
+  db: 'when it’s taken, in each scenario',
+  state: 'deferral in each scenario',
+  annuity: '',
+};
+
+const FORM_ID = 'pension-form';
+const TITLE_ID = 'pensions-title';
+
+/** What else deleting a DC pot removes: its contributions, its withdrawals, and transfers out of or into it (FAT-173). */
+function dcDeleteNote(events: ScenarioEvent[], contributions: Contribution[], id: string): string {
   const what = [
+    contributionsFor(contributions, id).length ? 'contributions' : null,
     events.some((e) => e.dcPensionId === id) ? 'withdrawals' : null,
     events.some((e) => e.assetId === id || e.targetAssetId === id) ? 'transfers' : null,
   ].filter(Boolean);
-  return what.length ? `, with its ${what.join(' and ')} in every scenario` : '';
+  const list = what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what[what.length - 1]}` : what[0];
+  return what.length ? `, with its ${list} in every scenario` : '';
 }
 
-type Deleting = { kind: 'state'; record: StatePension } | { kind: 'db'; record: DbPension } | { kind: 'annuity'; record: Annuity } | { kind: 'dc'; record: DcPension };
+// "Drawdown" goes lower case in a tag; "UFPLS" doesn't
+const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
 /**
- * The Pensions section: guaranteed pension income and DC pots, each its own record (not an income type).
- * State Pension (FAT-63), defined benefit schemes (FAT-64), annuities already being paid (FAT-65)
- * and defined contribution pots (FAT-67).
- * Grouped by person; each record opens into its form in place.
+ * The Pensions page (FAT-63 to FAT-67; as the FactPensions board from FAT-187): each client's DC pots, defined benefit
+ * schemes, State Pension and annuities, grouped by person. A record opens in the panel beside the list; what hangs
+ * off it (contributions, withdrawals, transfers, scenario choices) sits under its form.
  */
-export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYear = Number(valuationDate.slice(0, 4)), people, statePensions, dbPensions = [], annuities = [], dcPensions = [], contributions = [], incomes = [], profiles = [], scenario = null, events = [], initialOpen = null, reload }: Props) {
+export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYear = Number(valuationDate.slice(0, 4)), people, statePensions, dbPensions = [], annuities = [], dcPensions = [], contributions = [], incomes = [], scenario = null, events = [], initialOpen = null, scenarios = [], everyDcPension = dcPensions, onOpenContribution, addForTransfer = false, onAddedForTransfer, reload }: Props) {
   const repo = useRepository();
-  const [open, setOpen] = useState<string | 'new-state' | 'new-db' | 'new-annuity' | 'new-dc' | null>(initialOpen);
-  const [deleting, setDeleting] = useState<Deleting | null>(null);
+  const [open, setOpen] = useState<string | null>(initialOpen);
+  // false: not adding; null: adding, no type picked yet
+  const [adding, setAdding] = useState<Kind | null | false>(addForTransfer ? 'dc' : false);
+  const [deleting, setDeleting] = useState<Rec | null>(null);
+  // the pot added for a transfer, to go back to the Transfers page with
+  const addedForTransfer = useRef<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const byId = new Map(people.map((p) => [p.id, p]));
@@ -83,19 +117,41 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
   // who a joint-life pension can go to: anyone living in the household, plus whoever a record already names
   const household = (a?: Annuity) => people.filter((p) => (!p.archivedAt && !p.dateOfDeath) || p.id === a?.jointLifePersonId);
 
-  // household order; State Pension first, then schemes, annuities and DC pots, each in the order they were added
-  const order = new Map(people.map((p, n) => [p.id, n]));
-  const personIds = [...new Set([...statePensions.map((x) => x.personId), ...dbPensions.map((x) => x.personId), ...annuities.map((x) => x.personId), ...dcPensions.map((x) => x.personId)])]
-    .sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity));
+  const all: Rec[] = [
+    ...dcPensions.map((record) => ({ kind: 'dc' as const, record })),
+    ...dbPensions.map((record) => ({ kind: 'db' as const, record })),
+    ...statePensions.map((record) => ({ kind: 'state' as const, record })),
+    ...annuities.map((record) => ({ kind: 'annuity' as const, record })),
+  ];
+  const current = open ? all.find((r) => r.record.id === open) ?? null : null;
+  const panelOpen = adding !== false || current !== null;
 
-  async function saveState(values: StatePensionSave) {
-    await repo.statePensions.save(values);
-    reload();
+  // household order; DC pots, then schemes, State Pension and annuities, each in the order they were added
+  const order = new Map(people.map((p, n) => [p.id, n]));
+  const personIds = [...new Set(all.map((r) => r.record.personId))].sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity));
+
+  /** A record's title, as on its row and its panel. */
+  const titleOf = (r: Rec): string => {
+    if (r.kind === 'dc') {
+      const type = DC_PENSION_TYPE_LABELS[r.record.pensionType];
+      const twin = dcPensions.some((d) => d.id !== r.record.id && d.personId === r.record.personId && d.pensionType === r.record.pensionType);
+      return twin ? `${type} (${r.record.provider})` : type;
+    }
+    if (r.kind === 'db') return r.record.schemeName;
+    if (r.kind === 'state') return 'State Pension';
+    return r.record.provider;
+  };
+
+  function select(id: string | null) {
+    setActionError(null);
+    setAdding(false);
+    setOpen(id);
   }
-  async function saveDb(id: string | null, values: DbPensionSave) {
-    await repo.dbPensions.save(id, values);
-    reload();
+  function close() {
+    setAdding(false);
+    setOpen(null);
   }
+  const done = () => { reload(); close(); };
 
   async function saveChoice(id: string | null, values: ScenarioEventSave) {
     await repo.scenarioEvents.save(id, values);
@@ -105,128 +161,154 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
     await repo.scenarioEvents.delete(id);
     reload();
   }
-  /** The scenario's choice strip under a State Pension or DB row; none for the base scenario or a scheme already being paid. */
-  const choice = (target: Parameters<typeof PensionChoice>[0]['target']) =>
-    scenario && !scenario.isBase && !(target.kind === 'db' && target.record.inPayment) ? (
-      <PensionChoice
-        scenario={scenario} target={target} event={choiceFor(events, scenario.id, target.record)}
-        onSave={saveChoice} onClear={clearChoice}
-      />
-    ) : null;
+  const saveState = async (v: StatePensionSave) => { await repo.statePensions.save(v); };
+  const saveDb = async (id: string | null, v: DbPensionSave) => { await repo.dbPensions.save(id, v); };
+  const saveAnnuity = async (id: string | null, v: AnnuitySave) => { await repo.annuities.save(id, v); };
+  const saveDc = async (id: string | null, v: DcPensionSave) => {
+    const saved = await repo.dcPensions.save(id, v);
+    if (id == null && addForTransfer) addedForTransfer.current = saved.id;
+  };
+  const doneDc = () => {
+    const back = addedForTransfer.current;
+    if (back && onAddedForTransfer) {
+      reload();
+      onAddedForTransfer(back);
+    } else done();
+  };
 
-  async function saveAnnuity(id: string | null, values: AnnuitySave) {
-    await repo.annuities.save(id, values);
-    reload();
-  }
-
-  async function saveDc(id: string | null, values: DcPensionSave) {
-    await repo.dcPensions.save(id, values);
-    reload();
-  }
-
-  async function saveContribution(id: string | null, values: ContributionSave) {
-    await repo.contributions.save(id, values);
-    reload();
-  }
-  async function deleteContribution(id: string) {
-    await repo.contributions.delete(id);
-    reload();
-  }
-
-  async function saveAllowances(values: PensionAllowancesSet) {
-    await repo.profiles.setPensionAllowances(values);
-    reload();
-  }
-
-  async function remove(d: Deleting) {
+  async function remove(d: Rec) {
     setActionError(null);
     try {
       if (d.kind === 'state') await repo.statePensions.delete(d.record.id);
       else if (d.kind === 'db') await repo.dbPensions.delete(d.record.id);
       else if (d.kind === 'annuity') await repo.annuities.delete(d.record.id);
       else await repo.dcPensions.delete(d.record.id);
-      setOpen(null);
+      close();
       reload();
     } catch (e) {
       setActionError(toRepositoryError(e).message);
     }
   }
 
-  const deleteButton = (label: string, d: Deleting) => (
-    <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeleting(d)} aria-label={`Delete ${label}`}>
-      Delete
-    </Button>
-  );
-
-  /** A record's row; it opens into its form. */
-  const row = (id: string, label: string, title: string, badge: string | null | (string | null)[], summary: string, form: ReactNode, below: ReactNode = null) => {
-    const isOpen = open === id;
+  const row = (r: Rec) => {
+    const who = nameOf(r.record.personId);
+    const person = byId.get(r.record.personId);
+    let sub: string;
+    let value: string;
+    let tags: string[] = [];
+    if (r.kind === 'dc') {
+      sub = `Defined contribution · ${r.record.provider}`;
+      value = r.record.scenarioId ? '' : formatMoney(r.record.fundValue);
+      tags = [
+        ...(r.record.scenarioId && scenario ? [newInText(scenario.name)] : []),
+        ...contributionsFor(contributions, r.record.id).map(contributionTag),
+        ...(scenario ? plansFor(events, scenario.id, r.record.id).map((e) => `${scenario.name}: ${lowerFirst(planSummary(e).split(':')[0])}`) : []),
+      ];
+    } else if (r.kind === 'db') {
+      sub = `Defined benefit · ${person ? dbPensionSummary(r.record, person) : 'Not projected'}`;
+      value = perYear(r.record.annualPension);
+    } else if (r.kind === 'state') {
+      sub = person ? statePensionSummary(r.record, person) : 'Not projected';
+      value = statePensionValue(r.record);
+    } else {
+      sub = `Annuity · ${annuitySummary(r.record, people)}`;
+      value = perYear(r.record.annualAmount);
+    }
     return (
-      <li key={id} aria-label={label} className={`rounded-xl border ${isOpen ? 'border-brand' : 'border-line'}`}>
-        <button
-          type="button" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : 'Edit'} ${label}`}
-          onClick={() => setOpen(isOpen ? null : id)}
-          className="flex w-full items-start justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm"
-        >
-          <span className="min-w-0">
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="font-medium text-ink">{title}</span>
-              {[badge].flat().map((b) => b && <Badge key={b} tone="neutral">{b}</Badge>)}
-            </span>
-            <span className="mt-0.5 block text-ink-muted">{summary}</span>
-          </span>
-        </button>
-        {isOpen ? form : below}
-      </li>
+      <RecordRow
+        key={r.record.id} label={`Open ${titleOf(r)}, ${who}`} title={titleOf(r)} sub={sub} value={value} tags={tags}
+        onSelect={() => select(r.record.id)} selected={open === r.record.id}
+      />
     );
   };
 
-  const empty = statePensions.length === 0 && dbPensions.length === 0 && annuities.length === 0 && dcPensions.length === 0;
-  const adding = open === 'new-state' || open === 'new-db' || open === 'new-annuity' || open === 'new-dc';
-  return (
-    <div className="space-y-3">
-      <Menu label="Add pension" trigger={<span className="inline-flex h-9 items-center rounded-lg bg-brand px-4 text-sm font-medium text-white">Add pension</span>} align="start">
-        <MenuNote>Guaranteed pension income, and pension pots.</MenuNote>
-        {withoutState.length > 0 ? (
-          <MenuItem onSelect={() => setOpen('new-state')}>State Pension</MenuItem>
-        ) : (
-          <p className="px-3 py-2 text-sm text-ink-muted">State Pension: {clients.length ? 'every client has one' : 'add the clients under People first'}</p>
+  const live = scenarios.filter((x) => !x.archivedAt).sort((a, b) => a.sortOrder - b.sortOrder);
+  const openId = scenario?.id ?? '';
+
+  /** The open record's form, and what hangs off it. */
+  const editing = (r: Rec): ReactNode => {
+    const person = byId.get(r.record.personId);
+    if (!person) return <p className="text-sm text-ink-muted">This pension names someone no longer in the household, so it isn’t projected.</p>;
+    const label = `Edit ${titleOf(r)}, ${fullName(person)}`;
+    const choice = (target: Parameters<typeof PensionChoice>[0]['target']) =>
+      live.length > 0 && !(target.kind === 'db' && target.record.inPayment) ? (
+        <PensionChoice key={target.record.id} scenarios={live} scenarioId={openId} target={target} events={events} onSave={saveChoice} onClear={clearChoice} />
+      ) : null;
+    if (r.kind === 'state') {
+      return (
+        <>
+          <StatePensionForm key={r.record.id} formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={[person]} record={r.record} label={label} onSave={saveState} onDone={done} />
+          {choice({ kind: 'state', record: r.record })}
+        </>
+      );
+    }
+    if (r.kind === 'db') {
+      return (
+        <>
+          <DbPensionForm key={r.record.id} formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={[person]} record={r.record} label={label} onSave={(v) => saveDb(r.record.id, v)} onDone={done} />
+          {choice({ kind: 'db', record: r.record })}
+        </>
+      );
+    }
+    if (r.kind === 'annuity') {
+      return <AnnuityForm key={r.record.id} formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={[person]} household={household(r.record)} record={r.record} label={label} onSave={(v) => saveAnnuity(r.record.id, v)} onDone={done} />;
+    }
+    const d = r.record;
+    // a pot new in a scenario is only in that one
+    const potScenarios = d.scenarioId ? live.filter((x) => x.id === d.scenarioId) : live;
+    const employments = incomes.filter((i) => i.incomeType === 'employment' && i.personId === d.personId);
+    return (
+      <>
+        <DcPensionForm key={d.id} formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={[person]} record={d} scenario={scenario} label={label} onSave={(v) => saveDc(d.id, v)} onDone={done} />
+        <SubCard
+          title="Contributions"
+          note="All the options are on the Contributions page."
+          addLabel="Add contribution"
+          onAdd={onOpenContribution ? () => onOpenContribution({ potId: d.id }) : undefined}
+          items={contributionsFor(contributions, d.id).map((x) => {
+            const text = contributionSummary(x, employments, caseStartTaxYear);
+            return { key: x.id, text, editLabel: `Edit ${text}`, onEdit: () => onOpenContribution?.({ id: x.id }) };
+          })}
+          empty="None yet."
+        />
+        {potScenarios.length > 0 && (
+          <>
+            <DcWithdrawalPlans key={`w${d.id}`} scenarios={potScenarios} scenarioId={openId} pot={d} events={events} onSave={saveChoice} onDelete={clearChoice} />
+            <DcTransfers
+              key={`t${d.id}`} scenarios={potScenarios} scenarioId={openId} pot={d} others={everyDcPension.filter((x) => x.personId === d.personId && x.id !== d.id)}
+              caseStartTaxYear={caseStartTaxYear} holder={person} events={events} onSave={saveChoice} onDelete={clearChoice}
+            />
+          </>
         )}
-        {clients.length > 0 && <MenuItem onSelect={() => setOpen('new-db')}>Defined benefit scheme</MenuItem>}
-        {clients.length > 0 && <MenuItem onSelect={() => setOpen('new-annuity')}>Annuity being paid</MenuItem>}
-        {clients.length > 0 && <MenuItem onSelect={() => setOpen('new-dc')}>Defined contribution pension</MenuItem>}
-      </Menu>
-      {actionError && <InlineError>{actionError}</InlineError>}
+      </>
+    );
+  };
 
-      {open === 'new-state' && (
-        <div className="rounded-xl border border-brand">
-          <p className="px-4 pt-3 text-sm font-medium text-ink">New State Pension</p>
-          <StatePensionForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={withoutState} label="Add State Pension" onSave={saveState} onDone={() => setOpen(null)} />
-        </div>
-      )}
-      {open === 'new-db' && (
-        <div className="rounded-xl border border-brand">
-          <p className="px-4 pt-3 text-sm font-medium text-ink">New defined benefit scheme</p>
-          <DbPensionForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add defined benefit scheme" onSave={(v) => saveDb(null, v)} onDone={() => setOpen(null)} />
-        </div>
-      )}
+  const addForm = (kind: Kind): ReactNode => {
+    if (kind === 'state') return <StatePensionForm key="state" formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={withoutState} label="Add State Pension" onSave={saveState} onDone={done} />;
+    if (kind === 'db') return <DbPensionForm key="db" formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add defined benefit scheme" onSave={(v) => saveDb(null, v)} onDone={done} />;
+    if (kind === 'annuity') return <AnnuityForm key="annuity" formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} household={household()} label="Add annuity" onSave={(v) => saveAnnuity(null, v)} onDone={done} />;
+    return <DcPensionForm key="dc" formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} scenario={scenario} label="Add defined contribution pension" onSave={(v) => saveDc(null, v)} onDone={doneDc} preset={addForTransfer ? { scenarioPlan: true } : undefined} />;
+  };
 
-      {open === 'new-annuity' && (
-        <div className="rounded-xl border border-brand">
-          <p className="px-4 pt-3 text-sm font-medium text-ink">New annuity</p>
-          <AnnuityForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} household={household()} label="Add annuity" onSave={(v) => saveAnnuity(null, v)} onDone={() => setOpen(null)} />
-        </div>
-      )}
+  const deleteTitle = deleting?.kind === 'db' ? deleting.record.schemeName : deleting?.kind === 'annuity' ? `the ${deleting.record.provider} annuity` : deleting?.kind === 'dc' ? `the ${deleting.record.provider} pension` : 'State Pension';
+  return (
+    <section aria-labelledby={TITLE_ID} className={panelSpace(panelOpen)}>
+      <PageHeader
+        id={TITLE_ID}
+        title="Pensions"
+        description="Pension pots, final salary schemes, State Pensions and annuities. Allowances and protections are on each person."
+        actions={(
+          <>
+            <Button variant="secondary" disabled title="Arrives in Phase 12">Import from a fact-find</Button>
+            <Button onClick={() => { setOpen(null); setActionError(null); setAdding(null); }} disabled={clients.length === 0} title={clients.length === 0 ? 'Add the clients under People first' : undefined}>Add pension</Button>
+          </>
+        )}
+      />
+      {actionError && !panelOpen && <InlineError className="mb-4">{actionError}</InlineError>}
 
-      {open === 'new-dc' && (
-        <div className="rounded-xl border border-brand">
-          <p className="px-4 pt-3 text-sm font-medium text-ink">New defined contribution pension</p>
-          <DcPensionForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add defined contribution pension" scenario={scenario} onSave={(v) => saveDc(null, v)} onDone={() => setOpen(null)} />
-        </div>
-      )}
-
-      {empty && !adding && (
-        <p className="text-sm text-ink-muted">
+      {all.length === 0 && (
+        <p className="mb-4 text-sm text-ink-muted">
           {clients.length
             ? 'No pensions added yet. Add each client’s State Pension, from their DWP forecast or National Insurance record, any defined benefit schemes, any annuities being paid and any pension pots.'
             : 'Add the clients under People first; pensions are recorded for clients.'}
@@ -234,88 +316,54 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
       )}
 
       {personIds.map((personId) => {
-        const person = byId.get(personId);
+        const mine = all.filter((r) => r.record.personId === personId);
+        const of = <K extends Kind>(k: K) => mine.filter((r) => r.kind === k).map((r) => r.record) as Extract<Rec, { kind: K }>['record'][];
         return (
-          <section key={personId} aria-label={nameOf(personId)} className="pt-2">
-            <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">{nameOf(personId)}</h3>
-            <ul className="space-y-2.5">
-              {statePensions.filter((sp) => sp.personId === personId).map((sp) => {
-                const label = `State Pension, ${nameOf(personId)}`;
-                return row(sp.id, label, 'State Pension', null, person ? statePensionSummary(sp, person) : 'Not projected', person && (
-                  <StatePensionForm
-                    caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={[person]} record={sp}
-                    label={`Edit ${label}`} onSave={saveState} onDone={() => setOpen(null)} extra={deleteButton(label, { kind: 'state', record: sp })}
-                  />
-                ), choice({ kind: 'state', record: sp }));
-              })}
-              {dbPensions.filter((d) => d.personId === personId).map((d) => {
-                const label = `${d.schemeName}, ${nameOf(personId)}`;
-                return row(d.id, label, d.schemeName, 'Defined benefit', person ? dbPensionSummary(d, person) : 'Not projected', person && (
-                  <DbPensionForm
-                    caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={[person]} record={d}
-                    label={`Edit ${label}`} onSave={(v) => saveDb(d.id, v)} onDone={() => setOpen(null)} extra={deleteButton(label, { kind: 'db', record: d })}
-                  />
-                ), choice({ kind: 'db', record: d }));
-              })}
-              {annuities.filter((a) => a.personId === personId).map((a) => {
-                const label = `${a.provider} annuity, ${nameOf(personId)}`;
-                return row(a.id, label, a.provider, 'Annuity', annuitySummary(a, people), person && (
-                  <AnnuityForm
-                    caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={[person]} household={household(a)} record={a}
-                    label={`Edit ${label}`} onSave={(v) => saveAnnuity(a.id, v)} onDone={() => setOpen(null)} extra={deleteButton(label, { kind: 'annuity', record: a })}
-                  />
-                ));
-              })}
-              {dcPensions.filter((d) => d.personId === personId).map((d) => {
-                const label = `${d.provider} pension, ${nameOf(personId)}`;
-                return row(d.id, label, d.provider, ['Defined contribution', d.scenarioId && scenario ? newInText(scenario.name) : null], dcPensionSummary(d), person && (
-                  <DcPensionForm
-                    caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={[person]} record={d} scenario={scenario}
-                    label={`Edit ${label}`} onSave={(v) => saveDc(d.id, v)} onDone={() => setOpen(null)} extra={deleteButton(label, { kind: 'dc', record: d })}
-                  />
-                ), person && (
-                  <>
-                    <PensionContributions
-                      caseId={caseId} clientId={clientId} caseStartTaxYear={caseStartTaxYear} pot={d} contributions={contributionsFor(contributions, d.id)}
-                      employments={incomes.filter((i) => i.incomeType === 'employment' && i.personId === personId)} onSave={saveContribution} onDelete={deleteContribution}
-                    />
-                    {scenario && <DcWithdrawalPlans scenario={scenario} pot={d} plans={plansFor(events, scenario.id, d.id)} onSave={saveChoice} onDelete={clearChoice} />}
-                    {scenario && (
-                      <DcTransfers
-                        scenario={scenario} pot={d} targets={dcPensions.filter((x) => x.personId === personId && x.id !== d.id)} caseStartTaxYear={caseStartTaxYear}
-                        holder={person} transfers={transfersFor(events, scenario.id, d.id)} onSave={saveChoice} onDelete={clearChoice}
-                      />
-                    )}
-                  </>
-                ));
-              })}
-              {person?.isClient && !person.archivedAt && !person.dateOfDeath && (dcPensions.some((d) => d.personId === personId) || dbPensions.some((d) => d.personId === personId && !d.inPayment)) && (() => {
-                const profile = profiles.find((x) => x.personId === personId);
-                const label = `Pension allowances, ${nameOf(personId)}`;
-                return row(`allowances:${personId}`, label, 'Pension allowances', null, allowanceSummary(profile), (
-                  <PensionAllowancesForm caseId={caseId} clientId={clientId} personId={personId} name={nameOf(personId)} profile={profile} onSave={saveAllowances} onDone={() => setOpen(null)} />
-                ));
-              })()}
-            </ul>
-          </section>
+          <RecordGroup key={personId} title={nameOf(personId)} total={pensionGroupTotal({ dc: of('dc'), db: of('db'), state: of('state'), annuities: of('annuity') })}>
+            {mine.map(row)}
+          </RecordGroup>
         );
       })}
 
-      <p className="pt-3 text-sm text-ink-muted">
-        {scenario?.isBase && (statePensions.length > 0 || dbPensions.some((d) => !d.inPayment)) && (
-          <>The base scenario uses each pension’s own choices. To try a different deferral or retirement age, open another scenario: its choices show under each pension. </>
-        )}
-        The income each pension and annuity pays is worked out in the projection and shown under Income. It’s taxed as income, with no National Insurance; tax-free cash isn’t taxed. Pension pots grow in the projection; their year-by-year values are in the year drill-down. Contributions under a pot are paid in at the end of each year, in every scenario; one paid through an employment stops when the employment does. Money is taken from a pot by the withdrawals under it, which belong to the scenario: drawdown, UFPLS, tax-free cash only or a small pot lump sum, from an age. Tax-free cash from all of a client’s pensions is limited by their lump sum allowance, in the order it’s paid, and their first drawdown income or UFPLS triggers the money purchase annual allowance. Buying an annuity with a pension pot is a scenario decision, from Phase 7.
+      <p className="mt-5 rounded-[10px] bg-surface-muted px-3.5 py-3 text-[13px] text-ink-2">
+        Lump sum allowances, protections, the MPAA date and small pots taken are set on each person (People).
       </p>
+      <p className="mt-5 text-[13px] text-ink-muted">
+        Click a record to edit it. Facts are the same in every scenario; plans for a scenario sit on the record, under “in each scenario”.
+      </p>
+
+      <RecordPanel
+        open={panelOpen}
+        onOpenChange={(o) => !o && close()}
+        kicker={current ? `Pensions · ${TYPE_LABELS[current.kind]}` : 'Pensions'}
+        title={current ? `Edit: ${titleOf(current)}` : 'Add pension'}
+        typeLabel={current ? TYPE_LABELS[current.kind] : undefined}
+        saveLabel={current ? 'Save changes' : 'Add pension'}
+        formId={FORM_ID}
+        onDelete={current ? () => setDeleting(current) : undefined}
+      >
+        {actionError && <InlineError className="mb-4">{actionError}</InlineError>}
+        {adding !== false && (
+          <>
+            <TypeTiles
+              options={TILES.map((t) => ({ ...t, disabled: t.value === 'state' && withoutState.length === 0 }))}
+              value={adding} onChange={(k) => setAdding(k)}
+            />
+            {adding && addForm(adding)}
+            {adding && LATER[adding] && <p className="mt-3.5 rounded-lg bg-surface-muted px-3 py-2.5 text-[13px] text-ink-2">Once it’s saved, add here: {LATER[adding]}.</p>}
+          </>
+        )}
+        {current && editing(current)}
+      </RecordPanel>
 
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
-        title={`Delete ${deleting?.kind === 'db' ? deleting.record.schemeName : deleting?.kind === 'annuity' ? `the ${deleting.record.provider} annuity` : deleting?.kind === 'dc' ? `the ${deleting.record.provider} pension` : 'State Pension'}?`}
-        description={`It is removed from this case and every scenario in it${deleting && (deleting.kind === 'state' || deleting.kind === 'db') && events.some((e) => e.statePensionId === deleting.record.id || e.dbPensionId === deleting.record.id) ? ', with the scenario choices about it' : ''}${deleting?.kind === 'dc' ? dcDeleteNote(events, deleting.record.id) : ''}. Clones of the case keep their own copy.`}
+        title={`Delete ${deleteTitle}?`}
+        description={`It is removed from this case and every scenario in it${deleting && (deleting.kind === 'state' || deleting.kind === 'db') && events.some((e) => e.statePensionId === deleting.record.id || e.dbPensionId === deleting.record.id) ? ', with the scenario choices about it' : ''}${deleting?.kind === 'dc' ? dcDeleteNote(events, contributions, deleting.record.id) : ''}. Clones of the case keep their own copy.`}
         confirmLabel={deleting?.kind === 'db' ? 'Delete scheme' : deleting?.kind === 'annuity' ? 'Delete annuity' : deleting?.kind === 'dc' ? 'Delete pension' : 'Delete State Pension'}
         onConfirm={() => deleting && remove(deleting)}
       />
-    </div>
+    </section>
   );
 }

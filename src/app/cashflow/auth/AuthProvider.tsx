@@ -85,6 +85,11 @@ export function AuthProvider({ children, auth }: { children: ReactNode; auth?: A
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+/** The signed-in adviser's id, or null when signed out or outside <AuthProvider> (e.g. a test of one screen). */
+export function useSignedInUserId(): string | null {
+  return useContext(AuthContext)?.user?.id ?? null;
+}
+
 export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');

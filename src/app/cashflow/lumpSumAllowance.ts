@@ -22,6 +22,11 @@ export type AllowanceFields = Pick<
   CasePersonProfile, 'lsaUsed' | 'lsdbaUsed' | 'pensionProtection' | 'protectedAmount' | 'protectedLsa' | 'protectedLsdba' | 'mpaaTriggeredOn' | 'smallPotsTaken'
 >;
 
+/** The tag on a client's row on the People page (FAT-186). */
+export function mpaaTag(p: AllowanceFields | undefined): string {
+  return p?.mpaaTriggeredOn ? `MPAA triggered ${longDate(p.mpaaTriggeredOn)}` : 'MPAA not triggered';
+}
+
 /** One line for the row: "Fixed protection 2016, £25,000 of the LSA and £100,000 of the LSDBA used before · MPAA triggered 1 May 2022". */
 export function allowanceSummary(p: AllowanceFields | undefined): string {
   if (!p) return 'Standard allowances, none used yet';

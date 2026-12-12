@@ -7,6 +7,7 @@ import {
   EmploymentDetailsSchema, IncomeSaveSchema, IncomeSchema, RentalDetailsSchema, SelfEmploymentDetailsSchema, type IncomeSave, type IncomeWithDetails,
   CaseCloneSchema, CaseCreateSchema, CaseSchema, CaseUpdateSchema,
   ClientCreateSchema, ClientOpenSchema, ClientSchema, ClientUpdateSchema,
+  ViewKeySchema, ViewModeSchema, ViewPreferenceSchema, type ViewMode, type ViewPreference,
   PersonCreateSchema, PersonSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipSchema, RelationshipUpdateSchema,
   ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioSchema, ScenarioUpdateSchema,
@@ -234,6 +235,19 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       /** Stamps the client as opened now (the database's clock). */
       markOpened: (clientId: string): Promise<ClientOpen> =>
         run(async () => one(ClientOpenSchema, await db.rpc('mark_client_opened', { p_client_id: clientId }))),
+    },
+
+    /** The view (cards, table, visual) the adviser last chose on each tab (FAT-184). */
+    viewPreferences: {
+      list: (): Promise<ViewPreference[]> =>
+        run(async () => rows(ViewPreferenceSchema, await db.from('view_preferences').select('*'))),
+      /** Saves the view for one tab, replacing any earlier choice. */
+      set: (viewKey: string, view: ViewMode): Promise<ViewPreference> =>
+        run(async () => {
+          const key = validate(ViewKeySchema, viewKey);
+          const v = validate(ViewModeSchema, view);
+          return one(ViewPreferenceSchema, await db.rpc('set_view_preference', { p_view_key: key, p_view: v }));
+        }),
     },
 
     people: {

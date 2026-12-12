@@ -32,10 +32,14 @@ const at = `/cash-flow/cases/${model.id}/scenarios/${base.id}`;
 const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const form = () => screen.getByRole('form');
 const section = () => screen.findByRole('region', { name: 'Pensions' });
+/** FAT-187: Add pension opens the panel; the State Pension tile picks the type. */
 async function addStatePension() {
   fireEvent.click(within(await section()).getByRole('button', { name: 'Add pension' }));
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'State Pension' }));
+  fireEvent.click(within(screen.getByRole('group', { name: 'What are you adding?' })).getByRole('button', { name: /^State Pension/ }));
 }
+const pick = (group: string, option: string) => fireEvent.click(within(screen.getByRole('group', { name: group })).getByRole('button', { name: option }));
+const save = (name = 'Add pension') => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+const row = (name: string) => screen.findByRole('button', { name: `Open ${name}` });
 
 describe('helpers', () => {
   it('say which State Pension someone gets and when', () => {
@@ -56,14 +60,16 @@ describe('helpers', () => {
 });
 
 describe('the Pensions section', () => {
-  it('is in the sidebar with a count, and opens in the slide-over', async () => {
+  it('is in the sidebar with a count, and opens its page', async () => {
     renderCashFlow(at, data({ statePensions: [makeStatePension(model, ann.id, { forecastWeekly: 221.2, weeklyAsAt: '2026-11-01' })] }));
     const facts = await screen.findByRole('navigation', { name: 'Facts' });
-    const row = within(facts).getByRole('button', { name: /^Pensions/ });
+    const row = within(facts).getByRole('link', { name: /^Pensions/ });
     expect(row.textContent).toBe('Pensions1');
+    expect(row.getAttribute('href')).toBe(`${at}/pensions`);
     fireEvent.click(row);
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('listitem', { name: 'State Pension, Ann Smith' }).textContent).toContain('Forecast £221.20 a week');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pensions' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open State Pension, Ann Smith' }).textContent).toContain('Forecast £221.20 a week');
   });
 
   it('adds a State Pension from a DWP forecast, dated the valuation date by default', async () => {
@@ -71,29 +77,29 @@ describe('the Pensions section', () => {
     renderCashFlow(`${at}/pensions`, fake);
     expect((await section()).textContent).toContain('No pensions added yet.');
     await addStatePension();
-    set('Whose State Pension', ann.id);
+    pick('Whose State Pension', 'Ann');
     expect(within(form()).getByText('1 January 2029 (67)')).toBeTruthy();
     expect((screen.getByLabelText('Forecast date') as HTMLInputElement).value).toBe('2026-06-01');
     set('Forecast (£ a week)', '221.20');
     set('Years to defer', '1');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add State Pension' }));
+    save();
     await waitFor(() => expect(fake.db.statePensions).toHaveLength(1));
     expect(fake.db.statePensions[0]).toMatchObject({
       caseId: model.id, clientId: household.id, personId: ann.id, forecastWeekly: 221.2, weeklyAsAt: '2026-06-01',
       qualifyingYears: null, qualifyingYearsAsAt: null, basicWeekly: null, additionalWeekly: null, continueAccruing: false, deferralYears: 1,
     });
-    expect((await screen.findByRole('listitem', { name: 'State Pension, Ann Smith' })).textContent).toContain('deferred 1 year');
+    expect((await row('State Pension, Ann Smith')).textContent).toContain('deferred 1 year');
   });
 
   it('adds one from qualifying years, with the credits tick box', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/pensions`, fake);
     await addStatePension();
-    set('Whose State Pension', ann.id);
-    fireEvent.click(within(form()).getByRole('button', { name: 'Qualifying years' }));
+    pick('Whose State Pension', 'Ann');
+    pick('Work it out from', 'Qualifying years');
     set('Qualifying years', '28');
     fireEvent.click(screen.getByRole('switch', { name: /National Insurance credits/ }));
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add State Pension' }));
+    save();
     await waitFor(() => expect(fake.db.statePensions).toHaveLength(1));
     expect(fake.db.statePensions[0]).toMatchObject({ forecastWeekly: null, weeklyAsAt: null, qualifyingYears: 28, qualifyingYearsAsAt: '2026-06-01', continueAccruing: true });
   });
@@ -102,10 +108,10 @@ describe('the Pensions section', () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/pensions`, fake);
     await addStatePension();
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add State Pension' }));
+    save();
     expect(await within(form()).findByText('Choose whose State Pension this is')).toBeTruthy();
-    set('Whose State Pension', ann.id);
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add State Pension' }));
+    pick('Whose State Pension', 'Ann');
+    save();
     expect(await within(form()).findByText('Enter a weekly amount or the qualifying years')).toBeTruthy();
     expect(fake.db.statePensions).toHaveLength(0);
   });
@@ -114,12 +120,12 @@ describe('the Pensions section', () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at}/pensions`, fake);
     await addStatePension();
-    set('Whose State Pension', ben.id);
+    pick('Whose State Pension', 'Ben');
     expect(screen.queryByLabelText('Forecast (£ a week)')).toBeNull();
     expect(screen.queryByLabelText('Years to defer')).toBeNull();
     set('Basic (£ a week)', '169.50');
     set('Additional (£ a week)', '40');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add State Pension' }));
+    save();
     await waitFor(() => expect(fake.db.statePensions).toHaveLength(1));
     expect(fake.db.statePensions[0]).toMatchObject({ personId: ben.id, basicWeekly: 169.5, additionalWeekly: 40, weeklyAsAt: '2026-06-01', forecastWeekly: null, deferralYears: 0 });
   });
@@ -128,9 +134,9 @@ describe('the Pensions section', () => {
     const lee = makePerson(household.id, { firstName: 'Lee', lastName: 'Smith', isClient: true, dateOfBirth: '1952-05-01', sex: null });
     renderCashFlow(`${at}/pensions`, data({ people: [{ ...ann }, { ...ben }, lee], statePensions: [makeStatePension(model, ann.id, { forecastWeekly: 200, weeklyAsAt: '2026-06-01' })] }));
     await addStatePension();
-    const options = [...(screen.getByLabelText('Whose State Pension') as HTMLSelectElement).options].map((o) => o.textContent);
-    expect(options).toEqual(['Choose…', 'Ben Smith', 'Lee Smith']);
-    set('Whose State Pension', lee.id);
+    const options = within(screen.getByRole('group', { name: 'Whose State Pension' })).getAllByRole('button').map((o) => o.textContent);
+    expect(options).toEqual(['Ben', 'Lee']);
+    pick('Whose State Pension', 'Lee');
     expect(within(form()).getByText('Add Lee’s sex under People: it decides whether they get the new State Pension.')).toBeTruthy();
   });
 
@@ -138,14 +144,15 @@ describe('the Pensions section', () => {
     const sp = makeStatePension(model, ann.id, { forecastWeekly: 221.2, weeklyAsAt: '2026-11-01' });
     const fake = fakeRepository(data({ statePensions: [sp] }));
     renderCashFlow(`${at}/pensions`, fake);
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit State Pension, Ann Smith' }));
-    expect((screen.getByLabelText('Whose State Pension') as HTMLSelectElement).disabled).toBe(true);
+    fireEvent.click(await row('State Pension, Ann Smith'));
+    // whose it is can't change: only they are offered
+    expect(within(screen.getByRole('group', { name: 'Whose State Pension' })).getAllByRole('button').map((o) => o.textContent)).toEqual(['Ann']);
     set('Forecast (£ a week)', '230');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Save changes' }));
+    save('Save changes');
     await waitFor(() => expect(fake.db.statePensions[0].forecastWeekly).toBe(230));
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit State Pension, Ann Smith' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete State Pension, Ann Smith' }));
+    fireEvent.click(await row('State Pension, Ann Smith'));
+    save('Delete');
     fireEvent.click(await screen.findByRole('button', { name: 'Delete State Pension' }));
     await waitFor(() => expect(fake.db.statePensions).toHaveLength(0));
   });
@@ -155,9 +162,9 @@ describe('under Income', () => {
   it('shows each State Pension as a row from Pensions, which opens the record', async () => {
     const sp = makeStatePension(model, ann.id, { qualifyingYears: 35, qualifyingYearsAsAt: '2026-06-01' });
     renderCashFlow(`${at}/income`, data({ statePensions: [sp] }));
-    const row = await screen.findByRole('listitem', { name: 'State Pension, Ann Smith' });
+    const row = await screen.findByRole('button', { name: 'Open State Pension, Ann Smith, in Pensions' }); // FAT-186: the row is the button
     expect(row.textContent).toContain('From 2028/29 · 35 qualifying years to 1 June 2026');
-    fireEvent.click(within(row).getByRole('button', { name: 'Open State Pension, Ann Smith, in Pensions' }));
+    fireEvent.click(row);
     await waitFor(() => expect(screen.getByTestId('path').textContent).toBe(`${at}/pensions`));
     expect(screen.getByTestId('search').textContent).toBe(`?pension=${sp.id}`);
     expect(await screen.findByRole('form', { name: 'Edit State Pension, Ann Smith' })).toBeTruthy();

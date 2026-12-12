@@ -6,6 +6,7 @@ import {
   fakeRepository, makeCase, makeClient, makeDcPension, makeIncome, makeInvestment, makePerson, makeProfile, makeScenario, makeScenarioEvent, type FakeData,
 } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { openWorking } from './cashflow/drillDown';
 
 // FAT-177: Bed and SIPP on screen: under a GIA, into its holder's pensions.
 
@@ -42,6 +43,8 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
 });
 const at = (s: { id: string }) => `/cash-flow/cases/${model.id}/scenarios/${s.id}`;
 const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const pick = (group: string, option: string) => fireEvent.click(within(screen.getByRole('group', { name: group })).getByRole('button', { name: option }));
+const pills = (group: string) => within(screen.getByRole('group', { name: group })).getAllByRole('button').map((b) => b.textContent);
 const options = (label = 'To') => [...(screen.getByLabelText(label) as HTMLSelectElement).options].map((o) => o.textContent);
 
 describe('the summary', () => {
@@ -56,13 +59,14 @@ describe('under a GIA', () => {
   it('offers the holder’s pensions, and saves a Bed and SIPP', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at(plan)}/assets`, fake);
-    fireEvent.click(within(await screen.findByRole('group', { name: 'Transfers from Share portfolio in Move' })).getByRole('button', { name: 'Add transfer' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Share portfolio, Ann' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Transfers in each scenario' })).getByRole('button', { name: 'Add transfer' }));
     expect(options()).toEqual(['Aviva SIPP (new in Move, Bed and SIPP)', 'Old plan (Bed and SIPP)']);
-    expect(options('Transfer')).toEqual(['The most that gets tax relief', 'An amount']);
-    set('Transfer', 'amount');
-    set('Amount (£)', '8000');
+    expect(pills('Transfer')).toEqual(['The most that gets tax relief', 'An amount']);
+    pick('Transfer', 'An amount');
+    set('Amount', '8000');
     expect(screen.getByText(/The net contribution: the provider adds basic rate tax/)).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add transfer' }));
+    fireEvent.click(within(within(screen.getByRole('region', { name: 'Transfers in each scenario' })).getByRole('form')).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fake.repo.scenarioEvents.save).toHaveBeenCalledWith(null, expect.objectContaining({
       assetId: gia.id, targetAssetId: sipp.id, params: expect.objectContaining({ amount: 8_000, method: null, redirectContributions: false }),
     })));
@@ -80,6 +84,7 @@ describe('in the year drill-down', () => {
     expect(pot.getByText('Contributions')).toBeTruthy();
     expect(pot.getByText('+£10,000')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: /Income detail/ }));
+    openWorking(await screen.findByRole('region', { name: 'Tax relief on contributions' }));
     expect(await screen.findByText(/Aviva SIPP, Bed and SIPP from Share portfolio/)).toBeTruthy();
   });
 });

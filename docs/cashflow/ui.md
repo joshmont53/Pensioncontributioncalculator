@@ -91,9 +91,9 @@ data loaded for the previous address is never used (`loadKey`).
 Laid out as in the prototype: the chart leads, with no life expectancy panel
 or timeline table under it.
 
-- **Header**: the scenario, its case and the Money toggle (`?money=real`).
-- **Key figures**: household income, tax and NI (with its share of income) and
-  net income for the first projected year; net worth arrives with assets.
+- **Header**: the scenario, its years and who it runs to, and the Money toggle
+  (`?money=real`). See FAT-191 below.
+- **Key figures**: the CashFlow board's four tiles (FAT-191).
 - **Warnings**: what the engine left out or assumed, folded under a count.
 - **Chart**: each client's age under every bar (a row per client, thinned on
   narrow screens), a line per client with their age at death and final year,
@@ -276,6 +276,38 @@ A fact section after Assets (`?panel=liabilities`, or `…/scenarios/:id/liabili
 - **Surplus**: the Summary and Tax tabs' surplus cards take *Capital gains tax* off, as it's paid from the cash reserve.
 - **Assets & liabilities tab**: an asset that was nil all year, with nothing moving through it (sold or used up in an earlier year), gets no card; a line above the cards names them. In the year it reaches nil it still shows.
 - **Assets**: with properties or investments, a *Capital gains* section has *Capital losses brought forward* ("Ann £12,000 · Bob none"), opening a figure per client (`BroughtForwardForm`, shared with the Section 24 figure).
+
+## The cash flow page on the CashFlow board (FAT-191)
+
+- **Header**: "Base" with the line "2026/27 to 2070/71 · Ann to 90, Bob to 85"
+  (first to last projected year, each client's age at death), and the Money
+  toggle. The case's name, status, valuation date and where it was cloned from
+  are in the case menu in the sidebar, not under the heading; Settings and
+  assumptions keeps them.
+- **Key figures** (`ScenarioKpis`, figures from `scenarioHeadlines` in
+  `yearSummary.ts`), each in today's money when that's chosen:
+  - *Shortfall starts*: the first tax year with a shortfall nothing could fund,
+    in red, with "Ann aged 75, when liquid savings run out"; else *Never*,
+    "Spending covered every year".
+  - *Net worth today*: the first year's opening balance sheet (every asset,
+    the home included, less what's owed), "Including the home, after the mortgage".
+  - *Peak liquid savings*: the most held at any year end in pensions, bonds,
+    ISAs, general accounts and cash (everything but property), as £412k or
+    £1.2m, "Pensions, investments and cash".
+  - *IHT at second death*: *Not yet*, "Estates and inheritance tax arrive in Phase 8".
+- **Rulings**, where the board shows something the engine can't give yet:
+  - *Last run …* is left out: the projection is worked out afresh each time
+    the page opens, so there's no run to date.
+  - The *Cash flow / Net assets* switch waits for the net assets chart (FAT-111).
+  - The stress-test chips, *Show IHT estimate* and *Run Monte Carlo* wait for
+    Phase 8 (FAT-181 and the stress tests); the chart's goal marks and *Goals in
+    this scenario* wait for goals (FAT-180); the assistant button for its own story.
+  - The bars stay net income, sales, gifts and payouts, and tax (FAT-154): the
+    board's split by earnings, pension income, State Pension and other income,
+    *Drawn from savings*, *Shortfall, not funded* and the *Spending and tax* line
+    need spending (Phase 4). They change then.
+- **The facts check**: every row of the FactCoverage board, against the app, is
+  in `docs/cashflow/fact-coverage.md`.
 
 ## Dividends in the year drill-down (FAT-76)
 

@@ -1,15 +1,18 @@
 import { useState } from 'react';
-import { ageOn, deathTaxYear, householdRoles, statePensionAge, taxYearLabel, type Case, type CasePersonProfile, type Person, type Relationship } from '@calc/core/cashflow';
-import { Badge, Button, ConfirmDialog, InlineError, Label, Switch } from '../../kit';
+import {
+  ageOn, householdRoles, longDate,
+  type Case, type CasePersonProfile, type Person, type Relationship,
+} from '@calc/core/cashflow';
+import { Badge, Button, ConfirmDialog, InlineError, Label, PageHeader, panelSpace, RecordGroup, RecordPanel, RecordRow, Switch, TypeTiles } from '../../kit';
 import { fullName } from '../clients';
-import { AgeAtDeathForm } from '../components/LifeExpectancyPanel';
-import { PersonForm } from '../components/PersonForm';
-import { RelationshipsSection } from '../components/RelationshipsSection';
+import { PersonPanelForm } from '../components/PersonPanelForm';
+import { PersonRelationships } from '../components/PersonRelationships';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
-import { formatDate, todayIso } from '../../format';
-import { ROLE_LABELS } from '../labels';
+import { todayIso } from '../../format';
+import { ROLE_LABELS, SEX_LABELS } from '../labels';
 import { lifeExpectancies, type LifeExpectancy } from '../lifeExpectancy';
+import { mpaaTag } from '../lumpSumAllowance';
 
 interface Props {
   clientId: string;
@@ -22,7 +25,15 @@ interface Props {
   reload: () => void;
 }
 
-/** The People section (FAT-153): each person is a row that opens into their form in place. */
+const PERSON_FORM = 'person-form';
+const TITLE_ID = 'people-title';
+const RESIDENCY_WORDS = { ruk: 'rest of the UK', scotland: 'Scotland', wales: 'Wales' } as const;
+
+/**
+ * The People page (FAT-153; as the FactPeople board from FAT-186): clients, then family and others. A person opens
+ * in the record panel beside the list, with their details, a client's figures in the open case (life expectancy,
+ * pension allowances, brought-forward figures) under one Save, and their relationships.
+ */
 export function PeoplePanel({ clientId, people, relationships, caseRecord, profiles, reload }: Props) {
   const repo = useRepository();
   const [open, setOpen] = useState<string | 'new' | null>(null);
@@ -35,6 +46,9 @@ export function PeoplePanel({ clientId, people, relationships, caseRecord, profi
   const archivedCount = people.length - active.length;
   const shown = showArchived ? people : active;
   const expectancy = new Map<string, LifeExpectancy>(caseRecord ? lifeExpectancies(active, profiles, caseRecord).map((e) => [e.person.id, e]) : []);
+  const profileOf = (id: string) => profiles.find((p) => p.personId === id);
+  const person = open && open !== 'new' ? people.find((p) => p.id === open) ?? null : null;
+  const panelOpen = open === 'new' || person !== null;
 
   async function act(fn: () => Promise<unknown>) {
     setActionError(null);
@@ -45,109 +59,103 @@ export function PeoplePanel({ clientId, people, relationships, caseRecord, profi
       setActionError(toRepositoryError(e).message);
     }
   }
-
-  async function saveAgeAtDeath(personId: string, ageAtDeath: number | null) {
-    if (!caseRecord) return;
-    try {
-      await repo.profiles.setAgeAtDeath({ caseId: caseRecord.id, clientId: caseRecord.clientId, personId, ageAtDeath });
-    } catch (err) {
-      throw toRepositoryError(err);
-    }
-    reload();
+  function select(id: string | 'new' | null) {
+    setActionError(null);
+    setOpen(id);
   }
 
-  async function save(person: Person | undefined, values: Parameters<typeof repo.people.create>[0]) {
-    if (!person) await repo.people.create(values);
-    else {
-      const { clientId: _clientId, ...patch } = values;
-      await repo.people.update(person.id, patch);
+  const row = (p: Person) => {
+    const name = fullName(p);
+    const e = expectancy.get(p.id);
+    const tags: string[] = [];
+    if (p.archivedAt) tags.push('Archived');
+    if (p.isClient && caseRecord && !p.archivedAt && !p.dateOfDeath) {
+      if (e?.ageAtDeath != null) tags.push(`Life expectancy ${e.ageAtDeath} (${e.override != null ? 'set by adviser' : 'ONS'})`);
+      tags.push(mpaaTag(profileOf(p.id)));
     }
-    reload();
-  }
+    return (
+      <RecordRow
+        key={p.id} label={`Open ${name}`} title={name} sub={personMeta(p, people, relationships, today)} tags={tags}
+        value={p.isClient ? 'Client' : undefined} onSelect={() => select(p.id)} selected={open === p.id}
+      />
+    );
+  };
+  const clients = shown.filter((p) => p.isClient);
+  const others = shown.filter((p) => !p.isClient);
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button onClick={() => setOpen('new')} disabled={open === 'new'}>Add person</Button>
-        {archivedCount > 0 && (
-          <div className="flex items-center gap-2">
-            <Switch id="show-archived-people" checked={showArchived} onCheckedChange={setShowArchived} />
-            <Label htmlFor="show-archived-people" className="text-sm text-ink-muted">Show archived ({archivedCount})</Label>
-          </div>
+    <section aria-labelledby={TITLE_ID} className={panelSpace(panelOpen)}>
+      <PageHeader
+        id={TITLE_ID}
+        title="People"
+        description="The clients modelled in the cash flow, and the family and others around them."
+        actions={(
+          <>
+            {archivedCount > 0 && (
+              <span className="flex items-center gap-2">
+                <Switch id="show-archived-people" checked={showArchived} onCheckedChange={setShowArchived} />
+                <Label htmlFor="show-archived-people" className="text-sm text-ink-muted">Show archived ({archivedCount})</Label>
+              </span>
+            )}
+            <Button variant="secondary" disabled title="Arrives in Phase 12">Import from a fact-find</Button>
+            <Button onClick={() => select('new')}>Add person</Button>
+          </>
         )}
-      </div>
-      {actionError && <InlineError>{actionError}</InlineError>}
+      />
+      {actionError && !panelOpen && <InlineError className="mb-4">{actionError}</InlineError>}
 
-      {open === 'new' && (
-        <div className="rounded-xl border border-brand">
-          <p className="px-4 pt-3 text-sm font-medium text-ink">New person</p>
-          <PersonForm clientId={clientId} people={people} onSave={(v) => save(undefined, v)} onDone={() => setOpen(null)} />
-        </div>
+      {shown.length === 0 && (
+        <p className="mb-4 text-sm text-ink-muted">No people added yet. Add the clients first, then children and anyone else involved.</p>
       )}
+      {clients.length > 0 && <RecordGroup title="Clients" total={clients.length}>{clients.map(row)}</RecordGroup>}
+      {others.length > 0 && <RecordGroup title="Family and others" total={others.length}>{others.map(row)}</RecordGroup>}
+      <p className="mt-2 rounded-[10px] bg-surface-muted px-4 py-3 text-[13px] text-ink-2">
+        Case-level details (case name, valuation date, first projected tax year, status) stay in the case settings.
+      </p>
+      <p className="mt-4 text-xs text-ink-muted">
+        Click a record to edit it. Facts are the same in every scenario; plans for a scenario sit on the record, under “in each scenario”.
+      </p>
 
-      {shown.length === 0 && open !== 'new' && (
-        <p className="text-sm text-ink-muted">No people added yet. Add the clients first, then children and anyone else involved.</p>
-      )}
-
-      <ul className="space-y-3">
-        {shown.map((p) => {
-          const name = fullName(p);
-          const isOpen = open === p.id;
-          const roles = householdRoles(p, people, relationships, today);
-          const e = expectancy.get(p.id);
-          return (
-            <li key={p.id} aria-label={name} className={`rounded-xl border ${isOpen ? 'border-brand' : 'border-line'} ${p.archivedAt ? 'opacity-70' : ''}`}>
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                aria-label={`${isOpen ? 'Close' : 'Edit'} ${name}`}
-                onClick={() => setOpen(isOpen ? null : p.id)}
-                className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left"
-              >
-                <span aria-hidden className={`flex size-8 flex-none items-center justify-center rounded-full text-sm font-semibold ${p.isClient ? 'bg-brand-soft text-brand' : 'bg-surface-muted text-ink-2'}`}>
-                  {p.firstName.charAt(0).toUpperCase()}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-ink">{name}</span>
-                  <span className="mt-0.5 block text-sm text-ink-muted tabular-nums">{personMeta(p, today, e)}</span>
-                </span>
-                <span className="flex flex-wrap justify-end gap-1">
-                  {roles.map((r) => <Badge key={r} tone={r === 'client' ? 'brand' : 'neutral'}>{ROLE_LABELS[r]}</Badge>)}
-                  {p.archivedAt && <Badge tone="outline">Archived</Badge>}
-                </span>
-              </button>
-              {isOpen && (
-                <>
-                  <PersonForm
-                    clientId={clientId}
-                    people={people}
-                    person={p}
-                    onSave={(v) => save(p, v)}
-                    onDone={() => setOpen(null)}
-                    extra={
-                      p.archivedAt ? (
-                        <Button type="button" size="sm" variant="secondary" onClick={() => act(() => repo.people.restore(p.id))} aria-label={`Restore ${name}`}>Restore</Button>
-                      ) : (
-                        <Button type="button" size="sm" variant="secondary" onClick={() => setArchiving(p)} aria-label={`Archive ${name}`}>Archive</Button>
-                      )
-                    }
-                  />
-                  {/* outside the person's form: it has a form of its own */}
-                  {p.isClient && caseRecord && e && !p.archivedAt && (
-                    <div className="px-4 pb-4">
-                      <InThisCase key={`${p.id}:${e.override ?? ''}`} person={p} e={e} caseRecord={caseRecord} onSave={saveAgeAtDeath} />
-                    </div>
-                  )}
-                </>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-
-      <div className="pt-4">
-        <RelationshipsSection clientId={clientId} people={people} relationships={relationships} reload={reload} />
-      </div>
+      <RecordPanel
+        open={panelOpen}
+        onOpenChange={(o) => !o && select(null)}
+        kicker={person ? 'People · Person' : 'People'}
+        title={person ? `Edit: ${fullName(person)}` : 'Add person'}
+        typeLabel={person ? 'Person' : undefined}
+        saveLabel={person ? 'Save changes' : 'Add person'}
+        formId={PERSON_FORM}
+        onArchive={person && !person.archivedAt ? () => setArchiving(person) : undefined}
+        notice={person?.archivedAt ? (
+          <p className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+            <Badge tone="outline">Archived</Badge>
+            Hidden from the household; nothing is deleted.
+            <Button type="button" size="sm" variant="secondary" onClick={() => act(() => repo.people.restore(person.id))} aria-label={`Restore ${fullName(person)}`}>Restore</Button>
+          </p>
+        ) : undefined}
+      >
+        {actionError && <InlineError className="mb-4">{actionError}</InlineError>}
+        {open === 'new' && (
+          <>
+            <TypeTiles options={[{ value: 'person', label: 'Person', description: 'A client, a child or anyone else in the household' }]} value="person" onChange={() => undefined} />
+            <PersonPanelForm
+              formId={PERSON_FORM} clientId={clientId} people={people} caseRecord={caseRecord}
+              onDone={() => { reload(); select(null); }} reload={reload}
+            />
+            <p className="mt-4 text-xs text-ink-muted">Once it’s saved, add here: relationships.</p>
+          </>
+        )}
+        {person && (
+          <>
+            <PersonPanelForm
+              key={person.id}
+              formId={PERSON_FORM} clientId={clientId} people={people} person={person} caseRecord={caseRecord}
+              profile={profileOf(person.id)} expectancy={expectancy.get(person.id)}
+              onDone={() => { reload(); select(null); }} reload={reload}
+            />
+            <PersonRelationships key={person.id} clientId={clientId} person={person} people={people} relationships={relationships} reload={reload} />
+          </>
+        )}
+      </RecordPanel>
 
       <ConfirmDialog
         open={archiving !== null}
@@ -157,48 +165,23 @@ export function PeoplePanel({ clientId, people, relationships, caseRecord, profi
         confirmLabel="Archive person"
         onConfirm={() => archiving && act(async () => { await repo.people.archive(archiving.id); setOpen(null); })}
       />
-    </div>
-  );
-}
-
-/** "45 · born 15 June 1980 · to age 90", or "died 3 May 2019". */
-function personMeta(p: Person, today: string, e: LifeExpectancy | undefined): string {
-  if (p.dateOfDeath && p.dateOfDeath <= today) return `Died ${formatDate(p.dateOfDeath)}`;
-  if (!p.dateOfBirth) return p.isClient ? 'No date of birth yet' : 'Not modelled';
-  const parts = [String(ageOn(p.dateOfBirth, today)), `born ${formatDate(p.dateOfBirth)}`];
-  if (p.isClient && e?.ageAtDeath != null) parts.push(`to age ${e.ageAtDeath}`);
-  if (!p.isClient) parts.push('not modelled');
-  return parts.join(' · ');
-}
-
-/** A client's figures in the open case. Age at death is changed under Life expectancy. */
-function InThisCase({ person, e, caseRecord, onSave }: {
-  person: Person; e: LifeExpectancy; caseRecord: Case; onSave: (personId: string, ageAtDeath: number | null) => Promise<void>;
-}) {
-  const spa = person.dateOfBirth ? statePensionAge(person.dateOfBirth) : null;
-  return (
-    <section aria-label={`${person.firstName} in ${caseRecord.name}`} className="rounded-lg bg-surface-muted px-4 py-3 text-sm">
-      <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">In {caseRecord.name}</h3>
-      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
-        <dt className="text-ink-2">State Pension age</dt>
-        <dd className="text-right text-ink tabular-nums">{spa ? (spa.date ? `${spa.description}, on ${formatDate(spa.date)}` : spa.description) : 'Needs a date of birth'}</dd>
-        <dt className="text-ink-2">ONS life expectancy</dt>
-        <dd className="text-right text-ink tabular-nums">{e.ons ? `to age ${e.ons.ageAtDeath}` : 'Needs date of birth and sex'}</dd>
-        <dt className="text-ink-2">Age at death used</dt>
-        <dd className="text-right text-ink tabular-nums">
-          {e.ageAtDeath != null ? `${e.ageAtDeath}${e.override != null ? ' (set by you)' : ' (ONS)'}` : '—'}
-        </dd>
-        {e.ageAtDeath != null && person.dateOfBirth && (
-          <>
-            <dt className="text-ink-2">Final year modelled</dt>
-            <dd className="text-right text-ink tabular-nums">{taxYearLabel(deathTaxYear(person.dateOfBirth, e.ageAtDeath))}</dd>
-          </>
-        )}
-      </dl>
-      <div className="mt-3 border-t border-line pt-3">
-        <AgeAtDeathForm e={e} startTaxYear={caseRecord.startTaxYear} onSave={onSave} idPrefix="people-age-at-death" />
-      </div>
-      <p className="mt-2 text-xs text-ink-muted">Applies to every scenario in {caseRecord.name}.</p>
     </section>
   );
+}
+
+/**
+ * A row's line under the name, as on the board: a client "Born 14 March 1981 · 45 · female · rest of the UK";
+ * anyone else "19 · child"; someone who has died "Died 3 March 2020".
+ */
+function personMeta(p: Person, people: Person[], relationships: Relationship[], today: string): string {
+  if (p.dateOfDeath && p.dateOfDeath <= today) return `Died ${longDate(p.dateOfDeath)}`;
+  if (p.isClient) {
+    if (!p.dateOfBirth) return 'No date of birth yet';
+    const parts = [`Born ${longDate(p.dateOfBirth)}`, String(ageOn(p.dateOfBirth, today))];
+    if (p.sex) parts.push(SEX_LABELS[p.sex].toLowerCase());
+    parts.push(RESIDENCY_WORDS[p.taxResidency]);
+    return parts.join(' · ');
+  }
+  const roles = householdRoles(p, people, relationships, today).filter((r) => r !== 'client' && r !== 'deceased').map((r) => ROLE_LABELS[r].toLowerCase());
+  return [p.dateOfBirth ? String(ageOn(p.dateOfBirth, today)) : null, roles.join(', ') || null].filter(Boolean).join(' · ');
 }

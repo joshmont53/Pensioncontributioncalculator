@@ -22,14 +22,24 @@ export function TabLinks({ label, items, className }: { label: string; items: Ta
 
 export interface TabItem<T extends string> { id: T; label: ReactNode }
 
-/** Tabs within one page: a tablist; the caller renders the matching role="tabpanel". */
+/** The ids TabList gives a tab and its panel when it has an `idPrefix`. */
+export const tabIds = (idPrefix: string, id: string) => ({ tab: `${idPrefix}-tab-${id}`, panel: `${idPrefix}-panel-${id}` });
+
+/**
+ * Tabs within one page: a tablist; the caller renders the matching
+ * role="tabpanel". With `idPrefix`, each tab gets an id and aria-controls
+ * from tabIds, so the panel can point back at it.
+ */
 export function TabList<T extends string>({
-  label, tabs, value, onChange, className,
-}: { label: string; tabs: TabItem<T>[]; value: T; onChange: (id: T) => void; className?: string }) {
+  label, tabs, value, onChange, className, idPrefix,
+}: { label: string; tabs: TabItem<T>[]; value: T; onChange: (id: T) => void; className?: string; idPrefix?: string }) {
   return (
     <div role="tablist" aria-label={label} className={cn('flex flex-wrap gap-1 border-b border-line', className)}>
       {tabs.map((t) => (
-        <button key={t.id} type="button" role="tab" aria-selected={t.id === value} onClick={() => onChange(t.id)} className={tabClass(t.id === value)}>
+        <button
+          key={t.id} type="button" role="tab" aria-selected={t.id === value} onClick={() => onChange(t.id)} className={tabClass(t.id === value)}
+          id={idPrefix ? tabIds(idPrefix, t.id).tab : undefined} aria-controls={idPrefix ? tabIds(idPrefix, t.id).panel : undefined}
+        >
           {t.label}
         </button>
       ))}

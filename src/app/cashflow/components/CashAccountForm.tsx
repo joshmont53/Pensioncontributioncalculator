@@ -1,14 +1,13 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CASH_ACCOUNT_TYPES, CashAccountSaveSchema, type CashAccount, type CashAccountSave, type CashAccountType, type Person } from '@calc/core/cashflow';
-import { Field, InlineForm, Input, NativeSelect } from '../../kit';
-import { CASH_ACCOUNT_TYPE_LABELS } from '../cashAccounts';
-import { fullName } from '../clients';
+import { ChoiceField, PanelSection } from '../../kit';
+import { CASH_TYPE_PILLS } from '../assetList';
 import { toRepositoryError } from '../data/errors';
-import { fieldErrors, invalid } from '../formHelpers';
+import { fieldErrors } from '../formHelpers';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
+import { JOINT, OwnershipFields } from './OwnershipFields';
+import { PanelInput, type BoxKind } from './panelFields';
 import { ScenarioPlanSwitch, type ScenarioPlanTarget } from './ScenarioPlanSwitch';
-
-const JOINT = 'joint';
 
 type Fields = {
   name: string;
@@ -24,6 +23,8 @@ type Fields = {
   /** A new plan in the open scenario (FAT-172): no balance of its own, its money comes from transfers. */
   scenarioPlan: boolean;
 };
+/** A new account's starting fields, from the Add asset page's product (FAT-188). */
+export type CashAccountPreset = Partial<Fields>;
 type ErrorKey = keyof CashAccountSave | 'firstShare';
 type Errors = Partial<Record<ErrorKey, string>>;
 
@@ -63,6 +64,8 @@ function toSave(f: Fields, people: Person[], caseId: string, clientId: string, s
 }
 
 interface Props {
+  /** The record panel's (or the Add asset page's) Save submits this form. */
+  formId: string;
   caseId: string;
   clientId: string;
   valuationDate: string;
@@ -71,30 +74,41 @@ interface Props {
   record?: CashAccount;
   onSave: (values: CashAccountSave) => Promise<void>;
   onDone: () => void;
+  /** Names the form, e.g. "Edit Halifax". */
   label: string;
-  extra?: ReactNode;
   /** The open scenario: an account added can be new in it. */
   scenario?: ScenarioPlanTarget | null;
+  /** A new account's starting fields. */
+  preset?: CashAccountPreset;
+  /** Told the values as they're typed, unchecked (the Add asset page's live preview). */
+  onChange?: (values: CashAccountSave) => void;
 }
 
-/** Add or edit a cash account, in place in the Assets section (FAT-73). Same rules as the asset tables. */
-export function CashAccountForm({ caseId, clientId, valuationDate, people, record, onSave, onDone, label, extra, scenario = null }: Props) {
-  const [fields, setFields] = useState<Fields>(() => fromRecord(record, people, valuationDate));
+/** Add or edit a cash account (FAT-73; as the FactAssets board from FAT-188). Same rules as the asset tables. */
+export function CashAccountForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, scenario = null, preset, onChange }: Props) {
+  const [fields, setFields] = useState<Fields>(() => ({ ...fromRecord(record, people, valuationDate), ...(record ? {} : preset) }));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  useEffect(() => {
+    if (!changed.current) return;
+    const scenarioId = record ? record.scenarioId : fields.scenarioPlan && scenario ? scenario.id : null;
+    changed.current(toSave(fields, people, caseId, clientId, scenarioId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fields]);
 
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setFields((f) => ({ ...f, [k]: v }));
-  const text = (k: keyof Fields) => (e: { target: { value: string } }) => set(k, e.target.value as never);
-  const box = (id: string, k: keyof Fields & ErrorKey, lab: string, hint?: string, type?: string) => (
-    <Field id={id} label={lab} error={errors[k]} hint={hint}>
-      <Input id={id} type={type} inputMode={type ? undefined : 'decimal'} value={fields[k] as string} onChange={text(k)} {...invalid(id, errors[k])} />
-    </Field>
+  const input = (id: string, k: keyof Fields & ErrorKey, lab: string, kind: BoxKind, opts: { optional?: boolean; hint?: string; placeholder?: string } = {}) => (
+    <PanelInput id={id} label={lab} kind={kind} value={fields[k] as string} onChange={(v) => set(k, v as never)} error={errors[k]} {...opts} />
   );
-  const joint = fields.owner === JOINT;
+  const isa = fields.tax === 'isa';
+  const joint = fields.owner === JOINT && !isa;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (saving) return;
     const errs: Errors = {};
     const share = parsePercent(fields.firstShare);
     if (joint && (share == null || Number.isNaN(share) || share <= 0 || share >= 1)) errs.firstShare = 'Enter a share between 0% and 100%';
@@ -103,6 +117,7 @@ export function CashAccountForm({ caseId, clientId, valuationDate, people, recor
     const parsed = CashAccountSaveSchema.safeParse(values);
     Object.assign(errs, parsed.success ? {} : fieldErrors<ErrorKey>(parsed.error.issues));
     if (!fields.owner) errs.owners = 'Choose who owns it';
+    else if (isa && fields.owner === JOINT) errs.owners = 'A cash ISA has one owner';
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
     setError(null);
@@ -118,44 +133,41 @@ export function CashAccountForm({ caseId, clientId, valuationDate, people, recor
   }
 
   return (
-    <InlineForm label={label} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={record ? 'Save changes' : 'Add account'} extra={extra}>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {box('cash-name', 'name', 'Provider or account name', undefined, 'text')}
-        <Field id="cash-type" label="Account type" error={errors.accountType}>
-          <NativeSelect id="cash-type" value={fields.accountType} onChange={text('accountType')}>
-            {CASH_ACCOUNT_TYPES.map((t) => <option key={t} value={t}>{CASH_ACCOUNT_TYPE_LABELS[t]}</option>)}
-          </NativeSelect>
-        </Field>
-        <Field id="cash-tax" label="Interest" error={errors.isCashIsa} hint="A cash ISA’s interest is tax-free; other interest is taxed as savings income.">
-          <NativeSelect id="cash-tax" value={fields.tax} onChange={text('tax')}>
-            <option value="taxable">Taxable</option>
-            <option value="isa">Cash ISA (tax-free)</option>
-          </NativeSelect>
-        </Field>
-      </div>
+    <form id={formId} aria-label={label} noValidate onSubmit={submit}>
+      <PanelSection title="The account">
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          {input('cash-name', 'name', 'Name', 'text')}
+          <div className="sm:col-span-2">
+            <ChoiceField id="cash-type" label="Account type" options={CASH_ACCOUNT_TYPES.map((t) => ({ value: t, label: CASH_TYPE_PILLS[t] }))} value={fields.accountType} onChange={(v: CashAccountType) => set('accountType', v)} error={errors.accountType} />
+          </div>
+          <div className="sm:col-span-2">
+            <ChoiceField
+              id="cash-tax" label="Tax" options={[{ value: 'taxable', label: 'Taxable' }, { value: 'isa', label: 'Cash ISA' }]} value={fields.tax}
+              onChange={(v: 'taxable' | 'isa') => setFields((f) => ({ ...f, tax: v, owner: v === 'isa' && f.owner === JOINT ? '' : f.owner }))}
+              error={errors.isCashIsa} hint="A cash ISA’s interest is tax-free; other interest is taxed as savings income."
+            />
+          </div>
+          {!fields.scenarioPlan && input('cash-balance', 'balance', 'Balance', 'money', { hint: 'Used as the balance at the start of the first tax year.' })}
+          {!fields.scenarioPlan && input('cash-as-at', 'valueAsAt', 'As at', 'date')}
+          {input('cash-rate', 'interestRate', 'Interest a year', 'pct', { optional: true, hint: 'Gross (AER). Blank: the cash interest setting.' })}
+        </div>
+      </PanelSection>
+
+      <PanelSection title="Ownership">
+        <OwnershipFields
+          idPrefix="cash" people={people} owner={fields.owner} onOwner={(v) => set('owner', v)} allowJoint={!isa}
+          share={fields.firstShare} onShare={(v) => set('firstShare', v)} errors={errors}
+          hint={isa ? 'A cash ISA has one owner.' : 'The interest is split by the owners’ shares and taxed on each.'}
+        />
+      </PanelSection>
 
       {scenario && (!record || fields.scenarioPlan) && (
-        <ScenarioPlanSwitch id="cash-scenario-plan" scenario={scenario} checked={fields.scenarioPlan} onChange={(v) => set('scenarioPlan', v)} readOnly={Boolean(record)} />
+        <PanelSection title="Scenario" more forceOpen={!record && Boolean(preset?.scenarioPlan)}>
+          <ScenarioPlanSwitch id="cash-scenario-plan" scenario={scenario} checked={fields.scenarioPlan} onChange={(v) => set('scenarioPlan', v)} readOnly={Boolean(record)} />
+        </PanelSection>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        {!fields.scenarioPlan && box('cash-balance', 'balance', 'Balance (£)', 'Used as the balance at the start of the first tax year.')}
-        {!fields.scenarioPlan && box('cash-as-at', 'valueAsAt', 'As at', undefined, 'date')}
-        {box('cash-rate', 'interestRate', 'Interest (% a year, optional)', 'Gross (AER). Blank: the cash interest setting.')}
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="cash-owner" label="Owner" error={errors.owners} hint={fields.tax === 'isa' ? 'A cash ISA has one owner.' : 'The interest is split by the owners’ shares and taxed on each.'}>
-          <NativeSelect id="cash-owner" value={fields.owner} onChange={text('owner')} {...invalid('cash-owner', errors.owners)}>
-            <option value="">Choose…</option>
-            {people.map((p) => <option key={p.id} value={p.id}>{fullName(p)}</option>)}
-            {people.length >= 2 && <option value={JOINT}>Joint: {fullName(people[0])} and {fullName(people[1])}</option>}
-          </NativeSelect>
-        </Field>
-        {joint && box('cash-share', 'firstShare', `${fullName(people[0])}’s share (%)`, `${fullName(people[1])} owns the rest. Usually 50%.`)}
-      </div>
-
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    </InlineForm>
+      {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
+    </form>
   );
 }

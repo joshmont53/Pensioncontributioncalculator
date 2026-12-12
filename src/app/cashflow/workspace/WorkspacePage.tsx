@@ -1,10 +1,10 @@
 import { useMemo, type ReactNode } from 'react';
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
-  CaseSchema, ClientSchema, deathTaxYear, scenarioFacts, taxYearLabel,
+  CaseSchema, ClientSchema, deathTaxYear, resolveYearConfig, scenarioFacts, taxYearLabel,
   type AssumptionOverride, type Case, type OverrideLevel, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan,
 } from '@calc/core/cashflow';
-import { Badge, cardClass, ErrorState, LoadingState, Notice, SegmentedControl, SlideOver } from '../../kit';
+import { Badge, cardClass, ErrorState, LoadingState, Notice, SegmentedControl } from '../../kit';
 import { casePath } from '../cases';
 import { clientPeoplePath } from '../clients';
 import { currentCase } from '../clientsTable';
@@ -20,20 +20,22 @@ import { useMarkClientOpened } from '../hooks/useMarkClientOpened';
 import { CASE_STATUS_LABELS } from '../labels';
 import { lifeExpectancies, livingPeople } from '../lifeExpectancy';
 import { chartRows, lifeEvents, scenarioProjection, yearSummary, type Basis } from '../projection';
-import { scenarioPath, sectionPath, yearPath } from '../scenarios';
+import { scenarioPath, yearPath } from '../scenarios';
 import { assumptionsPath, firstSettingsYear } from '../settings';
 import { IncomePanel } from './IncomePanel';
 import { PensionsPanel } from './PensionsPanel';
 import { ContributionsPanel } from './ContributionsPanel';
+import { AddAssetPage } from './AddAssetPage';
 import { AssetsPanel } from './AssetsPanel';
 import { LiabilitiesPanel } from './LiabilitiesPanel';
-import { NewTabIcon } from './icons';
+import { TransfersPanel, milestoneText } from './TransfersPanel';
+import { scenarioTransfers } from '../transferPage';
 import { PeoplePanel } from './PeoplePanel';
-import { KeyFigures, WarningsTray, YearPanel } from './ScenarioOverview';
-import { FACT_SECTIONS, isFactSection, openingScenario, type FactSection, type PageSection } from './sections';
+import { ScenarioKpis, WarningsTray, YearPanel } from './ScenarioOverview';
+import { laterSection, openingScenario, sectionForPanel, sectionPath, type SectionKey } from './sections';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 
-export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'liabilities';
+export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'add-asset' | 'transfers' | 'liabilities' | 'section';
 
 interface WorkspaceData {
   /** The address the data was loaded for (see `loadKey`). */
@@ -71,32 +73,44 @@ const EMPTY: WorkspaceData = { key: '', client: null, people: [], relationships:
  *   /cash-flow/clients/:clientId           → the current case's base scenario; a client with no case stays here
  *   /cash-flow/clients/:clientId/people    → People on a page of its own (no case yet)
  *   /cash-flow/cases/:caseId               → the case's base scenario
- *   /cash-flow/cases/:caseId/scenarios/:scenarioId[/assumptions|/years/:year|/people|/income]
- * ?panel=people|income|… opens a fact section in the slide-over; ?money=real shows today's money.
+ *   /cash-flow/cases/:caseId/scenarios/:scenarioId[/assumptions|/years/:year|/people|/income|…]
+ *   …/:section                              → a section from a later phase ("Arrives in …"), else Page not found
+ * Every section is a full page (FAT-185). An old ?panel=<section> address redirects to the section's page.
+ * ?money=real shows today's money.
  */
 export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceView }) {
-  const { clientId: clientParam, caseId = '', scenarioId = '', year: yearParam } = useParams();
+  const { clientId: clientParam, caseId = '', scenarioId = '', year: yearParam, section: sectionParam = '' } = useParams();
+  const location = useLocation();
   const repo = useRepository();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
 
   const basis: Basis = search.get('money') === 'real' ? 'real' : 'nominal';
   const keepMoney = basis === 'real' ? '?money=real' : '';
+  /** How the chart is being looked at (today's money, the picked year), kept through visits to other sections. */
+  const chartState = (() => {
+    const q = new URLSearchParams();
+    if (basis === 'real') q.set('money', 'real');
+    const y = search.get('year');
+    if (y) q.set('year', y);
+    return q;
+  })();
+  const withChartState = (path: string, extra: Record<string, string> = {}) => {
+    const q = new URLSearchParams(chartState);
+    for (const [k, v] of Object.entries(extra)) q.set(k, v);
+    return q.toString() ? `${path}?${q}` : path;
+  };
+  /** An old slide-over address (before FAT-185), redirected to the section's page below. */
   const panelParam = search.get('panel');
-  const panel = isFactSection(panelParam) ? panelParam : null;
   const update = (fn: (s: URLSearchParams) => void) => {
     const next = new URLSearchParams(search);
     fn(next);
     setSearch(next, { replace: true });
   };
   const setBasis = (b: Basis) => update((s) => (b === 'real' ? s.set('money', 'real') : s.delete('money')));
-  const openSection = (p: FactSection | null) => update((s) => {
-    s.delete('pension');
-    if (p) s.set('panel', p);
-    else s.delete('panel');
-  });
-  /** A State Pension record, opened from Income: in the slide-over, or on the Pensions page from the Income page. */
+  /** A State Pension record, opened from Income or Contributions on the Pensions page. */
   const pensionParam = search.get('pension');
+  const assetParam = search.get('asset');
   // Settings: whose settings (?level=defaults|scenario; the case's by default)
   const levelParam = search.get('level');
   const level: OverrideLevel = levelParam === 'defaults' ? 'global' : levelParam === 'scenario' ? 'scenario' : 'case';
@@ -185,15 +199,26 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   // Where each address leads.
   if (!c && view === 'timeline') {
     const cur = currentCase(data.cases);
-    if (cur) return <Navigate to={casePath(cur.id)} replace />;
+    if (cur) return <Navigate to={casePath(cur.id) + location.search} replace />;
   }
   if (c && !scenarioId) {
     const opening = openingScenario(data.scenarios);
-    if (opening) return <Navigate to={scenarioPath(c.id, opening.id)} replace />;
+    if (opening) return <Navigate to={scenarioPath(c.id, opening.id) + location.search} replace />;
+  }
+  if (panelParam !== null) {
+    // an old slide-over address: open the section's page instead, keeping the rest of the address
+    const key = sectionForPanel(panelParam);
+    const target = key === null ? null : c && scenario ? sectionPath(c.id, scenario.id, key) : key === 'people' ? clientPeoplePath(client.id) : null;
+    const rest = new URLSearchParams(search);
+    rest.delete('panel');
+    const query = rest.toString() ? `?${rest}` : '';
+    return <Navigate to={(target ?? location.pathname) + query} replace />;
   }
 
-  const sectionHref = (s: PageSection) =>
-    c && scenario ? sectionPath(c.id, scenario.id, s) : s === 'people' ? clientPeoplePath(client.id) : null;
+  const sectionHref = (key: SectionKey): string | null =>
+    c && scenario ? withChartState(sectionPath(c.id, scenario.id, key)) : key === 'people' ? clientPeoplePath(client.id) : null;
+  const currentSection: SectionKey | null =
+    view === 'timeline' || view === 'year' ? 'cashflow' : view === 'assumptions' ? null : view === 'section' ? laterSection(sectionParam)?.key ?? null : view === 'add-asset' ? 'assets' : view;
   // a scenario in the sidebar always opens its chart; Settings is its own link
   const scenarioHref = (s: Scenario) => (c ? scenarioPath(c.id, s.id) + keepMoney : '');
 
@@ -210,8 +235,8 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       assetCount={data.cashAccounts.length + data.properties.length + data.investments.length + data.bonds.length}
       contributionCount={data.contributions.length}
       liabilityCount={data.studentLoans.length}
-      panel={panel}
-      onOpenSection={openSection}
+      transferCount={scenario ? scenarioTransfers(data.events, scenario.id).length : 0}
+      current={currentSection}
       sectionHref={sectionHref}
       scenarioHref={scenarioHref}
       settingsHref={c && scenario ? assumptionsPath(c.id, scenario.id) + keepMoney : null}
@@ -234,8 +259,21 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     <PeoplePanel clientId={client.id} people={data.people} relationships={data.relationships} caseRecord={c} profiles={data.profiles} reload={state.reload} />
   );
   const openPension = (id: string) => {
-    if ((view === 'income' || view === 'contributions') && c && scenario) navigate(`${sectionPath(c.id, scenario.id, 'pensions')}?pension=${id}`);
-    else update((s) => { s.set('panel', 'pensions'); s.set('pension', id); });
+    if (c && scenario) navigate(withChartState(sectionPath(c.id, scenario.id, 'pensions'), { pension: id }));
+  };
+  // FAT-187: a pension's contributions are edited on the Contributions page
+  const openContribution = (to: { id: string } | { potId: string } | { assetId: string }) => {
+    if (!c || !scenario) return;
+    const q = 'id' in to ? { contribution: to.id } : 'potId' in to ? { contribution: 'new', pot: to.potId } : { contribution: 'new', asset: to.assetId };
+    navigate(withChartState(sectionPath(c.id, scenario.id, 'contributions'), q));
+  };
+  // FAT-189: "+ A new plan" on the Transfers page adds one (?from=, the plan the money leaves) and comes back
+  const transferFrom = search.get('from');
+  const backToTransfers = (to: string) => {
+    if (c && scenario && transferFrom) navigate(withChartState(sectionPath(c.id, scenario.id, 'transfers'), { from: transferFrom, to }));
+  };
+  const openIncome = () => {
+    if (c && scenario) navigate(withChartState(sectionPath(c.id, scenario.id, 'income')));
   };
   const incomePanel = c && (
     <IncomePanel
@@ -246,19 +284,25 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const pensionsPanel = c && (
     <PensionsPanel
       key={pensionParam ?? ''} caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} caseStartTaxYear={c.startTaxYear} people={data.people}
-      statePensions={data.statePensions} dbPensions={data.dbPensions} annuities={data.annuities} dcPensions={data.dcPensions} contributions={data.contributions} incomes={data.incomes} profiles={data.profiles} scenario={scenario} events={data.events} initialOpen={pensionParam} reload={state.reload}
+      statePensions={data.statePensions} dbPensions={data.dbPensions} annuities={data.annuities} dcPensions={data.dcPensions} contributions={data.contributions} incomes={data.incomes} scenario={scenario} events={data.events} initialOpen={pensionParam}
+      scenarios={data.scenarios} everyDcPension={loaded.dcPensions} onOpenContribution={openContribution} reload={state.reload}
+      addForTransfer={transferFrom != null} onAddedForTransfer={(id) => backToTransfers(id)}
     />
   );
 
   const contributionsPanel = c && (
     <ContributionsPanel
       caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} people={data.people} contributions={data.contributions} dcPensions={data.dcPensions} incomes={data.incomes}
-      onOpenPension={openPension} investments={data.investments} overrides={data.overrides} scenarioId={scenario?.id ?? null} reload={state.reload}
+      investments={data.investments} overrides={data.overrides} scenario={scenario} scenarios={data.scenarios} events={data.events}
+      initial={{ contribution: search.get('contribution'), pot: search.get('pot'), asset: search.get('asset') }} key={`${search.get('contribution') ?? ''}:${search.get('pot') ?? ''}:${search.get('asset') ?? ''}`} reload={state.reload}
     />
   );
 
   const assetsPanel = c && (
-    <AssetsPanel caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people} cashAccounts={data.cashAccounts} properties={data.properties} incomes={data.incomes} profiles={data.profiles} investments={data.investments} subscriptionLots={data.subscriptionLots} bonds={data.bonds} dcPensions={data.dcPensions} overrides={data.overrides} scenario={scenario} events={data.events} caseStartTaxYear={c.startTaxYear} reload={state.reload} />
+    <AssetsPanel caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people} cashAccounts={data.cashAccounts} properties={data.properties} incomes={data.incomes} investments={data.investments} subscriptionLots={data.subscriptionLots} bonds={data.bonds} dcPensions={data.dcPensions} overrides={data.overrides} scenario={scenario} events={data.events} caseStartTaxYear={c.startTaxYear}
+      everyInvestment={loaded.investments} everyCashAccount={loaded.cashAccounts} everyBond={loaded.bonds} everyDcPension={loaded.dcPensions}
+      scenarios={data.scenarios} contributions={data.contributions} onOpenContribution={openContribution} onOpenIncome={openIncome}
+      key={assetParam ?? ''} initialOpen={assetParam} notice={(location.state as { notice?: string } | null)?.notice ?? null} addPath={scenario ? `${sectionPath(c.id, scenario.id, 'assets')}/new` : ''} reload={state.reload} />
   );
 
   const liabilitiesPanel = c && (
@@ -266,14 +310,65 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   );
 
   const main = (() => {
-    if (view === 'people') return <SectionPage title="People" description={`Everyone in the ${client.name}. Clients are modelled in the cash flow.`}>{peoplePanel}</SectionPage>;
+    if (view === 'people') return peoplePanel;
     if (!c) return <NoCase name={client.name} />;
     if (!scenario) return <NotFound what="Scenario" back={{ to: casePath(c.id), label: `Back to ${c.name}` }} />;
-    if (view === 'income') return <SectionPage title="Income" description={`${c.name}: earnings and other income. The chart updates when you save.`}>{incomePanel}</SectionPage>;
-    if (view === 'assets') return <SectionPage title="Assets" description={`${c.name}: property and cash accounts; pension pots are under Pensions. The chart updates when you save.`}>{assetsPanel}</SectionPage>;
-    if (view === 'pensions') return <SectionPage title="Pensions" description={`${c.name}: State Pension, other guaranteed pension income and pension pots. The chart updates when you save.`}>{pensionsPanel}</SectionPage>;
-    if (view === 'contributions') return <SectionPage title="Contributions" description={`${c.name}: pension contributions and Gift Aid donations. The chart updates when you save.`}>{contributionsPanel}</SectionPage>;
-    if (view === 'liabilities') return <SectionPage title="Liabilities" description={`${c.name}: student loans so far; mortgages and other loans come in Phase 4. The chart updates when you save.`}>{liabilitiesPanel}</SectionPage>;
+    if (view === 'income') return incomePanel;
+    if (view === 'assets') return assetsPanel;
+    if (view === 'add-asset') {
+      const assetsHref = withChartState(sectionPath(c.id, scenario.id, 'assets'));
+      const rows = [...data.cashAccounts.map((a) => (a.scenarioId ? 0 : a.balance)), ...data.properties.map((p) => p.value),
+        ...data.investments.map((i) => (i.scenarioId ? 0 : i.value)), ...data.bonds.map((b) => (b.scenarioId ? 0 : b.value))];
+      return (
+        <AddAssetPage
+          key={`${c.id}:${scenario.id}`} caseId={c.id} clientId={client.id} clientName={client.name} caseName={c.name} valuationDate={c.valuationDate} caseStartTaxYear={c.startTaxYear}
+          people={data.people} scenario={scenario} scenarios={data.scenarios} overrides={data.overrides}
+          everyInvestment={loaded.investments} everyCashAccount={loaded.cashAccounts} everyBond={loaded.bonds} everyDcPension={loaded.dcPensions} incomes={data.incomes}
+          current={{ count: rows.length, total: rows.reduce((t, v) => t + v, 0) }}
+          assetsPath={assetsHref} sectionPath={(key) => withChartState(sectionPath(c.id, scenario.id, key))}
+          onSaved={(id, notice) => (transferFrom && !notice ? backToTransfers(id)
+            : navigate(withChartState(sectionPath(c.id, scenario.id, 'assets'), { asset: id }), { state: notice ? { notice } : null }))}
+          forTransfer={transferFrom != null}
+          reload={state.reload}
+        />
+      );
+    }
+    if (view === 'pensions') return pensionsPanel;
+    if (view === 'contributions') return contributionsPanel;
+    if (view === 'section') {
+      const placeholder = laterSection(sectionParam);
+      if (!placeholder?.later) return <NotFound what="Page" back={{ to: scenarioPath(c.id, scenario.id) + keepMoney, label: 'Back to the cash flow' }} />;
+      const { when, what } = placeholder.later;
+      return (
+        <SectionPage title={placeholder.label} description={what}>
+          <p className="text-sm font-medium text-ink">{when.startsWith('Phase') ? `Arrives in ${when}` : when}</p>
+        </SectionPage>
+      );
+    }
+    if (view === 'liabilities') return liabilitiesPanel;
+    if (view === 'transfers') {
+      const years = projected?.projection?.years ?? [];
+      const first = years[0]?.year ?? c.startTaxYear;
+      const last = years[years.length - 1]?.year ?? c.startTaxYear;
+      const living = lifeExpectancies(livingPeople(active), data.profiles, c).filter((e) => e.person.isClient && e.person.dateOfBirth);
+      const here = (key: 'assets' | 'pensions') => sectionPath(c.id, scenario.id, key);
+      return (
+        <TransfersPanel
+          key={scenario.id}
+          caseId={c.id} caseStartTaxYear={c.startTaxYear} people={data.people} scenario={scenario} scenarios={data.scenarios}
+          plans={{ dcPensions: loaded.dcPensions, investments: loaded.investments, cashAccounts: loaded.cashAccounts, bonds: loaded.bonds }}
+          events={data.events} overrides={data.overrides}
+          yearWarnings={(y) => years.find((x) => x.year === y)?.warnings ?? []}
+          span={{ first, last }}
+          milestones={milestoneText(lifeEvents(living.map((e) => ({ person: e.person, ageAtDeath: e.ageAtDeath })), first, last))}
+          scenarioHref={(id) => withChartState(sectionPath(c.id, id, 'transfers'))}
+          newPlanHref={(from) => (from.kind === 'dc' ? withChartState(here('pensions'), { from: from.id }) : withChartState(`${here('assets')}/new`, { from: from.id }))}
+          initial={transferFrom ? { from: transferFrom, to: search.get('to') } : null}
+          onInitialDone={() => update((q) => { q.delete('from'); q.delete('to'); })}
+          reload={state.reload}
+        />
+      );
+    }
 
     const living = livingPeople(active);
     const expectancies = lifeExpectancies(living, data.profiles, c);
@@ -297,7 +392,8 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       const backToChart = (y: number) => `${scenarioPath(c.id, scenario.id)}?${new URLSearchParams({ ...(basis === 'real' ? { money: 'real' } : {}), year: String(y) })}`;
       return year ? (
         <YearDrillDown
-          year={year} people={living} incomes={data.incomes} dbPensions={data.dbPensions} annuities={data.annuities} householdName={client.name} scenarioName={scenario.name}
+          year={year} people={living} incomes={data.incomes} dbPensions={data.dbPensions} annuities={data.annuities} scenarioName={scenario.name}
+          settings={resolveYearConfig(year.year, { overrides: data.overrides, caseId: c.id, scenarioId: scenario.id }).values}
           basis={basis} onBasisChange={setBasis} firstYear={c.startTaxYear} onBack={() => navigate(backToChart(year.year))}
           hasPrevious={years[0]?.year < year.year} hasNext={years[years.length - 1]?.year > year.year}
           onStep={(by) => navigate(yearPath(c.id, scenario.id, year.year + by) + keepMoney, { replace: true })}
@@ -312,12 +408,6 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     }
 
     const money = <SegmentedControl label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Money of each year' }, { value: 'real', label: 'Today’s money' }]} />;
-    const header = (
-      <ScenarioHeader
-        caseRecord={c} scenario={scenario} scenarios={data.scenarios} cases={data.cases} expectancies={expectancies}
-        actions={money}
-      />
-    );
 
     if (view === 'assumptions') {
       const levelLine = {
@@ -362,12 +452,19 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
         ? `to age ${e.ageAtDeath}${e.override == null ? ' (ONS)' : ''} · final year ${taxYearLabel(deathTaxYear(e.person.dateOfBirth!, e.ageAtDeath))}`
         : 'no age at death',
     }));
+    // the CashFlow board's heading: the scenario, its years and who it runs to
+    const chartHeader = (
+      <ScenarioHeader
+        caseRecord={c} scenario={scenario} scenarios={data.scenarios} cases={data.cases} expectancies={expectancies}
+        span={`${taxYearLabel(firstYear)} to ${taxYearLabel(lastYear)}`} actions={money}
+      />
+    );
     const events = lifeEvents(clientsLE.map((e) => ({ person: e.person, ageAtDeath: e.ageAtDeath })), firstYear, lastYear);
     return (
       <>
-        {header}
+        {chartHeader}
         {projected?.error && <ErrorState className="mb-6" title="The projection couldn’t be worked out" message={projected.error} />}
-        {years.length > 0 && <KeyFigures first={yearSummary(years[0], active, basis)} basis={basis} />}
+        {years.length > 0 && <ScenarioKpis years={years} clients={active.filter((x) => x.isClient)} basis={basis} />}
         {p && <WarningsTray warnings={p.warnings} />}
         {projected?.rows && (
           <CashFlowChart
@@ -387,8 +484,6 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     );
   })();
 
-  const section = FACT_SECTIONS.find((s) => s.key === panel);
-  const panelHref = panel === 'people' || panel === 'income' || panel === 'pensions' || panel === 'contributions' || panel === 'assets' || panel === 'liabilities' ? sectionHref(panel) : null;
 
   return (
     <div className="flex min-h-full flex-col bg-surface font-app text-ink lg:flex-row">
@@ -407,42 +502,8 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
         {main}
       </main>
 
-      <SlideOver
-        open={section !== undefined}
-        onOpenChange={(o) => !o && openSection(null)}
-        title={section?.label ?? ''}
-        description={panelDescription(panel, client.name)}
-        actions={panelHref && (
-          <a href={panelHref} target="_blank" rel="noreferrer" aria-label="Open in a new tab" className="flex size-8 items-center justify-center rounded-lg border border-line text-ink-2 hover:bg-surface-muted">
-            <NewTabIcon />
-          </a>
-        )}
-      >
-        {panel === 'people' && peoplePanel}
-        {panel === 'income' && (incomePanel || <p className="text-sm text-ink-muted">Add a case first: income belongs to a case.</p>)}
-        {panel === 'pensions' && (pensionsPanel || <p className="text-sm text-ink-muted">Add a case first: pensions belong to a case.</p>)}
-        {panel === 'contributions' && (contributionsPanel || <p className="text-sm text-ink-muted">Add a case first: contributions belong to a case.</p>)}
-        {panel === 'liabilities' && (liabilitiesPanel || <p className="text-sm text-ink-muted">Add a case first: liabilities belong to a case.</p>)}
-        {panel === 'assets' && (assetsPanel || <p className="text-sm text-ink-muted">Add a case first: assets belong to a case.</p>)}
-        {section?.later && (
-          <div className="space-y-2 text-sm">
-            <p className="font-medium text-ink">{section.later.when === 'Not scheduled yet' ? 'Not scheduled yet' : `Arrives in ${section.later.when}`}</p>
-            <p className="text-ink-muted">{section.later.what}</p>
-          </div>
-        )}
-      </SlideOver>
     </div>
   );
-}
-
-function panelDescription(panel: FactSection | null, household: string): string | undefined {
-  if (panel === 'people') return `Everyone in the ${household}. Clients are modelled in the cash flow.`;
-  if (panel === 'income') return 'The chart updates when you save.';
-  if (panel === 'pensions') return 'State Pension, other guaranteed pension income and pension pots. The chart updates when you save.';
-  if (panel === 'contributions') return 'Pension contributions and Gift Aid donations. The chart updates when you save.';
-  if (panel === 'liabilities') return 'Student loans so far; mortgages and other loans come in Phase 4. The chart updates when you save.';
-  if (panel === 'assets') return 'Cash accounts so far; pension pots are under Pensions. The chart updates when you save.';
-  return undefined;
 }
 
 /** Page frame while loading, or when nothing was found. */
@@ -472,7 +533,7 @@ function NoCase({ name }: { name: string }) {
   );
 }
 
-/** A fact section on a page of its own (opened in a new tab). */
+/** A section on a full page of its own in the workspace (FAT-185). */
 function SectionPage({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   const id = `section-${title.toLowerCase()}`;
   return (
@@ -489,16 +550,21 @@ const namedBase = (s: Scenario) => s.name.trim().toLowerCase() === 'base';
 
 /** "Base · Model 2026 · 2026/27 to 2070/71 · Ann to 90, Bob to 85". */
 function ScenarioHeader({
-  caseRecord: c, scenario, scenarios, cases, expectancies, title, actions,
-}: { caseRecord: Case; scenario: Scenario; scenarios: Scenario[]; cases: Case[]; expectancies: ReturnType<typeof lifeExpectancies>; title?: string; actions?: ReactNode }) {
+  caseRecord: c, scenario, scenarios, cases, expectancies, title, actions, span,
+}: {
+  caseRecord: Case; scenario: Scenario; scenarios: Scenario[]; cases: Case[]; expectancies: ReturnType<typeof lifeExpectancies>; title?: string; actions?: ReactNode;
+  /** On the cash flow page (FAT-191), the board's line instead of the case's: "2026/27 to 2070/71 · Ann to 90, Bob to 85". */
+  span?: string;
+}) {
   const copiedFrom = scenario.clonedFromScenarioId ? scenarios.find((x) => x.id === scenario.clonedFromScenarioId) : undefined;
   const clients = expectancies.filter((e) => e.person.isClient && e.ageAtDeath != null);
   const source = c.clonedFromCaseId ? cases.find((x) => x.id === c.clonedFromCaseId) : undefined;
-  const parts = [
+  const ages = clients.length ? clients.map((e) => `${e.person.firstName} to ${e.ageAtDeath}`).join(', ') : null;
+  const parts = span ? [span, ages].filter(Boolean) : [
     `${c.name} (${CASE_STATUS_LABELS[c.status]})`,
     `valued ${formatDate(c.valuationDate)}`,
     `from ${taxYearLabel(c.startTaxYear)}`,
-    clients.length ? clients.map((e) => `${e.person.firstName} to ${e.ageAtDeath}`).join(', ') : null,
+    ages,
   ].filter(Boolean);
   return (
     <div className="mb-6">
@@ -510,7 +576,7 @@ function ScenarioHeader({
       </div>
       <p className="mt-1 text-sm text-ink-muted">
         {title ? `${scenario.name} · ` : ''}{parts.join(' · ')}
-        {source && <> · cloned from <Link to={casePath(source.id)} className="text-ink underline underline-offset-4">{source.name}</Link></>}
+        {source && !span && <> · cloned from <Link to={casePath(source.id)} className="text-ink underline underline-offset-4">{source.name}</Link></>}
       </p>
       {!title && scenario.description && <p className="mt-2 text-sm text-ink">{scenario.description}</p>}
       {!title && copiedFrom && <p className="mt-1 text-xs text-ink-muted">Copied from {copiedFrom.name}</p>}

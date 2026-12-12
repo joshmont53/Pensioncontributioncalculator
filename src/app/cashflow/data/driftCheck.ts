@@ -4,7 +4,7 @@
 // the schema, `pnpm typecheck:cashflow` fails on the line for that table.
 
 import type {
-  AgeAtDeathSet, PensionAllowancesSet, EmploymentDetails, Income, IncomeSave, SelfEmploymentDetails, AssumptionOverride, AssumptionOverrideCreate, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, ClientOpen, Person, PersonCreate,
+  AgeAtDeathSet, PensionAllowancesSet, EmploymentDetails, Income, IncomeSave, SelfEmploymentDetails, AssumptionOverride, AssumptionOverrideCreate, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, ClientOpen, ViewPreference, Person, PersonCreate,
   Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave, DbPension, DbPensionSave, Annuity, AnnuitySave, Asset, AssetOwnership, DcPensionDetails, CashDetails, PropertyDetails, PropertyResidencePeriodRow, InvestmentDetails, RentalDetails, ScenarioEvent, ScenarioEventSave,
   BondDetails, BondPremiumRow,
 } from '@calc/core/cashflow';
@@ -41,6 +41,7 @@ export const driftCheck: {
   employment_details: [MatchesRow<EmploymentDetails, RowOf<'employment_details'>>, FitsInsert<NonNullable<IncomeSave['employment']>, InsertOf<'employment_details'>>];
   // written only through mark_client_opened(client_id)
   client_opens: [MatchesRow<ClientOpen, RowOf<'client_opens'>>, FitsInsert<Pick<ClientOpen, 'clientId'>, InsertOf<'client_opens'>>];
+  view_preferences: [MatchesRow<ViewPreference, RowOf<'view_preferences'>>, FitsInsert<Pick<ViewPreference, 'viewKey' | 'view'>, InsertOf<'view_preferences'>>];
   db_pensions: [MatchesRow<DbPension, RowOf<'db_pensions'>>, FitsInsert<DbPensionSave, InsertOf<'db_pensions'>>];
   annuities: [MatchesRow<Annuity, RowOf<'annuities'>>, FitsInsert<AnnuitySave, InsertOf<'annuities'>>];
   // assets, asset_ownership and dc_pension_details are written through save_dc_pension
@@ -75,6 +76,7 @@ export const driftCheck: {
   employment_details: [true, true],
   self_employment_details: [true, true],
   client_opens: [true, true],
+  view_preferences: [true, true],
   state_pensions: [true, true],
   db_pensions: [true, true],
   annuities: [true, true],

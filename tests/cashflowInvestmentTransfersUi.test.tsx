@@ -44,7 +44,13 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
 });
 const at = (s: { id: string }) => `/cash-flow/cases/${model.id}/scenarios/${s.id}`;
 const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const group = async (name: string) => within(await screen.findByRole('group', { name: `Transfers from ${name} in Bed and ISA` }));
+const pick = (group: string, option: string) => fireEvent.click(within(screen.getByRole('group', { name: group })).getByRole('button', { name: option }));
+const pills = (group: string) => within(screen.getByRole('group', { name: group })).getAllByRole('button').map((b) => b.textContent);
+const group = async (name: string) => {
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^Open ${name}, `) }));
+  return within(screen.getByRole('region', { name: 'Transfers in each scenario' }));
+};
+const transferSave = () => fireEvent.click(within(within(screen.getByRole('region', { name: 'Transfers in each scenario' })).getByRole('form')).getByRole('button', { name: 'Save' }));
 const options = () => [...(screen.getByLabelText('To') as HTMLSelectElement).options].map((o) => o.textContent);
 
 describe('transfer summaries', () => {
@@ -69,10 +75,10 @@ describe('transfers under an investment', () => {
     expect(screen.getByLabelText('Method')).toBeTruthy();
     set('To', isa.id);
     expect(screen.queryByLabelText('Method')).toBeNull();
-    expect([...(screen.getByLabelText('Transfer') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['The rest of the ISA allowance', 'An amount']);
-    set('Transfer', 'amount');
-    set('Amount (£)', '20000');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add transfer' }));
+    expect(pills('Transfer')).toEqual(['The rest of the ISA allowance', 'An amount']);
+    pick('Transfer', 'An amount');
+    set('Amount', '20000');
+    transferSave();
     await waitFor(() => expect(fake.repo.scenarioEvents.save).toHaveBeenCalledWith(null, expect.objectContaining({
       eventType: 'transfer', assetId: gia.id, targetAssetId: isa.id, params: expect.objectContaining({ amount: 20_000, method: null }),
     })));
@@ -83,8 +89,8 @@ describe('transfers under an investment', () => {
     renderCashFlow(`${at(plan)}/assets`, fake);
     fireEvent.click((await group('Share portfolio')).getByRole('button', { name: 'Add transfer' }));
     set('To', otherGia.id);
-    set('Method', 'cash');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add transfer' }));
+    pick('Method', 'In cash');
+    transferSave();
     await waitFor(() => expect(fake.repo.scenarioEvents.save).toHaveBeenCalledWith(null, expect.objectContaining({
       targetAssetId: otherGia.id, params: expect.objectContaining({ method: 'cash' }),
     })));
@@ -104,8 +110,9 @@ describe('transfers under an investment', () => {
 
   it('a VCT has no transfers', async () => {
     renderCashFlow(`${at(plan)}/assets`, fakeRepository(data()));
-    await group('Share portfolio');
-    expect(screen.queryByRole('group', { name: 'Transfers from Octopus VCT in Bed and ISA' })).toBeNull();
+    const card = await group('Octopus VCT');
+    expect(card.getByText(/Nothing can be transferred out of a VCT, EIS or SEIS\./)).toBeTruthy();
+    expect(card.queryByRole('button', { name: 'Add transfer' })).toBeNull();
   });
 });
 
