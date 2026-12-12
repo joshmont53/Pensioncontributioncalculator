@@ -1,30 +1,22 @@
 import { useState, type ReactNode } from 'react';
-import { isVentureWrapper } from '@calc/core/cashflow';
 import type {
   AssumptionOverride, Bond, BondSave, CashAccount, CashAccountSave, Contribution, DcPension, IncomeWithDetails, Investment, InvestmentSave, Person, Property, PropertySave,
   Scenario, ScenarioEvent, ScenarioEventSave, SubscriptionLot, SubscriptionLotSave,
 } from '@calc/core/cashflow';
 import { Link } from 'react-router';
-import { Button, buttonStyles, ConfirmDialog, DataTable, InlineError, PageHeader, panelSpace, RecordGroup, RecordPanel, RecordRow, SubCard, Td, Th, Tr, ViewSwitch } from '../../kit';
+import { Button, buttonStyles, ConfirmDialog, DataTable, InlineError, PageHeader, panelSpace, RecordGroup, RecordPanel, RecordRow, Td, Th, Tr, ViewSwitch } from '../../kit';
 import { formatMoney } from '../../format';
 import { ASSET_TYPE_LABELS, assetGroups, assetRows, ownerTotals, type AssetGroup, type AssetRec } from '../assetList';
 import { bondAllowanceTerms } from '../bonds';
+import { AssetPlans } from '../components/AssetPlans';
 import { BondForm } from '../components/BondForm';
-import { BondWithdrawals } from '../components/BondWithdrawals';
 import { CashAccountForm } from '../components/CashAccountForm';
 import { InvestmentForm } from '../components/InvestmentForm';
-import { InvestmentSales } from '../components/InvestmentSales';
-import { PaidIn } from '../components/PaidIn';
-import { PlanTransfers } from '../components/PlanTransfers';
 import { PropertyForm } from '../components/PropertyForm';
-import { PropertySale } from '../components/PropertySale';
-import { SubscriptionLots } from '../components/SubscriptionLots';
-import { contributionSummary } from '../contributions';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { useViewPreference } from '../hooks/useViewPreference';
-import { lisaTerms, lotsFor, subscriptionSummary, subscriptionsFor, ventureTerms } from '../investments';
-import { bondTransferTargets, investmentTransferTargets, planWrapper, transfersFor } from '../transfers';
+import { ventureTerms } from '../investments';
 
 interface Props {
   caseId: string;
@@ -83,7 +75,6 @@ const BLOCK: Record<AssetGroup, { bg: string; ink: string }> = {
 };
 /** A block names itself when it's at least this share of the total. */
 const LABEL_SHARE = 0.1;
-const TRANSFERS_NOTE = 'All of a scenario’s transfers are also on the Transfers page, with the other plans.';
 
 /**
  * The Assets page (FAT-73 to FAT-98; as the FactAssets and Assets boards from FAT-188): cash accounts, investments,
@@ -116,13 +107,6 @@ export function AssetsPanel({
   const panelOpen = current !== null;
 
   const live = scenarios.filter((s) => !s.archivedAt).sort((a, b) => a.sortOrder - b.sortOrder);
-  const openId = scenario?.id ?? '';
-  // a plan new in a scenario is only in that one
-  const scenariosOf = (r: AssetRec) => {
-    const own = r.kind === 'prop' ? null : r.record.scenarioId;
-    return own ? live.filter((s) => s.id === own) : live;
-  };
-  const inScenario = <T extends { scenarioId: string | null }>(list: readonly T[], id: string) => list.filter((x) => x.scenarioId == null || x.scenarioId === id);
 
   function select(id: string | null) {
     setActionError(null);
@@ -169,109 +153,28 @@ export function AssetsPanel({
   const rentsOf = (p: Property) => incomes.filter((i) => i.rental?.propertyAssetId === p.id);
   const venture = ventureTerms(caseStartTaxYear, overrides, caseId, scenario?.id);
   const allowance = (scenarioId?: string) => bondAllowanceTerms(caseStartTaxYear, overrides, caseId, scenarioId);
-  const summaryPlans = [
-    ...[...everyInvestment, ...everyCashAccount].map((p) => ({ id: p.id, name: p.name, wrapper: planWrapper(p) })),
-    ...everyBond.map((b) => ({ id: b.id, name: b.name })),
-    ...everyDcPension.map((d) => ({ id: d.id, provider: d.provider, wrapper: 'pension' as const })),
-  ];
-  const planTransfers = (r: AssetRec, p: Investment | CashAccount | Bond) => {
-    const where = scenariosOf(r);
-    if (where.length === 0) return null;
-    if (r.kind === 'inv' && isVentureWrapper(r.record.wrapper)) {
-      return <SubCard title="Transfers in each scenario" note={`${TRANSFERS_NOTE} Nothing can be transferred out of a VCT, EIS or SEIS.`} items={[]} empty="None." />;
-    }
-    const bond = r.kind === 'bond';
-    return (
-      <PlanTransfers
-        key={`t${p.id}`}
-        scenarios={where}
-        scenarioId={openId}
-        title="Transfers in each scenario"
-        note={bond ? TRANSFERS_NOTE : `${TRANSFERS_NOTE} Into an ISA, the owner must be one of this account’s owners.`}
-        source={{ id: p.id, name: p.name, personId: p.owners.length === 1 ? p.owners[0].personId : null }}
-        targetsIn={(s) => (r.kind === 'bond'
-          ? bondTransferTargets(r.record, inScenario(everyBond, s.id), people, s.name)
-          : investmentTransferTargets(p as Investment | CashAccount, inScenario(everyInvestment, s.id), inScenario(everyCashAccount, s.id), s.name, inScenario(everyDcPension, s.id)))}
-        caseStartTaxYear={caseStartTaxYear}
-        holders={people.filter((h) => p.owners.some((o) => o.personId === h.id))}
-        transfersIn={(id) => transfersFor(events, id, p.id)}
-        summaryPlans={summaryPlans}
-        noTargets={bond
-          ? 'None. To move it, add a bond for them first (new in this scenario), or one for the other client to assign it to.'
-          : 'None. To transfer it, add an ISA or account for them first (it can be new in this scenario).'}
-        onSave={saveEvent}
-        onDelete={deleteEvent}
-      />
-    );
-  };
 
   /** The open record's form, and what hangs off it. */
   const editing = (r: AssetRec): ReactNode => {
     const label = `Edit ${r.record.name}`;
-    const where = scenariosOf(r);
-    if (r.kind === 'cash') {
-      const a = r.record;
-      return (
-        <>
-          <CashAccountForm key={a.id} formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={a} scenario={scenario} label={label} onSave={(v) => saveCash(a.id, v)} onDone={done} />
-          {planTransfers(r, a)}
-        </>
-      );
-    }
-    if (r.kind === 'inv') {
-      const i = r.record;
-      const scheme = isVentureWrapper(i.wrapper) ? i.wrapper : null;
-      const lisaPayments = contributions.filter((c) => c.assetId === i.id)
-        .map((c) => ({ key: c.id, id: c.id, text: contributionSummary(c, incomes, caseStartTaxYear) }));
-      return (
-        <>
-          <InvestmentForm key={i.id} formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={i} scenario={scenario} label={label} venture={venture} onSave={(v) => saveInvestment(i.id, v)} onDone={done} />
-          {scheme && <SubscriptionLots key={`l${i.id}`} caseId={caseId} investment={i} scheme={scheme} lots={lotsFor(subscriptionLots, i.id)} caseStartTaxYear={caseStartTaxYear} terms={venture} onSave={saveLot} onDelete={deleteLot} />}
-          {where.length > 0 && (
-            <>
-              <InvestmentSales
-                key={`s${i.id}`} scenarios={where} scenarioId={openId} investment={i} caseStartTaxYear={caseStartTaxYear} people={people} events={events}
-                onSave={saveEvent} onDelete={deleteEvent} lisa={i.wrapper === 'lisa' ? (id) => lisaTerms(caseStartTaxYear, overrides, caseId, id) : undefined}
-              />
-              {/* payments into a GIA or ISA arrive with FAT-103: only a Lifetime ISA and a VCT, EIS or SEIS can be paid into today */}
-              {(scheme || i.wrapper === 'lisa') && <PaidIn
-                key={`p${i.id}`} scenarios={where} scenarioId={openId}
-                itemsIn={(id) => [
-                  ...lisaPayments,
-                  ...subscriptionsFor(events, id, i.id).map((e) => ({ key: e.id, id: e.id, text: subscriptionSummary(e) })),
-                ]}
-                onOpen={onOpenContribution ? (id) => onOpenContribution({ id }) : undefined}
-                onAdd={onOpenContribution ? () => onOpenContribution({ assetId: i.id }) : undefined}
-              />}
-            </>
-          )}
-          {planTransfers(r, i)}
-        </>
-      );
-    }
-    if (r.kind === 'bond') {
-      const b = r.record;
-      return (
-        <>
-          <BondForm key={b.id} formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={b} scenario={scenario} label={label} allowance={allowance(scenario?.id)} onSave={(v) => saveBond(b.id, v)} onDone={done} />
-          {where.length > 0 && <BondWithdrawals key={`w${b.id}`} scenarios={where} scenarioId={openId} bond={b} caseStartTaxYear={caseStartTaxYear} people={people} events={events} allowance={allowance} onSave={saveEvent} onDelete={deleteEvent} />}
-          {planTransfers(r, b)}
-        </>
-      );
-    }
-    const p = r.record;
-    const rents = rentsOf(p);
+    const k = r.record.id;
+    const common = { formId: FORM_ID, caseId, clientId, valuationDate, people: clients, label, onDone: done };
+    const form = r.kind === 'cash'
+      ? <CashAccountForm key={k} {...common} record={r.record} scenario={scenario} onSave={(v) => saveCash(r.record.id, v)} />
+      : r.kind === 'inv'
+        ? <InvestmentForm key={k} {...common} record={r.record} scenario={scenario} venture={venture} onSave={(v) => saveInvestment(r.record.id, v)} />
+        : r.kind === 'bond'
+          ? <BondForm key={k} {...common} record={r.record} scenario={scenario} allowance={allowance(scenario?.id)} onSave={(v) => saveBond(r.record.id, v)} />
+          : <PropertyForm key={k} {...common} record={r.record} onSave={(v) => saveProperty(r.record.id, v)} />;
     return (
       <>
-        <PropertyForm key={p.id} formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={p} label={label} onSave={(v) => saveProperty(p.id, v)} onDone={done} />
-        {where.length > 0 && <PropertySale key={`s${p.id}`} scenarios={where} scenarioId={openId} property={p} caseStartTaxYear={caseStartTaxYear} people={people} events={events} onSave={saveEvent} onDelete={deleteEvent} />}
-        <SubCard
-          title="Linked records"
-          note="So rent, mortgage interest and the sale all know which property they belong to."
-          addLabel="Open Income"
-          onAdd={onOpenIncome}
-          items={rents.map((i) => ({ key: i.id, text: `Rent from it: ${i.description ?? 'rent'}, on Income`, editLabel: `Edit ${i.description ?? 'rent'} on Income`, onEdit: () => onOpenIncome?.() }))}
-          empty="No rent from it. Rent is added on Income (Rental), linked to this property."
+        {form}
+        <AssetPlans
+          key={`plans${r.record.id}`} rec={r} caseId={caseId} caseStartTaxYear={caseStartTaxYear} people={people} overrides={overrides} scenarios={live}
+          openScenarioId={scenario?.id ?? ''} events={events} subscriptionLots={subscriptionLots}
+          everyInvestment={everyInvestment} everyCashAccount={everyCashAccount} everyBond={everyBond} everyDcPension={everyDcPension}
+          contributions={contributions} incomes={incomes} onSaveEvent={saveEvent} onDeleteEvent={deleteEvent} onSaveLot={saveLot} onDeleteLot={deleteLot}
+          onOpenContribution={onOpenContribution} onOpenIncome={onOpenIncome}
         />
       </>
     );

@@ -12,7 +12,7 @@ export interface Step<S extends string> { id: S; label: string }
  * Cancel goes back to the page in `crumb`.
  */
 export function StepPage<S extends string>({
-  crumb, title, description, steps, current, onStep, canVisit, onBack, onNext, nextLabel = 'Next', nextDisabled = false, preview, children,
+  crumb, title, description, steps, current, onStep, canVisit, onBack, onNext, nextLabel = 'Next', nextDisabled = false, actions, preview, children,
 }: {
   crumb: { label: string; to: string };
   title: string;
@@ -22,9 +22,12 @@ export function StepPage<S extends string>({
   onStep: (id: S) => void;
   canVisit?: (id: S) => boolean;
   onBack?: () => void;
-  onNext: () => void;
+  /** Without it (e.g. a first step where picking moves on), there's no next button. */
+  onNext?: () => void;
   nextLabel?: string;
   nextDisabled?: boolean;
+  /** Buttons after Back in place of the next button, e.g. the last step's saves. */
+  actions?: ReactNode;
   preview: ReactNode;
   children: ReactNode;
 }) {
@@ -69,10 +72,12 @@ export function StepPage<S extends string>({
         {/* not-config: layout from the FAT-178 board (form at least 560px, preview 320 to 400px) */}
         <div className="min-w-0 flex-[999_1_560px]">
           {children}
-          <div className="mt-6 flex items-center gap-2 border-t border-line pt-4">
-            {onBack && <Button variant="secondary" onClick={onBack}>Back</Button>}
-            <Button onClick={onNext} disabled={nextDisabled}>{nextLabel}</Button>
-          </div>
+          {(onBack || onNext || actions) && (
+            <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+              {onBack && <Button variant="secondary" onClick={onBack}>Back</Button>}
+              {actions ?? (onNext && <Button onClick={onNext} disabled={nextDisabled}>{nextLabel}</Button>)}
+            </div>
+          )}
         </div>
         <aside aria-label="Preview" className="sticky top-4 max-w-[400px] min-w-0 flex-[1_1_320px] rounded-2xl border border-line bg-surface-muted p-4">
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted">Preview</p>

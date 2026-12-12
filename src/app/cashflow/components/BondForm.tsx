@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BOND_WRAPPERS, BondSaveSchema, type Bond, type BondSave, type BondWrapper, type Person } from '@calc/core/cashflow';
 import type { BondAllowanceTerms } from '../bonds';
 import { ChoiceField, Input, PanelSection } from '../../kit';
@@ -107,15 +107,25 @@ interface Props {
   scenario?: ScenarioPlanTarget | null;
   /** A new bond's starting fields. */
   preset?: BondPreset;
+  /** Told the values as they're typed, unchecked (the Add asset page's live preview). */
+  onChange?: (values: BondSave) => void;
 }
 
 /** Add or edit an investment bond, in place in the Assets section (FAT-93). Same rules as the asset tables. */
-export function BondForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, allowance, scenario = null, preset }: Props) {
+export function BondForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, allowance, scenario = null, preset, onChange }: Props) {
   const [fields, setFields] = useState<Fields>(() => ({ ...fromRecord(record, people, valuationDate), ...(record ? {} : preset) }));
   const [errors, setErrors] = useState<Errors>({});
   const [premiumErrors, setPremiumErrors] = useState<PremiumErrors>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  useEffect(() => {
+    if (!changed.current) return;
+    const scenarioId = record ? record.scenarioId : fields.scenarioPlan && scenario ? scenario.id : null;
+    changed.current(toSave(fields, people, caseId, clientId, record?.notes ?? null, scenarioId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fields]);
 
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setFields((f) => ({ ...f, [k]: v }));
   const setPremium = (i: number, k: keyof PremiumFields, v: string) => set('premiums', fields.premiums.map((p, j) => (j === i ? { ...p, [k]: v } : p)));

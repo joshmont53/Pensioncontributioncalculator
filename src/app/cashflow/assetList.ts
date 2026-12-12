@@ -2,7 +2,7 @@
 // short description, owner, value and what happens to each in the open scenario. No components here, so Vite can hot-reload.
 
 import type {
-  Bond, CashAccount, CashAccountType, Contribution, DcPension, IncomeWithDetails, Investment, InvestmentWrapper, Person, Property, PropertyUse, Scenario, ScenarioEvent,
+  Bond, CashAccount, CashAccountType, Contribution, IncomeTreatment, DcPension, IncomeWithDetails, Investment, InvestmentWrapper, Person, Property, PropertyUse, Scenario, ScenarioEvent,
 } from '@calc/core/cashflow';
 import { formatMoney } from '../format';
 import { withdrawalSummary, withdrawalsFor } from './bonds';
@@ -48,6 +48,7 @@ export const WRAPPER_PILLS: Record<InvestmentWrapper, string> = { gia: 'General 
 export const USE_PILLS: Record<PropertyUse, string> = {
   main_residence: 'Main home', second_home: 'Second home', buy_to_let: 'Buy-to-let', holiday_let: 'Holiday let', commercial: 'Commercial', land: 'Land', overseas: 'Overseas',
 };
+export const INCOME_PILLS: Record<IncomeTreatment, string> = { reinvest: 'Reinvested', distribute: 'Paid out to cash' };
 export const BOND_PILLS: Record<Bond['wrapper'], string> = { onshore_bond: 'Onshore', offshore_bond: 'Offshore' };
 
 const GROUP_OF: Record<AssetKind, AssetGroup> = { prop: 'Property', inv: 'Investments and bonds', bond: 'Investments and bonds', cash: 'Cash' };

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { PROPERTY_USES, PropertySaveSchema, type Person, type Property, type PropertySave, type PropertyUse } from '@calc/core/cashflow';
 import { ChoiceField, Input, PanelSection } from '../../kit';
 import { USE_PILLS } from '../assetList';
@@ -98,14 +98,23 @@ interface Props {
   label: string;
   /** A new property's starting fields. */
   preset?: PropertyPreset;
+  /** Told the values as they're typed, unchecked (the Add asset page's live preview). */
+  onChange?: (values: PropertySave) => void;
 }
 
 /** Add or edit a property (FAT-78; as the FactAssets board from FAT-188). Same rules as the asset tables. */
-export function PropertyForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, preset }: Props) {
+export function PropertyForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, preset, onChange }: Props) {
   const [fields, setFields] = useState<Fields>(() => ({ ...fromRecord(record, people, valuationDate), ...(record ? {} : preset) }));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  useEffect(() => {
+    if (!changed.current) return;
+    changed.current(toSave(fields, people, caseId, clientId, record?.notes ?? null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fields]);
 
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setFields((f) => ({ ...f, [k]: v }));
   const input = (id: string, k: keyof Fields & ErrorKey, lab: string, kind: BoxKind, opts: { optional?: boolean; hint?: string; placeholder?: string } = {}) => (

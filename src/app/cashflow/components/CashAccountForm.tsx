@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CASH_ACCOUNT_TYPES, CashAccountSaveSchema, type CashAccount, type CashAccountSave, type CashAccountType, type Person } from '@calc/core/cashflow';
 import { ChoiceField, PanelSection } from '../../kit';
 import { CASH_TYPE_PILLS } from '../assetList';
@@ -80,14 +80,24 @@ interface Props {
   scenario?: ScenarioPlanTarget | null;
   /** A new account's starting fields. */
   preset?: CashAccountPreset;
+  /** Told the values as they're typed, unchecked (the Add asset page's live preview). */
+  onChange?: (values: CashAccountSave) => void;
 }
 
 /** Add or edit a cash account (FAT-73; as the FactAssets board from FAT-188). Same rules as the asset tables. */
-export function CashAccountForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, scenario = null, preset }: Props) {
+export function CashAccountForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, scenario = null, preset, onChange }: Props) {
   const [fields, setFields] = useState<Fields>(() => ({ ...fromRecord(record, people, valuationDate), ...(record ? {} : preset) }));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  useEffect(() => {
+    if (!changed.current) return;
+    const scenarioId = record ? record.scenarioId : fields.scenarioPlan && scenario ? scenario.id : null;
+    changed.current(toSave(fields, people, caseId, clientId, scenarioId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fields]);
 
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setFields((f) => ({ ...f, [k]: v }));
   const input = (id: string, k: keyof Fields & ErrorKey, lab: string, kind: BoxKind, opts: { optional?: boolean; hint?: string; placeholder?: string } = {}) => (

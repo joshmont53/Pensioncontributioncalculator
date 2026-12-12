@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { INCOME_TREATMENTS, INVESTMENT_WRAPPERS, InvestmentSaveSchema, hasNoBaseCost, isOneOwnerWrapper, isTaxFreeWrapper, isVentureWrapper, type IncomeTreatment, type Investment, type InvestmentSave, type InvestmentWrapper, type Person, type VentureSettings } from '@calc/core/cashflow';
 import { ChoiceField, PanelSection } from '../../kit';
-import { WRAPPER_PILLS } from '../assetList';
+import { WRAPPER_PILLS, INCOME_PILLS } from '../assetList';
 import { toRepositoryError } from '../data/errors';
 import { fieldErrors } from '../formHelpers';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
@@ -11,7 +11,6 @@ import { PanelInput, type BoxKind } from './panelFields';
 import { ScenarioPlanSwitch, type ScenarioPlanTarget } from './ScenarioPlanSwitch';
 
 /** The Income pills, as the FactAssets board. */
-const INCOME_PILLS: Record<IncomeTreatment, string> = { reinvest: 'Reinvested', distribute: 'Paid out to cash' };
 
 type Fields = {
   wrapper: InvestmentWrapper;
@@ -103,6 +102,8 @@ interface Props {
   scenario?: ScenarioPlanTarget | null;
   /** A new account's starting fields. */
   preset?: InvestmentPreset;
+  /** Told the values as they're typed, unchecked (the Add asset page's live preview). */
+  onChange?: (values: InvestmentSave) => void;
 }
 
 /**
@@ -110,11 +111,19 @@ interface Props {
  * holding (FAT-98), as the FactAssets board (FAT-188). Same rules as the asset tables. The account type can't be changed
  * once saved.
  */
-export function InvestmentForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, venture, scenario = null, preset }: Props) {
+export function InvestmentForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, venture, scenario = null, preset, onChange }: Props) {
   const [fields, setFields] = useState<Fields>(() => ({ ...fromRecord(record, people, valuationDate), ...(record ? {} : preset) }));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  useEffect(() => {
+    if (!changed.current) return;
+    const scenarioId = record ? record.scenarioId : fields.scenarioPlan && scenario ? scenario.id : null;
+    changed.current(toSave(fields, people, caseId, clientId, record?.notes ?? null, scenarioId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fields]);
 
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setFields((f) => ({ ...f, [k]: v }));
   const input = (id: string, k: keyof Fields & ErrorKey, lab: string, kind: BoxKind, opts: { optional?: boolean; hint?: string; placeholder?: string } = {}) => (
