@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { project, resolveYearConfig, type PersonYear } from '@calc/core/cashflow';
-import { allowanceRings, assetGroup, assetGroups, balanceSheet, moneyFlows, ringState, yearStatus } from '../src/app/cashflow/yearSummary';
+import { allowanceRings, assetGroup, assetGroups, balanceSheet, moneyFlows, ringState, savingsOutsideHome, scenarioHeadlines, yearStatus } from '../src/app/cashflow/yearSummary';
 import { formatPounds } from '../src/app/format';
 import { makeCase, makeCashAccount, makeClient, makeDcPension, makeIncome, makeInvestment, makePerson, makeProfile, makeScenario } from './cashflow/fakeRepository';
 
@@ -70,5 +70,27 @@ describe('the year’s figures, grouped (FAT-190)', () => {
     expect(ringState({ used: 15_999, of: 20_000, limit: true })).toBe('ok');
     expect(ringState({ used: 20_001, of: 20_000, limit: true })).toBe('over');
     expect(ringState({ used: 40_000, of: 37_700, limit: false })).toBe('ok');
+  });
+});
+
+describe('the cash flow page’s headline figures (FAT-191)', () => {
+  it('net worth today is the first year’s opening balance sheet; the peak is the largest year-end savings', () => {
+    const h = scenarioHeadlines(p.years, false);
+    expect(h.netWorthToday).toBeCloseTo(balanceSheet(p.years[0]).netStart, 6);
+    const ends = p.years.map((x) => savingsOutsideHome(x));
+    expect(h.peakSavings!.amount).toBeCloseTo(Math.max(...ends), 6);
+    expect(p.years.find((x) => x.year === h.peakSavings!.year)).toBeTruthy();
+    const real = scenarioHeadlines(p.years, true);
+    expect(real.peakSavings!.amount).toBeCloseTo(Math.max(...p.years.map((x) => savingsOutsideHome(x) / x.cpiIndex)), 6);
+  });
+
+  it('the shortfall starts in the first year with anything unfunded', () => {
+    expect(scenarioHeadlines(p.years, false).shortfallYear).toBeNull();
+    const short = p.years.map((x, i) => (i < 5 ? x : { ...x, household: { ...x.household, unfundedShortfall: 1_000 } }));
+    expect(scenarioHeadlines(short, false).shortfallYear!.year).toBe(p.years[5].year);
+  });
+
+  it('savings outside the home leave out property', () => {
+    expect(savingsOutsideHome(y)).toBeCloseTo(y.assets.filter((a) => assetGroup(a) && assetGroup(a) !== 'property').reduce((t, a) => t + a.closing, 0), 6);
   });
 });

@@ -223,3 +223,34 @@ export function allowanceRings(p: PersonYear, settings: Settings, money: (v: num
     note: isa > 0 ? 'Bed and ISA and Lifetime ISA payments count' : 'Nothing paid in' });
   return rings;
 }
+
+// ------------------------------------------------------------------ the scenario's headline figures (FAT-191)
+
+/** Savings outside the home at the end of the year: pensions, bonds, ISAs, general accounts and cash. */
+export function savingsOutsideHome(year: ProjectionYear): number {
+  return year.assets.filter((a) => { const g = assetGroup(a); return g != null && g !== 'property'; }).reduce((t, a) => t + a.closing, 0);
+}
+
+export interface ScenarioHeadlines {
+  /** The first year with a shortfall nothing could fund; null if spending is covered every year. */
+  shortfallYear: ProjectionYear | null;
+  /** Net worth at the start of the first year: everything, the home included, less what's owed. */
+  netWorthToday: number;
+  /** The most held in pensions, investments and cash at any year end, and the year. */
+  peakSavings: { amount: number; year: number } | null;
+}
+
+/** The four tiles at the top of the cash flow page (the CashFlow board), divided by each year's CPI index for today's money. */
+export function scenarioHeadlines(years: ProjectionYear[], real: boolean): ScenarioHeadlines {
+  const k = (y: ProjectionYear) => (real ? y.cpiIndex : 1);
+  let peak: ScenarioHeadlines['peakSavings'] = null;
+  for (const y of years) {
+    const amount = savingsOutsideHome(y) / k(y);
+    if (!peak || amount > peak.amount + NIL) peak = { amount, year: y.year };
+  }
+  return {
+    shortfallYear: years.find((y) => y.household.unfundedShortfall > NIL) ?? null,
+    netWorthToday: years.length ? balanceSheet(years[0]).netStart / k(years[0]) : 0,
+    peakSavings: peak,
+  };
+}

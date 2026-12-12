@@ -31,7 +31,7 @@ import { LiabilitiesPanel } from './LiabilitiesPanel';
 import { TransfersPanel, milestoneText } from './TransfersPanel';
 import { scenarioTransfers } from '../transferPage';
 import { PeoplePanel } from './PeoplePanel';
-import { KeyFigures, WarningsTray, YearPanel } from './ScenarioOverview';
+import { ScenarioKpis, WarningsTray, YearPanel } from './ScenarioOverview';
 import { laterSection, openingScenario, sectionForPanel, sectionPath, type SectionKey } from './sections';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 
@@ -408,12 +408,6 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     }
 
     const money = <SegmentedControl label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Money of each year' }, { value: 'real', label: 'Today’s money' }]} />;
-    const header = (
-      <ScenarioHeader
-        caseRecord={c} scenario={scenario} scenarios={data.scenarios} cases={data.cases} expectancies={expectancies}
-        actions={money}
-      />
-    );
 
     if (view === 'assumptions') {
       const levelLine = {
@@ -458,12 +452,19 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
         ? `to age ${e.ageAtDeath}${e.override == null ? ' (ONS)' : ''} · final year ${taxYearLabel(deathTaxYear(e.person.dateOfBirth!, e.ageAtDeath))}`
         : 'no age at death',
     }));
+    // the CashFlow board's heading: the scenario, its years and who it runs to
+    const chartHeader = (
+      <ScenarioHeader
+        caseRecord={c} scenario={scenario} scenarios={data.scenarios} cases={data.cases} expectancies={expectancies}
+        span={`${taxYearLabel(firstYear)} to ${taxYearLabel(lastYear)}`} actions={money}
+      />
+    );
     const events = lifeEvents(clientsLE.map((e) => ({ person: e.person, ageAtDeath: e.ageAtDeath })), firstYear, lastYear);
     return (
       <>
-        {header}
+        {chartHeader}
         {projected?.error && <ErrorState className="mb-6" title="The projection couldn’t be worked out" message={projected.error} />}
-        {years.length > 0 && <KeyFigures first={yearSummary(years[0], active, basis)} basis={basis} />}
+        {years.length > 0 && <ScenarioKpis years={years} clients={active.filter((x) => x.isClient)} basis={basis} />}
         {p && <WarningsTray warnings={p.warnings} />}
         {projected?.rows && (
           <CashFlowChart
@@ -549,16 +550,21 @@ const namedBase = (s: Scenario) => s.name.trim().toLowerCase() === 'base';
 
 /** "Base · Model 2026 · 2026/27 to 2070/71 · Ann to 90, Bob to 85". */
 function ScenarioHeader({
-  caseRecord: c, scenario, scenarios, cases, expectancies, title, actions,
-}: { caseRecord: Case; scenario: Scenario; scenarios: Scenario[]; cases: Case[]; expectancies: ReturnType<typeof lifeExpectancies>; title?: string; actions?: ReactNode }) {
+  caseRecord: c, scenario, scenarios, cases, expectancies, title, actions, span,
+}: {
+  caseRecord: Case; scenario: Scenario; scenarios: Scenario[]; cases: Case[]; expectancies: ReturnType<typeof lifeExpectancies>; title?: string; actions?: ReactNode;
+  /** On the cash flow page (FAT-191), the board's line instead of the case's: "2026/27 to 2070/71 · Ann to 90, Bob to 85". */
+  span?: string;
+}) {
   const copiedFrom = scenario.clonedFromScenarioId ? scenarios.find((x) => x.id === scenario.clonedFromScenarioId) : undefined;
   const clients = expectancies.filter((e) => e.person.isClient && e.ageAtDeath != null);
   const source = c.clonedFromCaseId ? cases.find((x) => x.id === c.clonedFromCaseId) : undefined;
-  const parts = [
+  const ages = clients.length ? clients.map((e) => `${e.person.firstName} to ${e.ageAtDeath}`).join(', ') : null;
+  const parts = span ? [span, ages].filter(Boolean) : [
     `${c.name} (${CASE_STATUS_LABELS[c.status]})`,
     `valued ${formatDate(c.valuationDate)}`,
     `from ${taxYearLabel(c.startTaxYear)}`,
-    clients.length ? clients.map((e) => `${e.person.firstName} to ${e.ageAtDeath}`).join(', ') : null,
+    ages,
   ].filter(Boolean);
   return (
     <div className="mb-6">
@@ -570,7 +576,7 @@ function ScenarioHeader({
       </div>
       <p className="mt-1 text-sm text-ink-muted">
         {title ? `${scenario.name} · ` : ''}{parts.join(' · ')}
-        {source && <> · cloned from <Link to={casePath(source.id)} className="text-ink underline underline-offset-4">{source.name}</Link></>}
+        {source && !span && <> · cloned from <Link to={casePath(source.id)} className="text-ink underline underline-offset-4">{source.name}</Link></>}
       </p>
       {!title && scenario.description && <p className="mt-2 text-sm text-ink">{scenario.description}</p>}
       {!title && copiedFrom && <p className="mt-1 text-xs text-ink-muted">Copied from {copiedFrom.name}</p>}

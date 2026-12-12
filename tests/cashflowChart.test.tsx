@@ -162,14 +162,26 @@ describe('the chart on the scenario screen', () => {
   const figure = (scope: ReturnType<typeof within>, label: string) =>
     within(scope.getByText(label).parentElement!).queryAllByText(/./).slice(1).map((e) => e.textContent);
 
-  it('heads the screen with the first year’s figures from the engine', async () => {
+  it('heads the screen with the CashFlow board’s four tiles, from the engine (FAT-191)', async () => {
     await open();
+    expect(screen.getByText(/^2026\/27 to \d{4}\/\d{2} · Ann to \d+, Bob to \d+$/)).toBeTruthy();
     const tiles = within(screen.getByRole('region', { name: 'Key figures' }));
-    const y = engine().years[0];
-    expect(figure(tiles, 'Household income, 2026/27')[0]).toBe(formatPounds(y.household.externalIncome));
-    expect(figure(tiles, 'Tax and NI')).toEqual([formatPounds(y.household.tax), '20.2% of income']);
-    expect(figure(tiles, 'Net income')[0]).toBe(formatPounds(y.household.externalIncome - y.household.tax));
-    expect(tiles.getByText('Arrives with assets in Phase 3')).toBeTruthy();
+    const years = engine().years;
+    // no spending yet, so nothing goes unfunded
+    expect(years.some((y) => y.household.unfundedShortfall > 0)).toBe(false);
+    expect(figure(tiles, 'Shortfall starts')).toEqual(['Never', 'Spending covered every year']);
+    // the fixture holds only the cash reserves, which start empty
+    expect(figure(tiles, 'Net worth today')).toEqual(['£0', 'Including the home, after the mortgage']);
+    const peak = Math.max(...years.map((y) => y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.closing, 0)));
+    expect(peak).toBeGreaterThan(1e6);
+    expect(figure(tiles, 'Peak liquid savings')).toEqual([`£${(peak / 1e6).toFixed(1)}m`, 'Pensions, investments and cash']);
+    expect(figure(tiles, 'IHT at second death')).toEqual(['Not yet', 'Estates and inheritance tax arrive in Phase 8']);
+
+    // in today's money the peak is divided by that year's CPI index
+    fireEvent.click(screen.getByRole('button', { name: 'Today’s money' }));
+    const realPeak = Math.max(...years.map((y) => y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.closing, 0) / y.cpiIndex));
+    const shown = figure(within(screen.getByRole('region', { name: 'Key figures' })), 'Peak liquid savings')[0];
+    expect(shown).toBe(realPeak >= 1e6 ? `£${(realPeak / 1e6).toFixed(1)}m` : `£${Math.round(realPeak / 1e3).toLocaleString('en-GB')}k`);
   });
 
   it('shows the first year under the chart until another is selected', async () => {

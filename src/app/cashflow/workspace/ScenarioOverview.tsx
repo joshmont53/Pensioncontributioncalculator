@@ -2,24 +2,43 @@ import type { ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Badge, Button, cardClass, KeyFigure } from '../../kit';
 import { formatPounds, formatRate } from '../../format';
+import { taxYearLabel, type Person, type ProjectionYear } from '@calc/core/cashflow';
 import type { Basis, YearSummary } from '../projection';
+import { scenarioHeadlines } from '../yearSummary';
 
 // The scenario's main screen around the chart (FAT-154): headline figures for the first
 // projected year, the engine's warnings tucked into a tray, and the selected year under
 // the chart. Every figure comes from `yearSummary`, i.e. straight from the engine.
 
-const basisNote = (basis: Basis) => (basis === 'real' ? 'today’s money' : 'money of each year');
+/** "£412k", "£1.2m": the board's short form for a peak. */
+function short(v: number): string {
+  return v >= 1e6 ? `£${(v / 1e6).toFixed(1)}m` : `£${Math.round(v / 1e3).toLocaleString('en-GB')}k`; // not-config: display rounding
+}
 
-/** Household income, tax and NI, net income and (later) net worth, for the first projected year. */
-export function KeyFigures({ first, basis }: { first: YearSummary; basis: Basis }) {
+/**
+ * The four tiles at the top of the cash flow page, as the CashFlow board has them (FAT-191): when a shortfall starts,
+ * net worth today, peak liquid savings and (from Phase 8) inheritance tax at the second death.
+ */
+export function ScenarioKpis({ years, clients, basis }: { years: ProjectionYear[]; clients: Pick<Person, 'id' | 'firstName'>[]; basis: Basis }) {
+  const h = scenarioHeadlines(years, basis === 'real');
+  const short1 = h.shortfallYear;
+  const who = short1 && clients.map((c) => ({ c, age: short1.people.find((p) => p.personId === c.id && p.alive)?.age })).find((x) => x.age != null);
   return (
     <section aria-label="Key figures" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Tile><KeyFigure label={`Household income, ${first.label}`} value={formatPounds(first.gross)} detail={`Before tax · ${basisNote(basis)}`} /></Tile>
       <Tile>
-        <KeyFigure label="Tax and NI" value={formatPounds(first.tax)} detail={first.taxRate != null ? `${percent(first.taxRate)} of income` : 'No income'} />
+        <KeyFigure
+          label="Shortfall starts"
+          value={short1 ? <span className="text-danger">{taxYearLabel(short1.year)}</span> : 'Never'}
+          detail={short1 ? `${who ? `${who.c.firstName} aged ${who.age}, ` : ''}when liquid savings run out` : 'Spending covered every year'}
+        />
       </Tile>
-      <Tile><KeyFigure label="Net income" value={formatPounds(first.net)} detail="After tax and NI" /></Tile>
-      <Tile muted><KeyFigure label="Net worth" value={<span className="text-ink-muted">Not yet</span>} detail="Arrives with assets in Phase 3" /></Tile>
+      <Tile><KeyFigure label="Net worth today" value={formatPounds(h.netWorthToday)} detail="Including the home, after the mortgage" /></Tile>
+      <Tile>
+        <KeyFigure
+          label="Peak liquid savings" value={short(h.peakSavings?.amount ?? 0)} detail="Pensions, investments and cash"
+        />
+      </Tile>
+      <Tile muted><KeyFigure label="IHT at second death" value={<span className="text-ink-muted">Not yet</span>} detail="Estates and inheritance tax arrive in Phase 8" /></Tile>
     </section>
   );
 }
