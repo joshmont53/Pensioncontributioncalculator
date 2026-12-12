@@ -84,14 +84,16 @@ interface Props {
   label: string;
   /** The open scenario: a plan added can be new in it. */
   scenario?: ScenarioPlanTarget | null;
+  /** Starting values when adding, e.g. new in the scenario (from the Transfers page). */
+  preset?: Partial<Fields>;
 }
 
 /**
  * Add or edit a defined contribution pension, in the Pensions record panel (FAT-67; as the FactPensions board from
  * FAT-187). Same rules as the asset tables.
  */
-export function DcPensionForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, scenario = null }: Props) {
-  const [fields, setFields] = useState<Fields>(() => fromRecord(record, record?.personId ?? (people.length === 1 ? people[0].id : ''), valuationDate));
+export function DcPensionForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, scenario = null, preset }: Props) {
+  const [fields, setFields] = useState<Fields>(() => ({ ...fromRecord(record, record?.personId ?? (people.length === 1 ? people[0].id : ''), valuationDate), ...(record ? {} : preset) }));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -157,7 +159,7 @@ export function DcPensionForm({ formId, caseId, clientId, valuationDate, people,
         </div>
       </PanelSection>
 
-      <PanelSection title="Tax-free cash, protected age and guarantees" more forceOpen={moreErrors}>
+      <PanelSection title="Tax-free cash, protected age and guarantees" more forceOpen={moreErrors || Boolean(!record && preset?.scenarioPlan)}>
         <div className="grid gap-3.5 sm:grid-cols-2">
           {input('dc-tfc', 'tfcRate', 'Tax-free cash rate', 'pct', { optional: true, hint: 'Higher if it has protected tax-free cash', placeholder: 'The standard rate' })}
           {input('dc-protected', 'protectedPensionAge', 'Protected pension age', 'num', { optional: true })}

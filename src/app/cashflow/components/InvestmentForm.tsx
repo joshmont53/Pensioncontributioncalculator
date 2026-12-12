@@ -215,7 +215,7 @@ export function InvestmentForm({ formId, caseId, clientId, valuationDate, people
       </PanelSection>
 
       {scenario && (!record || fields.scenarioPlan) && (
-        <PanelSection title="Scenario" more>
+        <PanelSection title="Scenario" more forceOpen={!record && Boolean(preset?.scenarioPlan)}>
           <ScenarioPlanSwitch id="investment-scenario-plan" scenario={scenario} checked={fields.scenarioPlan} onChange={setScenarioPlan} readOnly={Boolean(record)} />
         </PanelSection>
       )}

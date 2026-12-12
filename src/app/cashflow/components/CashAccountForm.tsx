@@ -162,7 +162,7 @@ export function CashAccountForm({ formId, caseId, clientId, valuationDate, peopl
       </PanelSection>
 
       {scenario && (!record || fields.scenarioPlan) && (
-        <PanelSection title="Scenario" more>
+        <PanelSection title="Scenario" more forceOpen={!record && Boolean(preset?.scenarioPlan)}>
           <ScenarioPlanSwitch id="cash-scenario-plan" scenario={scenario} checked={fields.scenarioPlan} onChange={(v) => set('scenarioPlan', v)} readOnly={Boolean(record)} />
         </PanelSection>
       )}

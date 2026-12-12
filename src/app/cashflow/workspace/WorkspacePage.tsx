@@ -28,12 +28,14 @@ import { ContributionsPanel } from './ContributionsPanel';
 import { AddAssetPage } from './AddAssetPage';
 import { AssetsPanel } from './AssetsPanel';
 import { LiabilitiesPanel } from './LiabilitiesPanel';
+import { TransfersPanel, milestoneText } from './TransfersPanel';
+import { scenarioTransfers } from '../transferPage';
 import { PeoplePanel } from './PeoplePanel';
 import { KeyFigures, WarningsTray, YearPanel } from './ScenarioOverview';
 import { laterSection, openingScenario, sectionForPanel, sectionPath, type SectionKey } from './sections';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 
-export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'add-asset' | 'liabilities' | 'section';
+export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'add-asset' | 'transfers' | 'liabilities' | 'section';
 
 interface WorkspaceData {
   /** The address the data was loaded for (see `loadKey`). */
@@ -233,6 +235,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       assetCount={data.cashAccounts.length + data.properties.length + data.investments.length + data.bonds.length}
       contributionCount={data.contributions.length}
       liabilityCount={data.studentLoans.length}
+      transferCount={scenario ? scenarioTransfers(data.events, scenario.id).length : 0}
       current={currentSection}
       sectionHref={sectionHref}
       scenarioHref={scenarioHref}
@@ -264,6 +267,11 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     const q = 'id' in to ? { contribution: to.id } : 'potId' in to ? { contribution: 'new', pot: to.potId } : { contribution: 'new', asset: to.assetId };
     navigate(withChartState(sectionPath(c.id, scenario.id, 'contributions'), q));
   };
+  // FAT-189: "+ A new plan" on the Transfers page adds one (?from=, the plan the money leaves) and comes back
+  const transferFrom = search.get('from');
+  const backToTransfers = (to: string) => {
+    if (c && scenario && transferFrom) navigate(withChartState(sectionPath(c.id, scenario.id, 'transfers'), { from: transferFrom, to }));
+  };
   const openIncome = () => {
     if (c && scenario) navigate(withChartState(sectionPath(c.id, scenario.id, 'income')));
   };
@@ -278,6 +286,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       key={pensionParam ?? ''} caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} caseStartTaxYear={c.startTaxYear} people={data.people}
       statePensions={data.statePensions} dbPensions={data.dbPensions} annuities={data.annuities} dcPensions={data.dcPensions} contributions={data.contributions} incomes={data.incomes} scenario={scenario} events={data.events} initialOpen={pensionParam}
       scenarios={data.scenarios} everyDcPension={loaded.dcPensions} onOpenContribution={openContribution} reload={state.reload}
+      addForTransfer={transferFrom != null} onAddedForTransfer={(id) => backToTransfers(id)}
     />
   );
 
@@ -317,7 +326,9 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
           everyInvestment={loaded.investments} everyCashAccount={loaded.cashAccounts} everyBond={loaded.bonds} everyDcPension={loaded.dcPensions} incomes={data.incomes}
           current={{ count: rows.length, total: rows.reduce((t, v) => t + v, 0) }}
           assetsPath={assetsHref} sectionPath={(key) => withChartState(sectionPath(c.id, scenario.id, key))}
-          onSaved={(id, notice) => navigate(withChartState(sectionPath(c.id, scenario.id, 'assets'), { asset: id }), { state: notice ? { notice } : null })}
+          onSaved={(id, notice) => (transferFrom && !notice ? backToTransfers(id)
+            : navigate(withChartState(sectionPath(c.id, scenario.id, 'assets'), { asset: id }), { state: notice ? { notice } : null }))}
+          forTransfer={transferFrom != null}
           reload={state.reload}
         />
       );
@@ -335,6 +346,29 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       );
     }
     if (view === 'liabilities') return liabilitiesPanel;
+    if (view === 'transfers') {
+      const years = projected?.projection?.years ?? [];
+      const first = years[0]?.year ?? c.startTaxYear;
+      const last = years[years.length - 1]?.year ?? c.startTaxYear;
+      const living = lifeExpectancies(livingPeople(active), data.profiles, c).filter((e) => e.person.isClient && e.person.dateOfBirth);
+      const here = (key: 'assets' | 'pensions') => sectionPath(c.id, scenario.id, key);
+      return (
+        <TransfersPanel
+          key={scenario.id}
+          caseId={c.id} caseStartTaxYear={c.startTaxYear} people={data.people} scenario={scenario} scenarios={data.scenarios}
+          plans={{ dcPensions: loaded.dcPensions, investments: loaded.investments, cashAccounts: loaded.cashAccounts, bonds: loaded.bonds }}
+          events={data.events} overrides={data.overrides}
+          yearWarnings={(y) => years.find((x) => x.year === y)?.warnings ?? []}
+          span={{ first, last }}
+          milestones={milestoneText(lifeEvents(living.map((e) => ({ person: e.person, ageAtDeath: e.ageAtDeath })), first, last))}
+          scenarioHref={(id) => withChartState(sectionPath(c.id, id, 'transfers'))}
+          newPlanHref={(from) => (from.kind === 'dc' ? withChartState(here('pensions'), { from: from.id }) : withChartState(`${here('assets')}/new`, { from: from.id }))}
+          initial={transferFrom ? { from: transferFrom, to: search.get('to') } : null}
+          onInitialDone={() => update((q) => { q.delete('from'); q.delete('to'); })}
+          reload={state.reload}
+        />
+      );
+    }
 
     const living = livingPeople(active);
     const expectancies = lifeExpectancies(living, data.profiles, c);

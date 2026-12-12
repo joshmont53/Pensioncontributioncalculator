@@ -18,7 +18,7 @@ export type SectionKey =
   | 'people' | 'income' | 'pensions' | 'contributions' | 'spending' | 'assets' | 'transfers' | 'liabilities' | 'protection';
 
 /** Fact sections that are built, each with a page of its own. */
-export type BuiltSection = 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'liabilities';
+export type BuiltSection = 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'transfers' | 'liabilities';
 
 export interface Section { key: SectionKey; label: string; group: 'plan' | 'facts'; later?: { when: string; what: string } }
 
@@ -33,7 +33,7 @@ export const SECTIONS: Section[] = [
   { key: 'contributions', label: 'Contributions', group: 'facts' },
   { key: 'spending', label: 'Spending', group: 'facts', later: { when: 'Phase 4', what: 'Spending, gifts and one-off costs, and how they are shared between the clients.' } },
   { key: 'assets', label: 'Assets', group: 'facts' },
-  { key: 'transfers', label: 'Transfers', group: 'facts', later: { when: 'Next in this update', what: 'Transfers get a page of their own, one scenario at a time. Until then, set them up on each plan under Pensions and Assets.' } },
+  { key: 'transfers', label: 'Transfers', group: 'facts' },
   { key: 'liabilities', label: 'Liabilities', group: 'facts' },
   { key: 'protection', label: 'Protection', group: 'facts', later: { when: 'Phase 4', what: 'Life cover, critical illness and income protection policies. Payouts are modelled in Phase 8.' } },
 ];

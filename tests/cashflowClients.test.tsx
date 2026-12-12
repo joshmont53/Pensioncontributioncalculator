@@ -184,7 +184,7 @@ describe('client page (the workspace)', () => {
     expect(path()).toBe(at);
     expect(sidebar().getByRole('button', { name: 'Case: none yet' })).toBeTruthy();
     expect(sidebar().queryByRole('link', { name: /^Income/ })).toBeNull();
-    expect(sidebar().getAllByText('Needs a case')).toHaveLength(5); // Income, Pensions, Contributions, Assets, Liabilities
+    expect(sidebar().getAllByText('Needs a case')).toHaveLength(6); // Income, Pensions, Contributions, Assets, Transfers, Liabilities
     fireEvent.click(sidebar().getByRole('link', { name: /^People/ }));
     const page = within(await screen.findByRole('region', { name: 'People' }));
     expect(path()).toBe(`${at}/people`);

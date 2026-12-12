@@ -17,9 +17,8 @@ describe('sidebar sections', () => {
     expect(when).toEqual({
       cashflow: null, goals: 'Phase 7b', compare: 'Phase 7', 'stress-tests': 'Phase 8c',
       people: null, income: null, pensions: null, contributions: null, spending: 'Phase 4', assets: null,
-      transfers: 'Next in this update', liabilities: null, protection: 'Phase 4',
+      transfers: null, liabilities: null, protection: 'Phase 4',
     });
-    expect(SECTIONS.find((s) => s.key === 'transfers')!.later!.what).toMatch(/Pensions and Assets/);
   });
 
   it("sectionPath gives each section's address", () => {
@@ -31,6 +30,7 @@ describe('sidebar sections', () => {
   it('laterSection finds placeholders only', () => {
     expect(laterSection('spending')?.label).toBe('Spending');
     expect(laterSection('income')).toBeNull();
+    expect(laterSection('transfers')).toBeNull(); // FAT-189: a page of its own
     expect(laterSection('nonsense')).toBeNull();
     expect(laterSection('')).toBeNull();
   });

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type {
   Annuity, AnnuitySave, Contribution, IncomeWithDetails, DcPension, DcPensionSave, DbPension, DbPensionSave, Person, Scenario, ScenarioEvent, ScenarioEventSave,
   StatePension, StatePensionSave,
@@ -45,6 +45,10 @@ interface Props {
   events?: ScenarioEvent[];
   /** Opens this record's panel straight away (from the Income and Contributions pages' links). */
   initialOpen?: string | null;
+  /** From the Transfers page's "+ A new plan": open Add pension on a defined contribution pot new in the scenario. */
+  addForTransfer?: boolean;
+  /** After that pot is saved: back to the Transfers page. */
+  onAddedForTransfer?: (id: string) => void;
   /** The case's scenarios, for the pills on what hangs off a record. */
   scenarios?: Scenario[];
   /** Every DC pot in the case, new in any scenario included: where a transfer in another scenario can go. */
@@ -96,12 +100,14 @@ const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCa
  * schemes, State Pension and annuities, grouped by person. A record opens in the panel beside the list; what hangs
  * off it (contributions, withdrawals, transfers, scenario choices) sits under its form.
  */
-export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYear = Number(valuationDate.slice(0, 4)), people, statePensions, dbPensions = [], annuities = [], dcPensions = [], contributions = [], incomes = [], scenario = null, events = [], initialOpen = null, scenarios = [], everyDcPension = dcPensions, onOpenContribution, reload }: Props) {
+export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYear = Number(valuationDate.slice(0, 4)), people, statePensions, dbPensions = [], annuities = [], dcPensions = [], contributions = [], incomes = [], scenario = null, events = [], initialOpen = null, scenarios = [], everyDcPension = dcPensions, onOpenContribution, addForTransfer = false, onAddedForTransfer, reload }: Props) {
   const repo = useRepository();
   const [open, setOpen] = useState<string | null>(initialOpen);
   // false: not adding; null: adding, no type picked yet
-  const [adding, setAdding] = useState<Kind | null | false>(false);
+  const [adding, setAdding] = useState<Kind | null | false>(addForTransfer ? 'dc' : false);
   const [deleting, setDeleting] = useState<Rec | null>(null);
+  // the pot added for a transfer, to go back to the Transfers page with
+  const addedForTransfer = useRef<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const byId = new Map(people.map((p) => [p.id, p]));
@@ -158,7 +164,17 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
   const saveState = async (v: StatePensionSave) => { await repo.statePensions.save(v); };
   const saveDb = async (id: string | null, v: DbPensionSave) => { await repo.dbPensions.save(id, v); };
   const saveAnnuity = async (id: string | null, v: AnnuitySave) => { await repo.annuities.save(id, v); };
-  const saveDc = async (id: string | null, v: DcPensionSave) => { await repo.dcPensions.save(id, v); };
+  const saveDc = async (id: string | null, v: DcPensionSave) => {
+    const saved = await repo.dcPensions.save(id, v);
+    if (id == null && addForTransfer) addedForTransfer.current = saved.id;
+  };
+  const doneDc = () => {
+    const back = addedForTransfer.current;
+    if (back && onAddedForTransfer) {
+      reload();
+      onAddedForTransfer(back);
+    } else done();
+  };
 
   async function remove(d: Rec) {
     setActionError(null);
@@ -272,7 +288,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
     if (kind === 'state') return <StatePensionForm key="state" formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={withoutState} label="Add State Pension" onSave={saveState} onDone={done} />;
     if (kind === 'db') return <DbPensionForm key="db" formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add defined benefit scheme" onSave={(v) => saveDb(null, v)} onDone={done} />;
     if (kind === 'annuity') return <AnnuityForm key="annuity" formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} household={household()} label="Add annuity" onSave={(v) => saveAnnuity(null, v)} onDone={done} />;
-    return <DcPensionForm key="dc" formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} scenario={scenario} label="Add defined contribution pension" onSave={(v) => saveDc(null, v)} onDone={done} />;
+    return <DcPensionForm key="dc" formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} scenario={scenario} label="Add defined contribution pension" onSave={(v) => saveDc(null, v)} onDone={doneDc} preset={addForTransfer ? { scenarioPlan: true } : undefined} />;
   };
 
   const deleteTitle = deleting?.kind === 'db' ? deleting.record.schemeName : deleting?.kind === 'annuity' ? `the ${deleting.record.provider} annuity` : deleting?.kind === 'dc' ? `the ${deleting.record.provider} pension` : 'State Pension';

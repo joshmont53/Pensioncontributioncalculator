@@ -56,6 +56,8 @@ export interface AddAssetPageProps {
   sectionPath: (key: 'pensions' | 'liabilities') => string;
   /** After "Save asset": open the asset on Assets, with `notice` if a plan didn't save. */
   onSaved: (assetId: string, notice: string | null) => void;
+  /** From the Transfers page's "+ A new plan": the asset starts new in the scenario. */
+  forTransfer?: boolean;
   reload: () => void;
 }
 
@@ -173,7 +175,11 @@ export function AddAssetPage(props: AddAssetPageProps) {
     else props.onSaved(id, null);
   }
 
-  const preset = product?.preset ?? {};
+  // a plan for a transfer starts new in the scenario, at nil; not property or a VCT, EIS or SEIS holding, which
+  // nothing is transferred into
+  const productPreset = (product?.preset ?? {}) as { wrapper?: string };
+  const ventureProduct = productPreset.wrapper === 'vct' || productPreset.wrapper === 'eis' || productPreset.wrapper === 'seis';
+  const preset = { ...productPreset, ...(props.forTransfer && kind !== 'prop' && !ventureProduct ? { scenarioPlan: true } : {}) };
   const common = { formId: FORM_ID, caseId, clientId, valuationDate, people: clients, label: product ? `Add ${product.label}` : 'Add asset', onDone: () => setStep(after.current) };
   const capture = async (v: AssetValues) => { setValues(v); };
   const form = product && kind && (

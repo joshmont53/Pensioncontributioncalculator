@@ -66,7 +66,7 @@ describe('the sidebar', () => {
     expect(within(sidebar().getByRole('navigation', { name: 'Scenarios' })).getByRole('link', { name: /^Base/ }).getAttribute('aria-current')).toBe('page');
     expect(plan().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Cash flow', 'GoalsPhase 7b', 'Compare scenariosPhase 7', 'Stress testsPhase 8c']);
     expect(facts().getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'People2', 'Income1', 'Pensions0', 'Contributions0', 'SpendingPhase 4', 'Assets0', 'TransfersNext in this update', 'Liabilities0', 'ProtectionPhase 4',
+      'People2', 'Income1', 'Pensions0', 'Contributions0', 'SpendingPhase 4', 'Assets0', 'TransfersBase · 0', 'Liabilities0', 'ProtectionPhase 4',
     ]);
     expect(sidebar().getByRole('link', { name: 'Settings and assumptions' }).getAttribute('href')).toBe(`${at}/assumptions`);
   });

@@ -15,16 +15,18 @@ export const panelSpace = (open: boolean) => (open ? 'lg:pr-[580px]' : '');
  * right; the body scrolls and the footer (Save, Cancel, and Archive / Delete when editing) stays put. It doesn't
  * dim or block the page (FAT-186): the list stays usable beside it. In edit mode `typeLabel` shows the record's type,
  * which can't change. A click outside doesn't close it, so a stray click can't lose what was typed; Cancel, × and
- * Escape do. With `formId`, Save submits that form (an InlineForm with the same id); `notice` sits at the top of the
+ * Escape do. `description` shows under the title. With `formId`, Save submits that form (an InlineForm with the same id); `notice` sits at the top of the
  * body.
  */
 export function RecordPanel({
-  open, onOpenChange, kicker, title, typeLabel, saveLabel = 'Save', onSave, saving = false, onArchive, onDelete, formId, notice, children,
+  open, onOpenChange, kicker, title, description, typeLabel, saveLabel = 'Save', onSave, saving = false, onArchive, onDelete, formId, notice, children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   kicker?: ReactNode;
   title: string;
+  /** A line under the title, e.g. "Only Base changes." */
+  description?: string;
   typeLabel?: string;
   saveLabel?: string;
   onSave?: () => void;
@@ -48,7 +50,7 @@ export function RecordPanel({
           <div className="min-w-0">
             {kicker && <p className="text-xs text-ink-muted">{kicker}</p>}
             <SheetTitle asChild><h2 className="mt-0.5 text-lg font-semibold text-ink">{title}</h2></SheetTitle>
-            <SheetDescription className="sr-only">{title}</SheetDescription>
+            <SheetDescription className={description ? 'mt-0.5 text-[12.5px] text-ink-muted' : 'sr-only'}>{description ?? title}</SheetDescription>
           </div>
           <SheetClose
             aria-label="Close"
