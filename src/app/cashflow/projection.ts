@@ -3,7 +3,7 @@
 
 import {
   cashReserveId, deathTaxYear, project, scenarioFacts, statePensionAge, taxYearLabel, taxYearOf,
-  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan,
+  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan, type Outgoing,
 } from '@calc/core/cashflow';
 
 export interface ProjectionInputs {
@@ -28,6 +28,8 @@ export interface ProjectionInputs {
   contributions?: Contribution[];
   /** Student loans (FAT-86). */
   studentLoans?: StudentLoan[];
+  /** Spending (FAT-100); a scenario's changes to it are events. */
+  outgoings?: Outgoing[];
   /** The case's scenario decisions; the scenario's own are used (never the base's: FAT-159). */
   events?: ScenarioEvent[];
   overrides: AssumptionOverride[];
@@ -37,7 +39,7 @@ export interface ProjectionInputs {
 export function scenarioProjection(d: ProjectionInputs): Projection {
   // the case's plans and this scenario's own, never another scenario's (FAT-172)
   return project(
-    scenarioFacts({ caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions, dbPensions: d.dbPensions, annuities: d.annuities ?? [], dcPensions: d.dcPensions ?? [], cashAccounts: d.cashAccounts ?? [], properties: d.properties ?? [], investments: d.investments ?? [], subscriptionLots: d.subscriptionLots ?? [], bonds: d.bonds ?? [], contributions: d.contributions ?? [], studentLoans: d.studentLoans ?? [] }, d.scenario.id),
+    scenarioFacts({ caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions, dbPensions: d.dbPensions, annuities: d.annuities ?? [], dcPensions: d.dcPensions ?? [], cashAccounts: d.cashAccounts ?? [], properties: d.properties ?? [], investments: d.investments ?? [], subscriptionLots: d.subscriptionLots ?? [], bonds: d.bonds ?? [], contributions: d.contributions ?? [], studentLoans: d.studentLoans ?? [], outgoings: d.outgoings ?? [] }, d.scenario.id),
     { id: d.scenario.id, caseId: d.scenario.caseId, isBase: d.scenario.isBase, events: (d.events ?? []).filter((e) => e.scenarioId === d.scenario.id) },
     { overrides: d.overrides },
   );
@@ -142,6 +144,10 @@ export interface YearSummary {
   unfunded: number;
   /** The clients' cash reserves at the end of the year. */
   reserves: number;
+  /** Paid out of income: spending (FAT-100), Gift Aid donations and adviser fees. */
+  outgoings: number;
+  /** The part of it that is spending. */
+  spending: number;
 }
 
 /** A year's figures from the engine; today's money divides by the year's CPI index, as the chart does. */
@@ -167,6 +173,8 @@ export function yearSummary(y: ProjectionYear, people: Pick<Person, 'id' | 'firs
     drawn: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.withdrawals, 0) / k,
     unfunded: h.unfundedShortfall / k,
     reserves: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.closing, 0) / k,
+    outgoings: h.outgoings / k,
+    spending: (h.spending ?? 0) / k,
   };
 }
 

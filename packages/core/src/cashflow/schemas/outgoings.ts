@@ -84,11 +84,14 @@ export const OutgoingRowSchema = z.object({
 });
 export type OutgoingRow = z.infer<typeof OutgoingRowSchema>;
 
-export const OutgoingShareSchema = z.object({ outgoingId: id, personId: id, share: z.number() });
+export const OutgoingShareSchema = z.object({ outgoingId: id, ownerId: id, caseId: id, clientId: id, personId: id, share: z.number() });
 export type OutgoingShare = z.infer<typeof OutgoingShareSchema>;
 
 export const GiftDetailsSchema = z.object({
   outgoingId: id,
+  ownerId: id,
+  caseId: id,
+  clientId: id,
   recipientPersonId: id.nullable(),
   recipientName: z.string().nullable(),
   treatment: z.enum(GIFT_TREATMENTS),
@@ -98,6 +101,9 @@ export type GiftDetails = z.infer<typeof GiftDetailsSchema>;
 export const OutgoingStepRowSchema = z.object({
   id,
   outgoingId: id,
+  ownerId: id,
+  caseId: id,
+  clientId: id,
   fromKind: z.enum(OUTGOING_STEP_KINDS),
   fromTaxYear: z.number().int().nullable(),
   fromAge: z.number().int().nullable(),

@@ -34,20 +34,20 @@ the board itself marks the row for a later phase.
 | 25 | Assets | Property sale (scenario) | Property › Sale in each scenario (`PropertySale`): tax year, price, sale costs | Same; buy a new home is *later* | `cashflowPropertySalesUi` |
 | 26 | Liabilities | Student loan | Liabilities › Student loan (`StudentLoanForm`) | Same | `cashflowLiabilitiesUi` |
 | 27 | Liabilities | Mortgages, loans and credit | Liabilities shows the *Mortgage* and *Loan or credit* tiles, greyed out, "Arrives in Phase 4" | New, *later* | `cashflowLiabilitiesUi` |
-| 28 | Spending | Spending items | The Spending page names Phase 4 | New, *later* | `cashflowWorkspace` |
+| 28 | Spending | Spending items | Spending (`SpendingPanel`, `SpendingForm`) and Add spending (`AddSpendingPage`) | New, built in FAT-100 | `cashflowSpendingUi` |
 | 29 | Protection | Policies | The Protection page names Phase 4 | New, *later* | `cashflowWorkspace` |
 | 30 | Settings | Case, client and scenario forms | Case and scenario settings (`CaseFormDialog`, `ClientFormDialog`, `ScenarioFormDialog`) | Same | `cashflowCases`, `cashflowClients`, `cashflowScenarios` |
 | 31 | Settings | Assumption overrides | Settings (`SettingsPanel`, `OverrideDialog`, `YearGrid`) | Same | `cashflowSettings`, `cashflowYearGrid` |
 | 32 | Contributions | — | New contribution types (ISAs, general accounts, cash, bonds, VCT, EIS, SEIS; from cash or from surplus) | New, *later* (Phase 4) | — |
-| 33 | Spending | — | Spending varied by scenario | New, *later* (Phase 4) | — |
+| 33 | Spending | — | Spending varied by scenario: Spending › Different in a scenario (`SpendingChanges`) | New, built in FAT-100 | `cashflowSpendingUi` |
 | 34 | Transfers | — | Plan › Transfers: every transfer in a scenario as a flow or a table, with a guided add that greys out plans it can't go to | New, built in FAT-189 | `cashflowTransfersPageUi` |
 
 ## Result
 
 All 28 rows that exist today are in the app with the fields the board lists.
-The 6 rows the board marks for later (the property finance cost replacement,
-mortgages and loans, spending, protection, the new contribution types and
-spending by scenario) are in Phase 4. Of the extras the board notes, the
+Of the 6 rows the board marks for later, spending and spending by scenario
+are built (FAT-100); the property finance cost replacement, mortgages and
+loans, protection and the new contribution types are later in Phase 4. Of the extras the board notes, the
 reserve floor (row 16) and buying a new home (row 25) are later stories, and
 the risk level (rows 7 and 17) comes with the stress tests (Phase 8c). The app
 names when each section arrives.

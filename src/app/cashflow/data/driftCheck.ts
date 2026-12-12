@@ -6,7 +6,7 @@
 import type {
   AgeAtDeathSet, PensionAllowancesSet, EmploymentDetails, Income, IncomeSave, SelfEmploymentDetails, AssumptionOverride, AssumptionOverrideCreate, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, ClientOpen, ViewPreference, Person, PersonCreate,
   Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave, DbPension, DbPensionSave, Annuity, AnnuitySave, Asset, AssetOwnership, DcPensionDetails, CashDetails, PropertyDetails, PropertyResidencePeriodRow, InvestmentDetails, RentalDetails, ScenarioEvent, ScenarioEventSave,
-  BondDetails, BondPremiumRow,
+  BondDetails, BondPremiumRow, OutgoingRow, OutgoingShare, GiftDetails, OutgoingStepRow,
 } from '@calc/core/cashflow';
 import type { Database } from './database.types';
 import type { Camelize } from './caseConvert';
@@ -63,6 +63,11 @@ export const driftCheck: {
   // params is JSONB (Json in the types), checked by Zod per event type, so it's left out of the column match
   scenario_events: [MatchesRow<Omit<ScenarioEvent, 'params'>, Omit<RowOf<'scenario_events'>, 'params'>>, FitsInsert<ScenarioEventSave, InsertOf<'scenario_events'>>];
   state_pensions: [MatchesRow<StatePension, RowOf<'state_pensions'>>, FitsInsert<StatePensionSave, InsertOf<'state_pensions'>>];
+  // outgoings and their parts are written through save_outgoing (FAT-100)
+  outgoings: [MatchesRow<OutgoingRow, RowOf<'outgoings'>>];
+  outgoing_shares: [MatchesRow<OutgoingShare, RowOf<'outgoing_shares'>>];
+  gift_details: [MatchesRow<GiftDetails, RowOf<'gift_details'>>];
+  outgoing_steps: [MatchesRow<OutgoingStepRow, RowOf<'outgoing_steps'>>];
   self_employment_details: [MatchesRow<SelfEmploymentDetails, RowOf<'self_employment_details'>>, FitsInsert<NonNullable<IncomeSave['selfEmployment']>, InsertOf<'self_employment_details'>>];
 } = {
   clients: [true, true],
@@ -91,4 +96,8 @@ export const driftCheck: {
   bond_premiums: [true, true],
   rental_details: [true, true],
   scenario_events: [true, true],
+  outgoings: [true],
+  outgoing_shares: [true],
+  gift_details: [true],
+  outgoing_steps: [true],
 };

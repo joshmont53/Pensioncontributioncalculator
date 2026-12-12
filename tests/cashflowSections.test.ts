@@ -16,7 +16,7 @@ describe('sidebar sections', () => {
     const when = Object.fromEntries(SECTIONS.map((s) => [s.key, s.later?.when ?? null]));
     expect(when).toEqual({
       cashflow: null, goals: 'Phase 7b', compare: 'Phase 7', 'stress-tests': 'Phase 8c',
-      people: null, income: null, pensions: null, contributions: null, spending: 'Phase 4', assets: null,
+      people: null, income: null, pensions: null, contributions: null, spending: null, assets: null,
       transfers: null, liabilities: null, protection: 'Phase 4',
     });
   });
@@ -28,7 +28,8 @@ describe('sidebar sections', () => {
   });
 
   it('laterSection finds placeholders only', () => {
-    expect(laterSection('spending')?.label).toBe('Spending');
+    expect(laterSection('protection')?.label).toBe('Protection');
+    expect(laterSection('spending')).toBeNull(); // FAT-100: a page of its own
     expect(laterSection('income')).toBeNull();
     expect(laterSection('transfers')).toBeNull(); // FAT-189: a page of its own
     expect(laterSection('nonsense')).toBeNull();

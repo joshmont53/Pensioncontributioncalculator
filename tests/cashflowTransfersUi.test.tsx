@@ -169,6 +169,6 @@ describe('in the year drill-down', () => {
     expect(outflows.getByText('Adviser fees')).toBeTruthy();
     expect(outflows.getByText('£1,500')).toBeTruthy();
     expect(outflows.queryByText('Gift Aid donations')).toBeNull();
-    expect(screen.getAllByText('Adviser fees; spending from Phase 4').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Adviser fees').length).toBeGreaterThan(0);
   });
 });

@@ -18,7 +18,7 @@ export type SectionKey =
   | 'people' | 'income' | 'pensions' | 'contributions' | 'spending' | 'assets' | 'transfers' | 'liabilities' | 'protection';
 
 /** Fact sections that are built, each with a page of its own. */
-export type BuiltSection = 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'transfers' | 'liabilities';
+export type BuiltSection = 'people' | 'income' | 'pensions' | 'contributions' | 'spending' | 'assets' | 'transfers' | 'liabilities';
 
 export interface Section { key: SectionKey; label: string; group: 'plan' | 'facts'; later?: { when: string; what: string } }
 
@@ -31,7 +31,7 @@ export const SECTIONS: Section[] = [
   { key: 'income', label: 'Income', group: 'facts' },
   { key: 'pensions', label: 'Pensions', group: 'facts' },
   { key: 'contributions', label: 'Contributions', group: 'facts' },
-  { key: 'spending', label: 'Spending', group: 'facts', later: { when: 'Phase 4', what: 'Spending, gifts and one-off costs, and how they are shared between the clients.' } },
+  { key: 'spending', label: 'Spending', group: 'facts' },
   { key: 'assets', label: 'Assets', group: 'facts' },
   { key: 'transfers', label: 'Transfers', group: 'facts' },
   { key: 'liabilities', label: 'Liabilities', group: 'facts' },

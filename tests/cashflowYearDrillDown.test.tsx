@@ -220,7 +220,7 @@ describe('the drill-down screen', () => {
   it('the later tabs say which phase brings them', async () => {
     await open();
     fireEvent.click(screen.getByRole('tab', { name: /Outflow detail/ }));
-    expect(screen.getByRole('tabpanel', { name: 'Outflow detail' }).textContent).toBe('Spending, debts and commitments arrive in Phase 4.');
+    expect(screen.getByRole('tabpanel', { name: 'Outflow detail' }).textContent).toBe('Spending item by item, debts and commitments arrive later in Phase 4.');
     fireEvent.click(screen.getByRole('tab', { name: /Inheritance/ }));
     expect(screen.getByRole('tabpanel', { name: 'Inheritance' }).textContent).toBe('Estates and inheritance tax arrive in Phase 8.');
   });

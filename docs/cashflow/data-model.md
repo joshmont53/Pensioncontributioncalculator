@@ -370,21 +370,35 @@ As built in Phase 3d (FAT-76): company dividends are taxed as dividend income, s
 - Not modelled: Scottish taxpayers' rate from 2027/28 (the main basic rate is used until Scottish tax, FAT-36); apportioning a mixed-use property's interest; finance costs of a property not let that year.
 
 
-#### Spending: **Phase 4**
+#### Spending: **Phase 4** (built in FAT-100, migration `20261223000000_spending.sql`)
+
+FAT-100 diverged from the first sketch here: the board (AddSpending, FactSpending) asks for repeating purchases, starts and ends at an age, retirement or a death, step changes and what's kept after a death, so those are columns and a steps table. Rulings: `docs/superpowers/plans/2026-12-12-spending.md`.
 
 **`outgoings`**
 | Column | Type | Notes |
 |---|---|---|
-| case_id | uuid not null | |
-| category | text check | spending, care_education, professional_fees, gift, other (debt repayments, premiums and contributions are generated from their own tables) |
-| spending_category | text | household_bills, food, transport, holidays, … (for breakdowns) |
-| description | text | |
-| amount / frequency / start_tax_year / end_tax_year / escalation_* | | as for incomes; escalation defaults to `cpi` |
-| is_essential | boolean not null default true | |
+| case_id / client_id | uuid not null | unique (id, case_id) for the parts and the scenario events |
+| kind | text check | regular, repeating, one_off, gift |
+| description | text not null | |
+| category | text check | living_costs, asset_purchases, gifts_support, professional_fees, housing, other (debt repayments, premiums and contributions come from their own tables) |
+| is_essential | boolean not null default true | discretionary is cut first in a shortfall (Phase 6) |
+| amount | numeric(14,2) > 0 | in the case's base-year money; each time for a repeating purchase |
+| frequency | text check | monthly or annual (regular), annual (repeating), once (one-off), once or annual (gift) |
+| every_years | smallint 2–50 | repeating only |
+| start_kind / start_tax_year / start_age / start_age_person_id | | now, a tax year, an age (whose: the payer, else the given client) or retirement. A once item needs its tax year |
+| end_kind / end_tax_year / end_age / end_age_person_id | | never, a tax year, an age (the last year paid is the one before), the first death (paid that year) or the second |
+| escalation_type / escalation_rate | text check / numeric | cpi, rpi, cpi_plus (rate = the margin), fixed (rate), none |
+| survivor_share | numeric 0–1 | after a client's death, from the next year, the share still spent; null: all |
 
-**`outgoing_shares`**: `outgoing_id`, `person_id`, `share`. **No rows = split equally (50/50) between the modelled clients.** Rows let an item be one person's or split another way. This drives each person's surplus.
+**`outgoing_shares`**: `outgoing_id`, `person_id`, `share`. **No rows = joint: split equally between the living clients.** FAT-100 writes one row (share 1) for one person's item.
 
-**`gift_details`** (1:1 where category = gift): `recipient_person_id`, `recipient_name`, `is_charity boolean`, `gift_aid boolean`, `gift_type` check ('pet','normal_expenditure','annual_exemption','small_gift','wedding','charity','trust_clt'). Regular gifts from income feed Phase 3f (Gift Aid) and Phase 8 (IHT).
+**`gift_details`** (1:1, kind = gift): `recipient_person_id` (a household member) or `recipient_name`, `treatment` check ('pet','normal_expenditure','annual_exemption'). The treatment is used from Phase 8 (FAT-126).
+
+**`outgoing_steps`**: `from_kind` (tax_year, age, retirement), `from_tax_year` / `from_age`, `person_id` (whose age or retirement; null: the payer, or both for a joint item), `amount`, `sort_order`. Regular and repeating items only; the latest started applies.
+
+**Scenario changes** are `scenario_events` of type `spending_change` with `outgoing_id` (cascade): params `{change: amount | later_start | earlier_stop | left_out, amount}`, the tax year in `trigger_value` (none for left out). An amount replaces the amount and the steps from its year.
+
+Written through `save_outgoing(p_id, p_outgoing, p_person_id, p_gift, p_steps)`; copied by `clone_case` and `duplicate_scenario`. The engine: `spending/spending.ts` (`spendingSchedule`), in `project.ts` as `household.spending` and `spendingItems`, part of `outgoings`, paid from each payer's surplus and cash reserve.
 
 #### Contributions: **Phase 3f** (pension) and **Phase 4** (ISA and others)
 

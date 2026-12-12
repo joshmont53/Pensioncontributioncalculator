@@ -1618,6 +1618,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
 
   // spending (FAT-100): each item's cost in each year, after this scenario's changes, and who pays it
   const spendingByYear = new Map<number, SpendingItemYear[]>();
+  let retirementYears: Record<string, number> | undefined;
   if ((facts.outgoings ?? []).length > 0 && clients.length > 0) {
     const changes: SpendingChangeFacts[] = [];
     for (const e of scenario.events ?? []) {
@@ -1641,6 +1642,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         }
       }
     }
+    retirementYears = Object.fromEntries(retired);
     const ctx = {
       base, rates, clientIds: clients.map((p) => p.person.id),
       ageOf: (id: string, y: number) => ageIn.get(y)?.[id] ?? null,
@@ -3180,5 +3182,5 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     };
   });
 
-  return { years, warnings };
+  return retirementYears ? { years, warnings, retirementYears } : { years, warnings };
 }

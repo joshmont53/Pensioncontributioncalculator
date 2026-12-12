@@ -210,7 +210,7 @@ A fact section after Pensions (`?panel=contributions`, or `…/scenarios/:id/con
 
 A note says how Gift Aid is treated: paid from the cash reserve; the charity claims basic rate tax; the bands are extended and adjusted net income reduced by the grossed up amount; a charge if too little tax is paid (ITA 2007 ss423, 424). ISA and other contributions join in Phase 4.
 
-**In the year drill-down** (FAT-83; the relief display below is FAT-84): *Total outflows* includes Gift Aid donations ("Gift Aid donations; spending from Phase 4"), also listed under *Outflows by category*. The tax card notes the extended basic rate band, why, and adjusted net income, and shows any *Gift Aid tax charge* in *Total income tax*. The *Tax relief on contributions* card lists each donation, grossed up. The band chart's edges are at the extended limits. Audit notes: *Gift Aid donations*, *Tax bands extended*, and the *Gift Aid tax charge* line.
+**In the year drill-down** (FAT-83; the relief display below is FAT-84): *Total outflows* includes Gift Aid donations ("Spending, Gift Aid donations and adviser fees" from FAT-100), also listed under *Outflows by category*. The tax card notes the extended basic rate band, why, and adjusted net income, and shows any *Gift Aid tax charge* in *Total income tax*. The *Tax relief on contributions* card lists each donation, grossed up. The band chart's edges are at the extended limits. Audit notes: *Gift Aid donations*, *Tax bands extended*, and the *Gift Aid tax charge* line.
 
 ### Relief display (FAT-84)
 
@@ -360,3 +360,22 @@ text. It rounds for display only; calculations never round.
 (the tests' in-memory repository and a fake sign-in, so no Supabase) at
 http://localhost:5010/cash-flow. http://localhost:5010/kit shows every
 component. It is never built or deployed.
+
+## Spending (FAT-100)
+
+Boards Spending, FactSpending and AddSpending. **Spending** (Facts) has Cards, Table and Visual views (view key
+`facts.spending`) and three tiles, in today's money for the open scenario: *Spending now*, *Essential* with its share,
+and *In retirement, from {year}* (when both clients have retired). "A year" is a typical year: monthly × 12, a
+repeating purchase spread over its years, a yearly gift; one-offs are left out of the totals. Cards are grouped
+Essential then Discretionary. The Visual draws every year's spending (one-offs included) and *By category, this year*.
+A record opens in the panel: *What*, *When*, *Changes over time*, *Inflation and deaths* and, for a gift, *Who gets it
+and inheritance tax*; under it *Different in a scenario*, with a pill per scenario.
+
+**Add spending** (`…/spending/new`): *What it is* (16 quick starts in four groups, and links to Liabilities and
+stress tests), *Details* (what and when), *Over time and scenarios* (steps, inflation and deaths, and differences held
+until the save), *Check and save*. The preview shows the item's years in today's money, the household's spending in
+the first year with it, the total over the plan and where it will show.
+
+Left out, with reasons: the board's *How it's entered: Itemised / One total* switch (one total is an item), *Archive*
+(delete only, as the other facts), and the Visual's debt and premium categories (with mortgages, loans and
+protection). Import is greyed out (Phase 12). Added beyond the board: *Whose age* for a joint item.

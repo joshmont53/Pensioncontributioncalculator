@@ -6,7 +6,7 @@ import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvid
 import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { signedIn } from '../../tests/cashflow/renderCashFlow';
 import {
-  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeDcPension, makeCashAccount, makeProperty, makeInvestment, makeScenarioEvent, makeContribution, makeStudentLoan, OWNER,
+  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeDcPension, makeCashAccount, makeProperty, makeInvestment, makeScenarioEvent, makeContribution, makeStudentLoan, makeOutgoing, OWNER,
 } from '../../tests/cashflow/fakeRepository';
 import '../../src/styles/index.css';
 import { KitGallery } from './KitGallery';
@@ -128,6 +128,18 @@ const data = {
   studentLoans: [
     makeStudentLoan(model, { personId: ann.id, plan: 'plan_2', balance: 38_000, balanceAsAt: '2026-04-05', firstRepaymentTaxYear: 2016 }),
     makeStudentLoan(model, { personId: bob.id, plan: 'postgraduate', balance: 12_000, balanceAsAt: '2026-04-05', firstRepaymentTaxYear: 2020 }),
+  ],
+  // FAT-100: the Spending board's household spending
+  outgoings: [
+    makeOutgoing(model, { description: 'Household bills', category: 'housing', amount: 6_000 }),
+    makeOutgoing(model, { description: 'Food and groceries', amount: 9_600, survivorShare: 0.7 }),
+    makeOutgoing(model, { description: 'Cars and transport', amount: 6_000, steps: [{ fromKind: 'retirement', fromTaxYear: null, fromAge: null, personId: null, amount: 3_000 }] }),
+    makeOutgoing(model, { description: 'Replace the car', kind: 'repeating', category: 'asset_purchases', amount: 25_000, everyYears: 6, endKind: 'age', endAge: 75, endAgePersonId: ann.id }),
+    makeOutgoing(model, { description: 'Financial advice fees', category: 'professional_fees', amount: 2_000, escalationType: 'rpi' }),
+    makeOutgoing(model, { description: 'Holidays', isEssential: false, amount: 8_000, steps: [{ fromKind: 'retirement', fromTaxYear: null, fromAge: null, personId: null, amount: 9_000 }, { fromKind: 'age', fromTaxYear: null, fromAge: 75, personId: bob.id, amount: 4_000 }] }),
+    makeOutgoing(model, { description: 'Eating out', isEssential: false, amount: 300, frequency: 'monthly' }),
+    makeOutgoing(model, { description: 'Kitchen and bathroom', kind: 'one_off', category: 'housing', isEssential: false, amount: 20_000, frequency: 'once', startKind: 'tax_year', startTaxYear: 2029 }),
+    makeOutgoing(model, { description: 'Help Amy buy a home', kind: 'gift', category: 'gifts_support', isEssential: false, amount: 50_000, frequency: 'once', startKind: 'tax_year', startTaxYear: 2032, escalationType: 'none', gift: { recipientPersonId: null, recipientName: 'Amy Smith', treatment: 'pet' } }),
   ],
   // a joint easy access account at 4.5%, Ann's cash ISA on the cash interest setting
   cashAccounts: [

@@ -17,6 +17,7 @@ import {
   ContributionSaveSchema, ContributionSchema, type Contribution, type ContributionSave,
   SubscriptionLotSaveSchema, SubscriptionLotSchema, type SubscriptionLot, type SubscriptionLotSave,
   StudentLoanSaveSchema, StudentLoanSchema, type StudentLoan, type StudentLoanSave,
+  OutgoingRowSchema, OutgoingShareSchema, GiftDetailsSchema, OutgoingStepRowSchema, OutgoingSaveSchema, outgoingFromRows, type Outgoing, type OutgoingSave,
   AssetOwnershipSchema, AssetSchema, DcPensionDetailsSchema, DcPensionSaveSchema, dcPensionFromRows, type DcPension, type DcPensionSave,
   CashAccountSaveSchema, CashDetailsSchema, cashAccountFromRows, type CashAccount, type CashAccountSave,
   PropertyDetailsSchema, PropertyResidencePeriodRowSchema, PropertySaveSchema, propertyFromRows, type Property, type PropertySave,
@@ -178,6 +179,24 @@ function toInvestment(row: Record<string, unknown>): Investment {
   const ownerRows = list(owners);
   if (!d || ownerRows.length === 0) throw new RepositoryError('validation', 'An investment record is incomplete.');
   return investmentFromRows(AssetSchema.parse(camelize(asset)), ownerRows.map((o) => AssetOwnershipSchema.parse(camelize(o))), InvestmentDetailsSchema.parse(camelize(d)));
+}
+
+/**
+ * An item of spending with who pays it, its gift details and its steps (FAT-100). Each part has two foreign keys to
+ * outgoings, (outgoing_id) and (outgoing_id, case_id), so the embed names one.
+ */
+export const OUTGOING_SELECT =
+  '*, outgoing_shares!outgoing_shares_outgoing_id_fkey(*), gift_details!gift_details_outgoing_id_fkey(*), outgoing_steps!outgoing_steps_outgoing_id_fkey(*)';
+
+/** An outgoings row with its embedded parts, as the combined record. */
+function toOutgoing(row: Record<string, unknown>): Outgoing {
+  const { outgoing_shares: shares, gift_details: gift, outgoing_steps: steps, ...outgoing } = row;
+  const list = (v: unknown) => (Array.isArray(v) ? v : v ? [v] : []) as object[];
+  const [g] = list(gift);
+  return outgoingFromRows(
+    OutgoingRowSchema.parse(camelize(outgoing)), list(shares).map((r) => OutgoingShareSchema.parse(camelize(r))),
+    g ? GiftDetailsSchema.parse(camelize(g)) : null, list(steps).map((r) => OutgoingStepRowSchema.parse(camelize(r))),
+  );
 }
 
 const BOND_SELECT =
@@ -642,6 +661,45 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       delete: (id: string) =>
         run(async () => {
           const { data, error } = await db.from('student_loans').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /** Spending (FAT-100): items of spending, each with who pays it, a gift's details and its step changes. */
+    outgoings: {
+      /** Every case's spending, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<Outgoing[]> =>
+        run(async () => {
+          const { data, error } = await db.from('outgoings').select(OUTGOING_SELECT).order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toOutgoing(r as Record<string, unknown>));
+        }),
+      listByCase: (caseId: string): Promise<Outgoing[]> =>
+        run(async () => {
+          const { data, error } = await db.from('outgoings').select(OUTGOING_SELECT).eq('case_id', caseId).order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toOutgoing(r as Record<string, unknown>));
+        }),
+      /** Creates (id null) or replaces an item, who pays it, its gift details and its steps (every field is saved), in one transaction. */
+      save: (id: string | null, input: OutgoingSave): Promise<Outgoing> =>
+        run(async () => {
+          const { personId, gift, steps, ...item } = validate(OutgoingSaveSchema, input);
+          const saved = one(OutgoingRowSchema, await db.rpc('save_outgoing', {
+            p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
+            p_outgoing: snakeize(item) as never,
+            p_person_id: personId as string,
+            p_gift: (gift ? snakeize(gift) : null) as never,
+            p_steps: steps.map((st) => snakeize(st)) as never,
+          }));
+          const { data, error } = await db.from('outgoings').select(OUTGOING_SELECT).eq('id', saved.id).single();
+          if (error) throw fromDatabaseError(error);
+          return toOutgoing(data as Record<string, unknown>);
+        }),
+      /** Deletes the item; its parts and its scenario changes go with it. */
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('outgoings').delete().eq('id', id).select('id');
           if (error) throw fromDatabaseError(error);
           if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
         }),

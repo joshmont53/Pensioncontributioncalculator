@@ -180,7 +180,7 @@ function ShortfallOrSurplus({ ctx }: { ctx: DrillContext }) {
 
 function Outflows({ year, money }: { year: ProjectionYear; money: (v: number) => string }) {
   const h = year.household;
-  if (h.outgoings <= 0) return <p className="text-[13px]" style={{ color: TX.hint }}>No outflow records for this year. Spending arrives in Phase 4.</p>;
+  if (h.outgoings <= 0) return <p className="text-[13px]" style={{ color: TX.hint }}>No outflow records for this year.</p>;
   const cats = outflowCategories(h);
   const most = Math.max(...cats.map((c) => c.amount));
   return (
@@ -191,7 +191,7 @@ function Outflows({ year, money }: { year: ProjectionYear; money: (v: number) =>
           <span className="text-right tabular-nums">{money(c.amount)}</span>
         </div>
       ))}
-      <Hint className="pt-2">Other spending arrives in Phase 4.</Hint>
+      <Hint className="pt-2">Debt repayments and insurance premiums join here with mortgages, loans and protection.</Hint>
     </>
   );
 }

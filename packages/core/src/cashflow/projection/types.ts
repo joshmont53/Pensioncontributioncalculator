@@ -449,6 +449,8 @@ export interface Projection {
   years: ProjectionYear[];
   /** About the whole projection: data left out, settings that couldn't be used. */
   warnings: string[];
+  /** When there's spending (FAT-100): the tax year each client retires, as spending "at retirement" reads it. */
+  retirementYears?: Record<string, number>;
 }
 
 /** A new VCT, EIS or SEIS subscription in a year (FAT-98). */

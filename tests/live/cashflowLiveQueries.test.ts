@@ -116,6 +116,15 @@ const calls = (r: CashFlowRepository): Calls => ({
     save: () => r.contributions.save(null, { caseId: ID, clientId: ID, personId: ID2, assetId: ID, method: 'relief_at_source', employeeBasis: 'amount', employeeValue: 1 }),
     delete: () => r.contributions.delete(ID),
   },
+  outgoings: {
+    listAll: () => r.outgoings.listAll(),
+    listByCase: () => r.outgoings.listByCase(ID),
+    save: () => r.outgoings.save(null, {
+      caseId: ID, clientId: ID, kind: 'regular', description: 'Live check', category: 'living_costs', isEssential: true, amount: 1, frequency: 'annual',
+      startKind: 'now', endKind: 'never', escalationType: 'cpi',
+    }),
+    delete: () => r.outgoings.delete(ID),
+  },
   studentLoans: {
     listAll: () => r.studentLoans.listAll(),
     listByCase: () => r.studentLoans.listByCase(ID),
@@ -204,6 +213,17 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
 
   // extra calls for request shapes a method sends besides the one above
   const extra = [
+    ['outgoings.save (a gift with steps, one person\'s, FAT-100)', () => repo.outgoings.save(ID, {
+      caseId: ID, clientId: ID, kind: 'gift', description: 'Live check', category: 'gifts_support', isEssential: false, amount: 1, frequency: 'annual',
+      personId: ID2, startKind: 'now', endKind: 'first_death', escalationType: 'none', gift: { recipientPersonId: null, recipientName: 'Live check', treatment: 'pet' },
+    })],
+    ['outgoings.save (a regular item with steps, FAT-100)', () => repo.outgoings.save(ID, {
+      caseId: ID, clientId: ID, kind: 'regular', description: 'Live check', category: 'living_costs', isEssential: true, amount: 1, frequency: 'monthly',
+      startKind: 'now', endKind: 'never', escalationType: 'cpi', steps: [{ fromKind: 'retirement', amount: 1 }],
+    })],
+    ['scenarioEvents.save (a spending change, FAT-100)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'spending_change', outgoingId: ID2, triggerKind: 'tax_year', triggerValue: 2030, params: { change: 'amount', amount: 1 },
+    })],
     ['scenarioEvents.save (a DC withdrawal plan, FAT-68)', () => repo.scenarioEvents.save(null, {
       caseId: ID, scenarioId: ID, eventType: 'dc_ufpls', personId: ID2, dcPensionId: ID2, triggerValue: 60,
       params: { annualAmount: 10_000, endAge: null, increase: 'none', increaseRate: null },

@@ -13,7 +13,7 @@ import {
   CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioUpdateSchema,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientOpen, type ViewMode, type ViewPreference, ViewKeySchema, ViewModeSchema, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
-  type Relationship, type RelationshipCreate, type RelationshipUpdate, type Scenario, type Outgoing, type OutgoingSave, OutgoingSaveSchema, outgoingFromRows,
+  type Relationship, type RelationshipCreate, type RelationshipUpdate, type Scenario, type Outgoing, type OutgoingSave, OutgoingSaveSchema,
   type ScenarioCreate, type ScenarioDuplicate, type ScenarioUpdate,
   IncomeSaveSchema, type IncomeSave, type IncomeWithDetails,
   StatePensionSaveSchema, type StatePension, type StatePensionSave,
@@ -268,6 +268,7 @@ export interface FakeData {
   contributions?: Contribution[];
   subscriptionLots?: SubscriptionLot[];
   studentLoans?: StudentLoan[];
+  outgoings?: Outgoing[];
   dcPensions?: DcPension[];
   cashAccounts?: CashAccount[];
   properties?: Property[];
@@ -318,6 +319,8 @@ export function makeOutgoing(c: { id: string; clientId: string }, over: Partial<
   };
 }
 
+const copyOutgoing = (o: Outgoing): Outgoing => ({ ...o, steps: o.steps.map((st) => ({ ...st })), gift: o.gift && { ...o.gift } });
+
 export function fakeRepository(initial: FakeData = {}) {
   const db = {
     clients: [...(initial.clients ?? [])],
@@ -334,6 +337,7 @@ export function fakeRepository(initial: FakeData = {}) {
     contributions: [...(initial.contributions ?? [])],
     subscriptionLots: [...(initial.subscriptionLots ?? [])],
     studentLoans: [...(initial.studentLoans ?? [])],
+    outgoings: [...(initial.outgoings ?? [])],
     dcPensions: [...(initial.dcPensions ?? [])],
     cashAccounts: [...(initial.cashAccounts ?? [])],
     properties: [...(initial.properties ?? [])],
@@ -531,6 +535,12 @@ export function fakeRepository(initial: FakeData = {}) {
           db.bonds.push(copy);
           newBond.set(a.id, copy.id);
         }
+        const newOutgoing = new Map<string, string>();
+        for (const o of db.outgoings.filter((x) => x.caseId === src.id)) {
+          const copy = makeOutgoing(c, { ...o, id: newId(), caseId: c.id, steps: o.steps.map((st) => ({ ...st })), gift: o.gift && { ...o.gift } });
+          db.outgoings.push(copy);
+          newOutgoing.set(o.id, copy.id);
+        }
         // scenario choices, withdrawal plans and sales, pointing at the copied scenarios, pensions and investments
         const to = (pensionId: string | null) => pensionId && newPension.get(pensionId)!;
         for (const e of db.scenarioEvents.filter((x) => x.caseId === src.id && newScenario.has(x.scenarioId))) {
@@ -539,6 +549,7 @@ export function fakeRepository(initial: FakeData = {}) {
             investmentId: e.investmentId && newInvestment.get(e.investmentId)!,
             propertyId: e.propertyId && newProperty.get(e.propertyId)!,
             bondId: e.bondId && newBond.get(e.bondId)!,
+            outgoingId: e.outgoingId && newOutgoing.get(e.outgoingId)!,
             caseId: c.id, scenarioId: newScenario.get(e.scenarioId)!,
           }));
         }
@@ -784,6 +795,26 @@ export function fakeRepository(initial: FakeData = {}) {
         const i = db.studentLoans.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.studentLoans.splice(i, 1);
+      }),
+    },
+    outgoings: {
+      listAll: vi.fn(async () => db.outgoings.map(copyOutgoing)),
+      listByCase: vi.fn(async (caseId: string) => db.outgoings.filter((x) => x.caseId === caseId).map(copyOutgoing)),
+      /** Like the real one: every field is replaced, with who pays it, the gift details and the steps. */
+      save: vi.fn(async (id: string | null, input: OutgoingSave) => {
+        const v = check(OutgoingSaveSchema, input);
+        const values = { ...v, steps: v.steps.map((st) => ({ ...st })), gift: v.gift && { ...v.gift } };
+        if (id) return copyOutgoing(patch(db.outgoings, id, values));
+        const row = makeOutgoing({ id: v.caseId, clientId: v.clientId }, values);
+        db.outgoings.push(row);
+        return copyOutgoing(row);
+      }),
+      /** Its scenario changes go with it (on delete cascade). */
+      delete: vi.fn(async (id: string) => {
+        const i = db.outgoings.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.outgoings.splice(i, 1);
+        db.scenarioEvents = db.scenarioEvents.filter((x) => x.outgoingId !== id);
       }),
     },
     cashAccounts: {

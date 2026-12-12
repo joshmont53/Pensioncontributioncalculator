@@ -19,7 +19,7 @@ type Tab = 'summary' | 'income' | 'outflow' | 'assets' | 'iht' | 'rates';
 const TABS: { id: Tab; label: string; later?: string }[] = [
   { id: 'summary', label: 'Summary' },
   { id: 'income', label: 'Income detail' },
-  { id: 'outflow', label: 'Outflow detail', later: 'Spending, debts and commitments arrive in Phase 4.' },
+  { id: 'outflow', label: 'Outflow detail', later: 'Spending item by item, debts and commitments arrive later in Phase 4.' },
   { id: 'assets', label: 'Assets & liabilities' },
   { id: 'iht', label: 'Inheritance', later: 'Estates and inheritance tax arrive in Phase 8.' },
   { id: 'rates', label: 'Rates & bands', later: 'The rates and bands used this year, and where each one came from, arrive later. Until then they’re on the Assumptions page.' },

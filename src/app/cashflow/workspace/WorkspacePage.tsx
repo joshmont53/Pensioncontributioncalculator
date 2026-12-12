@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   CaseSchema, ClientSchema, deathTaxYear, resolveYearConfig, scenarioFacts, taxYearLabel,
-  type AssumptionOverride, type Case, type OverrideLevel, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan,
+  type AssumptionOverride, type Case, type OverrideLevel, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan, type Outgoing,
 } from '@calc/core/cashflow';
 import { Badge, cardClass, ErrorState, LoadingState, Notice, SegmentedControl } from '../../kit';
 import { casePath } from '../cases';
@@ -28,6 +28,8 @@ import { ContributionsPanel } from './ContributionsPanel';
 import { AddAssetPage } from './AddAssetPage';
 import { AssetsPanel } from './AssetsPanel';
 import { LiabilitiesPanel } from './LiabilitiesPanel';
+import { AddSpendingPage } from './AddSpendingPage';
+import { SpendingPanel } from './SpendingPanel';
 import { TransfersPanel, milestoneText } from './TransfersPanel';
 import { scenarioTransfers } from '../transferPage';
 import { PeoplePanel } from './PeoplePanel';
@@ -35,7 +37,7 @@ import { ScenarioKpis, WarningsTray, YearPanel } from './ScenarioOverview';
 import { laterSection, openingScenario, sectionForPanel, sectionPath, type SectionKey } from './sections';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 
-export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'add-asset' | 'transfers' | 'liabilities' | 'section';
+export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'add-asset' | 'transfers' | 'liabilities' | 'spending' | 'add-spending' | 'section';
 
 interface WorkspaceData {
   /** The address the data was loaded for (see `loadKey`). */
@@ -63,10 +65,11 @@ interface WorkspaceData {
   bonds: Bond[];
   contributions: Contribution[];
   studentLoans: StudentLoan[];
+  outgoings: Outgoing[];
   events: ScenarioEvent[];
 }
 
-const EMPTY: WorkspaceData = { key: '', client: null, people: [], relationships: [], cases: [], caseRecord: null, scenarios: [], profiles: [], overrides: [], incomes: [], statePensions: [], dbPensions: [], annuities: [], dcPensions: [], cashAccounts: [], properties: [], investments: [], subscriptionLots: [], bonds: [], contributions: [], studentLoans: [], events: [] };
+const EMPTY: WorkspaceData = { key: '', client: null, people: [], relationships: [], cases: [], caseRecord: null, scenarios: [], profiles: [], overrides: [], incomes: [], statePensions: [], dbPensions: [], annuities: [], dcPensions: [], cashAccounts: [], properties: [], investments: [], subscriptionLots: [], bonds: [], contributions: [], studentLoans: [], outgoings: [], events: [] };
 
 /**
  * The client workspace (FAT-153), which replaced the separate client, case and scenario pages.
@@ -144,7 +147,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     ]);
     if (!client) return EMPTY;
     if (!caseRecord) return { ...EMPTY, client, people, relationships, cases };
-    const [scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, events] = await Promise.all([
+    const [scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, outgoings, events] = await Promise.all([
       repo.scenarios.listByCase(caseRecord.id, { includeArchived: true }),
       repo.profiles.listByCase(caseRecord.id),
       repo.overrides.listForCase(caseRecord.id),
@@ -160,9 +163,10 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       repo.bonds.listByCase(caseRecord.id),
       repo.contributions.listByCase(caseRecord.id),
       repo.studentLoans.listByCase(caseRecord.id),
+      repo.outgoings.listByCase(caseRecord.id),
       repo.scenarioEvents.listByCase(caseRecord.id),
     ]);
-    return { key: '', client, people, relationships, cases, caseRecord, scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, events };
+    return { key: '', client, people, relationships, cases, caseRecord, scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, outgoings, events };
   }
 
   const fresh = state.status === 'ready' && state.data.key === loadKey;
@@ -179,7 +183,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const projected = useMemo(() => {
     if (!c || !scenario) return null;
     try {
-      const p = scenarioProjection({ caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, statePensions: data.statePensions, dbPensions: data.dbPensions, annuities: data.annuities, dcPensions: data.dcPensions, cashAccounts: data.cashAccounts, properties: data.properties, investments: data.investments, subscriptionLots: data.subscriptionLots, bonds: data.bonds, contributions: data.contributions, studentLoans: data.studentLoans, events: data.events, overrides: data.overrides });
+      const p = scenarioProjection({ caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, statePensions: data.statePensions, dbPensions: data.dbPensions, annuities: data.annuities, dcPensions: data.dcPensions, cashAccounts: data.cashAccounts, properties: data.properties, investments: data.investments, subscriptionLots: data.subscriptionLots, bonds: data.bonds, contributions: data.contributions, studentLoans: data.studentLoans, outgoings: data.outgoings, events: data.events, overrides: data.overrides });
       return { projection: p, rows: { nominal: chartRows(p, active, 'nominal'), real: chartRows(p, active, 'real') }, error: null };
     } catch (e) {
       return { projection: null, rows: null, error: e instanceof Error ? e.message : String(e) };
@@ -218,7 +222,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const sectionHref = (key: SectionKey): string | null =>
     c && scenario ? withChartState(sectionPath(c.id, scenario.id, key)) : key === 'people' ? clientPeoplePath(client.id) : null;
   const currentSection: SectionKey | null =
-    view === 'timeline' || view === 'year' ? 'cashflow' : view === 'assumptions' ? null : view === 'section' ? laterSection(sectionParam)?.key ?? null : view === 'add-asset' ? 'assets' : view;
+    view === 'timeline' || view === 'year' ? 'cashflow' : view === 'assumptions' ? null : view === 'section' ? laterSection(sectionParam)?.key ?? null : view === 'add-asset' ? 'assets' : view === 'add-spending' ? 'spending' : view;
   // a scenario in the sidebar always opens its chart; Settings is its own link
   const scenarioHref = (s: Scenario) => (c ? scenarioPath(c.id, s.id) + keepMoney : '');
 
@@ -235,6 +239,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       assetCount={data.cashAccounts.length + data.properties.length + data.investments.length + data.bonds.length}
       contributionCount={data.contributions.length}
       liabilityCount={data.studentLoans.length}
+      spendingCount={data.outgoings.length}
       transferCount={scenario ? scenarioTransfers(data.events, scenario.id).length : 0}
       current={currentSection}
       sectionHref={sectionHref}
@@ -346,6 +351,27 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       );
     }
     if (view === 'liabilities') return liabilitiesPanel;
+    if (view === 'spending') {
+      return (
+        <SpendingPanel
+          key={search.get('item') ?? ''} caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} people={data.people} outgoings={data.outgoings}
+          scenario={scenario} scenarios={data.scenarios} events={data.events} projection={projected?.projection ?? null}
+          addPath={`${sectionPath(c.id, scenario.id, 'spending')}/new`} initialOpen={search.get('item')}
+          notice={(location.state as { notice?: string } | null)?.notice ?? null} reload={state.reload}
+        />
+      );
+    }
+    if (view === 'add-spending') {
+      return (
+        <AddSpendingPage
+          key={`${c.id}:${scenario.id}`} caseId={c.id} clientId={client.id} clientName={client.name} caseName={c.name} caseStartTaxYear={c.startTaxYear}
+          people={data.people} outgoings={data.outgoings} scenario={scenario} scenarios={data.scenarios} events={data.events} projection={projected?.projection ?? null}
+          spendingPath={withChartState(sectionPath(c.id, scenario.id, 'spending'))} sectionPath={(key) => withChartState(sectionPath(c.id, scenario.id, key))}
+          onSaved={(id, notice) => navigate(withChartState(sectionPath(c.id, scenario.id, 'spending'), { item: id }), { state: notice ? { notice } : null })}
+          reload={state.reload}
+        />
+      );
+    }
     if (view === 'transfers') {
       const years = projected?.projection?.years ?? [];
       const first = years[0]?.year ?? c.startTaxYear;

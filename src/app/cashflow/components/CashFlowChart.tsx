@@ -158,7 +158,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
         {anySales && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: SALES_COLOR }} />{anyCgt ? `${salesLabel} after CGT (capital)` : `${salesLabel} (capital)`}</li>}
         {anyInflows && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: INFLOW_COLOR }} />{INFLOW_LABEL} (not income)</li>}
         <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: TAX_COLOR }} />{taxLabel}</li>
-        <li className="text-ink-muted">Spending (outgoings) is added in Phase 4</li>
+        <li className="text-ink-muted">Spending against income arrives with the Outflow tab (Phase 4)</li>
       </ul>
 
       <div ref={frameRef} aria-hidden className="h-[320px]">

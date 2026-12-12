@@ -1069,6 +1069,59 @@ export type Database = {
           },
         ]
       }
+      gift_details: {
+        Row: {
+          case_id: string
+          client_id: string
+          outgoing_id: string
+          owner_id: string
+          recipient_name: string | null
+          recipient_person_id: string | null
+          treatment: string
+        }
+        ComputedFields: never
+        Insert: {
+          case_id: string
+          client_id: string
+          outgoing_id: string
+          owner_id?: string
+          recipient_name?: string | null
+          recipient_person_id?: string | null
+          treatment: string
+        }
+        Update: {
+          case_id?: string
+          client_id?: string
+          outgoing_id?: string
+          owner_id?: string
+          recipient_name?: string | null
+          recipient_person_id?: string | null
+          treatment?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gift_details_outgoing_id_case_id_fkey"
+            columns: ["outgoing_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "outgoings"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "gift_details_outgoing_id_fkey"
+            columns: ["outgoing_id"]
+            isOneToOne: true
+            referencedRelation: "outgoings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gift_details_recipient_person_id_client_id_fkey"
+            columns: ["recipient_person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
       incomes: {
         Row: {
           amount: number
@@ -1208,6 +1261,232 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "assets"
             referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
+      outgoing_shares: {
+        Row: {
+          case_id: string
+          client_id: string
+          outgoing_id: string
+          owner_id: string
+          person_id: string
+          share: number
+        }
+        ComputedFields: never
+        Insert: {
+          case_id: string
+          client_id: string
+          outgoing_id: string
+          owner_id?: string
+          person_id: string
+          share: number
+        }
+        Update: {
+          case_id?: string
+          client_id?: string
+          outgoing_id?: string
+          owner_id?: string
+          person_id?: string
+          share?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "outgoing_shares_outgoing_id_case_id_fkey"
+            columns: ["outgoing_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "outgoings"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "outgoing_shares_outgoing_id_fkey"
+            columns: ["outgoing_id"]
+            isOneToOne: false
+            referencedRelation: "outgoings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "outgoing_shares_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
+      outgoing_steps: {
+        Row: {
+          amount: number
+          case_id: string
+          client_id: string
+          from_age: number | null
+          from_kind: string
+          from_tax_year: number | null
+          id: string
+          outgoing_id: string
+          owner_id: string
+          person_id: string | null
+          sort_order: number
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          case_id: string
+          client_id: string
+          from_age?: number | null
+          from_kind: string
+          from_tax_year?: number | null
+          id?: string
+          outgoing_id: string
+          owner_id?: string
+          person_id?: string | null
+          sort_order?: number
+        }
+        Update: {
+          amount?: number
+          case_id?: string
+          client_id?: string
+          from_age?: number | null
+          from_kind?: string
+          from_tax_year?: number | null
+          id?: string
+          outgoing_id?: string
+          owner_id?: string
+          person_id?: string | null
+          sort_order?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "outgoing_steps_outgoing_id_case_id_fkey"
+            columns: ["outgoing_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "outgoings"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "outgoing_steps_outgoing_id_fkey"
+            columns: ["outgoing_id"]
+            isOneToOne: false
+            referencedRelation: "outgoings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "outgoing_steps_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
+      outgoings: {
+        Row: {
+          amount: number
+          case_id: string
+          category: string
+          client_id: string
+          created_at: string
+          description: string
+          end_age: number | null
+          end_age_person_id: string | null
+          end_kind: string
+          end_tax_year: number | null
+          escalation_rate: number | null
+          escalation_type: string
+          every_years: number | null
+          frequency: string
+          id: string
+          is_essential: boolean
+          kind: string
+          owner_id: string
+          start_age: number | null
+          start_age_person_id: string | null
+          start_kind: string
+          start_tax_year: number | null
+          survivor_share: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          case_id: string
+          category: string
+          client_id: string
+          created_at?: string
+          description: string
+          end_age?: number | null
+          end_age_person_id?: string | null
+          end_kind?: string
+          end_tax_year?: number | null
+          escalation_rate?: number | null
+          escalation_type?: string
+          every_years?: number | null
+          frequency: string
+          id?: string
+          is_essential?: boolean
+          kind: string
+          owner_id?: string
+          start_age?: number | null
+          start_age_person_id?: string | null
+          start_kind?: string
+          start_tax_year?: number | null
+          survivor_share?: number | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          case_id?: string
+          category?: string
+          client_id?: string
+          created_at?: string
+          description?: string
+          end_age?: number | null
+          end_age_person_id?: string | null
+          end_kind?: string
+          end_tax_year?: number | null
+          escalation_rate?: number | null
+          escalation_type?: string
+          every_years?: number | null
+          frequency?: string
+          id?: string
+          is_essential?: boolean
+          kind?: string
+          owner_id?: string
+          start_age?: number | null
+          start_age_person_id?: string | null
+          start_kind?: string
+          start_tax_year?: number | null
+          survivor_share?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "outgoings_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "outgoings_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "outgoings_end_age_person_id_client_id_fkey"
+            columns: ["end_age_person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "outgoings_start_age_person_id_client_id_fkey"
+            columns: ["start_age_person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
           },
         ]
       }
@@ -1549,6 +1828,7 @@ export type Database = {
           event_type: string
           id: string
           investment_id: string | null
+          outgoing_id: string | null
           owner_id: string
           params: NonNullable<Json>
           person_id: string | null
@@ -1572,6 +1852,7 @@ export type Database = {
           event_type: string
           id?: string
           investment_id?: string | null
+          outgoing_id?: string | null
           owner_id?: string
           params?: NonNullable<Json>
           person_id?: string | null
@@ -1594,6 +1875,7 @@ export type Database = {
           event_type?: string
           id?: string
           investment_id?: string | null
+          outgoing_id?: string | null
           owner_id?: string
           params?: NonNullable<Json>
           person_id?: string | null
@@ -1648,6 +1930,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "investment_details"
             referencedColumns: ["asset_id", "case_id"]
+          },
+          {
+            foreignKeyName: "scenario_events_outgoing_fkey"
+            columns: ["outgoing_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "outgoings"
+            referencedColumns: ["id", "case_id"]
           },
           {
             foreignKeyName: "scenario_events_person_id_fkey"
@@ -2277,6 +2566,47 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "assets"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_outgoing: {
+        Args: {
+          p_gift: Json
+          p_id: string
+          p_outgoing: Json
+          p_person_id: string
+          p_steps: Json
+        }
+        Returns: {
+          amount: number
+          case_id: string
+          category: string
+          client_id: string
+          created_at: string
+          description: string
+          end_age: number | null
+          end_age_person_id: string | null
+          end_kind: string
+          end_tax_year: number | null
+          escalation_rate: number | null
+          escalation_type: string
+          every_years: number | null
+          frequency: string
+          id: string
+          is_essential: boolean
+          kind: string
+          owner_id: string
+          start_age: number | null
+          start_age_person_id: string | null
+          start_kind: string
+          start_tax_year: number | null
+          survivor_share: number | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "outgoings"
           isOneToOne: true
           isSetofReturn: false
         }

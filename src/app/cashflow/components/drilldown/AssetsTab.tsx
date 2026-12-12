@@ -44,7 +44,7 @@ export function AssetsTab({ ctx }: { ctx: DrillContext }) {
       <Tiles>
         <Tile label="Net worth, end of year" value={money(b.netEnd)} note={Math.abs(change) < 0.5 ? 'No change on the year' : `${change > 0 ? 'Up' : 'Down'} ${money(Math.abs(change))} on the year`} />
         <Tile label="Without the home" value={money(b.netEnd - home)} note={home > 0 ? `Leaving out the main home, ${money(home)}` : 'No main home recorded'} />
-        <Tile label="Years of spending in savings" value={spending > 0 ? (liquidAssets(year) / spending).toFixed(1) : '—'} note={spending > 0 ? `Liquid assets, at this year’s ${money(spending)}` : 'Needs spending, which arrives in Phase 4'} />
+        <Tile label="Years of spending in savings" value={spending > 0 ? (liquidAssets(year) / spending).toFixed(1) : '—'} note={spending > 0 ? `Liquid assets, at this year’s ${money(spending)}` : 'No spending this year'} />
         <Tile label="Owed" value={money(b.owedEnd)} valueColor={b.owedEnd > 0 ? undefined : GOOD} note={loans.length ? `${loans.length} student loan${loans.length === 1 ? '' : 's'}` : 'No debts recorded'} />
       </Tiles>
 

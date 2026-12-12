@@ -3,7 +3,7 @@
 // lines, tax from each person's tax detail. No components here, so Vite can
 // hot-reload the screens.
 
-import { statePensionScheme, type Annuity, type DividendTaxResult, type PropertyTaxResult, type SavingsTaxResult, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear, type AssetYear } from '@calc/core/cashflow';
+import { OUTGOING_CATEGORY_LABELS, statePensionScheme, type Annuity, type DividendTaxResult, type PropertyTaxResult, type SavingsTaxResult, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear, type AssetYear } from '@calc/core/cashflow';
 import { formatPounds, formatRate } from '../format';
 import { INCOME_TYPE_LABELS, TAX_TREATMENT, type IncomeKind } from './labels';
 
@@ -346,18 +346,30 @@ function gainNote(r: CapitalSourceRow, money: (v: number) => string): string {
  * `inflows` is gifts, inheritances and protection payouts received (FAT-99): not income, but paid into the reserves.
  */
 /** The year's outgoings by category: Gift Aid donations (FAT-83) and adviser fees paid from cash (FAT-173). */
-export function outflowCategories(h: Pick<ProjectionYear['household'], 'outgoings' | 'adviserFeesFromCash'>): { label: string; amount: number }[] {
+export function outflowCategories(h: Pick<ProjectionYear['household'], 'outgoings' | 'adviserFeesFromCash' | 'spending' | 'spendingItems'>): { label: string; amount: number }[] {
   const fees = h.adviserFeesFromCash ?? 0;
+  const spending = h.spending ?? 0;
+  // spending by its category (FAT-100), largest first
+  const byCategory = new Map<string, number>();
+  for (const item of h.spendingItems ?? []) {
+    const label = OUTGOING_CATEGORY_LABELS[item.category];
+    byCategory.set(label, (byCategory.get(label) ?? 0) + item.amount);
+  }
   return [
-    { label: 'Gift Aid donations', amount: h.outgoings - fees },
+    ...[...byCategory].map(([label, amount]) => ({ label, amount })).sort((a, b) => b.amount - a.amount),
+    { label: 'Gift Aid donations', amount: h.outgoings - fees - spending },
     { label: 'Adviser fees', amount: fees },
   ].filter((c) => c.amount > 0.005); // not-config: under half a penny is nothing
 }
 
-/** The note on Total outflows: "Gift Aid donations and adviser fees; spending from Phase 4". */
-export function outflowNote(h: Pick<ProjectionYear['household'], 'outgoings' | 'adviserFeesFromCash'>): string {
-  const names = outflowCategories(h).map((c, n) => (n === 0 ? c.label : c.label.toLowerCase()));
-  return names.length ? `${names.join(' and ')}; spending from Phase 4` : 'spending from Phase 4';
+/** The note on Total outflows: "Spending, Gift Aid donations and adviser fees". */
+export function outflowNote(h: Pick<ProjectionYear['household'], 'outgoings' | 'adviserFeesFromCash' | 'spending' | 'spendingItems'>): string {
+  const names = [
+    ...((h.spending ?? 0) > 0.005 ? ['Spending'] : []), // not-config: under half a penny is nothing
+    ...outflowCategories(h).filter((c) => c.label === 'Gift Aid donations' || c.label === 'Adviser fees').map((c) => c.label),
+  ].map((l, n) => (n > 0 && l === 'Adviser fees' ? 'adviser fees' : l));
+  if (names.length === 0) return 'None this year';
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; paidIn: number; lisaPaid: number; lisaCharge: number; subscribed: number; inflows: number; saved: number; drawn: number } {
