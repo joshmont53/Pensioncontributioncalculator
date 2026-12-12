@@ -1716,7 +1716,6 @@ export type Database = {
       }
       property_details: {
         Row: {
-          annual_finance_costs: number
           asset_id: string
           capital_improvements: number | null
           case_id: string
@@ -1732,7 +1731,6 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          annual_finance_costs?: number
           asset_id: string
           capital_improvements?: number | null
           case_id: string
@@ -1747,7 +1745,6 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          annual_finance_costs?: number
           asset_id?: string
           capital_improvements?: number | null
           case_id?: string

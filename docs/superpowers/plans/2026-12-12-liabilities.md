@@ -73,3 +73,35 @@ Monthly, summed per tax year (April to March). The balance is taken as the balan
 13. The drill-down's Money out bar keeps the board's two parts: its "Spending" is all money out, debts included;
     *Outflows by category* splits out "Mortgage and loan repayments". The per-type panels are FAT-110.
 14. A borrower who isn't a client (archived, or never a client) is paid for by the clients, with a warning.
+
+## FAT-102: the Section 24 feed and Auto outgoings
+
+Built on 12 December 2026 (migration `20261225000000_drop_annual_finance_costs.sql`).
+
+- **Feed**: each year a let property's finance costs are the interest (`LiabilityYear.interest`) on the mortgages
+  secured on it; the rest of FAT-80's rules are unchanged (Section 24 on a dwelling, an expense on commercial property
+  and land, nothing for a main residence, only in years it's let).
+- **The interim field is gone**: `property_details.annual_finance_costs`, the form field, the summary text and the
+  golden input. The migration put any amount into the property's notes ("Mortgage interest a year was £X before
+  FAT-102 …"), so nothing was dropped silently; dev had none.
+- **Goldens 050, 053, 054 and 055** now take their interest from an interest-only mortgage on the property (balance ×
+  5% gives the same interest); their signed-off expected figures are unchanged and pass. The golden input gains
+  `mortgages`.
+
+Rulings:
+
+15. The interest is split by the owners' shares of the property, not the borrowers' shares of the mortgage: the
+    finance costs belong to the property business, which is split by ownership (as FAT-80 did).
+16. Only mortgages secured on the property count. A personal loan used for the property isn't linked to it, so it
+    gives no relief.
+17. "Auto" outgoings are worked out from the projection (`repaymentOutgoings`), not stored, so editing a liability
+    changes them. Their amount is everything paid that year: monthly payments, overpayments, lump sums, the final
+    payment and any early repayment charge.
+18. The Spending page shows them only as the board's "Debt repayment *" line under *By category, this year*. They
+    aren't in its totals or its cards and table, as on the board ("Mortgage payments … come from their own tabs").
+    The footnote reads "* From the Liabilities tab. Insurance premiums join here with protection." until protection
+    is built.
+19. The Outflow tab's Auto rows (board DrillOutflow) are FAT-105's: that story builds the tab. FAT-102 supplies the
+    rows.
+20. The drill-down's property card gains *Mortgage*, *Equity* and, when let, *Mortgage interest* with its credit rate,
+    as the DrillAssets board's buy-to-let. The rest of that board (rent, gain if sold now) is FAT-110's.

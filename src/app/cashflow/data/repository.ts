@@ -868,7 +868,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
             p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
             p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.value, valueAsAt: v.valueAsAt, growthRate: v.growthRate, notes: v.notes }) as never,
             p_owners: v.owners.map((o) => snakeize(o)) as never,
-            p_details: snakeize({ propertyUse: v.propertyUse, purchasePrice: v.purchasePrice, purchaseDate: v.purchaseDate, purchaseCosts: v.purchaseCosts, capitalImprovements: v.capitalImprovements, jointTenancy: v.jointTenancy, annualFinanceCosts: v.annualFinanceCosts }) as never,
+            p_details: snakeize({ propertyUse: v.propertyUse, purchasePrice: v.purchasePrice, purchaseDate: v.purchaseDate, purchaseCosts: v.purchaseCosts, capitalImprovements: v.capitalImprovements, jointTenancy: v.jointTenancy }) as never,
             p_periods: v.residencePeriods.map((r) => snakeize(r)) as never,
           }));
           const { data, error } = await db.from('assets').select(PROPERTY_SELECT).eq('id', saved.id).single();

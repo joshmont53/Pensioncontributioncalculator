@@ -3,7 +3,7 @@
 
 import {
   LIABILITY_CATEGORY_LABELS, LIABILITY_CHANGE_LABELS, LIABILITY_PAID_FROM_LABELS, REPAYMENT_TYPE_LABELS, eventParams, firstMonthlyPayment,
-  taxYearLabel, type Liability, type LiabilityChangeParams, type Person, type ScenarioEvent,
+  taxYearLabel, type Liability, type LiabilityChangeParams, type Person, type ProjectionYear, type ScenarioEvent,
 } from '@calc/core/cashflow';
 import { formatPounds } from '../format';
 
@@ -81,4 +81,38 @@ export function liabilityChangeLine(c: LiabilityChangeFact): string {
     case 'remortgage': return `Remortgage at ${ratePct(p.rate ?? 0)} from ${taxYearLabel(c.year)}`;
     case 'move_with_home': return `${LIABILITY_CHANGE_LABELS.move_with_home} from ${taxYearLabel(c.year)}`;
   }
+}
+
+/**
+ * A debt's repayments in a year, as a read-only "Auto" outgoing (FAT-102): made from the liability, never entered as
+ * spending, so editing the liability changes it. The Spending page totals them as "Debt repayment"; the Outflow tab
+ * lists them (FAT-105).
+ */
+export interface AutoOutgoing {
+  key: string;
+  liabilityId: string;
+  /** "Mortgage on 12 Elm Road", a loan's name. */
+  description: string;
+  /** Who pays: a client's first name, or "Joint". */
+  who: string;
+  category: 'Debt repayment';
+  type: 'Auto';
+  /** The year's monthly payments, overpayments, lump sums, final payment and any early repayment charge. */
+  amount: number;
+}
+
+/** The year's debt repayments as Auto outgoings, largest first. */
+export function repaymentOutgoings(
+  year: Pick<ProjectionYear, 'year' | 'liabilities'>, people: readonly Named[], properties: readonly { id: string; name: string }[],
+): AutoOutgoing[] {
+  return year.liabilities
+    .filter((l) => l.detail && l.category)
+    .map((l) => ({
+      key: `${year.year}:${l.liabilityId}`, liabilityId: l.liabilityId, type: 'Auto' as const, category: 'Debt repayment' as const,
+      description: liabilityTitle({ category: l.category!, name: l.name ?? 'A debt', securedOnAssetId: l.securedOnAssetId ?? null }, properties),
+      who: (l.payers ?? []).length === 1 ? people.find((p) => p.id === l.payers![0].personId)?.firstName ?? 'Someone no longer in the household' : 'Joint',
+      amount: l.repayments + l.detail!.earlyRepaymentCharge,
+    }))
+    .filter((o) => o.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
 }

@@ -114,7 +114,7 @@ import { liabilityRepayments, liabilityYear, startLiability, type LiabilityInput
 import { LIABILITY_CATEGORY_LABELS } from '../schemas/liabilities.js';
 import type { LiabilityChangeParams } from '../schemas/scenarioEvents.js';
 import { spendingSchedule, type SpendingChangeFacts, type SpendingItemYear } from '../spending/spending.js';
-import type { AssetYear, AuditLine, LiabilityYear, CapitalInflowYear, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
+import type { AssetYear, AuditLine, LiabilityYear, PropertyAssetDetail, CapitalInflowYear, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
 
 export type ProjectPerson = Pick<Person, 'id' | 'firstName' | 'lastName' | 'dateOfBirth' | 'sex' | 'taxResidency' | 'isClient' | 'dateOfDeath' | 'archivedAt'>;
 
@@ -1398,9 +1398,6 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     if (taxYearOf(f.valueAsAt) !== base) {
       warnings.push(`The value of ${f.name} is at ${longDate(f.valueAsAt)}, outside ${taxYearLabel(base)}; it’s used as the value on 6 April ${base}, so update it if it has changed.`);
     }
-    if (f.propertyUse === 'main_residence' && (f.annualFinanceCosts ?? 0) > 0) {
-      warnings.push(`${f.name} is a main residence, so its mortgage interest isn’t a cost of letting and isn’t counted (FAT-80).`);
-    }
     const cost = propertyBaseCost({ purchasePrice: f.purchasePrice ?? null, purchaseCosts: f.purchaseCosts ?? null, capitalImprovements: f.capitalImprovements ?? null });
     if (sale && cost == null) {
       warnings.push(`${f.name} is sold in ${taxYearLabel(sale.year)} but has no purchase price, so its gain isn’t worked out. Add the purchase price to the property.`);
@@ -2631,10 +2628,17 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const rate = propertyGrowthRate(f, year, rates);
       const growth = prop.value * rate;
       const joint = prop.owners.length > 1;
+      // the mortgages secured on it (FAT-102): this year's interest, the finance costs when it's let
+      const mortgages = liabilityYears.filter((l) => l.category === 'mortgage' && l.securedOnAssetId === f.id);
+      const mortgageInterest = mortgages.reduce((t, l) => t + l.interest, 0);
+      const detail: PropertyAssetDetail = {
+        propertyId: f.id, propertyUse: f.propertyUse, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', owners: prop.owners.map((o) => ({ ...o })),
+        ...(mortgages.length ? { mortgageInterest, financeCosts: null } : {}),
+      };
       propertyYears.push({
         assetId: prop.assetId, liquid: false, opening: prop.value, growth, charges: 0, contributions: 0, withdrawals: 0, transfersIn: 0, transfersOut: 0,
         closing: prop.value + growth, personId: joint ? undefined : prop.owners[0]?.personId, label: f.name,
-        property: { propertyId: f.id, propertyUse: f.propertyUse, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', owners: prop.owners.map((o) => ({ ...o })) },
+        property: detail,
       });
       if (year === base) {
         lines.push({
@@ -2680,21 +2684,23 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           });
         }
       }
-      // finance costs (FAT-80), in years it's let: on a dwelling, Section 24 relief instead of a deduction; otherwise an expense.
-      // Not on a main residence (a lodger's room is rent-a-room). Level each year, split by the owners' shares.
-      const financeCosts = f.annualFinanceCosts ?? 0;
-      if (let_ && financeCosts > 0 && f.propertyUse !== 'main_residence') {
+      // finance costs (FAT-80, FAT-102): this year's interest on the mortgages secured on it, in years it's let. On a
+      // dwelling, Section 24 relief instead of a deduction; otherwise an expense. Not on a main residence (a lodger's room
+      // is rent-a-room). Split by the owners' shares of the property.
+      if (let_ && mortgageInterest > 0 && f.propertyUse !== 'main_residence') {
         const restricted = !UNRESTRICTED_USES.includes(f.propertyUse);
+        detail.financeCosts = restricted ? 'section24' : 'expense';
+        const names = mortgages.map((l) => l.name ?? 'the mortgage').join(' and ');
         for (const o of prop.owners) {
           const share = rentalShares.get(o.personId);
           if (!share || o.share <= 0) continue;
-          const amount = financeCosts * o.share;
+          const amount = mortgageInterest * o.share;
           if (restricted) share.financeCosts += amount;
           else share.other.expenses += amount;
           share.lines.push({
             id: `${year}:note:${o.personId}:finance-costs:${f.id}`, category: 'note', personId: o.personId, propertyId: f.id, assetId: prop.assetId, amount,
             label: `Finance costs: ${f.name}`,
-            explanation: `${formatMoney(financeCosts)} of mortgage interest a year${joint ? `; ${percent(o.share)} share` : ''}. `
+            explanation: `${formatMoney(mortgageInterest)} of interest this year on ${names}${joint ? `; ${percent(o.share)} share` : ''}. `
               + (restricted
                 ? 'Not taken off the rent, as the property is a dwelling (ITTOIA 2005 s272A): it gives a basic rate tax reduction instead (Section 24).'
                 : 'Taken off the rent as an expense: Section 24 only restricts finance costs on dwellings.'),

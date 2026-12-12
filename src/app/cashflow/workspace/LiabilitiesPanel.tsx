@@ -34,6 +34,8 @@ interface Props {
   events: ScenarioEvent[];
   /** The settings overrides the case sees: the base rate, for the monthly payment shown. */
   overrides: AssumptionOverride[];
+  /** A mortgage, loan or credit card to open straight away (`?liability=`, e.g. from a property's linked records). */
+  initialOpen?: string | null;
   reload: () => void;
 }
 
@@ -57,9 +59,9 @@ type Deleting = { kind: 'sl'; loan: StudentLoan } | { kind: 'debt'; debt: Liabil
  * Case facts, the same in every scenario; a mortgage's changes in a scenario sit on the record, under "Changes in each
  * scenario". A record opens in the panel beside the list.
  */
-export function LiabilitiesPanel({ caseId, clientId, caseStartTaxYear, valuationDate, people, studentLoans, liabilities, properties, cashAccounts, scenario, scenarios, events, overrides, reload }: Props) {
+export function LiabilitiesPanel({ caseId, clientId, caseStartTaxYear, valuationDate, people, studentLoans, liabilities, properties, cashAccounts, scenario, scenarios, events, overrides, initialOpen = null, reload }: Props) {
   const repo = useRepository();
-  const [open, setOpen] = useState<Open | null>(null);
+  const [open, setOpen] = useState<Open | null>(() => (initialOpen && liabilities.some((l) => l.id === initialOpen) ? { kind: 'debt', id: initialOpen } : null));
   // false: not adding; null: adding, no type picked yet
   const [adding, setAdding] = useState<Kind | null | false>(false);
   const [deleting, setDeleting] = useState<Deleting | null>(null);

@@ -205,7 +205,6 @@ export function checkRows(kind: AssetKind, values: AssetValues, people: Person[]
         { l: 'Purchase costs', v: money(v.purchaseCosts) },
         { l: 'Capital improvements', v: money(v.capitalImprovements) },
         { l: 'Lived in as the main home', v: periods.length ? periods.map((p) => `${date(p.fromDate)} to ${p.toDate ? date(p.toDate) : 'the sale'}`).join(' · ') : '—' },
-        ...(v.propertyUse === 'main_residence' ? [] : [{ l: 'Mortgage interest a year', v: money(v.annualFinanceCosts) }]),
       ],
     },
   ];

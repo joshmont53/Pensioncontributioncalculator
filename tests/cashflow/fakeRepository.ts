@@ -176,7 +176,7 @@ export function makeProperty(c: Pick<Case, 'id' | 'clientId'>, personId: string,
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, name: 'Flat 2', propertyUse: 'buy_to_let', value: 250_000, valueAsAt: '2026-06-01',
-    growthRate: null, purchasePrice: null, purchaseDate: null, purchaseCosts: null, capitalImprovements: null, residencePeriods: [], jointTenancy: false, annualFinanceCosts: 0, owners: [{ personId, share: 1 }], notes: null,
+    growthRate: null, purchasePrice: null, purchaseDate: null, purchaseCosts: null, capitalImprovements: null, residencePeriods: [], jointTenancy: false, owners: [{ personId, share: 1 }], notes: null,
     createdAt: t, updatedAt: t, ...over,
   };
 }

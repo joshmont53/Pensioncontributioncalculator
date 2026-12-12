@@ -150,7 +150,8 @@ describe('the Add asset page', () => {
     pick('Held as', 'Joint tenants');
     button('Continue');
     await screen.findByRole('region', { name: 'Linked records' });
-    expect(card('Linked records').getByText('Once it’s saved, add its rent on Income (Rental), linked to this property.')).toBeTruthy();
+    expect(card('Linked records').getByText('Rent from it: add on Income (Rental), linked to this property')).toBeTruthy();
+    expect(card('Linked records').getByText('A mortgage on it: add on Liabilities, linked to this property')).toBeTruthy();
     button('Check and save');
     expect(screen.getByText('No plans in scenarios yet: add them now or later from the record.')).toBeTruthy();
     button('Save and add another');

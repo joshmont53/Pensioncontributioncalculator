@@ -321,6 +321,13 @@ export interface PropertyAssetDetail {
   owners: PropertyOwner[];
   /** Sold at the start of this year (FAT-90): the price, costs, base cost, relief and gain. Its value is then nil. */
   sale?: PropertySaleResult & { saleId: string };
+  /** This year's interest on the mortgages secured on it (FAT-102); absent when none is. */
+  mortgageInterest?: number;
+  /**
+   * How that interest is relieved (FAT-102): finance costs for Section 24 (a dwelling that's let), an expense against the
+   * rent (commercial property or land), or null (not let this year, or a main residence).
+   */
+  financeCosts?: 'section24' | 'expense' | null;
 }
 
 export interface CashAccountAssetDetail {

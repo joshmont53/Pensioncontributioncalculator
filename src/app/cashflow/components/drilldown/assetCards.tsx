@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Info } from 'lucide-react';
-import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type StudentLoanBalanceYear, type AssetYear, type BondTransferYear, type DcTransferYear, type InvestmentTransferYear, type BondChargeableEvent, INVESTMENT_WRAPPER_LABELS, isTaxFreeWrapper, isVentureWrapper } from '@calc/core/cashflow';
+import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type StudentLoanBalanceYear, type AssetYear, type LiabilityYear, type BondTransferYear, type DcTransferYear, type InvestmentTransferYear, type BondChargeableEvent, INVESTMENT_WRAPPER_LABELS, isTaxFreeWrapper, isVentureWrapper } from '@calc/core/cashflow';
 import { BOND_WRAPPER_LABELS, bondAllowanceTracker, bondEncashmentRows } from '../../bonds';
 import { PROPERTY_USE_LABELS } from '../../properties';
 import { formatRate } from '../../../format';
@@ -268,16 +268,38 @@ function bondEventNote(e: BondChargeableEvent, money: (v: number) => string): st
   return `${what}: ${money(e.proceeds)} + ${money(e.withdrawalsBefore)} withdrawn before − ${money(e.premiums)} premiums − ${money(e.gainsBefore)} earlier gains${e.deficiency > 0 ? `; a deficiency of ${money(e.deficiency)}` : ''}`;
 }
 
-/** A property for the year (FAT-78): its growth and who owns it. */
-export function PropertyCard({ asset: a, name, money }: { asset: AssetYear; name: (id: string) => string; money: (v: number) => string }) {
+/**
+ * A property for the year (FAT-78): its growth and who owns it; with the mortgages on it (FAT-102), what's owed, the
+ * equity and, when it's let, the interest and how it's relieved (as the DrillAssets board's buy-to-let).
+ */
+export function PropertyCard({ asset: a, name, money, mortgages = [], creditRate = null }: {
+  asset: AssetYear; name: (id: string) => string; money: (v: number) => string;
+  /** The mortgages secured on it this year. */
+  mortgages?: readonly Pick<LiabilityYear, 'liabilityId' | 'name' | 'closing'>[];
+  /** The Section 24 rate its owners' reduction is at this year, if known. */
+  creditRate?: number | null;
+}) {
   const p = a.property!;
   const owners = p.owners.length === 1 ? name(p.owners[0].personId) : `Joint: ${p.owners.map((o) => `${name(o.personId)} ${formatRate(Number(o.share.toFixed(6)))}`).join(', ')}`;
+  const owed = mortgages.reduce((t, m) => t + m.closing, 0);
+  const equity = a.closing > 0 ? Math.max(0, Math.round(((a.closing - owed) / a.closing) * 100)) : null; // not-config: a percentage
   return (
     <Card title={`${a.label} (${PROPERTY_USE_LABELS[p.propertyUse].toLowerCase()})`}>
       <Row label="Start of year" value={money(a.opening)} />
       {p.sale ? <PropertySaleRows sale={p.sale} money={money} /> : <Row label="Growth" note={`${formatRate(p.growthRate)}${p.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />}
       {a.transfersOut > 0 && !p.sale && <Row label="Passes on at death" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
       <Row label="End of year" kind="total" value={money(a.closing)} />
+      {!p.sale && (owed > 0
+        ? <Row label="Mortgage" note={mortgages.map((m) => m.name ?? 'Mortgage').join(', ')} value={`-${money(owed)}`} valueColor={BAD} />
+        : <Row label="Mortgage" value="No mortgage" dim />)}
+      {!p.sale && equity != null && <Row label="Equity" note="its value less the mortgage" value={`${equity}%`} dim />}
+      {p.financeCosts && (p.mortgageInterest ?? 0) > 0 && (
+        <Row
+          label="Mortgage interest"
+          note={p.financeCosts === 'section24' ? `${creditRate != null ? `${formatRate(creditRate)} credit` : 'a tax credit'} (Section 24), not off the rent` : 'an expense against the rent'}
+          value={money(p.mortgageInterest!)}
+        />
+      )}
       <Row label="Owner" value={owners} dim />
     </Card>
   );

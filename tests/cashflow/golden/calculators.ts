@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { computeTax, DEFAULT_CONFIG } from '@calc/core';
 import {
   bondAssetId, bondGainsTax, BOND_WRAPPERS, INVESTMENT_WRAPPERS, isOneOwnerWrapper, isVentureWrapper, mainRatesAsPropertyRates, stackedIncomeTax, CASH_ACCOUNT_TYPES, cashAccountAssetId, investmentAssetId, propertyAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES, STUDENT_LOAN_PLANS,
-  TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, type ScenarioChoice,
+  REPAYMENT_TYPES, TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, type ScenarioChoice,
 } from '@calc/core/cashflow';
 import type { GoldenCalculator } from './harness';
 
@@ -95,8 +95,6 @@ const ProjectionYearInput = z.object({
     growthRate: z.number().nullable().default(null),
     jointTenancy: z.boolean().default(false),
     owners: z.array(z.object({ person: z.string(), share: z.number().gt(0).max(1) })).min(1),
-    /** Mortgage interest a year, £ (FAT-80). */
-    annualFinanceCosts: z.number().min(0).default(0),
     /** For capital gains tax on a sale (FAT-90): the purchase, its costs, improvements and the periods lived in as the main home. */
     purchasePrice: z.number().min(0).nullable().default(null),
     purchaseDate: z.iso.date().nullable().default(null),
@@ -246,6 +244,19 @@ const ProjectionYearInput = z.object({
     balance: z.number().min(0),
     firstRepaymentTaxYear: z.number().int(),
     firstLoanBeforeCutoff: z.boolean().default(false),
+  })).default([]),
+  /**
+   * Mortgages (FAT-101, FAT-102), on a property (by `id`). The interest on them is a let property's finance costs. The
+   * balance is at the start of the first year; interest only (the default) pays balance × rate a year.
+   */
+  mortgages: z.array(z.object({
+    id: z.string().regex(/^[a-z]+$/),
+    property: z.string(),
+    balance: z.number().gt(0),
+    interestRate: z.number().min(0),
+    repaymentType: z.enum(REPAYMENT_TYPES).default('interest_only'),
+    termEnd: z.iso.date(),
+    borrowers: z.array(z.object({ person: z.string(), share: z.number().gt(0).max(1) })).min(1),
   })).default([]),
   /** The scenario's pension choices (FAT-159, FAT-68, FAT-160); with any, the scenario isn't the base. */
   /** Also run the case with no scenario choices (the base) and report every figure again as `base.<key>` (FAT-176). */
@@ -419,6 +430,15 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
     ...b, name: b.id, valueAsAt: b.valueAsAt ?? `${start}-06-01`, scenarioId: scenarioPlan ? 'scenario' : null,
     owners: owners.map((o) => ({ personId: known(`Bond ${b.id}`, o.person), share: o.share })),
   }));
+  const liabilities = v.mortgages.map((m) => {
+    if (!properties.some((pr) => pr.id === m.property)) throw new Error(`Mortgage ${m.id}: no property "${m.property}"`);
+    return {
+      id: m.id, category: 'mortgage' as const, name: m.id, balance: m.balance, balanceAsAt: `${start}-04-06`, interestRate: m.interestRate,
+      securedOnAssetId: m.property, repaymentType: m.repaymentType, interestOnlyPart: null, termEnd: m.termEnd, fixedUntil: null, reversion: null,
+      reversionMargin: null, reversionRate: null, monthlyPayment: null, overpayYearly: null, ercRate: null, offsetAssetId: null, clearedMonthly: false,
+      owners: m.borrowers.map((o) => ({ personId: known(`Mortgage ${m.id}`, o.person), share: o.share })),
+    };
+  });
   const studentLoans = v.studentLoans.map(({ person, ...l }) => ({ ...l, personId: known(`Student loan ${l.id}`, person), balanceAsAt: `${start}-04-05` }));
   const subscriptionLots = v.subscriptionLots.map((l, n) => {
     if (!investments.some((i) => i.id === l.investment && isVentureWrapper(i.wrapper))) throw new Error(`Subscription ${n + 1}: no VCT, EIS or SEIS holding "${l.investment}"`);
@@ -466,7 +486,7 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
         personId: p.key, ageAtDeath: p.ageAtDeath, lsaUsed: p.lsaUsed, lsdbaUsed: p.lsdbaUsed, mpaaTriggeredOn: p.mpaaTriggeredOn, smallPotsTaken: p.smallPotsTaken,
         section24FinanceCostsBf: p.section24FinanceCostsBf, capitalLossesBf: p.capitalLossesBf,
       })), incomes,
-      statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans,
+      statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, liabilities,
     },
     // the base has none of the scenario's choices, and none of the plans it creates (theirs is 'scenario')
     asBase ? { id: 'base', caseId: 'case', isBase: true, events: [] } : { id: 'scenario', caseId: 'case', isBase: events.length === 0, events },

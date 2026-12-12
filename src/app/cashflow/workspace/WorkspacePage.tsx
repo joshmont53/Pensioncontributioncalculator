@@ -282,6 +282,10 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const openIncome = () => {
     if (c && scenario) navigate(withChartState(sectionPath(c.id, scenario.id, 'income')));
   };
+  // FAT-102: a property's linked mortgage opens on Liabilities (?liability=)
+  const openLiability = (id: string) => {
+    if (c && scenario) navigate(withChartState(sectionPath(c.id, scenario.id, 'liabilities'), { liability: id }));
+  };
   const incomePanel = c && (
     <IncomePanel
       caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} people={data.people} incomes={data.incomes} properties={data.properties}
@@ -309,6 +313,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     <AssetsPanel caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people} cashAccounts={data.cashAccounts} properties={data.properties} incomes={data.incomes} investments={data.investments} subscriptionLots={data.subscriptionLots} bonds={data.bonds} dcPensions={data.dcPensions} overrides={data.overrides} scenario={scenario} events={data.events} caseStartTaxYear={c.startTaxYear}
       everyInvestment={loaded.investments} everyCashAccount={loaded.cashAccounts} everyBond={loaded.bonds} everyDcPension={loaded.dcPensions}
       scenarios={data.scenarios} contributions={data.contributions} onOpenContribution={openContribution} onOpenIncome={openIncome}
+      liabilities={data.liabilities} onOpenLiability={openLiability}
       key={assetParam ?? ''} initialOpen={assetParam} notice={(location.state as { notice?: string } | null)?.notice ?? null} addPath={scenario ? `${sectionPath(c.id, scenario.id, 'assets')}/new` : ''} reload={state.reload} />
   );
 
@@ -316,7 +321,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     <LiabilitiesPanel
       caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} valuationDate={c.valuationDate} people={data.people} studentLoans={data.studentLoans}
       liabilities={data.liabilities} properties={data.properties} cashAccounts={data.cashAccounts} scenario={scenario} scenarios={data.scenarios} events={data.events}
-      overrides={data.overrides} reload={state.reload}
+      overrides={data.overrides} key={search.get('liability') ?? ''} initialOpen={search.get('liability')} reload={state.reload}
     />
   );
 

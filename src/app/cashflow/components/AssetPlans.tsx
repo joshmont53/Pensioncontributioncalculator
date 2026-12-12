@@ -1,6 +1,6 @@
 import { isVentureWrapper } from '@calc/core/cashflow';
 import type {
-  AssumptionOverride, Bond, CashAccount, Contribution, DcPension, IncomeWithDetails, Investment, Person, Scenario, ScenarioEvent, ScenarioEventSave,
+  AssumptionOverride, Bond, CashAccount, Contribution, DcPension, IncomeWithDetails, Investment, Liability, Person, Scenario, ScenarioEvent, ScenarioEventSave,
   SubscriptionLot, SubscriptionLotSave,
 } from '@calc/core/cashflow';
 import { SubCard } from '../../kit';
@@ -48,8 +48,10 @@ export interface AssetPlansProps {
   paidInNote?: string;
   /** Opens Income, where a property's rent is; without it the card has no link. */
   onOpenIncome?: () => void;
-  /** The "Linked records" card's empty text, e.g. before the property is saved. */
-  linkedEmpty?: string;
+  /** The case's mortgages, loans and credit (FAT-101): a property's "Linked records" lists the mortgages on it (FAT-102). */
+  liabilities?: Liability[];
+  /** Opens a mortgage on Liabilities; without it a mortgage has no Edit. */
+  onOpenLiability?: (id: string) => void;
 }
 
 /**
@@ -156,6 +158,8 @@ export function AssetPlans(p: AssetPlansProps) {
 
   const prop = r.record;
   const rents = p.incomes.filter((i) => i.rental?.propertyAssetId === prop.id);
+  const mortgages = (p.liabilities ?? []).filter((l) => l.category === 'mortgage' && l.securedOnAssetId === prop.id);
+  const openLiability = p.onOpenLiability;
   return (
     <>
       {where.length > 0 && (
@@ -167,8 +171,19 @@ export function AssetPlans(p: AssetPlansProps) {
         addLabel="Open Income"
         onAdd={p.onOpenIncome}
         addDisabled={!p.onOpenIncome}
-        items={rents.map((i) => ({ key: i.id, text: `Rent from it: ${i.description ?? 'rent'}, on Income`, editLabel: `Edit ${i.description ?? 'rent'} on Income`, onEdit: () => p.onOpenIncome?.() }))}
-        empty={p.linkedEmpty ?? 'No rent from it. Rent is added on Income (Rental), linked to this property.'}
+        items={[
+          // as the AddAsset board: what's linked, or what could be
+          ...(rents.length
+            ? rents.map((i) => ({ key: i.id, text: `Rent from it: ${i.description ?? 'rent'}, on Income`, editLabel: `Edit ${i.description ?? 'rent'} on Income`, onEdit: () => p.onOpenIncome?.() }))
+            : [{ key: 'rent', text: 'Rent from it: add on Income (Rental), linked to this property' }]),
+          ...(mortgages.length
+            ? mortgages.map((l) => ({
+              key: l.id, text: `A mortgage on it: ${l.name}, on Liabilities`,
+              ...(openLiability ? { editLabel: `Edit ${l.name} on Liabilities`, onEdit: () => openLiability(l.id) } : {}),
+            }))
+            : [{ key: 'mortgage', text: 'A mortgage on it: add on Liabilities, linked to this property' }]),
+        ]}
+        empty=""
       />
     </>
   );

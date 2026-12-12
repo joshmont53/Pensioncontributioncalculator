@@ -25,8 +25,6 @@ type Fields = {
   capitalImprovements: string;
   /** Periods lived in as the main home (FAT-90); a blank end runs to the sale. */
   periods: { from: string; to: string }[];
-  /** Mortgage interest a year (FAT-80; interim until Phase 4's mortgages). */
-  annualFinanceCosts: string;
 };
 /** A new property's starting fields, from the Add asset page's product (FAT-188). */
 export type PropertyPreset = Partial<Omit<Fields, 'periods'>>;
@@ -52,7 +50,6 @@ function fromRecord(p: Property | undefined, people: Person[], valuationDate: st
     purchaseCosts: moneyText(p?.purchaseCosts),
     capitalImprovements: moneyText(p?.capitalImprovements),
     periods: (p?.residencePeriods ?? []).map((r) => ({ from: r.fromDate, to: r.toDate ?? '' })),
-    annualFinanceCosts: p && p.annualFinanceCosts > 0 ? String(p.annualFinanceCosts) : '',
   };
 }
 
@@ -78,8 +75,6 @@ function toSave(f: Fields, people: Person[], caseId: string, clientId: string, n
     purchaseCosts: parseMoney(f.purchaseCosts) ?? null,
     capitalImprovements: parseMoney(f.capitalImprovements) ?? null,
     residencePeriods: f.periods.map((r) => ({ fromDate: r.from, toDate: r.to || null })),
-    // not for the home: its interest isn't a cost of letting
-    annualFinanceCosts: f.propertyUse === 'main_residence' ? 0 : (parseMoney(f.annualFinanceCosts) ?? 0),
     notes,
   };
 }
@@ -147,7 +142,7 @@ export function PropertyForm({ formId, caseId, clientId, valuationDate, people, 
     }
   }
 
-  const purchaseErrors = Boolean(errors.purchasePrice || errors.purchaseDate || errors.purchaseCosts || errors.capitalImprovements || errors.residencePeriods || errors.annualFinanceCosts);
+  const purchaseErrors = Boolean(errors.purchasePrice || errors.purchaseDate || errors.purchaseCosts || errors.capitalImprovements || errors.residencePeriods);
   return (
     <form id={formId} aria-label={label} noValidate onSubmit={submit}>
       <PanelSection title="The property">
@@ -181,7 +176,7 @@ export function PropertyForm({ formId, caseId, clientId, valuationDate, people, 
         </OwnershipFields>
       </PanelSection>
 
-      <PanelSection title="Purchase, for capital gains tax" more forceOpen={purchaseErrors}>
+      <PanelSection title="Purchase, for capital gains tax" note="Mortgage interest now comes from the linked mortgage on Liabilities." more forceOpen={purchaseErrors}>
         <div className="grid gap-3.5 sm:grid-cols-2">
           {input('property-price', 'purchasePrice', 'Purchase price', 'money', { optional: true, hint: 'Needed to work out the gain on a sale. For an inherited property, its value then.' })}
           {input('property-bought', 'purchaseDate', 'Purchase date', 'date', { optional: true })}
@@ -204,14 +199,6 @@ export function PropertyForm({ formId, caseId, clientId, valuationDate, people, 
             <button type="button" onClick={() => set('periods', [...fields.periods, { from: '', to: '' }])} className="text-[13px] font-medium text-brand hover:underline">+ Add another</button>
             {errors.residencePeriods && <p role="alert" className="text-sm text-danger">{errors.residencePeriods}</p>}
           </div>
-          {fields.propertyUse !== 'main_residence' && input(
-            'property-interest', 'annualFinanceCosts', 'Mortgage interest a year', 'money', {
-              optional: true,
-              hint: fields.propertyUse === 'commercial' || fields.propertyUse === 'land'
-                ? 'Interest only, not repayments. Taken off the rent as an expense. Mortgages themselves come with liabilities (Phase 4).'
-                : 'Interest only, not repayments. On a let home it isn’t taken off the rent: it gives a basic rate tax reduction (Section 24). Mortgages themselves come with liabilities (Phase 4).',
-            },
-          )}
         </div>
       </PanelSection>
 

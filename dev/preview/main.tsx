@@ -65,7 +65,7 @@ const data = {
       jointTenancy: true, owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }],
     }),
     makeProperty(model, ann.id, {
-      id: id(13), name: 'Flat 3, Quay Street', value: 240_000, growthRate: 0.025, purchasePrice: 165_000, purchaseDate: '2017-03-01', annualFinanceCosts: 4_800,
+      id: id(13), name: 'Flat 3, Quay Street', value: 240_000, growthRate: 0.025, purchasePrice: 165_000, purchaseDate: '2017-03-01',
       // lived in for two years before it was let (FAT-90): partial private residence relief on a sale
       capitalImprovements: 12_000, residencePeriods: [{ fromDate: '2017-03-01', toDate: '2019-03-01' }],
       owners: [{ personId: ann.id, share: 0.7 }, { personId: bob.id, share: 0.3 }],
@@ -130,12 +130,17 @@ const data = {
     makeStudentLoan(model, { personId: bob.id, plan: 'postgraduate', balance: 12_000, balanceAsAt: '2026-04-05', firstRepaymentTaxYear: 2020 }),
   ],
   // FAT-100: the Spending board's household spending
-  // FAT-101: a joint mortgage on the home, fixed then the base rate, and a credit card cleared each month
+  // FAT-101: a joint mortgage on the home, fixed then the base rate, and a credit card cleared each month; FAT-102: an
+  // interest-only buy-to-let mortgage on the flat (£4,800 of interest a year, Section 24 relief)
   liabilities: [
     makeLiability(model, ann.id, {
       category: 'mortgage', name: 'Example Building Society', balance: 115_000, balanceAsAt: '2026-04-01', interestRate: 0.039, securedOnAssetId: id(14),
       repaymentType: 'repayment', termEnd: '2036-03-01', fixedUntil: '2028-06-01', reversion: 'base', reversionMargin: 0.015, monthlyPayment: null, ercRate: 0.03,
       owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }],
+    }),
+    makeLiability(model, ann.id, {
+      category: 'mortgage', name: 'Buy-to-let mortgage', balance: 120_000, balanceAsAt: '2026-04-01', interestRate: 0.04, securedOnAssetId: id(13),
+      repaymentType: 'interest_only', termEnd: '2042-03-01', monthlyPayment: null, owners: [{ personId: ann.id, share: 0.7 }, { personId: bob.id, share: 0.3 }],
     }),
     makeLiability(model, ann.id, { category: 'credit_card', name: 'Credit card', balance: 2_400, interestRate: 0.239, monthlyPayment: null, clearedMonthly: true }),
   ],

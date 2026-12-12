@@ -2,7 +2,8 @@ import { useId, type FormEvent, type ReactNode } from 'react';
 import { cn } from '../components/ui/utils';
 import { Button } from './Button';
 
-export interface SubCardItem { key: string; text: ReactNode; editLabel: string; onEdit: () => void }
+/** An item; without `onEdit` it's a line of text with no Edit (e.g. a prompt for what could be linked). */
+export interface SubCardItem { key: string; text: ReactNode; editLabel?: string; onEdit?: () => void }
 
 /**
  * What hangs off a saved record, on its panel (FAT-187; boards FactPensions, FactContributions, FactPeople): a bordered
@@ -61,7 +62,7 @@ export function SubCard({
         {items.map((x) => (
           <li key={x.key} className="flex items-center justify-between gap-2.5 border-b border-line-soft py-[7px] text-[13px]">
             <span className="text-ink">{x.text}</span>
-            <button type="button" onClick={x.onEdit} aria-label={x.editLabel} className="whitespace-nowrap text-brand hover:underline">Edit</button>
+            {x.onEdit && <button type="button" onClick={x.onEdit} aria-label={x.editLabel} className="whitespace-nowrap text-brand hover:underline">Edit</button>}
           </li>
         ))}
       </ul>

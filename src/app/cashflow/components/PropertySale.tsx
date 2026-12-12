@@ -142,7 +142,7 @@ function SaleForm({ scenario, property, caseStartTaxYear, people, event, onSave,
         <PanelInput id="property-sale-costs" label="Sale costs" kind="pct" optional value={costs} onChange={setCosts} error={errors.saleCostsRate} hint="Of the price: agent and legal fees. Blank: the property sale costs setting." />
       </div>
       <p className="text-[12.5px] leading-snug text-ink-muted">
-        The whole property is sold. After the sale costs, the proceeds go to the owners’ cash reserves by their shares, and its rent stops. The gain is the proceeds less the purchase price, purchase costs and improvements, less private residence relief for the time it was the main home. Any mortgage isn’t repaid from the proceeds yet: mortgages come in Phase 4.
+        The whole property is sold. After the sale costs, the proceeds go to the owners’ cash reserves by their shares, and its rent stops. The gain is the proceeds less the purchase price, purchase costs and improvements, less private residence relief for the time it was the main home. A mortgage on it is repaid at the sale, unless the scenario moves it with the home (on Liabilities).
       </p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </SubForm>

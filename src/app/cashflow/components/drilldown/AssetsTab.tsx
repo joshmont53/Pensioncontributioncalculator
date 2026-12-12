@@ -1,4 +1,4 @@
-import { STUDENT_LOAN_PLAN_LABELS, taxYearLabel, longDate, type AssetYear, type LiabilityYear } from '@calc/core/cashflow';
+import { STUDENT_LOAN_PLAN_LABELS, taxYearLabel, longDate, type AssetYear, type LiabilityYear, type ProjectionYear } from '@calc/core/cashflow';
 import { useViewPreference } from '../../hooks/useViewPreference';
 import {
   assetGroups, assetMovement, balanceSheet, hiddenAssets, isaUsed, isCashReserve, liquidAssets, mainHomeValue, owedCount, studentLoans,
@@ -64,7 +64,7 @@ export function AssetsTab({ ctx }: { ctx: DrillContext }) {
 
       <Hint>
         {loans.length > 0 && 'Student loans add interest on the balance at the start of the year; repayments come from income (see the tax card), the last one no more than what’s owed. '}
-        {groups.some((g) => g.key === 'property') && 'Property grows at its rate; rent from it is under Income detail. A sale is at the start of the year: the price less sale costs goes to the owners’ cash, and the gain is after private residence relief. Mortgages come in Phase 4. '}
+        {groups.some((g) => g.key === 'property') && 'Property grows at its rate; rent from it is under Income detail. A sale is at the start of the year: the price less sale costs goes to the owners’ cash, and the gain is after private residence relief, and a mortgage on it is repaid. A let property’s mortgage interest gives Section 24 relief, not a deduction from the rent. '}
         {groups.some((g) => g.key === 'general' || g.key === 'isas') && 'Investment sales come off at the start of the year, each taking its share of the base cost; then the rest grows at its total return, less charges. The yield is dividend income; reinvested, it adds to the base cost. '}
         {year.assets.some((a) => a.cashAccount) && 'Cash accounts earn interest on the balance at the start of the year, which stays in the account. '}
         {groups.some((g) => g.key === 'pensions') && 'Pension withdrawals come off at the start of the year; then each pot grows at its rate, less charges. '}
@@ -167,7 +167,9 @@ function VisualView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] }
 
       {property && (
         <Card title={property.title}>
-          <div className="grid items-start gap-3 md:grid-cols-2">{property.assets.map((a) => <PropertyCard key={a.assetId} asset={a} name={name} money={money} />)}</div>
+          <div className="grid items-start gap-3 md:grid-cols-2">{property.assets.map((a) => (
+            <PropertyCard key={a.assetId} asset={a} name={name} money={money} mortgages={mortgagesOn(year, a)} creditRate={section24Rate(year, a)} />
+          ))}</div>
         </Card>
       )}
 
@@ -296,6 +298,20 @@ function CardsView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] })
       </section>
     </div>
   );
+}
+
+/** The mortgages secured on a property this year (FAT-102). */
+function mortgagesOn(year: ProjectionYear, a: AssetYear): LiabilityYear[] {
+  return year.liabilities.filter((l) => l.category === 'mortgage' && l.securedOnAssetId === a.property?.propertyId);
+}
+
+/** The rate of its owners' Section 24 reduction this year, from the first owner who has one (FAT-102). */
+function section24Rate(year: ProjectionYear, a: AssetYear): number | null {
+  for (const o of a.property?.owners ?? []) {
+    const r = year.people.find((p) => p.personId === o.personId)?.taxDetail?.section24?.rate;
+    if (r != null) return r;
+  }
+  return null;
 }
 
 /** Who pays a debt this year: one name, or "Joint". */

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type {
-  AssumptionOverride, Bond, BondSave, CashAccount, CashAccountSave, Contribution, DcPension, IncomeWithDetails, Investment, InvestmentSave, Person, Property, PropertySave,
+  AssumptionOverride, Bond, BondSave, CashAccount, CashAccountSave, Contribution, DcPension, IncomeWithDetails, Investment, InvestmentSave, Liability, Person, Property, PropertySave,
   Scenario, ScenarioEvent, ScenarioEventSave, SubscriptionLot, SubscriptionLotSave,
 } from '@calc/core/cashflow';
 import { Link } from 'react-router';
@@ -55,6 +55,10 @@ interface Props {
   onOpenContribution?: (to: { id: string } | { assetId: string }) => void;
   /** Opens the Income page, where a property's rent is. */
   onOpenIncome?: () => void;
+  /** The case's mortgages, loans and credit: a property lists the mortgages on it (FAT-102). */
+  liabilities?: Liability[];
+  /** Opens a mortgage on the Liabilities page. */
+  onOpenLiability?: (id: string) => void;
   /** Opens this record's panel straight away (`?asset=`, e.g. after the Add asset page saves). */
   initialOpen?: string | null;
   /** Shown at the top, e.g. a plan the Add asset page couldn't save. */
@@ -85,7 +89,7 @@ const LABEL_SHARE = 0.1;
 export function AssetsPanel({
   caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], investments = [], subscriptionLots = [], bonds = [], dcPensions = [],
   everyInvestment = investments, everyCashAccount = cashAccounts, everyBond = bonds, everyDcPension = dcPensions, overrides = [], scenario = null, events = [],
-  caseStartTaxYear = Number(valuationDate.slice(0, 4)), scenarios = [], contributions = [], onOpenContribution, onOpenIncome, initialOpen = null, notice = null, addPath, reload,
+  caseStartTaxYear = Number(valuationDate.slice(0, 4)), scenarios = [], contributions = [], onOpenContribution, onOpenIncome, liabilities = [], onOpenLiability, initialOpen = null, notice = null, addPath, reload,
 }: Props) {
   const repo = useRepository();
   const [view, setView] = useViewPreference('facts.assets', ['cards', 'table', 'visual'], 'cards');
@@ -174,7 +178,7 @@ export function AssetsPanel({
           openScenarioId={scenario?.id ?? ''} events={events} subscriptionLots={subscriptionLots}
           everyInvestment={everyInvestment} everyCashAccount={everyCashAccount} everyBond={everyBond} everyDcPension={everyDcPension}
           contributions={contributions} incomes={incomes} onSaveEvent={saveEvent} onDeleteEvent={deleteEvent} onSaveLot={saveLot} onDeleteLot={deleteLot}
-          onOpenContribution={onOpenContribution} onOpenIncome={onOpenIncome}
+          onOpenContribution={onOpenContribution} onOpenIncome={onOpenIncome} liabilities={liabilities} onOpenLiability={onOpenLiability}
         />
       </>
     );
@@ -278,7 +282,7 @@ export function AssetsPanel({
                 </span>
               ))}
             </div>
-            <p className="mt-2 text-xs text-ink-muted">Debts are drawn to the same scale once mortgages and loans arrive (Phase 4).</p>
+            <p className="mt-2 text-xs text-ink-muted">Mortgages and loans are on Liabilities; a property’s mortgage is under its linked records.</p>
           </section>
           <section aria-label="Who owns what" className="mt-4 rounded-2xl border border-line px-5 py-4">
             <h2 className="mb-3 text-[15px] font-semibold text-ink">Who owns what</h2>

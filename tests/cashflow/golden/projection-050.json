@@ -36,8 +36,22 @@
             "person": "ann",
             "share": 1
           }
-        ],
-        "annualFinanceCosts": 9000
+        ]
+      }
+    ],
+    "mortgages": [
+      {
+        "id": "loan",
+        "property": "flat",
+        "balance": 180000,
+        "interestRate": 0.05,
+        "termEnd": "2050-03-01",
+        "borrowers": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ]
       }
     ]
   },
@@ -60,6 +74,7 @@
     "ann.netIncome": 56757.4
   },
   "workings": [
+    "The mortgage interest comes from an interest-only mortgage on the property (FAT-102): £180,000 at 5% is £9,000 a year, split by the owners' shares.",
     "Rent £1,500 × 12 = £18,000, less £2,000 expenses = £16,000 profit. The £9,000 interest isn't deducted (s272A). The £1,000 property allowance would give £17,000, more than £16,000, so expenses are used.",
     "Salary: £60,000 − £12,570 = £47,430 taxable; £37,700 × 20% = £7,540, £9,730 × 40% = £3,892: £11,432.",
     "Property: £16,000 from £47,430, all above the £37,700 band, × 40% = £6,400.",

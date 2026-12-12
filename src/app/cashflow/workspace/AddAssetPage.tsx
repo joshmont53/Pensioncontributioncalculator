@@ -27,7 +27,6 @@ const FORM_ID = 'add-asset-form';
 /** The product chip's group, as the board's. */
 const CHIP: Record<string, string> = { Investments: 'Investments', 'Cash and savings': 'Cash', 'Investment bonds': 'Bonds', Property: 'Property', 'Other assets': 'Other' };
 const PAID_IN_NOTE = 'Once it’s saved, add payments on Contributions.';
-const LINKED_EMPTY = 'Once it’s saved, add its rent on Income (Rental), linked to this property.';
 
 /** A plan made on step 3, held until the asset is saved. */
 type Draft<T> = { id: string; values: T };
@@ -229,7 +228,7 @@ export function AddAssetPage(props: AddAssetPageProps) {
         rec={rec} caseId={caseId} caseStartTaxYear={caseStartTaxYear} people={people} overrides={overrides} scenarios={liveScenarios} openScenarioId={scenario.id}
         events={draftEvents} subscriptionLots={draftLots} everyInvestment={props.everyInvestment} everyCashAccount={props.everyCashAccount} everyBond={props.everyBond}
         everyDcPension={props.everyDcPension} contributions={[]} incomes={[]} onSaveEvent={eventDrafts.save} onDeleteEvent={eventDrafts.remove}
-        onSaveLot={lotDrafts.save} onDeleteLot={lotDrafts.remove} paidInNote={PAID_IN_NOTE} linkedEmpty={LINKED_EMPTY}
+        onSaveLot={lotDrafts.save} onDeleteLot={lotDrafts.remove} paidInNote={PAID_IN_NOTE}
       />
     </>
   );

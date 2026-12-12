@@ -250,7 +250,7 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
     })],
     ['properties.save (joint tenants, with purchase details, FAT-78)', () => repo.properties.save(ID, {
       caseId: ID, clientId: ID, name: 'Live check', propertyUse: 'main_residence', value: 1, valueAsAt: '2026-11-01', growthRate: 0.02,
-      purchasePrice: 1, purchaseDate: '2010-01-01', purchaseCosts: 1, jointTenancy: true, annualFinanceCosts: 1, owners: [{ personId: ID, share: 0.5 }, { personId: ID2, share: 0.5 }],
+      purchasePrice: 1, purchaseDate: '2010-01-01', purchaseCosts: 1, jointTenancy: true, owners: [{ personId: ID, share: 0.5 }, { personId: ID2, share: 0.5 }],
     })],
     ['investments.save (joint, paid out, FAT-89)', () => repo.investments.save(ID, {
       caseId: ID, clientId: ID, name: 'Live check', value: 1, valueAsAt: '2026-11-01', baseCost: 1, growthRate: 0.05, annualCharge: 0.005, yieldRate: 0.02,

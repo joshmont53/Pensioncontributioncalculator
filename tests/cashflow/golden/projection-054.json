@@ -36,8 +36,22 @@
             "person": "ann",
             "share": 1
           }
-        ],
-        "annualFinanceCosts": 9000
+        ]
+      }
+    ],
+    "mortgages": [
+      {
+        "id": "loan",
+        "property": "flat",
+        "balance": 180000,
+        "interestRate": 0.05,
+        "termEnd": "2050-03-01",
+        "borrowers": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ]
       }
     ]
   },
@@ -57,6 +71,7 @@
     "ann.netIncome": 48093.6
   },
   "workings": [
+    "The mortgage interest comes from an interest-only mortgage on the property (FAT-102): £180,000 at 5% is £9,000 a year, split by the owners' shares.",
     "Profit £18,000 − £2,000 = £16,000; interest £9,000 not deducted.",
     "Allowance against the salary first (ITA 2007 s25(3A), from 2027/28): £45,000 − £12,570 = £32,430 × 20% = £6,486.",
     "Property from £32,430: £5,270 to the £37,700 band at the property basic rate 24% = £1,264.80; £10,730 at the property higher rate 44% = £4,721.20. £5,986.",
