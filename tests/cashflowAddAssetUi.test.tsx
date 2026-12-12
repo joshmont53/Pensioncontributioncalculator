@@ -171,3 +171,15 @@ describe('a Lifetime ISA on step 3', () => {
     expect(card('Paying in, in each scenario').queryByRole('button', { name: 'Add on Contributions' })).toBeNull();
   });
 });
+
+describe('the step pills', () => {
+  it('from step 2, a later step’s pill checks the form and goes to that step', async () => {
+    renderCashFlow(`${at}/assets/new`, data());
+    await isaDetails();
+    button('Continue');
+    await screen.findByRole('region', { name: 'Sales in each scenario' });
+    fireEvent.click(within(screen.getByRole('list', { name: 'Steps' })).getByRole('button', { name: /Details/ }));
+    fireEvent.click(within(screen.getByRole('list', { name: 'Steps' })).getByRole('button', { name: /Check and save/ }));
+    await waitFor(() => expect(stepNow()).toContain('Check and save'));
+  });
+});

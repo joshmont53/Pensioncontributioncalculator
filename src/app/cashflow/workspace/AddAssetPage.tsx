@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type {
   AssumptionOverride, Bond, BondSave, CashAccount, CashAccountSave, DcPension, IncomeWithDetails, Investment, InvestmentSave, Person, PropertySave,
   Scenario, ScenarioEvent, ScenarioEventSave, SubscriptionLot, SubscriptionLotSave,
@@ -80,7 +80,8 @@ export function AddAssetPage(props: AddAssetPageProps) {
   const [live, setLive] = useState<Partial<AssetValues>>({});
   const [events, setEvents] = useState<Draft<ScenarioEventSave>[]>([]);
   const [lots, setLots] = useState<Draft<SubscriptionLotSave>[]>([]);
-  const [after, setAfter] = useState<StepId>('plans');
+  // where step 2 goes once its form is checked: a ref, as the form's submit runs before a re-render
+  const after = useRef<StepId>('plans');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draftId, setDraftId] = useState(uuid);
@@ -116,7 +117,7 @@ export function AddAssetPage(props: AddAssetPageProps) {
   function go(to: StepId) {
     setError(null);
     if (step === 'details' && ORDER.indexOf(to) > ORDER.indexOf('details')) {
-      setAfter(to);
+      after.current = to;
       (document.getElementById(FORM_ID) as HTMLFormElement | null)?.requestSubmit();
       return;
     }
@@ -173,7 +174,7 @@ export function AddAssetPage(props: AddAssetPageProps) {
   }
 
   const preset = product?.preset ?? {};
-  const common = { formId: FORM_ID, caseId, clientId, valuationDate, people: clients, label: product ? `Add ${product.label}` : 'Add asset', onDone: () => setStep(after) };
+  const common = { formId: FORM_ID, caseId, clientId, valuationDate, people: clients, label: product ? `Add ${product.label}` : 'Add asset', onDone: () => setStep(after.current) };
   const capture = async (v: AssetValues) => { setValues(v); };
   const form = product && kind && (
     kind === 'cash' ? <CashAccountForm key={round} {...common} scenario={scenario} preset={preset as CashAccountPreset} onSave={capture} onChange={setLive} />
