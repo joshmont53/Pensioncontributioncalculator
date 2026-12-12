@@ -125,6 +125,15 @@ const calls = (r: CashFlowRepository): Calls => ({
     }),
     delete: () => r.outgoings.delete(ID),
   },
+  liabilities: {
+    listAll: () => r.liabilities.listAll(),
+    listByCase: () => r.liabilities.listByCase(ID),
+    save: () => r.liabilities.save(null, {
+      caseId: ID, clientId: ID, category: 'personal_loan', name: 'Live check', balance: 1, balanceAsAt: '2026-11-01', interestRate: 0.05, monthlyPayment: 1,
+      owners: [{ personId: ID2, share: 1 }],
+    }),
+    delete: () => r.liabilities.delete(ID),
+  },
   studentLoans: {
     listAll: () => r.studentLoans.listAll(),
     listByCase: () => r.studentLoans.listByCase(ID),
@@ -223,6 +232,14 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
     })],
     ['scenarioEvents.save (a spending change, FAT-100)', () => repo.scenarioEvents.save(null, {
       caseId: ID, scenarioId: ID, eventType: 'spending_change', outgoingId: ID2, triggerKind: 'tax_year', triggerValue: 2030, params: { change: 'amount', amount: 1 },
+    })],
+    ['liabilities.save (a joint mortgage, fixed then the base rate, offset, FAT-101)', () => repo.liabilities.save(ID, {
+      caseId: ID, clientId: ID, category: 'mortgage', name: 'Live check', balance: 1, balanceAsAt: '2026-11-01', interestRate: 0.039, securedOnAssetId: ID2,
+      repaymentType: 'part_and_part', interestOnlyPart: 1, termEnd: '2036-03-01', fixedUntil: '2028-06-01', reversion: 'base', reversionMargin: 0.015,
+      overpayYearly: 1, ercRate: 0.03, offsetAssetId: ID2, owners: [{ personId: ID, share: 0.5 }, { personId: ID2, share: 0.5 }],
+    })],
+    ['scenarioEvents.save (a change to a liability, FAT-101)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'liability_change', liabilityId: ID2, triggerValue: 2030, params: { change: 'overpay', amount: 1, paidFrom: 'cash' },
     })],
     ['scenarioEvents.save (a DC withdrawal plan, FAT-68)', () => repo.scenarioEvents.save(null, {
       caseId: ID, scenarioId: ID, eventType: 'dc_ufpls', personId: ID2, dcPensionId: ID2, triggerValue: 60,

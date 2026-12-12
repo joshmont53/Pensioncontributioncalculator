@@ -3,7 +3,7 @@
 
 import {
   cashReserveId, deathTaxYear, project, scenarioFacts, statePensionAge, taxYearLabel, taxYearOf,
-  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan, type Outgoing,
+  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan, type Outgoing, type Liability,
 } from '@calc/core/cashflow';
 
 export interface ProjectionInputs {
@@ -30,6 +30,8 @@ export interface ProjectionInputs {
   studentLoans?: StudentLoan[];
   /** Spending (FAT-100); a scenario's changes to it are events. */
   outgoings?: Outgoing[];
+  /** Mortgages, loans and credit (FAT-101); a scenario's changes to them are events. */
+  liabilities?: Liability[];
   /** The case's scenario decisions; the scenario's own are used (never the base's: FAT-159). */
   events?: ScenarioEvent[];
   overrides: AssumptionOverride[];
@@ -39,7 +41,7 @@ export interface ProjectionInputs {
 export function scenarioProjection(d: ProjectionInputs): Projection {
   // the case's plans and this scenario's own, never another scenario's (FAT-172)
   return project(
-    scenarioFacts({ caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions, dbPensions: d.dbPensions, annuities: d.annuities ?? [], dcPensions: d.dcPensions ?? [], cashAccounts: d.cashAccounts ?? [], properties: d.properties ?? [], investments: d.investments ?? [], subscriptionLots: d.subscriptionLots ?? [], bonds: d.bonds ?? [], contributions: d.contributions ?? [], studentLoans: d.studentLoans ?? [], outgoings: d.outgoings ?? [] }, d.scenario.id),
+    scenarioFacts({ caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions, dbPensions: d.dbPensions, annuities: d.annuities ?? [], dcPensions: d.dcPensions ?? [], cashAccounts: d.cashAccounts ?? [], properties: d.properties ?? [], investments: d.investments ?? [], subscriptionLots: d.subscriptionLots ?? [], bonds: d.bonds ?? [], contributions: d.contributions ?? [], studentLoans: d.studentLoans ?? [], outgoings: d.outgoings ?? [], liabilities: d.liabilities ?? [] }, d.scenario.id),
     { id: d.scenario.id, caseId: d.scenario.caseId, isBase: d.scenario.isBase, events: (d.events ?? []).filter((e) => e.scenarioId === d.scenario.id) },
     { overrides: d.overrides },
   );

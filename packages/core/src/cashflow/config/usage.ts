@@ -35,6 +35,7 @@ export const CONFIG_CONSUMERS = {
   lisa: 'Lifetime ISAs: the yearly limit and the ages for paying in, the government bonus, and the charge on withdrawals (FAT-97)',
   ventureCapital: 'VCT, EIS and SEIS: the income tax relief on subscriptions, its yearly limits, and the holding periods for clawback and the CGT exemption (FAT-98)',
   investmentBonds: 'Investment bonds: the 5% withdrawal allowance, built up per premium for 20 policy years (FAT-93)',
+  liabilities: 'Mortgages and loans: the base rate a mortgage follows after its fixed rate (FAT-101)',
   studentLoans: 'Student loans: repayment thresholds and rates, the unearned income threshold for self-assessment (FAT-86), and interest, the balance and write-off (FAT-87)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
@@ -59,6 +60,7 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'economic.rentalGrowth': { usedBy: ['incomeEscalation', 'rentalIncome'], planned: [] },
   'economic.rentalVoidMonths': { usedBy: ['rentalIncome'], planned: [] },
   'economic.propertySaleCosts': { usedBy: ['propertySale'], planned: [] },
+  'economic.baseRate': { usedBy: ['liabilities'], planned: [] },
   'economic.businessGrowth': { usedBy: [], planned: ['Phase 5: asset growth'] },
   'incomeTax.personalAllowance': { usedBy: ['incomeTax', 'savingsTax'], planned: [] },
   'incomeTax.basicRateLimit': { usedBy: ['incomeTax', 'savingsTax'], planned: [] },

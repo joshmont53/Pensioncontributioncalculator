@@ -102,6 +102,28 @@ export function studentLoans(year: ProjectionYear): { personId: string; loan: St
   return year.people.flatMap((p) => (p.studentLoans ?? []).map((loan) => ({ personId: p.personId, loan })));
 }
 
+/** What's owed at the end of the year, in words: "mortgages, loans and credit and student loans" (FAT-101). */
+export function owedKinds(year: ProjectionYear): string {
+  const owing = year.liabilities.filter((l) => l.closing > 0.005); // not-config: under half a penny is nothing
+  const kinds = [
+    ...(owing.some((l) => l.category === 'mortgage') ? ['mortgages'] : []),
+    ...(owing.some((l) => l.category !== 'mortgage') ? ['loans and credit'] : []),
+    ...(studentLoans(year).some((l) => l.loan.closing > 0.005) ? ['student loans'] : []), // not-config: under half a penny is nothing
+  ];
+  return kinds.length <= 1 ? kinds[0] ?? '' : `${kinds.slice(0, -1).join(', ')} and ${kinds[kinds.length - 1]}`;
+}
+
+/** The debts still owed at the end of the year, counted: "1 mortgage, 2 student loans" (FAT-101). */
+export function owedCount(year: ProjectionYear): string {
+  const owing = year.liabilities.filter((l) => l.closing > 0.005); // not-config: under half a penny is nothing
+  const n = (count: number, one: string, many: string) => (count ? [`${count} ${count === 1 ? one : many}`] : []);
+  return [
+    ...n(owing.filter((l) => l.category === 'mortgage').length, 'mortgage', 'mortgages'),
+    ...n(owing.filter((l) => l.category !== 'mortgage').length, 'loan', 'loans'),
+    ...n(studentLoans(year).length, 'student loan', 'student loans'),
+  ].join(', ');
+}
+
 // ------------------------------------------------------------------ balance sheet
 
 export interface BalanceSheet {
@@ -114,7 +136,7 @@ export interface BalanceSheet {
   categories: { key: AssetGroupKey; label: string; amount: number }[];
 }
 
-/** Net worth at the start and end of the year, and what moved it. Owed is the student loans (the only debts so far). */
+/** Net worth at the start and end of the year, and what moved it. Owed is the student loans, mortgages, loans and credit (FAT-101). */
 export function balanceSheet(year: ProjectionYear): BalanceSheet {
   const all = year.assets.filter((a) => assetGroup(a));
   const sum = (f: (a: AssetYear) => number) => all.reduce((t, a) => t + f(a), 0);
@@ -124,8 +146,8 @@ export function balanceSheet(year: ProjectionYear): BalanceSheet {
   const paidIn = sum((a) => a.contributions + a.transfersIn);
   const takenOut = sum((a) => a.withdrawals + a.transfersOut);
   const loans = studentLoans(year);
-  const owedStart = loans.reduce((t, l) => t + l.loan.opening, 0);
-  const owedEnd = loans.reduce((t, l) => t + l.loan.closing, 0);
+  const owedStart = loans.reduce((t, l) => t + l.loan.opening, 0) + year.liabilities.reduce((t, l) => t + l.opening, 0);
+  const owedEnd = loans.reduce((t, l) => t + l.loan.closing, 0) + year.liabilities.reduce((t, l) => t + l.closing, 0);
   const groups = assetGroups(year);
   return {
     assetsStart, assetsEnd, growth, paidIn, takenOut,

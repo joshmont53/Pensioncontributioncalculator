@@ -6,7 +6,7 @@
 export const ECONOMIC_KEYS = [
   'economic.cpi', 'economic.rpi', 'economic.earnings', 'economic.salaryGrowth', 'economic.investmentReturn',
   'economic.pensionReturn', 'economic.cashReturn', 'economic.propertyGrowth', 'economic.rentalGrowth', 'economic.businessGrowth',
-  'economic.tripleLockMinimum', 'economic.rentalVoidMonths', 'economic.propertySaleCosts',
+  'economic.tripleLockMinimum', 'economic.rentalVoidMonths', 'economic.propertySaleCosts', 'economic.baseRate',
 ] as const;
 export type EconomicKey = (typeof ECONOMIC_KEYS)[number];
 
@@ -109,6 +109,13 @@ export const ECONOMIC_ASSUMPTIONS: Record<EconomicKey, EconomicAssumption> = {
     description: 'Estate agent, legal and other costs of selling a property, as a share of the price, for sales without their own figure. Taken off the proceeds and allowed for capital gains tax.',
     defaults: [{ from: 2026, value: 0.02 }],
     basis: 'Adviser assumption (agreed 2026-12-09)',
+    min: 0,
+  },
+  'economic.baseRate': {
+    label: 'Bank of England base rate',
+    description: 'The base rate a mortgage follows after its fixed rate ends, plus its margin (FAT-101).',
+    defaults: [{ from: 2026, value: 0.0375 }],
+    basis: 'Adviser assumption (FAT-101, 2026-12-12): about the Bank Rate in 2026; review against the Bank of England',
     min: 0,
   },
 };

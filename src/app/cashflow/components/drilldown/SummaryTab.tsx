@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import type { ProjectionYear } from '@calc/core/cashflow';
 import { outflowCategories, outflowNote, yearCash } from '../../drilldown';
-import { allowanceRings, balanceSheet, isCashReserve, moneyFlows, type AssetGroupKey, type FlowPart } from '../../yearSummary';
+import { allowanceRings, balanceSheet, isCashReserve, owedKinds, moneyFlows, type AssetGroupKey, type FlowPart } from '../../yearSummary';
 import { color, SegmentedControl } from '../../../kit';
 import { AllowanceRing, Avatar, BAD, Bar, Card, GOOD, Hint, NET_BLUE, ringPct, Row, TX, type DrillContext } from './parts';
 
@@ -191,7 +191,7 @@ function Outflows({ year, money }: { year: ProjectionYear; money: (v: number) =>
           <span className="text-right tabular-nums">{money(c.amount)}</span>
         </div>
       ))}
-      <Hint className="pt-2">Debt repayments and insurance premiums join here with mortgages, loans and protection.</Hint>
+      <Hint className="pt-2">Insurance premiums join here with protection.</Hint>
     </>
   );
 }
@@ -209,7 +209,7 @@ function BalanceSheetRows({ year, money }: { year: ProjectionYear; money: (v: nu
       {Math.abs(b.other) >= 0.5 && <Row label="Other changes" value={signed(b.other)} />}
       {Math.abs(owedChange) >= 0.5 && <Row label={owedChange > 0 ? 'More owed' : 'Less owed'} value={signed(-owedChange)} />}
       <Row label="Net worth, end of year" kind="total" value={money(b.netEnd)} />
-      <Row label={b.owedEnd > 0 ? 'Owed: student loans' : 'Owed: no liabilities'} value={money(b.owedEnd)} />
+      <Row label={b.owedEnd > 0 ? `Owed: ${owedKinds(year)}` : 'Owed: no liabilities'} value={money(b.owedEnd)} />
       <h4 className="mt-4 mb-1 border-b border-line-soft pb-2 text-[11px] font-semibold uppercase tracking-[.08em] text-[#6B6B65]">Assets by category, end of year</h4>
       {b.categories.map((c) => (
         <Row key={c.key} label={<span className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-[2px]" style={{ background: GROUP_FILL[c.key] }} />{c.label}</span>} value={money(c.amount)} />

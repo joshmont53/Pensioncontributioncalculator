@@ -1264,6 +1264,170 @@ export type Database = {
           },
         ]
       }
+      liabilities: {
+        Row: {
+          balance: number
+          balance_as_at: string
+          case_id: string
+          category: string
+          cleared_monthly: boolean
+          client_id: string
+          created_at: string
+          erc_rate: number | null
+          fixed_until: string | null
+          id: string
+          interest_only_part: number | null
+          interest_rate: number
+          monthly_payment: number | null
+          name: string
+          offset_asset_id: string | null
+          overpay_yearly: number | null
+          owner_id: string
+          repayment_type: string | null
+          reversion: string | null
+          reversion_margin: number | null
+          reversion_rate: number | null
+          secured_on_asset_id: string | null
+          term_end: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          balance: number
+          balance_as_at: string
+          case_id: string
+          category: string
+          cleared_monthly?: boolean
+          client_id: string
+          created_at?: string
+          erc_rate?: number | null
+          fixed_until?: string | null
+          id?: string
+          interest_only_part?: number | null
+          interest_rate: number
+          monthly_payment?: number | null
+          name: string
+          offset_asset_id?: string | null
+          overpay_yearly?: number | null
+          owner_id?: string
+          repayment_type?: string | null
+          reversion?: string | null
+          reversion_margin?: number | null
+          reversion_rate?: number | null
+          secured_on_asset_id?: string | null
+          term_end?: string | null
+          updated_at?: string
+        }
+        Update: {
+          balance?: number
+          balance_as_at?: string
+          case_id?: string
+          category?: string
+          cleared_monthly?: boolean
+          client_id?: string
+          created_at?: string
+          erc_rate?: number | null
+          fixed_until?: string | null
+          id?: string
+          interest_only_part?: number | null
+          interest_rate?: number
+          monthly_payment?: number | null
+          name?: string
+          offset_asset_id?: string | null
+          overpay_yearly?: number | null
+          owner_id?: string
+          repayment_type?: string | null
+          reversion?: string | null
+          reversion_margin?: number | null
+          reversion_rate?: number | null
+          secured_on_asset_id?: string | null
+          term_end?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "liabilities_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "liabilities_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "liabilities_offset_asset_id_case_id_fkey"
+            columns: ["offset_asset_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "liabilities_secured_on_asset_id_case_id_fkey"
+            columns: ["secured_on_asset_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "case_id"]
+          },
+        ]
+      }
+      liability_ownership: {
+        Row: {
+          case_id: string
+          client_id: string
+          created_at: string
+          liability_id: string
+          owner_id: string
+          person_id: string
+          share: number
+        }
+        ComputedFields: never
+        Insert: {
+          case_id: string
+          client_id: string
+          created_at?: string
+          liability_id: string
+          owner_id?: string
+          person_id: string
+          share: number
+        }
+        Update: {
+          case_id?: string
+          client_id?: string
+          created_at?: string
+          liability_id?: string
+          owner_id?: string
+          person_id?: string
+          share?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "liability_ownership_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "liability_ownership_liability_id_case_id_fkey"
+            columns: ["liability_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "liabilities"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "liability_ownership_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
       outgoing_shares: {
         Row: {
           case_id: string
@@ -1828,6 +1992,7 @@ export type Database = {
           event_type: string
           id: string
           investment_id: string | null
+          liability_id: string | null
           outgoing_id: string | null
           owner_id: string
           params: NonNullable<Json>
@@ -1852,6 +2017,7 @@ export type Database = {
           event_type: string
           id?: string
           investment_id?: string | null
+          liability_id?: string | null
           outgoing_id?: string | null
           owner_id?: string
           params?: NonNullable<Json>
@@ -1875,6 +2041,7 @@ export type Database = {
           event_type?: string
           id?: string
           investment_id?: string | null
+          liability_id?: string | null
           outgoing_id?: string | null
           owner_id?: string
           params?: NonNullable<Json>
@@ -1930,6 +2097,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "investment_details"
             referencedColumns: ["asset_id", "case_id"]
+          },
+          {
+            foreignKeyName: "scenario_events_liability_fkey"
+            columns: ["liability_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "liabilities"
+            referencedColumns: ["id", "case_id"]
           },
           {
             foreignKeyName: "scenario_events_outgoing_fkey"
@@ -2566,6 +2740,41 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "assets"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_liability: {
+        Args: { p_id: string; p_liability: Json; p_owners: Json }
+        Returns: {
+          balance: number
+          balance_as_at: string
+          case_id: string
+          category: string
+          cleared_monthly: boolean
+          client_id: string
+          created_at: string
+          erc_rate: number | null
+          fixed_until: string | null
+          id: string
+          interest_only_part: number | null
+          interest_rate: number
+          monthly_payment: number | null
+          name: string
+          offset_asset_id: string | null
+          overpay_yearly: number | null
+          owner_id: string
+          repayment_type: string | null
+          reversion: string | null
+          reversion_margin: number | null
+          reversion_rate: number | null
+          secured_on_asset_id: string | null
+          term_end: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "liabilities"
           isOneToOne: true
           isSetofReturn: false
         }

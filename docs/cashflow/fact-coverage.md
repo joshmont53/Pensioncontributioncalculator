@@ -30,10 +30,10 @@ the board itself marks the row for a later phase.
 | 21 | Assets | Investment bond | Assets › Investment bond (`BondForm`) | Same | `cashflowBondsUi` |
 | 22 | Assets | Bond withdrawals (scenario) | Bond › Withdrawals in each scenario (`BondWithdrawals`) | Same | `cashflowBondsUi` |
 | 23 | Assets | Property | Assets › Property (`PropertyForm`) | Same | `cashflowPropertyUi` |
-| 24 | Assets | Property finance costs (interim) | Still the typed-in field; worked out from the linked mortgage in Phase 4 (FAT-101) | Replaced, *later* | `cashflowPropertyUi` |
+| 24 | Assets | Property finance costs (interim) | Still the typed-in field; replaced by the linked mortgage's interest in FAT-102, with the Section 24 feed | Replaced, *later* (FAT-102) | `cashflowPropertyUi` |
 | 25 | Assets | Property sale (scenario) | Property › Sale in each scenario (`PropertySale`): tax year, price, sale costs | Same; buy a new home is *later* | `cashflowPropertySalesUi` |
 | 26 | Liabilities | Student loan | Liabilities › Student loan (`StudentLoanForm`) | Same | `cashflowLiabilitiesUi` |
-| 27 | Liabilities | Mortgages, loans and credit | Liabilities shows the *Mortgage* and *Loan or credit* tiles, greyed out, "Arrives in Phase 4" | New, *later* | `cashflowLiabilitiesUi` |
+| 27 | Liabilities | Mortgages, loans and credit | Liabilities › Mortgage (`MortgageForm`) and Loan or credit (`LoanForm`); a mortgage's Changes in each scenario (`LiabilityChanges`) | New, built in FAT-101 | `cashflowDebtsUi`, `cashflowLiabilitiesUi` |
 | 28 | Spending | Spending items | Spending (`SpendingPanel`, `SpendingForm`) and Add spending (`AddSpendingPage`) | New, built in FAT-100 | `cashflowSpendingUi` |
 | 29 | Protection | Policies | The Protection page names Phase 4 | New, *later* | `cashflowWorkspace` |
 | 30 | Settings | Case, client and scenario forms | Case and scenario settings (`CaseFormDialog`, `ClientFormDialog`, `ScenarioFormDialog`) | Same | `cashflowCases`, `cashflowClients`, `cashflowScenarios` |
@@ -46,8 +46,9 @@ the board itself marks the row for a later phase.
 
 All 28 rows that exist today are in the app with the fields the board lists.
 Of the 6 rows the board marks for later, spending and spending by scenario
-are built (FAT-100); the property finance cost replacement, mortgages and
-loans, protection and the new contribution types are later in Phase 4. Of the extras the board notes, the
+are built (FAT-100), and mortgages and loans (FAT-101); the property finance
+cost replacement (FAT-102), protection and the new contribution types are
+later in Phase 4. Of the extras the board notes, the
 reserve floor (row 16) and buying a new home (row 25) are later stories, and
 the risk level (rows 7 and 17) comes with the stress tests (Phase 8c). The app
 names when each section arrives.

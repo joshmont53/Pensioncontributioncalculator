@@ -30,8 +30,9 @@
 //                source contributions and Gift Aid extend the basic and higher
 //                rate limits and come off adjusted net income; a Gift Aid
 //                charge makes the tax up to what the charities claim (FAT-83)
-//   6. surplus   net income less outgoings (Gift Aid donations (FAT-83) and
-//                spending (FAT-100); debts and premiums later in Phase 4), less interest
+//   6. surplus   net income less outgoings (Gift Aid donations (FAT-83),
+//                spending (FAT-100) and mortgage, loan and credit repayments
+//                (FAT-101); premiums later in Phase 4), less interest
 //                left in cash accounts, less the client's own pension
 //                contributions (net pay, relief at source), goes into the
 //                person's cash reserve; a shortfall comes out of it, and what
@@ -109,8 +110,11 @@ import { tradingProfit } from '../tax/tradingAllowance.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 import { buildTimeline, type Timeline } from '../timeline.js';
 import type { Outgoing } from '../schemas/outgoings.js';
+import { liabilityRepayments, liabilityYear, startLiability, type LiabilityInput, type LiabilityLumpSum, type LiabilityState } from '../liabilities/schedule.js';
+import { LIABILITY_CATEGORY_LABELS } from '../schemas/liabilities.js';
+import type { LiabilityChangeParams } from '../schemas/scenarioEvents.js';
 import { spendingSchedule, type SpendingChangeFacts, type SpendingItemYear } from '../spending/spending.js';
-import type { AssetYear, AuditLine, CapitalInflowYear, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
+import type { AssetYear, AuditLine, LiabilityYear, CapitalInflowYear, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
 
 export type ProjectPerson = Pick<Person, 'id' | 'firstName' | 'lastName' | 'dateOfBirth' | 'sex' | 'taxResidency' | 'isClient' | 'dateOfDeath' | 'archivedAt'>;
 
@@ -158,6 +162,8 @@ export interface CaseFacts {
   studentLoans?: readonly StudentLoanFacts[];
   /** Spending (FAT-100); none if left out. What a scenario changes is a scenario event. */
   outgoings?: readonly Outgoing[];
+  /** Mortgages, loans and credit (FAT-101); none if left out. What a scenario changes is a scenario event. */
+  liabilities?: readonly LiabilityInput[];
 }
 
 /**
@@ -1664,6 +1670,37 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     }
   }
 
+  // mortgages, loans and credit (FAT-101): each one's schedule as it runs, and this scenario's changes to it. A credit card
+  // cleared every month isn't projected.
+  const debts: { facts: LiabilityInput; state: LiabilityState }[] = (facts.liabilities ?? [])
+    .filter((f) => !f.clearedMonthly && f.balance > 0)
+    .map((f) => ({ facts: f, state: startLiability(f) }));
+  const debtChanges = new Map<string, { eventId: string; year: number; params: LiabilityChangeParams }[]>();
+  for (const e of scenario.events ?? []) {
+    if (e.eventType !== 'liability_change' || !e.liabilityId) continue;
+    const r = eventParams(e);
+    if (!r.ok || r.eventType !== 'liability_change' || e.triggerValue == null) { warnings.push(`A change to a mortgage or loan isn’t used: ${r.ok ? 'it has no tax year' : r.reason}.`); continue; }
+    debtChanges.set(e.liabilityId, [...(debtChanges.get(e.liabilityId) ?? []), { eventId: e.id, year: e.triggerValue, params: r.params }]);
+  }
+  for (const d of debts) {
+    const f = d.facts;
+    if (taxYearOf(f.balanceAsAt) !== base) {
+      warnings.push(`The ${f.name} balance is at ${longDate(f.balanceAsAt)}, outside ${taxYearLabel(base)}; it’s used as the balance on 6 April ${base}, so update it if it has changed.`);
+    }
+    if (f.category === 'mortgage' && (!f.securedOnAssetId || !properties.some((x) => x.facts.id === f.securedOnAssetId))) {
+      warnings.push(`${f.name} isn’t secured on a property in the case, so a sale doesn’t repay it. Choose the property it’s on.`);
+    }
+    if (f.owners.some((o) => !clientsById.has(o.personId))) {
+      warnings.push(`Someone who isn’t a client borrowed part of ${f.name}: the clients pay all of it.`);
+    }
+    if ((debtChanges.get(f.id) ?? []).some((c) => c.params.paidFrom === 'investments')) {
+      warnings.push(`${f.name}: paying from investments by the draw order comes in Phase 6, so it’s paid from cash for now.`);
+    }
+    for (const c of debtChanges.get(f.id) ?? []) {
+      if (c.year < base || c.year > end) warnings.push(`A change to ${f.name} in ${taxYearLabel(c.year)} is outside the projection, so it isn’t used.`);
+    }
+  }
+
   const years: ProjectionYear[] = timeline.years.map((ty) => {
     const year = ty.taxYear;
     const cfg = resolved.years[year - base];
@@ -1915,12 +1952,14 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     // cash accounts: a year's interest on the balance at 6 April, which stays in the account; each owner's share is their savings income
     const savingsIncome = new Map<string, SavingsIncome>();
     const cashYears: AssetYear[] = [];
+    const cashAtApril = new Map<string, number>();
     for (const acct of cash) {
       const f = acct.facts;
       const rate = cashInterestRate(f, year, rates);
       const source = f.interestRate == null ? 'the cash interest setting' : 'the account’s own rate';
       // this year's transfers (FAT-174) go first; money out of the market earns nothing
       const opening = acct.balance;
+      cashAtApril.set(f.id, opening);
       const tf = invMoves.flows.get(f.id);
       if (tf) acct.balance = acct.balance - tf.outValue + tf.inValue;
       // after cash paid into one owner's ISA from a joint account (FAT-175), the owners' new shares
@@ -1962,6 +2001,58 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         id: `${year}:asset:${acct.assetId}:interest`, category: 'asset', cashAccountId: f.id, assetId: acct.assetId, amount: interest, label: `Interest: ${label}`,
         explanation: `${percent(rate)} (${source}) on the balance of ${formatMoney(acct.balance)}. Added to the account.`,
       });
+    }
+
+    // mortgages, loans and credit (FAT-101): lump sums at the start of the year (a change, or the property sold), then the
+    // monthly payments; paid by the borrowers by their shares, a borrower who has died by the surviving client
+    const liabilityYears: LiabilityYear[] = [];
+    const debtByPerson = new Map<string, number>();
+    const living = clients.filter((p) => isAlive(p, year));
+    for (const d of debts) {
+      const f = d.facts;
+      if (d.state.closed || living.length === 0) continue;
+      const changes = (debtChanges.get(f.id) ?? []).filter((c) => c.year === year);
+      const remortgage = changes.find((c) => c.params.change === 'remortgage');
+      const sold = f.category === 'mortgage' ? properties.find((x) => x.facts.id === f.securedOnAssetId && x.sale?.year === year) : undefined;
+      const moves = (debtChanges.get(f.id) ?? []).some((c) => c.params.change === 'move_with_home' && c.year <= year);
+      let lumpSum: LiabilityLumpSum | undefined;
+      const overpay = changes.filter((c) => c.params.change === 'overpay').reduce((t, c) => t + (c.params.amount ?? 0), 0);
+      if (changes.some((c) => c.params.change === 'pay_off')) lumpSum = { kind: 'pay_off', reason: 'change' };
+      else if (sold && !moves) lumpSum = { kind: 'pay_off', reason: 'sale' };
+      else if (overpay > 0) lumpSum = { kind: 'overpay', amount: overpay };
+      const offset = f.offsetAssetId ? cashAtApril.get(f.offsetAssetId) ?? 0 : 0;
+      const detail = liabilityYear(f, d.state, {
+        year, baseRate: rates('economic.baseRate', year), offset, lumpSum,
+        ...(remortgage ? { remortgageRate: remortgage.params.rate! } : {}),
+      });
+      // who pays: the living borrowers by their shares, or else the surviving clients equally
+      const borrowers = f.owners.filter((o) => living.some((p) => p.person.id === o.personId));
+      const total = borrowers.reduce((t, o) => t + o.share, 0);
+      const payers = total > 0 ? borrowers.map((o) => ({ personId: o.personId, share: o.share / total })) : living.map((p) => ({ personId: p.person.id, share: 1 / living.length }));
+      const paid = liabilityRepayments(detail) + detail.earlyRepaymentCharge;
+      for (const x of payers) debtByPerson.set(x.personId, (debtByPerson.get(x.personId) ?? 0) + paid * x.share);
+      liabilityYears.push({
+        liabilityId: f.id, name: f.name, category: f.category, securedOnAssetId: f.securedOnAssetId, payers, detail,
+        opening: detail.opening, interest: detail.interest, repayments: liabilityRepayments(detail), newBorrowing: 0, closing: detail.closing,
+      });
+      const who = payers.length === 1 ? { personId: payers[0].personId } : {};
+      const rateText = detail.rates.map((r) => percent(r)).join(', then ');
+      lines.push({
+        id: `${year}:liability:${f.id}:repayments`, category: 'liability', ...who, amount: liabilityRepayments(detail), label: `Repayments: ${f.name}`,
+        explanation: `${LIABILITY_CATEGORY_LABELS[f.category]}: ${formatMoney(detail.regular)} of monthly payments at ${rateText}${offset > 0 ? `, with ${formatMoney(offset)} of savings offset` : ''}, `
+          + `of which ${formatMoney(detail.interest)} is interest`
+          + `${detail.overpaid > 0 ? `; ${formatMoney(detail.overpaid)} overpaid` : ''}`
+          + `${detail.lumpSum > 0 ? `; ${formatMoney(detail.lumpSum)} ${lumpSum?.kind === 'pay_off' ? (lumpSum.reason === 'sale' ? 'repaid when the property is sold' : 'to pay it off') : 'overpaid'} at the start of the year` : ''}`
+          + `${detail.finalPayment > 0 ? `; ${formatMoney(detail.finalPayment)} repaid at the end of the term` : ''}. `
+          + `Owed ${formatMoney(detail.opening)} at the start of the year and ${formatMoney(detail.closing)} at the end. Paid from ${payers.length > 1 ? 'the borrowers’ cash reserves' : 'the cash reserve'}.`,
+      });
+      if (detail.earlyRepaymentCharge > 0) {
+        lines.push({
+          id: `${year}:liability:${f.id}:erc`, category: 'liability', ...who, amount: detail.earlyRepaymentCharge, label: `Early repayment charge: ${f.name}`,
+          explanation: `${percent(f.ercRate ?? 0)} of what’s repaid or remortgaged inside the fixed period, to ${f.fixedUntil ? longDate(f.fixedUntil) : 'its end'}.`,
+        });
+      }
+      if (detail.growing) warnings.push(`In ${taxYearLabel(year)} the payment on ${f.name} is less than its interest, so the debt grows.`);
     }
 
     // investments (FAT-89): sales at the start of the year, then income and growth on what's left
@@ -2857,7 +2948,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       // Gift Aid donations (FAT-83) and spending (FAT-100)
       const giftAidPaid = giftAidByPerson.get(p.person.id)?.paid ?? 0;
       const spent = spendingOf(p.person.id);
-      const outgoings = giftAidPaid + spent;
+      // mortgage, loan and credit repayments (FAT-101)
+      const debt = debtByPerson.get(p.person.id) ?? 0;
+      const outgoings = giftAidPaid + spent + debt;
       // savings interest is income, but stays in the cash accounts; so does reinvested investment income (FAT-89)
       const interest = savingsIncome.get(p.person.id);
       const interestKept = interest ? interest.taxable + interest.taxFree : 0;
@@ -2886,7 +2979,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: proceeds, transfersOut: 0, closing: opening + proceeds + contributions - withdrawals });
       if (proceeds > 0) lines.push({ id: `${year}:asset:${assetId}:sale-proceeds`, category: 'asset', personId: p.person.id, assetId, amount: proceeds, label: 'Sale proceeds', explanation: 'From the sales of investments and property, and bond withdrawals, at the start of the year (see each one).' });
       const keptText = [interestKept > 0 ? `${formatMoney(interestKept)} of interest left in cash accounts` : '', incomeKept > 0 ? `${formatMoney(incomeKept)} of investment income reinvested` : ''].filter(Boolean).join(' and ');
-      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${inflow > 0 ? `, with ${formatMoney(inflow)} of gifts, inheritances and payouts received,` : ''}${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${spent > 0 ? ` and after ${formatMoney(spent)} of spending,` : ''}${giftAidPaid > 0 ? ` and after ${formatMoney(giftAidPaid)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''}${lisaPaid > 0 ? ` and after ${formatMoney(lisaPaid)} paid into Lifetime ISAs,` : ''}${lisaCharge > 0 ? ` and after the ${formatMoney(lisaCharge)} Lifetime ISA withdrawal charge,` : ''}${subscribed > 0 ? ` and after ${formatMoney(subscribed)} of VCT, EIS and SEIS subscriptions,` : ''}${fees > 0 ? ` and after ${formatMoney(fees)} of adviser fees,` : ''} saved in the cash reserve.` });
+      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${inflow > 0 ? `, with ${formatMoney(inflow)} of gifts, inheritances and payouts received,` : ''}${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${spent > 0 ? ` and after ${formatMoney(spent)} of spending,` : ''}${debt > 0 ? ` and after ${formatMoney(debt)} of mortgage and loan repayments,` : ''}${giftAidPaid > 0 ? ` and after ${formatMoney(giftAidPaid)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''}${lisaPaid > 0 ? ` and after ${formatMoney(lisaPaid)} paid into Lifetime ISAs,` : ''}${lisaCharge > 0 ? ` and after the ${formatMoney(lisaCharge)} Lifetime ISA withdrawal charge,` : ''}${subscribed > 0 ? ` and after ${formatMoney(subscribed)} of VCT, EIS and SEIS subscriptions,` : ''}${fees > 0 ? ` and after ${formatMoney(fees)} of adviser fees,` : ''} saved in the cash reserve.` });
       if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
       if (fees > 0) lines.push({ id: `${year}:outgoing:${p.person.id}:adviser-fees`, category: 'outgoing', personId: p.person.id, amount: fees, label: 'Adviser fees', explanation: 'Initial adviser fees on this year’s transfers, paid from cash rather than from the money moved.' });
     }
@@ -3155,7 +3248,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     return {
       year, cpiIndex: cpiDeflator(base, year, rates),
       economic: { cpi: rates('economic.cpi', year), rpi: rates('economic.rpi', year), earnings: rates('economic.earnings', year), salaryGrowth: rates('economic.salaryGrowth', year), rentalGrowth: rates('economic.rentalGrowth', year) },
-      people, assets, liabilities: [], lines,
+      people, assets, liabilities: liabilityYears, lines,
       household: {
         // DC withdrawals are part of people's income, but come from an asset; so are savings interest, which stays in its
         // account, and investment income, reinvested or paid out of the account (FAT-89)
@@ -3165,7 +3258,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         capitalGainsTax: sum(people, (p) => p.capitalGainsTax ?? 0),
         lisaWithdrawalCharge: sum(people, (p) => p.lisaWithdrawalCharge ?? 0),
         ventureSubscriptions: sum(people, (p) => (p.ventureSubscriptions ?? []).reduce((t, x) => t + x.amount, 0)),
-        outgoings: sum([...giftAidByPerson.values()], (g) => g.paid) + sum(allFees, (x) => x.fromCash) + sum(spendingItems, (it) => it.amount),
+        outgoings: sum([...giftAidByPerson.values()], (g) => g.paid) + sum(allFees, (x) => x.fromCash) + sum(spendingItems, (it) => it.amount) + sum([...debtByPerson.values()], (x) => x),
+        ...(debtByPerson.size > 0 ? { debtRepayments: sum([...debtByPerson.values()], (x) => x) } : {}),
         spending: sum(spendingItems, (it) => it.amount),
         ...(spendingItems.length > 0 ? { spendingItems: spendingItems.map(({ outgoingId, description, category, isEssential, kind, amount }) => ({ outgoingId, description, category, isEssential, kind, amount })) } : {}),
         // exit charges, and Lifetime ISA charges taken from investment transfers (FAT-174)

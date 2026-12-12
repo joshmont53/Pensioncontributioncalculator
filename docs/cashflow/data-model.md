@@ -603,28 +603,29 @@ The income is worked out by the engine (`annuity/income.ts`) and never stored. T
 
 #### Liabilities: **Phase 4** (student loans in **3g**)
 
-**`liabilities`**
+**`liabilities`** (FAT-101, built; migrations `20261224000000_liabilities.sql`, `…000100_liability_change_check.sql`, `…000200_liability_change_paid_from.sql`; design and rulings `docs/superpowers/plans/2026-12-12-liabilities.md`)
 | Column | Type | Notes |
 |---|---|---|
-| case_id | uuid not null | |
-| category | text check | mortgage, personal_loan, credit_card, asset_finance, family_loan, other |
-| name / lender | text | |
-| balance | numeric(14,2) not null | at the case valuation date |
-| interest_rate | numeric(9,6) | |
-| rate_type | text check (fixed, variable, tracker, discounted) | |
-| fixed_until | date | |
-| reversion_rate | numeric(9,6) | |
-| repayment_type | text check (repayment, interest_only, part_and_part, minimum_payment, balloon) | |
-| monthly_payment | numeric(14,2) | optional; calculated if null |
-| term_end_date | date | |
-| balloon_amount | numeric(14,2) | PCP or part-and-part |
-| min_payment_rate / min_payment_floor | | credit cards |
-| secured_on_asset_id | uuid | FK → assets (mortgage → property; links to Section 24) |
-| offset_asset_id | uuid | FK → assets (offset mortgages) |
+| case_id / client_id | uuid not null | |
+| category | text check | mortgage, personal_loan, car_finance, credit_card, other |
+| name | text 1–200 | the lender or name |
+| balance / balance_as_at | numeric(14,2) ≥ 0 / date | taken as the balance on 6 April of the first year (a warning if the date is in another year) |
+| interest_rate | numeric(7,5) 0–1 | the rate now |
+| secured_on_asset_id | uuid | FK (secured_on_asset_id, case_id) → assets, on delete set null; mortgages only (required on save) |
+| repayment_type | text check (repayment, interest_only, part_and_part) | mortgages only, required |
+| interest_only_part | numeric(14,2) > 0 | part and part only |
+| term_end | date | a mortgage's term end (required); a loan's optional end, when what's left is paid in one sum (car finance, PCP) |
+| fixed_until / reversion | date / text check (base, set) | after the fixed period: the base rate setting (`economic.baseRate`) plus `reversion_margin`, or `reversion_rate` |
+| reversion_margin / reversion_rate | numeric(7,5) | one with its reversion only |
+| monthly_payment | numeric(14,2) > 0 | a mortgage's is optional (blank: worked out from the rate and term); a loan's is required unless a card is cleared monthly |
+| overpay_yearly / erc_rate / offset_asset_id | numeric(14,2) / numeric(7,5) 0–0.2 / uuid | mortgages only; the offset is a cash account (FK, on delete set null) |
+| cleared_monthly | boolean | credit cards only: not projected |
 
-A single table with a few category-specific nullable columns (with check constraints per category) rather than detail tables. The liability types share about 90% of their fields (see decision D5).
+A single table with category-specific nullable columns and check constraints per category (`liabilities_mortgage`, `liabilities_part_and_part`, `liabilities_reversion`, `liabilities_cleared`, `liabilities_loan_payment`), as decision D5.
 
-**`liability_ownership`**: same shape as `asset_ownership`.
+**`liability_ownership`** (FAT-101): `liability_id`, `person_id`, `owner_id`, `case_id`, `client_id`, `share` (0, 1], `created_at`; the borrowers, as `asset_ownership`. Joint is two rows of 0.5.
+
+**`scenario_events.liability_id`** with event type `liability_change` (FAT-101): params `{change, amount, paidFrom, rate}`; change pay_off, overpay (amount), remortgage (rate) or move_with_home, from a tax year (`scenario_events_liability_change`). Written with `save_liability(p_id, p_liability, p_owners)`; `clone_case` (section 14) and `duplicate_scenario` copy them. The schedule is worked out by the engine (`liabilities/schedule.ts`), monthly and summed per tax year, and never stored.
 
 **`student_loans`** (FAT-86, built; migration `20261208150000_student_loans.sql`): `id`, `owner_id`, `case_id`, `client_id`, `person_id`, `plan` check (plan_1, plan_2, plan_4, plan_5, postgraduate), `balance numeric(14,2)` ≥ 0, `balance_as_at date`, `first_repayment_tax_year smallint` (2000–2100), `first_loan_before_cutoff boolean` default false, timestamps. Constraints: `student_loans_one_per_plan` unique (case_id, person_id, plan); `student_loans_first_year` (plan_2 from 2016, postgraduate from 2019, plan_5 from 2026, else 2000); `student_loans_cutoff_plan` (only plan_1 and plan_4 can be before the cut-off: 1 Sep 2006 and 1 Aug 2007, written off at 65). Case facts, copied by `clone_case`. Thresholds, rates and write-off terms come from config. Balance tracking, interest and write-off are FAT-87. This is separate from `liabilities` because the repayment rules are completely different.
 

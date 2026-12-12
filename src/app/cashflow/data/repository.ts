@@ -18,6 +18,7 @@ import {
   SubscriptionLotSaveSchema, SubscriptionLotSchema, type SubscriptionLot, type SubscriptionLotSave,
   StudentLoanSaveSchema, StudentLoanSchema, type StudentLoan, type StudentLoanSave,
   OutgoingRowSchema, OutgoingShareSchema, GiftDetailsSchema, OutgoingStepRowSchema, OutgoingSaveSchema, outgoingFromRows, type Outgoing, type OutgoingSave,
+  LiabilitySchema, LiabilitySaveSchema, type Liability, type LiabilitySave,
   AssetOwnershipSchema, AssetSchema, DcPensionDetailsSchema, DcPensionSaveSchema, dcPensionFromRows, type DcPension, type DcPensionSave,
   CashAccountSaveSchema, CashDetailsSchema, cashAccountFromRows, type CashAccount, type CashAccountSave,
   PropertyDetailsSchema, PropertyResidencePeriodRowSchema, PropertySaveSchema, propertyFromRows, type Property, type PropertySave,
@@ -197,6 +198,19 @@ function toOutgoing(row: Record<string, unknown>): Outgoing {
     OutgoingRowSchema.parse(camelize(outgoing)), list(shares).map((r) => OutgoingShareSchema.parse(camelize(r))),
     g ? GiftDetailsSchema.parse(camelize(g)) : null, list(steps).map((r) => OutgoingStepRowSchema.parse(camelize(r))),
   );
+}
+
+/** A liability with its borrowers (FAT-101). */
+export const LIABILITY_SELECT = '*, liability_ownership!liability_ownership_liability_id_case_id_fkey(*)';
+
+/** A liabilities row with its embedded borrowers, as the combined record. */
+function toLiability(row: Record<string, unknown>): Liability {
+  const { liability_ownership: owners, ...liability } = row;
+  const list = (Array.isArray(owners) ? owners : owners ? [owners] : []) as Record<string, unknown>[];
+  return LiabilitySchema.parse({
+    ...camelize(liability),
+    owners: list.map((o) => ({ personId: o.person_id, share: Number(o.share) })),
+  });
 }
 
 const BOND_SELECT =
@@ -667,6 +681,44 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
     },
 
     /** Spending (FAT-100): items of spending, each with who pays it, a gift's details and its step changes. */
+    /** Mortgages, loans and credit (FAT-101): each with its borrowers. Changes in a scenario are scenario events. */
+    liabilities: {
+      /** Every case's liabilities, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<Liability[]> =>
+        run(async () => {
+          const { data, error } = await db.from('liabilities').select(LIABILITY_SELECT).order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toLiability(r as Record<string, unknown>));
+        }),
+      listByCase: (caseId: string): Promise<Liability[]> =>
+        run(async () => {
+          const { data, error } = await db.from('liabilities').select(LIABILITY_SELECT).eq('case_id', caseId).order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toLiability(r as Record<string, unknown>));
+        }),
+      /** Creates (id null) or replaces a liability and its borrowers (every field is saved), in one transaction. */
+      save: (id: string | null, input: LiabilitySave): Promise<Liability> =>
+        run(async () => {
+          const { owners, ...liability } = validate(LiabilitySaveSchema, input);
+          const { data: saved, error: saveError } = await db.rpc('save_liability', {
+            p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
+            p_liability: snakeize(liability) as never,
+            p_owners: owners.map((o) => snakeize(o)) as never,
+          });
+          if (saveError) throw fromDatabaseError(saveError);
+          const { data, error } = await db.from('liabilities').select(LIABILITY_SELECT).eq('id', (saved as { id: string }).id).single();
+          if (error) throw fromDatabaseError(error);
+          return toLiability(data as Record<string, unknown>);
+        }),
+      /** Deletes the liability; its borrowers and its scenario changes go with it. */
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('liabilities').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
     outgoings: {
       /** Every case's spending, for Home's projections; read-only, ordered as listByCase. */
       listAll: (): Promise<Outgoing[]> =>

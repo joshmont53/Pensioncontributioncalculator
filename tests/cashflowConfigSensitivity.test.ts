@@ -8,7 +8,7 @@ import {
   propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, lisaContributionsYear, lisaSettings, lisaWithdrawalCharge, ventureSettings, reliefForYear, sellFromLots, type VentureLot, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
   capitalGainsTax, cgtSettings, bondGainsTax, mainRatesAsPropertyRates,
-  investmentTransfersForYear,
+  investmentTransfersForYear, liabilityYear, startLiability, type LiabilityFacts,
 } from '@calc/core/cashflow';
 
 // FAT-53: no hard-coded values. Every setting, changed at every level, must
@@ -501,6 +501,17 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
   //    and an older Plan 1 written off at 65 (born 1975, so in 2040/41);
   //  - Plan 2 on £40,000 (between the interest thresholds, so the lowest rate, margin and upper threshold count);
   //  - Plan 2 before repayments are due (the highest rate).
+  // a mortgage fixed for a year, then the base rate plus 1%: the rate and the year's interest after the fix, every year (FAT-101)
+  liabilities: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const f: LiabilityFacts = {
+      id: 'm', category: 'mortgage', name: 'M', balance: 100_000, interestRate: 0.04, repaymentType: 'interest_only', interestOnlyPart: null,
+      termEnd: '2060-03-01', fixedUntil: '2026-04-01', reversion: 'base', reversionMargin: 0.01, reversionRate: null, monthlyPayment: null,
+      overpayYearly: null, ercRate: null, clearedMonthly: false,
+    };
+    return years.map((y) => liabilityYear(f, startLiability(f), { year: y.year, baseRate: rates('economic.baseRate', y.year) }).interest);
+  },
   studentLoans: (overrides) => {
     const years = resolve(overrides, LAST).years;
     const people: { loans: StudentLoanFacts[]; earned: number; unearned: number; trading: boolean }[] = [

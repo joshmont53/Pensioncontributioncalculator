@@ -23,7 +23,7 @@ describe('registry', () => {
   });
   it('has the economic assumptions', () => {
     expect([...ECONOMIC_KEYS].sort()).toEqual([
-      'economic.businessGrowth', 'economic.cashReturn', 'economic.cpi', 'economic.earnings', 'economic.investmentReturn',
+      'economic.baseRate', 'economic.businessGrowth', 'economic.cashReturn', 'economic.cpi', 'economic.earnings', 'economic.investmentReturn',
       'economic.pensionReturn', 'economic.propertyGrowth', 'economic.propertySaleCosts', 'economic.rentalGrowth', 'economic.rentalVoidMonths', 'economic.rpi', 'economic.salaryGrowth',
       'economic.tripleLockMinimum',
     ]);

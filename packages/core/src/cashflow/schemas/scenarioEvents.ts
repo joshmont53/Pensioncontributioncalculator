@@ -29,6 +29,10 @@ import { id, timestamp } from './common.js';
 // FAT-100 adds spending changes: each names an item of spending (outgoingId) and changes it in this scenario: a
 // different amount, a later start or an earlier stop from a tax year (triggerKind 'tax_year'), or leaves it out
 // (no trigger). The base scenario can have them too.
+//
+// FAT-101 adds changes to a liability: each names a mortgage, loan or credit card (liabilityId) and, from the start of a
+// tax year (triggerKind 'tax_year'), pays it off, overpays it, remortgages it at a new rate, or moves it with the home
+// when its property is sold. The base scenario can have them too.
 
 export const PENSION_CHOICE_TYPES = ['defer_state_pension', 'take_db_pension'] as const;
 export const DC_WITHDRAWAL_TYPES = ['dc_drawdown', 'dc_ufpls', 'dc_tfc_only', 'dc_small_pot'] as const;
@@ -44,7 +48,9 @@ export const TRANSFER_METHODS = ['in_specie', 'cash', 'surrender', 'assign_to_sp
 export type TransferMethod = (typeof TRANSFER_METHODS)[number];
 /** Change an item of spending in this scenario (FAT-100). */
 export const SPENDING_CHANGE_TYPES = ['spending_change'] as const;
-export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES, ...TRANSFER_TYPES, ...SPENDING_CHANGE_TYPES] as const;
+/** Change a mortgage, loan or credit card in this scenario (FAT-101). */
+export const LIABILITY_CHANGE_TYPES = ['liability_change'] as const;
+export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES, ...TRANSFER_TYPES, ...SPENDING_CHANGE_TYPES, ...LIABILITY_CHANGE_TYPES] as const;
 export type PensionChoiceType = (typeof PENSION_CHOICE_TYPES)[number];
 export type DcWithdrawalType = (typeof DC_WITHDRAWAL_TYPES)[number];
 export const EVENT_TRIGGER_KINDS = ['age', 'tax_year'] as const;
@@ -358,6 +364,37 @@ export const SpendingChangeParamsSchema = z
   });
 export type SpendingChangeParams = z.infer<typeof SpendingChangeParamsSchema>;
 
+/** What a scenario changes about a liability (board FactLiabilities, "Changes in each scenario"). */
+export const LIABILITY_CHANGES = ['pay_off', 'overpay', 'remortgage', 'move_with_home'] as const;
+export type LiabilityChange = (typeof LIABILITY_CHANGES)[number];
+export const LIABILITY_CHANGE_LABELS: Record<LiabilityChange, string> = {
+  pay_off: 'Pay off', overpay: 'Overpay', remortgage: 'Remortgage', move_with_home: 'Move with the home',
+};
+/** Where a payoff or overpayment comes from: the cash reserves, or investments by the draw order (Phase 6). */
+export const LIABILITY_PAID_FROM = ['cash', 'investments'] as const;
+export type LiabilityPaidFrom = (typeof LIABILITY_PAID_FROM)[number];
+export const LIABILITY_PAID_FROM_LABELS: Record<LiabilityPaidFrom, string> = { cash: 'Cash', investments: 'Investments by the draw order' };
+
+/** Pay off, overpay (an amount), remortgage (a new rate) or move with the home, from the start of the trigger's tax year. */
+export const LiabilityChangeParamsSchema = z
+  .strictObject({
+    change: z.enum(LIABILITY_CHANGES, { error: 'Choose the change' }),
+    amount: z.number({ error: 'Enter the amount' }).gt(0, 'Enter the amount').max(MAX_MONEY, 'The amount is too large').nullable().default(null),
+    paidFrom: z.enum(LIABILITY_PAID_FROM).nullable().default(null),
+    rate: z.number({ error: 'Enter the new rate' }).min(0, 'The rate can’t be negative').max(1, 'The rate is too high').nullable().default(null),
+  })
+  .superRefine((v, ctx) => {
+    const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
+    if (v.change === 'overpay' && v.amount == null) issue('amount', 'Enter the amount');
+    if (v.change !== 'overpay' && v.amount != null) issue('amount', 'Only an overpayment has an amount');
+    if (v.change === 'remortgage' && v.rate == null) issue('rate', 'Enter the new rate');
+    if (v.change !== 'remortgage' && v.rate != null) issue('rate', 'Only a remortgage has a new rate');
+    const paid = v.change === 'pay_off' || v.change === 'overpay';
+    if (paid && v.paidFrom == null) issue('paidFrom', 'Choose where it’s paid from');
+    if (!paid && v.paidFrom != null) issue('paidFrom', 'Only a payoff or overpayment is paid from somewhere');
+  });
+export type LiabilityChangeParams = z.infer<typeof LiabilityChangeParamsSchema>;
+
 export const ScenarioEventSchema = z.object({
   id,
   ownerId: id,
@@ -379,6 +416,8 @@ export const ScenarioEventSchema = z.object({
   targetAssetId: id.nullable(),
   /** The item of spending a change is to (FAT-100); absent on rows read before the column existed. */
   outgoingId: id.nullable().default(null),
+  /** The liability a change is to (FAT-101); absent on rows read before the column existed. */
+  liabilityId: id.nullable().default(null),
   triggerKind: z.enum(EVENT_TRIGGER_KINDS).nullable(),
   triggerValue: z.number().int().nullable(),
   /** Checked per event type by the schemas above (see eventParams). */
@@ -416,6 +455,8 @@ const yearUnlessLeftOut = (v: { triggerKind: 'tax_year' | null; triggerValue: nu
   if (v.params.change !== 'left_out' && (v.triggerKind !== 'tax_year' || v.triggerValue == null)) ctx.addIssue({ code: 'custom', path: ['triggerValue'], message: 'Choose the tax year' });
 };
 
+const liabilityChange = { ...base, liabilityId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('tax year') };
+
 /** Create or replace a scenario's pension choice, DC withdrawal plan, investment sale, property sale or bond withdrawal (every field is saved). */
 export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...base, eventType: z.literal('defer_state_pension'), statePensionId: id, params: DeferStatePensionParamsSchema }),
@@ -430,6 +471,7 @@ export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...sale, eventType: z.literal('investment_subscription'), params: InvestmentSubscriptionParamsSchema }).superRefine(lastAfterFirst),
   z.object({ ...transfer, eventType: z.literal('transfer'), params: TransferParamsSchema }).superRefine(notIntoItself),
   z.object({ ...spendingChange, eventType: z.literal('spending_change'), params: SpendingChangeParamsSchema }).superRefine(yearUnlessLeftOut),
+  z.object({ ...liabilityChange, eventType: z.literal('liability_change'), params: LiabilityChangeParamsSchema }),
 ]);
 export type ScenarioEventSave = z.input<typeof ScenarioEventSaveSchema>;
 
@@ -446,7 +488,8 @@ export type EventParams =
   | { ok: true; eventType: 'bond_withdrawal'; params: BondWithdrawalParams }
   | { ok: true; eventType: 'investment_subscription'; params: InvestmentSubscriptionParams }
   | { ok: true; eventType: 'transfer'; params: TransferParams }
-  | { ok: true; eventType: 'spending_change'; params: SpendingChangeParams };
+  | { ok: true; eventType: 'spending_change'; params: SpendingChangeParams }
+  | { ok: true; eventType: 'liability_change'; params: LiabilityChangeParams };
 
 const PARAMS_SCHEMAS = {
   defer_state_pension: DeferStatePensionParamsSchema,
@@ -461,6 +504,7 @@ const PARAMS_SCHEMAS = {
   investment_subscription: InvestmentSubscriptionParamsSchema,
   transfer: TransferParamsSchema,
   spending_change: SpendingChangeParamsSchema,
+  liability_change: LiabilityChangeParamsSchema,
 } as const satisfies Record<ScenarioEventType, z.ZodType>;
 
 /** A stored event's params, checked for its type; null (with the reason) if they don't fit. */
@@ -478,3 +522,4 @@ export const isPropertySale = (t: ScenarioEventType): t is (typeof PROPERTY_SALE
 export const isTransfer = (t: ScenarioEventType): t is (typeof TRANSFER_TYPES)[number] => (TRANSFER_TYPES as readonly string[]).includes(t);
 export const isBondWithdrawal = (t: ScenarioEventType): t is (typeof BOND_WITHDRAWAL_TYPES)[number] => (BOND_WITHDRAWAL_TYPES as readonly string[]).includes(t);
 export const isSpendingChange = (t: ScenarioEventType): t is (typeof SPENDING_CHANGE_TYPES)[number] => (SPENDING_CHANGE_TYPES as readonly string[]).includes(t);
+export const isLiabilityChange = (t: ScenarioEventType): t is (typeof LIABILITY_CHANGE_TYPES)[number] => (LIABILITY_CHANGE_TYPES as readonly string[]).includes(t);

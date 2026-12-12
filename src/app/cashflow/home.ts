@@ -3,7 +3,7 @@
 // No components here, so Vite can hot-reload the page.
 
 import type {
-  AssumptionOverride, Case, CasePersonProfile, Client, ClientOpen, IncomeWithDetails, Person, Projection, Scenario, StatePension, DbPension, Annuity, DcPension, CashAccount, Property, Investment, SubscriptionLot, Bond, Contribution, StudentLoan, Outgoing, ScenarioEvent,
+  AssumptionOverride, Case, CasePersonProfile, Client, ClientOpen, IncomeWithDetails, Person, Projection, Scenario, StatePension, DbPension, Annuity, DcPension, CashAccount, Property, Investment, SubscriptionLot, Bond, Contribution, StudentLoan, Outgoing, Liability, ScenarioEvent,
 } from '@calc/core/cashflow';
 import { currentCase, peopleText } from './clientsTable';
 import { scenarioProjection } from './projection';
@@ -35,6 +35,8 @@ export interface HomeData {
   studentLoans: StudentLoan[];
   /** Spending (FAT-100). */
   outgoings?: Outgoing[];
+  /** Mortgages, loans and credit (FAT-101). */
+  liabilities?: Liability[];
   /** Every case's scenario decisions; each projection uses its scenario's own. */
   events?: ScenarioEvent[];
   overrides: AssumptionOverride[];
@@ -86,6 +88,7 @@ export function clientProjections(d: HomeData, today: string): ClientProjection[
         contributions: d.contributions.filter((x) => x.caseId === kase.id),
         studentLoans: d.studentLoans.filter((x) => x.caseId === kase.id),
         outgoings: (d.outgoings ?? []).filter((x) => x.caseId === kase.id),
+        liabilities: (d.liabilities ?? []).filter((x) => x.caseId === kase.id),
         events: (d.events ?? []).filter((x) => x.caseId === kase.id),
         overrides: d.overrides.filter((o) => o.scope === 'global' || o.caseId === kase.id),
       });

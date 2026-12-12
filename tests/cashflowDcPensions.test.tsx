@@ -172,6 +172,6 @@ describe('in the year drill-down', () => {
     const panel = within(await screen.findByRole('tabpanel', { name: 'Assets & liabilities' }));
     expect(panel.queryByRole('region', { name: 'Pensions and allowances' })).toBeNull();
     expect(panel.getByRole('region', { name: 'Cash and savings' })).toBeTruthy();
-    expect(panel.getByText('No debts recorded. Mortgages and other loans arrive in Phase 4.')).toBeTruthy();
+    expect(panel.getByText('No debts recorded.')).toBeTruthy();
   });
 });

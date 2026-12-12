@@ -1,6 +1,8 @@
 import type { BondTransferYear } from '../transfers/bondTransfers.js';
 import type { InvestmentTransferYear } from '../transfers/investmentTransfers.js';
 import type { StudentLoanBalanceYear } from '../studentLoans/balance.js';
+import type { LiabilityYearDetail } from '../liabilities/schedule.js';
+import type { LiabilityCategory } from '../schemas/liabilities.js';
 import type { OutgoingCategory, OutgoingKind } from '../schemas/outgoings.js';
 import type { VentureReliefYear, VentureScheme } from '../investments/ventureCapital.js';
 import type { MpaaStatus } from '../dcPension/mpaa.js';
@@ -350,6 +352,15 @@ export interface DcPensionAssetDetail extends DcPotParts {
 
 export interface LiabilityYear {
   liabilityId: string;
+  /** The mortgage, loan or credit card (FAT-101). */
+  name?: string;
+  category?: LiabilityCategory;
+  /** The property a mortgage is secured on (FAT-101). */
+  securedOnAssetId?: string | null;
+  /** Who pays it this year, and their shares (FAT-101). */
+  payers?: { personId: string; share: number }[];
+  /** The year's schedule (FAT-101): payments, overpayments, lump sums, the final payment, the charge and the rates. */
+  detail?: LiabilityYearDetail;
   /** Amount owed at the start of the year. */
   opening: number;
   interest: number;
@@ -382,6 +393,8 @@ export interface HouseholdYear {
   adviserFees: number;
   /** Adviser fees on this year's transfers paid from the cash reserves (FAT-173); part of `outgoings`. */
   adviserFeesFromCash: number;
+  /** Mortgage, loan and credit repayments this year, with any early repayment charges (FAT-101); part of `outgoings`. */
+  debtRepayments?: number;
   /** Spending this year (FAT-100); part of `outgoings`. */
   spending: number;
   /** Each item of spending this year (FAT-100), for the categories. */
