@@ -2,7 +2,7 @@ import { Fragment } from 'react';
 import { cn } from '../components/ui/utils';
 
 /** `disabled`: shown, but can't be picked (e.g. State Pension once every client has one). */
-export interface TypeTile<T extends string> { value: T; label: string; description?: string; group?: string; disabled?: boolean }
+export interface TypeTile<T extends string> { value: T; label: string; description?: string; group?: string; disabled?: boolean; title?: string }
 
 /**
  * "What are you adding?": the choice of record type at the top of the panel
@@ -27,6 +27,7 @@ export function TypeTiles<T extends string>({
                   type="button"
                   aria-pressed={on}
                   disabled={o.disabled}
+                  title={o.title}
                   onClick={() => onChange(o.value)}
                   className={cn(
                     'rounded-lg border px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-brand/30',

@@ -334,7 +334,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
         </SectionPage>
       );
     }
-    if (view === 'liabilities') return <SectionPage title="Liabilities" description={`${c.name}: student loans so far; mortgages and other loans come in Phase 4. The chart updates when you save.`}>{liabilitiesPanel}</SectionPage>;
+    if (view === 'liabilities') return liabilitiesPanel;
 
     const living = livingPeople(active);
     const expectancies = lifeExpectancies(living, data.profiles, c);
