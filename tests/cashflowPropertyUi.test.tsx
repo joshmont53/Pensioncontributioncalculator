@@ -7,6 +7,8 @@ import { rentalText } from '../src/app/cashflow/incomes';
 import { propertySummary } from '../src/app/cashflow/properties';
 import { fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeProperty, makeScenario, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { card, dialog, moreDetail, openAsset, pick, pressed, renderAssetForm, saveChanges, set } from './cashflow/assetPanel';
+import { PropertyForm } from '../src/app/cashflow/components/PropertyForm';
 
 // FAT-78: property in the Assets section, rental income linked to it, and both in the year drill-down.
 
@@ -33,9 +35,8 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
   clients: [{ ...household }], people: [{ ...ann }, { ...bob }], cases: [{ ...model }], scenarios: [{ ...base }], profiles: profiles.map((p) => ({ ...p })), ...over,
 });
 const at = `/cash-flow/cases/${model.id}/scenarios/${base.id}`;
-const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const form = () => screen.getByRole('form');
-const addProperty = async () => fireEvent.click(within(await screen.findByRole('region', { name: 'Assets' })).getByRole('button', { name: 'Add property' }));
+const asset = { caseId: model.id, clientId: household.id, valuationDate: '2026-06-01', people: [ann, bob], label: 'Add property' };
 
 const joint = (over = {}) => makeProperty(model, ann.id, {
   name: '14 Mill Lane', owners: [{ personId: ann.id, share: 0.7 }, { personId: bob.id, share: 0.3 }], ...over,
@@ -61,48 +62,47 @@ describe('helpers', () => {
 
 describe('property in the Assets section', () => {
   it('adds a property owned 70/30 as tenants in common', async () => {
-    const fake = fakeRepository(data());
-    renderCashFlow(`${at}/assets`, fake);
-    await addProperty();
-    set('Name or address', '14 Mill Lane');
-    expect((screen.getByLabelText('Use') as HTMLSelectElement).value).toBe('buy_to_let');
-    set('Value (£)', '£325,000');
-    expect((screen.getByLabelText('As at') as HTMLInputElement).value).toBe('2026-06-01');
-    set('Owner', 'joint');
-    expect((screen.getByLabelText('Held as') as HTMLSelectElement).value).toBe('in_common');
-    set('Ann Smith’s share (%)', '70');
-    set('Purchase price (£, optional)', '210,000');
-    set('Purchase date (optional)', '2016-04-01');
-    set('Purchase costs (£, optional)', '9,500');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add property' }));
-    await waitFor(() => expect(fake.db.properties).toHaveLength(1));
-    expect(fake.db.properties[0]).toMatchObject({
+    const f = renderAssetForm((p) => <PropertyForm {...asset} {...p} />);
+    set('Name', '14 Mill Lane');
+    expect(pressed('Use')).toBe('Buy-to-let');
+    set('Value', '£325,000');
+    expect((screen.getByLabelText('Valued at') as HTMLInputElement).value).toBe('2026-06-01');
+    pick('Owner', 'Joint');
+    expect(pressed('Held as')).toBe('Tenants in common');
+    set('Ann’s share', '70');
+    moreDetail();
+    set(/^Purchase price/, '210,000');
+    set(/^Purchase date/, '2016-04-01');
+    set(/^Purchase costs/, '9,500');
+    f.save();
+    await waitFor(() => expect(f.onSave).toHaveBeenCalled());
+    expect(f.saved()).toMatchObject({
       name: '14 Mill Lane', propertyUse: 'buy_to_let', value: 325_000, growthRate: null, jointTenancy: false,
       purchasePrice: 210_000, purchaseDate: '2016-04-01', purchaseCosts: 9_500,
       owners: [{ personId: ann.id, share: 0.7 }, { personId: bob.id, share: expect.closeTo(0.3, 9) }],
     });
-    const row = await screen.findByRole('listitem', { name: '14 Mill Lane property' });
-    expect(row.textContent).toContain('Joint');
-    expect(row.textContent).toContain('bought for £210,000 (1 April 2016)');
   });
 
   it('takes mortgage interest for Section 24, but not for the home (FAT-80)', async () => {
-    const fake = fakeRepository(data());
-    renderCashFlow(`${at}/assets`, fake);
-    await addProperty();
-    set('Name or address', 'Flat 9');
-    set('Value (£)', '200000');
-    set('Owner', ann.id);
+    const f = renderAssetForm((p) => <PropertyForm {...asset} {...p} />);
+    set('Name', 'Flat 9');
+    set('Value', '200000');
+    pick('Owner', 'Ann');
+    moreDetail();
     expect(screen.getByText(/On a let home it isn’t taken off the rent: it gives a basic rate tax reduction \(Section 24\)/)).toBeTruthy();
-    set('Mortgage interest a year (£, optional)', '6,000');
-    set('Use', 'main_residence');
-    expect(screen.queryByLabelText('Mortgage interest a year (£, optional)')).toBeNull();
-    set('Use', 'buy_to_let');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add property' }));
-    await waitFor(() => expect(fake.db.properties).toHaveLength(1));
-    expect(fake.db.properties[0].annualFinanceCosts).toBe(6_000);
-    const row = await screen.findByRole('listitem', { name: 'Flat 9 property' });
-    expect(row.textContent).toContain('£6,000 mortgage interest a year');
+    set(/^Mortgage interest a year/, '6,000');
+    pick('Use', 'Main home');
+    expect(screen.queryByLabelText(/^Mortgage interest a year/)).toBeNull();
+    pick('Use', 'Buy-to-let');
+    f.save();
+    await waitFor(() => expect(f.onSave).toHaveBeenCalled());
+    expect(f.saved<{ annualFinanceCosts: number }>().annualFinanceCosts).toBe(6_000);
+  });
+
+  it('a preset fills the fields (the Add asset page’s product)', () => {
+    renderAssetForm((p) => <PropertyForm {...asset} {...p} preset={{ propertyUse: 'holiday_let', name: 'Holiday let' }} />);
+    expect(pressed('Use')).toBe('Holiday let');
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Holiday let');
   });
 
   it('records each client’s finance costs brought forward (FAT-80), on the client in People (FAT-186)', async () => {
@@ -122,45 +122,42 @@ describe('property in the Assets section', () => {
   });
 
   it('joint tenants own equal shares: no share to enter', async () => {
-    const fake = fakeRepository(data());
-    renderCashFlow(`${at}/assets`, fake);
-    await addProperty();
-    set('Name or address', 'The Cottage');
-    set('Use', 'main_residence');
-    set('Value (£)', '600000');
-    set('Growth (% a year, optional)', '2.5');
-    set('Owner', 'joint');
-    set('Held as', 'joint');
-    expect(screen.queryByLabelText('Ann Smith’s share (%)')).toBeNull();
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add property' }));
-    await waitFor(() => expect(fake.db.properties).toHaveLength(1));
-    expect(fake.db.properties[0]).toMatchObject({
+    const f = renderAssetForm((p) => <PropertyForm {...asset} {...p} />);
+    set('Name', 'The Cottage');
+    pick('Use', 'Main home');
+    set('Value', '600000');
+    set(/^Growth a year/, '2.5');
+    pick('Owner', 'Joint');
+    pick('Held as', 'Joint tenants');
+    expect(screen.queryByLabelText('Ann’s share')).toBeNull();
+    f.save();
+    await waitFor(() => expect(f.onSave).toHaveBeenCalled());
+    expect(f.saved()).toMatchObject({
       propertyUse: 'main_residence', growthRate: 0.025, jointTenancy: true,
       owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }],
     });
-    expect((await screen.findByRole('listitem', { name: 'The Cottage property' })).textContent).toContain('(joint tenants)');
   });
 
   it('says what’s wrong and saves nothing', async () => {
-    const fake = fakeRepository(data());
-    renderCashFlow(`${at}/assets`, fake);
-    await addProperty();
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add property' }));
-    await waitFor(() => expect(screen.getByLabelText('Name or address').getAttribute('aria-invalid')).toBe('true'));
-    expect(screen.getByLabelText('Owner').getAttribute('aria-invalid')).toBe('true');
-    set('Name or address', 'Flat 2');
-    set('Value (£)', '200000');
-    set('Owner', ann.id);
-    set('Growth (% a year, optional)', '25');
-    set('Purchase date (optional)', '2027-01-01');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add property' }));
-    expect(await within(form()).findByText('Growth must be 20% or less')).toBeTruthy();
-    expect(within(form()).getByText('The purchase date can’t be after the valuation date (a future purchase is a plan, not a fact)')).toBeTruthy();
-    set('Owner', 'joint');
-    set('Ann Smith’s share (%)', '100');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Add property' }));
-    expect(await within(form()).findByText('Enter a share between 0% and 100%')).toBeTruthy();
-    expect(fake.db.properties).toHaveLength(0);
+    const f = renderAssetForm((p) => <PropertyForm {...asset} {...p} />);
+    f.save();
+    await waitFor(() => expect(screen.getByLabelText('Name').getAttribute('aria-invalid')).toBe('true'));
+    expect(screen.getByText('Choose who owns it')).toBeTruthy();
+    set('Name', 'Flat 2');
+    set('Value', '200000');
+    pick('Owner', 'Ann');
+    set(/^Growth a year/, '25');
+    set(/^Purchase date/, '2027-01-01');
+    f.save();
+    expect(await screen.findByText('Growth must be 20% or less')).toBeTruthy();
+    // the purchase section opens to show its error
+    expect(screen.getByText('The purchase date can’t be after the valuation date (a future purchase is a plan, not a fact)')).toBeTruthy();
+    expect(screen.getByLabelText(/^Purchase date/).closest('[hidden]')).toBeNull();
+    pick('Owner', 'Joint');
+    set('Ann’s share', '100');
+    f.save();
+    expect(await screen.findByText('Enter a share between 0% and 100%')).toBeTruthy();
+    expect(f.onSave).not.toHaveBeenCalled();
   });
 
   it('edits, and deletes once the rent is gone', async () => {
@@ -168,30 +165,30 @@ describe('property in the Assets section', () => {
     const rent = rentFor(house.id);
     const fake = fakeRepository(data({ properties: [house], incomes: [rent] }));
     renderCashFlow(`${at}/assets`, fake);
-    const row = await screen.findByRole('listitem', { name: '14 Mill Lane property' });
-    expect(row.textContent).toContain('Let');
-    expect(row.textContent).toContain('Rental income under Income: Mill Lane rent');
+    const row = await screen.findByRole('button', { name: 'Open 14 Mill Lane, Joint' });
+    expect(row.textContent).toContain('Buy-to-let');
 
-    fireEvent.click(within(row).getByRole('button', { name: 'Edit 14 Mill Lane property' }));
-    expect((screen.getByLabelText('Owner') as HTMLSelectElement).value).toBe('joint');
-    expect((screen.getByLabelText('Ann Smith’s share (%)') as HTMLInputElement).value).toBe('70');
-    set('Value (£)', '275000');
-    fireEvent.click(within(form()).getByRole('button', { name: 'Save changes' }));
+    await openAsset('Open 14 Mill Lane, Joint');
+    expect(card('Linked records').getByText('Rent from it: Mill Lane rent, on Income')).toBeTruthy();
+    expect(pressed('Owner')).toBe('Joint');
+    expect((screen.getByLabelText('Ann’s share') as HTMLInputElement).value).toBe('70');
+    set('Value', '275000');
+    saveChanges();
     await waitFor(() => expect(fake.db.properties[0].value).toBe(275_000));
     expect(fake.db.properties[0].id).toBe(house.id);
 
     // the rent points at it, so it can't go: nothing is deleted quietly
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit 14 Mill Lane property' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete 14 Mill Lane property' }));
-    const dialog = within(await screen.findByRole('alertdialog'));
-    expect(dialog.getByText('It has rental income under Income, which must be deleted first.')).toBeTruthy();
-    fireEvent.click(dialog.getByRole('button', { name: 'Delete property' }));
+    await openAsset('Open 14 Mill Lane, Joint');
+    fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
+    const confirm = within(await screen.findByRole('alertdialog'));
+    expect(confirm.getByText('It has rental income under Income, which must be deleted first.')).toBeTruthy();
+    fireEvent.click(confirm.getByRole('button', { name: 'Delete property' }));
     expect(await screen.findByText('This property has rental income. Delete the rent (under Income) first.')).toBeTruthy();
     expect(fake.db.properties).toHaveLength(1);
     expect(fake.db.incomes).toHaveLength(1);
 
     fake.db.incomes.length = 0;
-    fireEvent.click(screen.getByRole('button', { name: 'Delete 14 Mill Lane property' }));
+    fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete property' }));
     await waitFor(() => expect(fake.db.properties).toHaveLength(0));
   });

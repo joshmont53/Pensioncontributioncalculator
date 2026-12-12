@@ -58,13 +58,14 @@ describe('under a GIA', () => {
   it('offers the holder’s pensions, and saves a Bed and SIPP', async () => {
     const fake = fakeRepository(data());
     renderCashFlow(`${at(plan)}/assets`, fake);
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Transfers from Share portfolio in Move' })).getByRole('button', { name: 'Add transfer' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Share portfolio, Ann' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Transfers in each scenario' })).getByRole('button', { name: 'Add transfer' }));
     expect(options()).toEqual(['Aviva SIPP (new in Move, Bed and SIPP)', 'Old plan (Bed and SIPP)']);
     expect(pills('Transfer')).toEqual(['The most that gets tax relief', 'An amount']);
     pick('Transfer', 'An amount');
     set('Amount', '8000');
     expect(screen.getByText(/The net contribution: the provider adds basic rate tax/)).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(within(screen.getByRole('region', { name: 'Transfers in each scenario' })).getByRole('form')).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fake.repo.scenarioEvents.save).toHaveBeenCalledWith(null, expect.objectContaining({
       assetId: gia.id, targetAssetId: sipp.id, params: expect.objectContaining({ amount: 8_000, method: null, redirectContributions: false }),
     })));

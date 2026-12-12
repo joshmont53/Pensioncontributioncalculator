@@ -32,8 +32,11 @@ interface Props {
   scenario?: Scenario | null;
   scenarios?: Scenario[];
   events?: ScenarioEvent[];
-  /** Opens a payment (its id, or a subscription copy's event id) or, with 'new', the add panel; `pot` chooses the pension. */
-  initial?: { contribution: string | null; pot: string | null };
+  /**
+   * Opens a payment (its id, or a subscription copy's event id) or, with 'new', the add panel; `pot` chooses the pension,
+   * `asset` the Lifetime ISA or VCT, EIS or SEIS holding (FAT-188, "Add on Contributions" on its record).
+   */
+  initial?: { contribution: string | null; pot: string | null; asset?: string | null };
   reload: () => void;
 }
 
@@ -77,8 +80,11 @@ export function ContributionsPanel({
   })();
   const [open, setOpen] = useState<string | null>(startOpen);
   // false: not adding; null: adding, no type picked yet
-  const [adding, setAdding] = useState<Kind | null | false>(initial.contribution === 'new' ? (initial.pot ? 'pension' : null) : false);
+  const startAsset = initial.contribution === 'new' && initial.asset ? investments.find((i) => i.id === initial.asset) ?? null : null;
+  const startKind: Kind | null = initial.pot ? 'pension' : startAsset?.wrapper === 'lisa' ? 'lisa' : startAsset && isVentureWrapper(startAsset.wrapper) ? 'venture' : null;
+  const [adding, setAdding] = useState<Kind | null | false>(initial.contribution === 'new' ? startKind : false);
   const [initialPot] = useState(initial.pot);
+  const [initialAsset] = useState(startAsset?.id ?? null);
   const [deleting, setDeleting] = useState<Rec | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -177,10 +183,10 @@ export function ContributionsPanel({
     const label = r ? `Edit ${titleOf(r)}, ${nameOf(r.personId)}` : ADD_LABELS[kind];
     const c = r && r.kind !== 'venture' ? r.c : null;
     if (kind === 'pension') return <PensionContributionForm key={r?.key ?? 'pension'} {...common} label={label} contribution={c} pots={dcPensions} incomes={incomes} initialPotId={initialPot} />;
-    if (kind === 'lisa' || kind === 'gift_aid') return <PaymentForm key={r?.key ?? kind} {...common} label={label} kind={kind} contribution={c} lisas={lisas} terms={terms} />;
+    if (kind === 'lisa' || kind === 'gift_aid') return <PaymentForm key={r?.key ?? kind} {...common} label={label} kind={kind} contribution={c} lisas={lisas} initialLisaId={initialAsset} terms={terms} />;
     return (
       <SubscriptionPanelForm
-        key={r?.key ?? 'venture'} formId={FORM_ID} label={label} caseId={caseId} caseStartTaxYear={caseStartTaxYear} clients={clients} people={people} holdings={holdings}
+        key={r?.key ?? 'venture'} formId={FORM_ID} label={label} caseId={caseId} caseStartTaxYear={caseStartTaxYear} clients={clients} people={people} holdings={holdings} initialHoldingId={initialAsset}
         scenarios={live} openScenarioId={scenario?.id ?? live[0]?.id ?? ''} group={r?.kind === 'venture' ? r.group : null} events={liveEvents} onApply={apply} onDone={done}
       />
     );

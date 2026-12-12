@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   ScenarioEventSaveSchema, eventParams, type Person, type ScenarioEvent, type ScenarioEventSave, type TransferParams,
 } from '@calc/core/cashflow';
@@ -17,8 +17,10 @@ export interface PlanTransfersProps {
   scenarios: ScenarioRef[];
   /** The scenario shown first: the open one. */
   scenarioId: string;
-  /** The card's title: "Transfers in each scenario" on Pensions. */
+  /** The card's title: "Transfers in each scenario". */
   title: string;
+  /** Under the title, e.g. that a scenario's transfers are also on the Transfers page. */
+  note?: ReactNode;
   /** The plan the money leaves: its holder (null for a jointly held plan). */
   source: { id: string; name: string; personId: string | null };
   /** Where the money can go in a scenario, existing plans and new ones. */
@@ -43,7 +45,7 @@ export interface PlanTransfersProps {
  * A plan's transfers out, in a sub-card (FAT-187): a pension (FAT-173) or an investment or cash ISA (FAT-174), into
  * the plans the move is allowed to, existing or new in the scenario. The base scenario has them too.
  */
-export function PlanTransfers({ scenarios, scenarioId, title, source, targetsIn, pension, caseStartTaxYear, holders, transfersIn, summaryPlans, noTargets, onSave, onDelete }: PlanTransfersProps) {
+export function PlanTransfers({ scenarios, scenarioId, title, note, source, targetsIn, pension, caseStartTaxYear, holders, transfersIn, summaryPlans, noTargets, onSave, onDelete }: PlanTransfersProps) {
   const [sel, setSel] = useState(scenarios.some((s) => s.id === scenarioId) ? scenarioId : scenarios[0]?.id ?? '');
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ScenarioEvent | null>(null);
@@ -68,6 +70,7 @@ export function PlanTransfers({ scenarios, scenarioId, title, source, targetsIn,
   return (
     <SubCard
       title={title}
+      note={note}
       addLabel="Add transfer"
       adding={editing !== null}
       addDisabled={editing === null && targets.length === 0}

@@ -1,33 +1,43 @@
 import { useState, type FormEvent } from 'react';
 import { ScenarioEventSaveSchema, eventParams, type Person, type Property, type ScenarioEvent, type ScenarioEventSave } from '@calc/core/cashflow';
-import { Button, ConfirmDialog, Field, InlineForm, Input, NativeSelect } from '../../kit';
+import { ConfirmDialog, Field, NativeSelect, SubCard, SubForm } from '../../kit';
 import { toRepositoryError } from '../data/errors';
 import { invalid } from '../formHelpers';
 import { incomeYearChoices, parseMoney, parsePercent, percentInput } from '../incomes';
-import { propertySaleSummary } from '../properties';
+import { propertySaleFor, propertySaleSummary } from '../properties';
 import { saleYearLabel } from './InvestmentSales';
+import { PanelInput } from './panelFields';
+
+type ScenarioRef = { id: string; name: string; caseId: string };
 
 interface Props {
-  scenario: { id: string; name: string; caseId: string };
+  /** The case's scenarios. */
+  scenarios: ScenarioRef[];
+  /** The scenario shown first: the open one. */
+  scenarioId: string;
   property: Property;
   /** The case's first tax year, the first year a sale can be in. */
   caseStartTaxYear: number;
   /** The household, for the owners' ages beside each tax year. */
   people: Pick<Person, 'id' | 'firstName' | 'dateOfBirth'>[];
-  /** This scenario's sale of the property, if any. */
-  sale: ScenarioEvent | null;
+  /** The case's scenario events: each scenario's sale of the property is picked out. */
+  events: readonly ScenarioEvent[];
   onSave: (id: string | null, values: ScenarioEventSave) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }
 
 /**
- * A property's sale in the open scenario (FAT-90), under its row in the Assets section: at most one, of the whole
- * property. The base scenario can have one too. A sale needs the purchase price, to work out the gain.
+ * A property's sale in each scenario (FAT-90; a sub-card as the FactAssets board from FAT-188): at most one per
+ * scenario, of the whole property; Base can have one too. A sale needs the purchase price, to work out the gain.
  */
-export function PropertySale({ scenario, property, caseStartTaxYear, people, sale, onSave, onDelete }: Props) {
+export function PropertySale({ scenarios, scenarioId, property, caseStartTaxYear, people, events, onSave, onDelete }: Props) {
+  const [sel, setSel] = useState(scenarios.some((s) => s.id === scenarioId) ? scenarioId : scenarios[0]?.id ?? '');
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const scenario = scenarios.find((s) => s.id === sel);
+  if (!scenario) return null;
+  const sale = propertySaleFor(events, scenario.id, property.id);
   const noPrice = property.purchasePrice == null;
 
   async function remove() {
@@ -35,33 +45,32 @@ export function PropertySale({ scenario, property, caseStartTaxYear, people, sal
     setError(null);
     try {
       await onDelete(sale.id);
+      setEditing(false);
     } catch (err) {
       setError(toRepositoryError(err).message);
     }
   }
 
   return (
-    <div className="border-t border-line px-4 py-3 text-sm" role="group" aria-label={`Sale of ${property.name} in ${scenario.name}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-medium text-ink">Sale in {scenario.name}</span>
-        {!sale && !editing && <Button type="button" size="sm" variant="secondary" disabled={noPrice} onClick={() => setEditing(true)}>Add sale</Button>}
-      </div>
-      {!sale && !editing && (
-        <p className="mt-1 text-ink-muted">
-          {noPrice ? 'To add a sale, first enter the purchase price on the property, so the gain can be worked out.' : 'Not sold: it’s kept throughout.'}
-        </p>
+    <SubCard
+      title="Sale in each scenario"
+      addLabel="Add sale"
+      adding={editing}
+      addDisabled={(!editing && sale != null) || noPrice}
+      onAdd={() => setEditing(!editing)}
+      scenarios={scenarios}
+      scenarioId={sel}
+      onScenario={(id) => { setSel(id); setEditing(false); setError(null); }}
+      items={sale ? [{ key: sale.id, text: propertySaleSummary(sale), editLabel: `Edit the sale of ${property.name}`, onEdit: () => setEditing(true) }] : []}
+      empty={noPrice ? 'To add a sale, first enter the purchase price on the property, so the gain can be worked out.' : `Not sold in ${scenario.name}: it’s kept throughout.`}
+      form={editing && (
+        <SaleForm
+          key={`${sel}:${sale?.id ?? 'new'}`} scenario={scenario} property={property} caseStartTaxYear={caseStartTaxYear} people={people} event={sale}
+          onSave={onSave} onDone={() => setEditing(false)} onDelete={sale ? () => setDeleting(true) : undefined}
+        />
       )}
-      {sale && !editing && (
-        <div className="flex flex-wrap items-center justify-between gap-2 py-1" aria-label={propertySaleSummary(sale)}>
-          <span className="text-ink">{propertySaleSummary(sale)}</span>
-          <span className="flex gap-2">
-            <Button type="button" size="sm" variant="secondary" onClick={() => setEditing(true)} aria-label={`Edit the sale of ${property.name}`}>Edit</Button>
-            <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeleting(true)} aria-label={`Delete the sale of ${property.name}`}>Delete</Button>
-          </span>
-        </div>
-      )}
-      {editing && <SaleForm scenario={scenario} property={property} caseStartTaxYear={caseStartTaxYear} people={people} event={sale} onSave={onSave} onDone={() => setEditing(false)} />}
-      {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
+    >
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
       <ConfirmDialog
         open={deleting}
         onOpenChange={(o) => !o && setDeleting(false)}
@@ -70,15 +79,15 @@ export function PropertySale({ scenario, property, caseStartTaxYear, people, sal
         confirmLabel="Delete sale"
         onConfirm={remove}
       />
-    </div>
+    </SubCard>
   );
 }
 
 type Key = 'triggerValue' | 'price' | 'saleCostsRate';
 
-function SaleForm({ scenario, property, caseStartTaxYear, people, event, onSave, onDone }: {
-  scenario: Props['scenario']; property: Property; caseStartTaxYear: number; people: Props['people']; event: ScenarioEvent | null;
-  onSave: Props['onSave']; onDone: () => void;
+function SaleForm({ scenario, property, caseStartTaxYear, people, event, onSave, onDone, onDelete }: {
+  scenario: ScenarioRef; property: Property; caseStartTaxYear: number; people: Props['people']; event: ScenarioEvent | null;
+  onSave: Props['onSave']; onDone: () => void; onDelete?: () => void;
 }) {
   const current = event ? eventParams(event) : null;
   const p = current?.ok && current.eventType === 'property_sale' ? current.params : null;
@@ -122,24 +131,20 @@ function SaleForm({ scenario, property, caseStartTaxYear, people, event, onSave,
   }
 
   return (
-    <InlineForm label={`${scenario.name}: sale of ${property.name}`} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={event ? 'Save sale' : 'Add sale'}>
-      <div className="grid gap-4 sm:grid-cols-3">
+    <SubForm label={`${scenario.name}: sale of ${property.name}`} onSubmit={submit} onCancel={onDone} saving={saving} onDelete={onDelete}>
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field id="property-sale-year" label="Tax year" error={errors.triggerValue} hint="Sold at the start of the tax year. Ages are on 6 April.">
           <NativeSelect id="property-sale-year" value={year} onChange={(e) => setYear(e.target.value)} {...invalid('property-sale-year', errors.triggerValue)}>
             {years.map((y) => <option key={y} value={String(y)}>{saleYearLabel(y, owners)}</option>)}
           </NativeSelect>
         </Field>
-        <Field id="property-sale-price" label="Price (£, optional)" error={errors.price} hint="Blank: its projected value then. A price is in that year’s money.">
-          <Input id="property-sale-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} {...invalid('property-sale-price', errors.price)} />
-        </Field>
-        <Field id="property-sale-costs" label="Sale costs (% of the price, optional)" error={errors.saleCostsRate} hint="Agent and legal fees. Blank: the property sale costs setting.">
-          <Input id="property-sale-costs" inputMode="decimal" value={costs} onChange={(e) => setCosts(e.target.value)} {...invalid('property-sale-costs', errors.saleCostsRate)} />
-        </Field>
+        <PanelInput id="property-sale-price" label="Price" kind="money" optional value={price} onChange={setPrice} error={errors.price} placeholder="Its projected value" hint="Blank: its projected value then. A price is in that year’s money." />
+        <PanelInput id="property-sale-costs" label="Sale costs" kind="pct" optional value={costs} onChange={setCosts} error={errors.saleCostsRate} hint="Of the price: agent and legal fees. Blank: the property sale costs setting." />
       </div>
-      <p className="text-sm text-ink-muted">
+      <p className="text-[12.5px] leading-snug text-ink-muted">
         The whole property is sold. After the sale costs, the proceeds go to the owners’ cash reserves by their shares, and its rent stops. The gain is the proceeds less the purchase price, purchase costs and improvements, less private residence relief for the time it was the main home. Any mortgage isn’t repaid from the proceeds yet: mortgages come in Phase 4.
       </p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    </InlineForm>
+    </SubForm>
   );
 }

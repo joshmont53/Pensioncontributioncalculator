@@ -8,6 +8,8 @@ import { capitalSourceRows, incomeSourceRows } from '../src/app/cashflow/drilldo
 import { chartRows, yearSummary } from '../src/app/cashflow/projection';
 import { fakeRepository, makeCase, makeClient, makeInvestment, makePerson, makeProfile, makeScenario, makeScenarioEvent, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { card, dialog, openAsset, pick, pills, pressed, renderAssetForm, set } from './cashflow/assetPanel';
+import { InvestmentForm } from '../src/app/cashflow/components/InvestmentForm';
 
 // FAT-89: general investment accounts in the Assets section, their sales in the open scenario, and their dividends
 // in the year drill-down.
@@ -35,7 +37,7 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
   clients: [{ ...household }], people: [{ ...ann }, { ...bob }], cases: [{ ...model }], scenarios: [{ ...base }], profiles, ...over,
 });
 const at = `/cash-flow/cases/${model.id}/scenarios/${base.id}`;
-const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const asset = { caseId: model.id, clientId: household.id, valuationDate: '2026-06-01', people: [ann, bob], label: 'Add investment account' };
 const sale = (params: Record<string, unknown>, firstYear: number, investmentId: string) =>
   makeScenarioEvent(base, { eventType: 'investment_sale', investmentId, triggerKind: 'tax_year', triggerValue: firstYear, params: { sell: 'amount', amount: null, endTaxYear: null, increase: 'none', increaseRate: null, ...params } });
 
@@ -53,58 +55,68 @@ describe('helpers', () => {
 
 describe('the Assets section', () => {
   it('adds a joint general investment account', async () => {
-    const fake = fakeRepository(data());
-    renderCashFlow(`${at}/assets`, fake);
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Assets' })).getByRole('button', { name: 'Add investment account' }));
-    set('Provider or account name', 'Share portfolio');
-    set('Owner', 'joint');
-    set('Ann Smith’s share (%)', '60');
-    set('Value (£)', '150,000');
-    set('Base cost (£)', '90000');
-    set('Yield (% a year, optional)', '2.5');
-    set('Income', 'distribute');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add investment' }));
-    await waitFor(() => expect(fake.db.investments).toHaveLength(1));
-    expect(fake.db.investments[0]).toMatchObject({
+    const f = renderAssetForm((p) => <InvestmentForm {...asset} {...p} />);
+    expect(pressed('Account type')).toBe('General account');
+    set('Name', 'Share portfolio');
+    pick('Owner', 'Joint');
+    set('Ann’s share', '60');
+    set('Value', '150,000');
+    set('Base cost', '90000');
+    expect((screen.getByLabelText(/^Growth a year/) as HTMLInputElement).placeholder).toBe('The investment return setting');
+    set(/^Income yield/, '2.5');
+    pick('Income', 'Paid out to cash');
+    f.save();
+    await waitFor(() => expect(f.onSave).toHaveBeenCalled());
+    expect(f.saved()).toMatchObject({
       name: 'Share portfolio', wrapper: 'gia', value: 150_000, valueAsAt: '2026-06-01', baseCost: 90_000, growthRate: null, annualCharge: null,
       yieldRate: 0.025, incomeTreatment: 'distribute', owners: [{ personId: ann.id, share: 0.6 }, { personId: bob.id, share: expect.closeTo(0.4, 9) }],
     });
-    const row = await screen.findByRole('listitem', { name: 'Share portfolio investment account' });
-    expect(row.textContent).toContain('GIA');
-    expect(row.textContent).toContain('Joint');
   });
 
   it('a base cost is needed', async () => {
-    const fake = fakeRepository(data());
-    renderCashFlow(`${at}/assets`, fake);
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Assets' })).getByRole('button', { name: 'Add investment account' }));
-    set('Provider or account name', 'Share portfolio');
-    set('Owner', ann.id);
-    set('Value (£)', '150000');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add investment' }));
+    const f = renderAssetForm((p) => <InvestmentForm {...asset} {...p} />);
+    set('Name', 'Share portfolio');
+    pick('Owner', 'Ann');
+    set('Value', '150000');
+    f.save();
     expect(await screen.findByText('Enter the base cost')).toBeTruthy();
-    expect(fake.db.investments).toHaveLength(0);
+    expect(f.onSave).not.toHaveBeenCalled();
+  });
+
+  it('a preset fills the fields (the Add asset page’s product)', () => {
+    renderAssetForm((p) => <InvestmentForm {...asset} {...p} preset={{ wrapper: 'isa', name: 'Bob’s ISA' }} />);
+    expect(pressed('Account type')).toBe('Stocks and shares ISA');
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Bob’s ISA');
+    expect(pills('Owner')).toEqual(['Ann', 'Bob']);
+  });
+
+  it('a saved account’s type can’t change', async () => {
+    renderCashFlow(`${at}/assets`, data({ investments: [makeInvestment(model, ann.id)] }));
+    await openAsset('Open Share portfolio, Ann');
+    const types = within(dialog().getByRole('group', { name: 'Account type' })).getAllByRole('button') as HTMLButtonElement[];
+    expect(types.filter((b) => !b.disabled).map((b) => b.textContent)).toEqual(['General account']);
   });
 
   it('adds a yearly sale in the open scenario, and deletes it', async () => {
     const inv = makeInvestment(model, ann.id);
     const fake = fakeRepository(data({ investments: [inv] }));
     renderCashFlow(`${at}/assets`, fake);
-    const sales = await screen.findByRole('group', { name: `Sales from Share portfolio in ${base.name}` });
-    expect(sales.textContent).toContain('None: the investment just grows.');
-    fireEvent.click(within(sales).getByRole('button', { name: 'Add sale' }));
+    await openAsset('Open Share portfolio, Ann');
+    const sales = card('Sales in each scenario');
+    expect(sales.getByText(`None in ${base.name}: the investment just grows.`)).toBeTruthy();
+    fireEvent.click(sales.getByRole('button', { name: 'Add sale' }));
     set('First tax year', '2027');
-    set('Last tax year', '2030');
-    set('Amount (£)', '12,000');
-    set('Increases', 'cpi');
-    fireEvent.click(within(sales).getByRole('button', { name: 'Add sale' }));
+    set(/^Last tax year/, '2030');
+    set('Amount a year', '12,000');
+    pick('Increases', 'CPI');
+    fireEvent.click(within(sales.getByRole('form')).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(1));
     expect(fake.db.scenarioEvents[0]).toMatchObject({
       eventType: 'investment_sale', scenarioId: base.id, investmentId: inv.id, triggerKind: 'tax_year', triggerValue: 2027,
       params: { sell: 'amount', amount: 12_000, endTaxYear: 2030, increase: 'cpi', increaseRate: null },
     });
-    const item = await screen.findByRole('listitem', { name: 'Sell £12,000 a year, 2027/28 to 2030/31, rising with CPI' });
-    fireEvent.click(within(item).getByRole('button', { name: /^Delete/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Sell £12,000 a year, 2027/28 to 2030/31, rising with CPI' }));
+    fireEvent.click(within(card('Sales in each scenario').getByRole('form')).getByRole('button', { name: 'Delete' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Delete sale' }));
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(0));
   });
@@ -112,17 +124,18 @@ describe('the Assets section', () => {
   it('picks the years from dropdowns showing the owners’ ages on 6 April', async () => {
     const fake = fakeRepository(data({ investments: [makeInvestment(model, ann.id)] }));
     renderCashFlow(`${at}/assets`, fake);
-    const sales = await screen.findByRole('group', { name: /^Sales from Share portfolio/ });
-    fireEvent.click(within(sales).getByRole('button', { name: 'Add sale' }));
+    await openAsset('Open Share portfolio, Ann');
+    const sales = card('Sales in each scenario');
+    fireEvent.click(sales.getByRole('button', { name: 'Add sale' }));
     const first = screen.getByLabelText('First tax year') as HTMLSelectElement;
-    const last = screen.getByLabelText('Last tax year') as HTMLSelectElement;
+    const last = screen.getByLabelText(/^Last tax year/) as HTMLSelectElement;
     expect(first.tagName).toBe('SELECT');
     // Ann (born 15 June 1975) is 51 on 6 April 2027; Bob isn't an owner, so his age isn't shown
     expect([...first.options].map((o) => o.text)).toContain('2027/28 · Ann 51');
     expect(last.value).toBe('');
     expect(last.options[0].text).toBe('Once only');
-    set('Amount (£)', '5000');
-    fireEvent.click(within(sales).getByRole('button', { name: 'Add sale' }));
+    set('Amount a year', '5000');
+    fireEvent.click(within(sales.getByRole('form')).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(1));
     expect(fake.db.scenarioEvents[0]).toMatchObject({ triggerValue: Number(first.options[0].value), params: { endTaxYear: null } });
   });
@@ -135,12 +148,13 @@ describe('the Assets section', () => {
   it('the last year can’t be before the first', async () => {
     const fake = fakeRepository(data({ investments: [makeInvestment(model, ann.id)] }));
     renderCashFlow(`${at}/assets`, fake);
-    const sales = await screen.findByRole('group', { name: /^Sales from Share portfolio/ });
-    fireEvent.click(within(sales).getByRole('button', { name: 'Add sale' }));
+    await openAsset('Open Share portfolio, Ann');
+    const sales = card('Sales in each scenario');
+    fireEvent.click(sales.getByRole('button', { name: 'Add sale' }));
     set('First tax year', '2030');
-    set('Last tax year', '2028');
-    set('Amount (£)', '1000');
-    fireEvent.click(within(sales).getByRole('button', { name: 'Add sale' }));
+    set(/^Last tax year/, '2028');
+    set('Amount a year', '1000');
+    fireEvent.click(within(sales.getByRole('form')).getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('The last year can’t be before the first')).toBeTruthy();
     expect(fake.db.scenarioEvents).toHaveLength(0);
   });
@@ -156,23 +170,23 @@ describe('the Assets section', () => {
 
 describe('stocks and shares ISAs (FAT-167)', () => {
   it('adds an ISA: no base cost, one owner', async () => {
-    const fake = fakeRepository(data());
-    renderCashFlow(`${at}/assets`, fake);
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Assets' })).getByRole('button', { name: 'Add investment account' }));
-    set('Account type', 'isa');
-    expect(screen.queryByLabelText('Base cost (£)')).toBeNull();
-    expect(within(screen.getByLabelText('Owner')).queryByRole('option', { name: /Joint/ })).toBeNull();
-    set('Provider or account name', 'Vanguard');
-    set('Owner', ann.id);
-    set('Value (£)', '50000');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add investment' }));
-    await waitFor(() => expect(fake.db.investments).toHaveLength(1));
-    expect(fake.db.investments[0]).toMatchObject({ name: 'Vanguard', wrapper: 'isa', value: 50_000, baseCost: 0, owners: [{ personId: ann.id, share: 1 }] });
-    const row = await screen.findByRole('listitem', { name: 'Vanguard ISA' });
-    expect(row.textContent).toContain('ISA');
-    expect(row.textContent).toContain('tax-free');
-    fireEvent.click(within(row).getByRole('button', { name: /Edit/ }));
-    expect((screen.getByLabelText('Account type') as HTMLSelectElement).disabled).toBe(true);
+    const f = renderAssetForm((p) => <InvestmentForm {...asset} {...p} />);
+    pick('Account type', 'Stocks and shares ISA');
+    expect(screen.queryByLabelText('Base cost')).toBeNull();
+    expect(pills('Owner')).toEqual(['Ann', 'Bob']);
+    set('Name', 'Vanguard');
+    pick('Owner', 'Ann');
+    set('Value', '50000');
+    f.save();
+    await waitFor(() => expect(f.onSave).toHaveBeenCalled());
+    expect(f.saved()).toMatchObject({ name: 'Vanguard', wrapper: 'isa', value: 50_000, owners: [{ personId: ann.id, share: 1 }] });
+    expect(f.saved<{ baseCost?: number }>().baseCost).toBeUndefined(); // the repository saves 0
+  });
+
+  it('lists an ISA under Investments and bonds', async () => {
+    renderCashFlow(`${at}/assets`, data({ investments: [makeInvestment(model, ann.id, { name: 'Vanguard', wrapper: 'isa', baseCost: 0 })] }));
+    const row = await screen.findByRole('button', { name: 'Open Vanguard, Ann' });
+    expect(row.textContent).toContain('Stocks and shares ISA');
   });
 
   it('summarises an ISA without a base cost', () => {

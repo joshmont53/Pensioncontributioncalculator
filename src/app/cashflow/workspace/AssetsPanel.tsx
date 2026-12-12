@@ -1,26 +1,30 @@
-import { useState } from 'react';
-import { INVESTMENT_WRAPPER_LABELS, isVentureWrapper } from '@calc/core/cashflow';
-import type { AssumptionOverride, Bond, Contribution, DcPension, BondSave, CashAccount, CashAccountSave, IncomeWithDetails, Investment, InvestmentSave, SubscriptionLot, SubscriptionLotSave, Person, Property, PropertySave, Scenario, ScenarioEvent, ScenarioEventSave } from '@calc/core/cashflow';
-import { Badge, Button, ConfirmDialog, InlineError } from '../../kit';
-import { newInText } from '../scenarios';
-import { cashAccountSummary } from '../cashAccounts';
-import { CashAccountForm } from '../components/CashAccountForm';
-import { PropertyForm } from '../components/PropertyForm';
-import { InvestmentForm } from '../components/InvestmentForm';
-import { InvestmentSales } from '../components/InvestmentSales';
-import { PlanTransfers } from '../components/PlanTransfers';
-import { bondTransferTargets, investmentTransferTargets, planWrapper, transfersFor } from '../transfers';
-import { PaidIn } from '../components/PaidIn';
-import { contributionSummary } from '../contributions';
-import { SubscriptionLots } from '../components/SubscriptionLots';
+import { useState, type ReactNode } from 'react';
+import { isVentureWrapper } from '@calc/core/cashflow';
+import type {
+  AssumptionOverride, Bond, BondSave, CashAccount, CashAccountSave, Contribution, DcPension, IncomeWithDetails, Investment, InvestmentSave, Person, Property, PropertySave,
+  Scenario, ScenarioEvent, ScenarioEventSave, SubscriptionLot, SubscriptionLotSave,
+} from '@calc/core/cashflow';
+import { Link } from 'react-router';
+import { Button, buttonStyles, ConfirmDialog, DataTable, InlineError, PageHeader, panelSpace, RecordGroup, RecordPanel, RecordRow, SubCard, Td, Th, Tr, ViewSwitch } from '../../kit';
+import { formatMoney } from '../../format';
+import { ASSET_TYPE_LABELS, assetGroups, assetRows, ownerTotals, type AssetGroup, type AssetRec } from '../assetList';
+import { bondAllowanceTerms } from '../bonds';
 import { BondForm } from '../components/BondForm';
 import { BondWithdrawals } from '../components/BondWithdrawals';
-import { BOND_WRAPPER_LABELS, bondAllowanceTerms, bondSummary, withdrawalsFor } from '../bonds';
+import { CashAccountForm } from '../components/CashAccountForm';
+import { InvestmentForm } from '../components/InvestmentForm';
+import { InvestmentSales } from '../components/InvestmentSales';
+import { PaidIn } from '../components/PaidIn';
+import { PlanTransfers } from '../components/PlanTransfers';
+import { PropertyForm } from '../components/PropertyForm';
 import { PropertySale } from '../components/PropertySale';
-import { investmentSummary, lisaTerms, lotsFor, salesFor, subscriptionSummary, subscriptionsFor, ventureTerms } from '../investments';
-import { propertySaleFor, propertySummary } from '../properties';
+import { SubscriptionLots } from '../components/SubscriptionLots';
+import { contributionSummary } from '../contributions';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
+import { useViewPreference } from '../hooks/useViewPreference';
+import { lisaTerms, lotsFor, subscriptionSummary, subscriptionsFor, ventureTerms } from '../investments';
+import { bondTransferTargets, investmentTransferTargets, planWrapper, transfersFor } from '../transfers';
 
 interface Props {
   caseId: string;
@@ -28,100 +32,113 @@ interface Props {
   valuationDate: string;
   /** Everyone in the household, archived included (a record may name someone since archived). */
   people: Person[];
+  /** The plans the open scenario sees: the case's, and those new in it (FAT-172). */
   cashAccounts: CashAccount[];
-  /** Properties (FAT-78), and the case's incomes (to show each property's rent). */
   properties?: Property[];
+  /** The case's incomes: each property's rent, and the Lifetime ISA payments' amounts. */
   incomes?: IncomeWithDetails[];
-  /** General investment accounts (FAT-89), and the open scenario and the case's events, for each one's sales. */
   investments?: Investment[];
   /** VCT, EIS and SEIS holdings' existing subscriptions (FAT-98). */
   subscriptionLots?: SubscriptionLot[];
-  /** Investment bonds (FAT-93), with their withdrawals in the open scenario. */
   bonds?: Bond[];
-  /** DC pensions, the targets of a Bed and SIPP from a GIA (FAT-177). */
+  /** DC pensions the open scenario sees, the targets of a Bed and SIPP (FAT-177). */
   dcPensions?: DcPension[];
-  /** The settings' overrides, for the bond allowance's terms (FAT-93). */
+  /** Every scenario's plans, for transfers in a scenario other than the open one. */
+  everyInvestment?: Investment[];
+  everyCashAccount?: CashAccount[];
+  everyBond?: Bond[];
+  everyDcPension?: DcPension[];
+  /** The settings' overrides, for the bond allowance's and the schemes' terms. */
   overrides?: AssumptionOverride[];
   scenario?: Scenario | null;
+  /** Every scenario's events. */
   events?: ScenarioEvent[];
   /** The case's first tax year, the default first year of a sale. */
   caseStartTaxYear?: number;
-  /** The case's scenarios and Lifetime ISA payments, for what each holding lists as paid in (FAT-187). */
+  /** The case's scenarios, for the pills on what hangs off a record. */
   scenarios?: Scenario[];
+  /** The case's payments: Lifetime ISA payments are listed on the account they go into. */
   contributions?: Contribution[];
-  /** Opens a payment on the Contributions page, where it's edited. */
-  onOpenContribution?: (id: string) => void;
+  /** Opens a payment on the Contributions page, or adds one into an account (FAT-187: they're edited there). */
+  onOpenContribution?: (to: { id: string } | { assetId: string }) => void;
+  /** Opens the Income page, where a property's rent is. */
+  onOpenIncome?: () => void;
+  /** Opens this record's panel straight away (`?asset=`, e.g. after the Add asset page saves). */
+  initialOpen?: string | null;
+  /** Shown at the top, e.g. a plan the Add asset page couldn't save. */
+  notice?: string | null;
+  /** The Add asset page. */
+  addPath: string;
   reload: () => void;
 }
 
+const FORM_ID = 'asset-form';
+const TITLE_ID = 'assets-title';
+
+/** The Visual's block colours, as the Assets board. */
+const BLOCK: Record<AssetGroup, { bg: string; ink: string }> = {
+  Property: { bg: '#257DE0', ink: '#FFFFFF' },
+  'Investments and bonds': { bg: '#00B894', ink: '#14171C' },
+  Cash: { bg: '#F2A600', ink: '#14171C' },
+};
+/** A block names itself when it's at least this share of the total. */
+const LABEL_SHARE = 0.1;
+const TRANSFERS_NOTE = 'All of a scenario’s transfers are also on the Transfers page, with the other plans.';
+
 /**
- * The Assets section: cash accounts (FAT-73), property (FAT-78), general investment accounts (FAT-89) and investment
- * bonds (FAT-93), each owned by one client or jointly; pension pots are under Pensions. ISAs and other investments
- * arrive in Phase 5.
+ * The Assets page (FAT-73 to FAT-98; as the FactAssets and Assets boards from FAT-188): cash accounts, investments,
+ * bonds and property, in Cards, Table or Visual views. A record opens in the panel beside the list, with what hangs off
+ * it (sales, withdrawals, subscriptions, payments in, transfers) in sub-cards under its form. Adding is on its own page.
+ * Pensions are on Pensions.
  */
 export function AssetsPanel({
-  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], investments = [], subscriptionLots = [], bonds = [], dcPensions = [], overrides = [], scenario = null, events = [],
-  caseStartTaxYear = Number(valuationDate.slice(0, 4)), scenarios = [], contributions = [], onOpenContribution, reload,
+  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], investments = [], subscriptionLots = [], bonds = [], dcPensions = [],
+  everyInvestment = investments, everyCashAccount = cashAccounts, everyBond = bonds, everyDcPension = dcPensions, overrides = [], scenario = null, events = [],
+  caseStartTaxYear = Number(valuationDate.slice(0, 4)), scenarios = [], contributions = [], onOpenContribution, onOpenIncome, initialOpen = null, notice = null, addPath, reload,
 }: Props) {
   const repo = useRepository();
-  const [open, setOpen] = useState<string | 'new-cash' | 'new-property' | 'new-investment' | 'new-bond' | 's24' | 'cgt-bf' | null>(null);
-  const [deleting, setDeleting] = useState<CashAccount | null>(null);
-  const [deletingProperty, setDeletingProperty] = useState<Property | null>(null);
-  const [deletingInvestment, setDeletingInvestment] = useState<Investment | null>(null);
-  const [deletingBond, setDeletingBond] = useState<Bond | null>(null);
+  const [view, setView] = useViewPreference('facts.assets', ['cards', 'table', 'visual'], 'cards');
+  const [open, setOpen] = useState<string | null>(initialOpen);
+  const [deleting, setDeleting] = useState<AssetRec | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const clients = people.filter((p) => p.isClient && !p.archivedAt && !p.dateOfDeath);
 
-  async function save(id: string | null, values: CashAccountSave) {
-    await repo.cashAccounts.save(id, values);
-    reload();
-  }
-  async function saveProperty(id: string | null, values: PropertySave) {
-    await repo.properties.save(id, values);
-    reload();
-  }
-  async function removeProperty(p: Property) {
+  const recs: AssetRec[] = [
+    ...properties.map((record) => ({ kind: 'prop' as const, record })),
+    ...investments.map((record) => ({ kind: 'inv' as const, record })),
+    ...bonds.map((record) => ({ kind: 'bond' as const, record })),
+    ...cashAccounts.map((record) => ({ kind: 'cash' as const, record })),
+  ];
+  const rows = assetRows(recs, { people, scenario, events, contributions, incomes, dcPensions });
+  const groups = assetGroups(rows);
+  const total = rows.reduce((t, r) => t + r.value, 0);
+  const current = open ? recs.find((r) => r.record.id === open) ?? null : null;
+  const panelOpen = current !== null;
+
+  const live = scenarios.filter((s) => !s.archivedAt).sort((a, b) => a.sortOrder - b.sortOrder);
+  const openId = scenario?.id ?? '';
+  // a plan new in a scenario is only in that one
+  const scenariosOf = (r: AssetRec) => {
+    const own = r.kind === 'prop' ? null : r.record.scenarioId;
+    return own ? live.filter((s) => s.id === own) : live;
+  };
+  const inScenario = <T extends { scenarioId: string | null }>(list: readonly T[], id: string) => list.filter((x) => x.scenarioId == null || x.scenarioId === id);
+
+  function select(id: string | null) {
     setActionError(null);
-    try {
-      await repo.properties.delete(p.id);
-      setOpen(null);
-      reload();
-    } catch (e) {
-      setActionError(toRepositoryError(e).message);
-    }
+    setOpen(id);
   }
-  async function saveInvestment(id: string | null, values: InvestmentSave) {
-    await repo.investments.save(id, values);
+  const close = () => setOpen(null);
+  const done = () => { reload(); close(); };
+
+  async function saveEvent(id: string | null, values: ScenarioEventSave) {
+    await repo.scenarioEvents.save(id, values);
     reload();
   }
-  async function removeInvestment(i: Investment) {
-    setActionError(null);
-    try {
-      await repo.investments.delete(i.id);
-      setOpen(null);
-      reload();
-    } catch (e) {
-      setActionError(toRepositoryError(e).message);
-    }
-  }
-  // the bond withdrawal allowance in the first tax year, from the settings with this case's and scenario's overrides
-  const allowance = bondAllowanceTerms(caseStartTaxYear, overrides, caseId, scenario?.id);
-  async function saveBond(id: string | null, values: BondSave) {
-    await repo.bonds.save(id, values);
+  async function deleteEvent(id: string) {
+    await repo.scenarioEvents.delete(id);
     reload();
   }
-  async function removeBond(b: Bond) {
-    setActionError(null);
-    try {
-      await repo.bonds.delete(b.id);
-      setOpen(null);
-      reload();
-    } catch (e) {
-      setActionError(toRepositoryError(e).message);
-    }
-  }
-  // the VCT, EIS and SEIS terms in the first tax year (FAT-98), from the settings with the overrides
-  const venture = ventureTerms(caseStartTaxYear, overrides, caseId, scenario?.id);
   async function saveLot(id: string | null, values: SubscriptionLotSave) {
     await repo.subscriptionLots.save(id, values);
     reload();
@@ -130,341 +147,280 @@ export function AssetsPanel({
     await repo.subscriptionLots.delete(id);
     reload();
   }
-  // FAT-174/175: a plan's transfers out in the open scenario, into the ISAs, GIAs, cash accounts and bonds the move is allowed to
-  const summaryPlans = [
-    ...[...investments, ...cashAccounts].map((p) => ({ id: p.id, name: p.name, wrapper: planWrapper(p) })),
-    ...bonds.map((b) => ({ id: b.id, name: b.name })),
-    ...dcPensions.map((d) => ({ id: d.id, provider: d.provider, wrapper: 'pension' as const })),
-  ];
-  const planTransfers = (p: Investment | CashAccount | Bond) => scenario && (
-    <PlanTransfers
-      scenarios={[scenario]}
-      scenarioId={scenario.id}
-      title={`Transfers from ${p.name} in ${scenario.name}`}
-      source={{ id: p.id, name: p.name, personId: p.owners.length === 1 ? p.owners[0].personId : null }}
-      targetsIn={() => 'premiums' in p ? bondTransferTargets(p, bonds, people, scenario.name) : investmentTransferTargets(p, investments, cashAccounts, scenario.name, dcPensions.filter((d) => d.scenarioId == null || d.scenarioId === scenario.id))}
-      caseStartTaxYear={caseStartTaxYear}
-      holders={people.filter((h) => p.owners.some((o) => o.personId === h.id))}
-      transfersIn={(id) => transfersFor(events, id, p.id)}
-      summaryPlans={summaryPlans}
-      noTargets={'premiums' in p
-        ? 'None. To move it, add a bond for them first (new in this scenario), or one for the other client to assign it to.'
-        : 'None. To transfer it, add an ISA or account for them first (it can be new in this scenario).'}
-      onSave={saveSale}
-      onDelete={deleteSale}
-    />
-  );
+  const saveCash = async (id: string, v: CashAccountSave) => { await repo.cashAccounts.save(id, v); };
+  const saveInvestment = async (id: string, v: InvestmentSave) => { await repo.investments.save(id, v); };
+  const saveBond = async (id: string, v: BondSave) => { await repo.bonds.save(id, v); };
+  const saveProperty = async (id: string, v: PropertySave) => { await repo.properties.save(id, v); };
 
-  async function saveSale(id: string | null, values: ScenarioEventSave) {
-    await repo.scenarioEvents.save(id, values);
-    reload();
-  }
-  async function deleteSale(id: string) {
-    await repo.scenarioEvents.delete(id);
-    reload();
-  }
-  const rentsOf = (p: Property) => incomes.filter((i) => i.rental?.propertyAssetId === p.id);
-
-  async function remove(a: CashAccount) {
+  async function remove(d: AssetRec) {
     setActionError(null);
     try {
-      await repo.cashAccounts.delete(a.id);
-      setOpen(null);
+      if (d.kind === 'cash') await repo.cashAccounts.delete(d.record.id);
+      else if (d.kind === 'inv') await repo.investments.delete(d.record.id);
+      else if (d.kind === 'bond') await repo.bonds.delete(d.record.id);
+      else await repo.properties.delete(d.record.id);
+      close();
       reload();
     } catch (e) {
       setActionError(toRepositoryError(e).message);
     }
   }
 
+  const rentsOf = (p: Property) => incomes.filter((i) => i.rental?.propertyAssetId === p.id);
+  const venture = ventureTerms(caseStartTaxYear, overrides, caseId, scenario?.id);
+  const allowance = (scenarioId?: string) => bondAllowanceTerms(caseStartTaxYear, overrides, caseId, scenarioId);
+  const summaryPlans = [
+    ...[...everyInvestment, ...everyCashAccount].map((p) => ({ id: p.id, name: p.name, wrapper: planWrapper(p) })),
+    ...everyBond.map((b) => ({ id: b.id, name: b.name })),
+    ...everyDcPension.map((d) => ({ id: d.id, provider: d.provider, wrapper: 'pension' as const })),
+  ];
+  const planTransfers = (r: AssetRec, p: Investment | CashAccount | Bond) => {
+    const where = scenariosOf(r);
+    if (where.length === 0) return null;
+    if (r.kind === 'inv' && isVentureWrapper(r.record.wrapper)) {
+      return <SubCard title="Transfers in each scenario" note={`${TRANSFERS_NOTE} Nothing can be transferred out of a VCT, EIS or SEIS.`} items={[]} empty="None." />;
+    }
+    const bond = r.kind === 'bond';
+    return (
+      <PlanTransfers
+        key={`t${p.id}`}
+        scenarios={where}
+        scenarioId={openId}
+        title="Transfers in each scenario"
+        note={bond ? TRANSFERS_NOTE : `${TRANSFERS_NOTE} Into an ISA, the owner must be one of this account’s owners.`}
+        source={{ id: p.id, name: p.name, personId: p.owners.length === 1 ? p.owners[0].personId : null }}
+        targetsIn={(s) => (r.kind === 'bond'
+          ? bondTransferTargets(r.record, inScenario(everyBond, s.id), people, s.name)
+          : investmentTransferTargets(p as Investment | CashAccount, inScenario(everyInvestment, s.id), inScenario(everyCashAccount, s.id), s.name, inScenario(everyDcPension, s.id)))}
+        caseStartTaxYear={caseStartTaxYear}
+        holders={people.filter((h) => p.owners.some((o) => o.personId === h.id))}
+        transfersIn={(id) => transfersFor(events, id, p.id)}
+        summaryPlans={summaryPlans}
+        noTargets={bond
+          ? 'None. To move it, add a bond for them first (new in this scenario), or one for the other client to assign it to.'
+          : 'None. To transfer it, add an ISA or account for them first (it can be new in this scenario).'}
+        onSave={saveEvent}
+        onDelete={deleteEvent}
+      />
+    );
+  };
+
+  /** The open record's form, and what hangs off it. */
+  const editing = (r: AssetRec): ReactNode => {
+    const label = `Edit ${r.record.name}`;
+    const where = scenariosOf(r);
+    if (r.kind === 'cash') {
+      const a = r.record;
+      return (
+        <>
+          <CashAccountForm key={a.id} formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={a} scenario={scenario} label={label} onSave={(v) => saveCash(a.id, v)} onDone={done} />
+          {planTransfers(r, a)}
+        </>
+      );
+    }
+    if (r.kind === 'inv') {
+      const i = r.record;
+      const scheme = isVentureWrapper(i.wrapper) ? i.wrapper : null;
+      const lisaPayments = contributions.filter((c) => c.assetId === i.id)
+        .map((c) => ({ key: c.id, id: c.id, text: contributionSummary(c, incomes, caseStartTaxYear) }));
+      return (
+        <>
+          <InvestmentForm key={i.id} formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={i} scenario={scenario} label={label} venture={venture} onSave={(v) => saveInvestment(i.id, v)} onDone={done} />
+          {scheme && <SubscriptionLots key={`l${i.id}`} caseId={caseId} investment={i} scheme={scheme} lots={lotsFor(subscriptionLots, i.id)} caseStartTaxYear={caseStartTaxYear} terms={venture} onSave={saveLot} onDelete={deleteLot} />}
+          {where.length > 0 && (
+            <>
+              <InvestmentSales
+                key={`s${i.id}`} scenarios={where} scenarioId={openId} investment={i} caseStartTaxYear={caseStartTaxYear} people={people} events={events}
+                onSave={saveEvent} onDelete={deleteEvent} lisa={i.wrapper === 'lisa' ? (id) => lisaTerms(caseStartTaxYear, overrides, caseId, id) : undefined}
+              />
+              {/* payments into a GIA or ISA arrive with FAT-103: only a Lifetime ISA and a VCT, EIS or SEIS can be paid into today */}
+              {(scheme || i.wrapper === 'lisa') && <PaidIn
+                key={`p${i.id}`} scenarios={where} scenarioId={openId}
+                itemsIn={(id) => [
+                  ...lisaPayments,
+                  ...subscriptionsFor(events, id, i.id).map((e) => ({ key: e.id, id: e.id, text: subscriptionSummary(e) })),
+                ]}
+                onOpen={onOpenContribution ? (id) => onOpenContribution({ id }) : undefined}
+                onAdd={onOpenContribution ? () => onOpenContribution({ assetId: i.id }) : undefined}
+              />}
+            </>
+          )}
+          {planTransfers(r, i)}
+        </>
+      );
+    }
+    if (r.kind === 'bond') {
+      const b = r.record;
+      return (
+        <>
+          <BondForm key={b.id} formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={b} scenario={scenario} label={label} allowance={allowance(scenario?.id)} onSave={(v) => saveBond(b.id, v)} onDone={done} />
+          {where.length > 0 && <BondWithdrawals key={`w${b.id}`} scenarios={where} scenarioId={openId} bond={b} caseStartTaxYear={caseStartTaxYear} people={people} events={events} allowance={allowance} onSave={saveEvent} onDelete={deleteEvent} />}
+          {planTransfers(r, b)}
+        </>
+      );
+    }
+    const p = r.record;
+    const rents = rentsOf(p);
+    return (
+      <>
+        <PropertyForm key={p.id} formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={p} label={label} onSave={(v) => saveProperty(p.id, v)} onDone={done} />
+        {where.length > 0 && <PropertySale key={`s${p.id}`} scenarios={where} scenarioId={openId} property={p} caseStartTaxYear={caseStartTaxYear} people={people} events={events} onSave={saveEvent} onDelete={deleteEvent} />}
+        <SubCard
+          title="Linked records"
+          note="So rent, mortgage interest and the sale all know which property they belong to."
+          addLabel="Open Income"
+          onAdd={onOpenIncome}
+          items={rents.map((i) => ({ key: i.id, text: `Rent from it: ${i.description ?? 'rent'}, on Income`, editLabel: `Edit ${i.description ?? 'rent'} on Income`, onEdit: () => onOpenIncome?.() }))}
+          empty="No rent from it. Rent is added on Income (Rental), linked to this property."
+        />
+      </>
+    );
+  };
+
+  const deleteNote = (d: AssetRec): string => {
+    const id = d.record.id;
+    if (d.kind === 'prop') {
+      return rentsOf(d.record).length > 0
+        ? 'It has rental income under Income, which must be deleted first.'
+        : `It is removed from this case and every scenario in it${events.some((e) => e.propertyId === id) ? ', with its sales' : ''}. Clones of the case keep their own copy.`;
+    }
+    if (d.kind === 'inv') return `It is removed from this case and every scenario in it${events.some((e) => e.investmentId === id) ? ', with its sales in every scenario' : ''}. Clones of the case keep their own copy.`;
+    if (d.kind === 'bond') return `It is removed from this case and every scenario in it${events.some((e) => e.bondId === id) ? ', with its withdrawals in every scenario' : ''}. Clones of the case keep their own copy.`;
+    return 'It is removed from this case and every scenario in it. Clones of the case keep their own copy.';
+  };
+  const DELETE_LABEL: Record<AssetRec['kind'], string> = { cash: 'Delete account', inv: 'Delete investment account', bond: 'Delete investment bond', prop: 'Delete property' };
+  const ordered = groups.flatMap((g) => g.rows);
+
   return (
-    <div className="space-y-3">
-      {clients.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={() => setOpen('new-cash')}>Add cash account</Button>
-          <Button type="button" variant="secondary" onClick={() => setOpen('new-property')}>Add property</Button>
-          <Button type="button" variant="secondary" onClick={() => setOpen('new-investment')}>Add investment account</Button>
-          <Button type="button" variant="secondary" onClick={() => setOpen('new-bond')}>Add investment bond</Button>
-        </div>
-      ) : (
-        <p className="text-sm text-ink-muted">Add the clients under People first; assets are owned by clients.</p>
-      )}
-      {actionError && <InlineError>{actionError}</InlineError>}
+    <section aria-labelledby={TITLE_ID} className={panelSpace(panelOpen)}>
+      <PageHeader
+        id={TITLE_ID}
+        title="Assets"
+        description="Property, investments, bonds, cash and other assets. Pensions are on their own page."
+        actions={(
+          <>
+            <Button variant="secondary" disabled title="Arrives in Phase 12">Import from a fact-find</Button>
+            <ViewSwitch label="View" value={view} onChange={setView} />
+            {clients.length > 0
+              ? <Link to={addPath} className={buttonStyles({})}>Add asset</Link>
+              : <Button disabled title="Add the clients under People first">Add asset</Button>}
+          </>
+        )}
+      />
+      {notice && <InlineError className="mb-4">{notice}</InlineError>}
+      {actionError && !panelOpen && <InlineError className="mb-4">{actionError}</InlineError>}
 
-      {open === 'new-cash' && (
-        <div className="rounded-xl border border-brand">
-          <p className="px-4 pt-3 text-sm font-medium text-ink">New cash account</p>
-          <CashAccountForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} scenario={scenario} label="Add cash account" onSave={(v) => save(null, v)} onDone={() => setOpen(null)} />
-        </div>
-      )}
-
-      {open === 'new-property' && (
-        <div className="rounded-xl border border-brand">
-          <p className="px-4 pt-3 text-sm font-medium text-ink">New property</p>
-          <PropertyForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add property" onSave={(v) => saveProperty(null, v)} onDone={() => setOpen(null)} />
-        </div>
-      )}
-
-      {open === 'new-investment' && (
-        <div className="rounded-xl border border-brand">
-          <p className="px-4 pt-3 text-sm font-medium text-ink">New general investment account</p>
-          <InvestmentForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} scenario={scenario} label="Add investment account" venture={venture} onSave={(v) => saveInvestment(null, v)} onDone={() => setOpen(null)} />
-        </div>
+      {recs.length === 0 && (
+        <p className="mb-4 text-sm text-ink-muted">
+          {clients.length
+            ? 'No assets added yet. Add each current account, savings account and cash ISA; each property; each investment account, ISA and Lifetime ISA; and each investment bond, with its premiums.'
+            : 'Add the clients under People first; assets are owned by clients.'}
+        </p>
       )}
 
-      {open === 'new-bond' && (
-        <div className="rounded-xl border border-brand">
-          <p className="px-4 pt-3 text-sm font-medium text-ink">New investment bond</p>
-          <BondForm caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} scenario={scenario} label="Add investment bond" allowance={allowance} onSave={(v) => saveBond(null, v)} onDone={() => setOpen(null)} />
-        </div>
+      {view === 'cards' && groups.map((g) => (
+        <RecordGroup key={g.name} title={g.name} total={formatMoney(g.total)}>
+          {g.rows.map((row) => (
+            <RecordRow
+              key={row.id} label={`Open ${row.title}, ${row.owner}`} title={row.title} sub={row.sub} tags={row.tags} value={formatMoney(row.value)}
+              onSelect={() => select(row.id)} selected={open === row.id}
+            />
+          ))}
+        </RecordGroup>
+      ))}
+
+      {view === 'table' && ordered.length > 0 && (
+        <DataTable aria-label="Assets" className="min-w-[720px]">
+          <thead>
+            <tr><Th>Name</Th><Th>Type</Th><Th>Owner</Th><Th num>Value</Th><Th>Money in or out</Th></tr>
+          </thead>
+          <tbody>
+            {ordered.map((row) => (
+              <Tr key={row.id} selected={open === row.id}>
+                <Td className="font-medium text-ink">
+                  <button type="button" onClick={() => select(row.id)} aria-label={`Open ${row.title}, ${row.owner}`} className="text-left hover:underline">{row.title}</button>
+                </Td>
+                <Td>{row.typeLabel}</Td>
+                <Td>{row.owner}</Td>
+                <Td num>{formatMoney(row.value)}</Td>
+                <Td className="text-ink-muted">{row.flow}</Td>
+              </Tr>
+            ))}
+          </tbody>
+        </DataTable>
       )}
 
-      {cashAccounts.length === 0 && properties.length === 0 && investments.length === 0 && bonds.length === 0 && open === null && clients.length > 0 && (
-        <p className="text-sm text-ink-muted">No assets added yet. Add each current account, savings account and cash ISA, with its balance and interest rate; each property: the home, second homes and lets; each general investment account, with its base cost, stocks and shares ISA and Lifetime ISA; and each investment bond, with its premiums.</p>
-      )}
-
-      {investments.length > 0 && (
-        <section aria-label="Investments" className="pt-2">
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">Investments</h3>
-          <ul className="space-y-2.5">
-            {investments.map((i) => {
-              const scheme = isVentureWrapper(i.wrapper) ? i.wrapper : null;
-              const label = `${i.name} ${scheme ? INVESTMENT_WRAPPER_LABELS[scheme] : i.wrapper === 'lisa' ? 'Lifetime ISA' : i.wrapper === 'isa' ? 'ISA' : 'investment account'}`;
-              const isOpen = open === i.id;
-              const sales = scenario ? salesFor(events, scenario.id, i.id) : [];
-              const lots = scheme ? lotsFor(subscriptionLots, i.id) : [];
-              return (
-                <li key={i.id} aria-label={label} className={`rounded-xl border ${isOpen ? 'border-brand' : 'border-line'}`}>
+      {view === 'visual' && ordered.length > 0 && (
+        <>
+          <section aria-label="What they own" className="rounded-2xl border border-line px-5 py-4">
+            <h2 className="mb-3 text-[15px] font-semibold text-ink">What they own, and what they owe</h2>
+            <div className="flex h-[150px] gap-[3px]">
+              {groups.filter((g) => g.total > 0).map((g) => {
+                const b = BLOCK[g.name];
+                const wide = total > 0 && g.total / total >= LABEL_SHARE;
+                return (
                   <button
-                    type="button" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : 'Edit'} ${label}`}
-                    onClick={() => setOpen(isOpen ? null : i.id)}
-                    className="flex w-full items-start justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm"
+                    key={g.name} type="button" aria-label={`${g.name} ${formatMoney(g.total)}`} onClick={() => select(g.rows[0].id)}
+                    style={{ flex: `${g.total} 1 0`, background: b.bg, color: b.ink }} className="min-w-0 overflow-hidden rounded-md p-2.5 text-left"
                   >
-                    <span className="min-w-0">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-ink">{i.name}</span>
-                        <Badge tone="neutral">{scheme ? INVESTMENT_WRAPPER_LABELS[scheme] : i.wrapper === 'lisa' ? 'LISA' : i.wrapper === 'isa' ? 'ISA' : 'GIA'}</Badge>
-                        {i.owners.length > 1 && <Badge tone="neutral">Joint</Badge>}
-                        {i.scenarioId && scenario && <Badge tone="neutral">{newInText(scenario.name)}</Badge>}
-                      </span>
-                      <span className="mt-0.5 block text-ink-muted">{investmentSummary(i, people, lots)}</span>
-                    </span>
+                    {wide && <><span className="block truncate text-[13px] font-semibold">{g.name}</span><span className="block truncate text-[13px] tabular-nums">{formatMoney(g.total)}</span></>}
                   </button>
-                  {isOpen && (
-                    <InvestmentForm
-                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={i} scenario={scenario}
-                      label={`Edit ${label}`} venture={venture} onSave={(v) => saveInvestment(i.id, v)} onDone={() => setOpen(null)}
-                      extra={(
-                        <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeletingInvestment(i)} aria-label={`Delete ${label}`}>
-                          Delete
-                        </Button>
-                      )}
-                    />
-                  )}
-                  {scheme && <SubscriptionLots caseId={caseId} investment={i} scheme={scheme} lots={lots} caseStartTaxYear={caseStartTaxYear} terms={venture} onSave={saveLot} onDelete={deleteLot} />}
-                  {scheme && (
-                    <PaidIn
-                      name={i.name} onOpen={onOpenContribution}
-                      items={scenarios.filter((s) => !s.archivedAt).sort((a, b) => a.sortOrder - b.sortOrder)
-                        .flatMap((s) => subscriptionsFor(events, s.id, i.id).map((e) => ({ key: e.id, id: e.id, text: `${s.name}: ${subscriptionSummary(e)}` })))}
-                    />
-                  )}
-                  {i.wrapper === 'lisa' && (
-                    <PaidIn name={i.name} onOpen={onOpenContribution}
-                      items={contributions.filter((c) => c.assetId === i.id).map((c) => ({ key: c.id, id: c.id, text: contributionSummary(c, incomes, caseStartTaxYear) }))} />
-                  )}
-                  {scenario && <InvestmentSales scenario={scenario} investment={i} caseStartTaxYear={caseStartTaxYear} people={people} sales={sales} onSave={saveSale} onDelete={deleteSale} lisa={i.wrapper === 'lisa' ? lisaTerms(caseStartTaxYear, overrides, caseId, scenario.id) : undefined} />}
-                  {!scheme && planTransfers(i)}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+                );
+              })}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-[18px] text-[13px] text-ink-2">
+              {groups.map((g) => (
+                <span key={g.name} className="flex items-center gap-1.5 tabular-nums">
+                  <span aria-hidden="true" className="size-2.5 rounded-sm" style={{ background: BLOCK[g.name].bg }} />{g.name} {formatMoney(g.total)}
+                </span>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-ink-muted">Debts are drawn to the same scale once mortgages and loans arrive (Phase 4).</p>
+          </section>
+          <section aria-label="Who owns what" className="mt-4 rounded-2xl border border-line px-5 py-4">
+            <h2 className="mb-3 text-[15px] font-semibold text-ink">Who owns what</h2>
+            {(() => {
+              const owners = ownerTotals(ordered, people);
+              const max = Math.max(1, ...owners.map((o) => o.value));
+              return owners.map((o) => (
+                <div key={o.name} className="grid grid-cols-[60px_1fr_90px] items-center gap-2.5 py-1.5 text-[13px]">
+                  <span>{o.name}</span>
+                  <span className="h-3.5 rounded-[3px] bg-surface-sunken"><span className="block h-full rounded-[3px] bg-[#257DE0]" style={{ width: `${(o.value / max) * 100}%` }} /></span>
+                  <span className="text-right tabular-nums">{formatMoney(o.value)}</span>
+                </div>
+              ));
+            })()}
+            <p className="mt-2 text-xs text-ink-muted">Joint plans count half each unless split unevenly.</p>
+          </section>
+        </>
       )}
 
-      {bonds.length > 0 && (
-        <section aria-label="Investment bonds" className="pt-2">
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">Investment bonds</h3>
-          <ul className="space-y-2.5">
-            {bonds.map((b) => {
-              const label = `${b.name} investment bond`;
-              const isOpen = open === b.id;
-              const withdrawals = scenario ? withdrawalsFor(events, scenario.id, b.id) : [];
-              return (
-                <li key={b.id} aria-label={label} className={`rounded-xl border ${isOpen ? 'border-brand' : 'border-line'}`}>
-                  <button
-                    type="button" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : 'Edit'} ${label}`}
-                    onClick={() => setOpen(isOpen ? null : b.id)}
-                    className="flex w-full items-start justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm"
-                  >
-                    <span className="min-w-0">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-ink">{b.name}</span>
-                        <Badge tone="neutral">{BOND_WRAPPER_LABELS[b.wrapper]}</Badge>
-                        {b.owners.length > 1 && <Badge tone="neutral">Joint</Badge>}
-                        {b.scenarioId && scenario && <Badge tone="neutral">{newInText(scenario.name)}</Badge>}
-                      </span>
-                      <span className="mt-0.5 block text-ink-muted">{bondSummary(b, people)}</span>
-                    </span>
-                  </button>
-                  {isOpen && (
-                    <BondForm
-                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={b} scenario={scenario}
-                      label={`Edit ${label}`} allowance={allowance} onSave={(v) => saveBond(b.id, v)} onDone={() => setOpen(null)}
-                      extra={(
-                        <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeletingBond(b)} aria-label={`Delete ${label}`}>
-                          Delete
-                        </Button>
-                      )}
-                    />
-                  )}
-                  {scenario && <BondWithdrawals scenario={scenario} bond={b} caseStartTaxYear={caseStartTaxYear} people={people} withdrawals={withdrawals} allowance={allowance} onSave={saveSale} onDelete={deleteSale} />}
-                  {planTransfers(b)}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
+      <p className="mt-5 text-[13px] text-ink-muted">
+        Click a record to edit it. Facts are the same in every scenario; plans for a scenario sit on the record, under “in each scenario”.
+      </p>
 
-      {properties.length > 0 && (
-        <section aria-label="Property" className="pt-2">
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">Property</h3>
-          <ul className="space-y-2.5">
-            {properties.map((p) => {
-              const label = `${p.name} property`;
-              const isOpen = open === p.id;
-              const rents = rentsOf(p);
-              return (
-                <li key={p.id} aria-label={label} className={`rounded-xl border ${isOpen ? 'border-brand' : 'border-line'}`}>
-                  <button
-                    type="button" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : 'Edit'} ${label}`}
-                    onClick={() => setOpen(isOpen ? null : p.id)}
-                    className="flex w-full items-start justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm"
-                  >
-                    <span className="min-w-0">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-ink">{p.name}</span>
-                        {p.owners.length > 1 && <Badge tone="neutral">Joint</Badge>}
-                        {rents.length > 0 && <Badge tone="neutral">Let</Badge>}
-                      </span>
-                      <span className="mt-0.5 block text-ink-muted">{propertySummary(p, people)}</span>
-                      {rents.length > 0 && <span className="block text-ink-muted">Rental income under Income: {rents.map((r) => r.description ?? 'rent').join(', ')}</span>}
-                    </span>
-                  </button>
-                  {isOpen && (
-                    <PropertyForm
-                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={p}
-                      label={`Edit ${label}`} onSave={(v) => saveProperty(p.id, v)} onDone={() => setOpen(null)}
-                      extra={(
-                        <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeletingProperty(p)} aria-label={`Delete ${label}`}>
-                          Delete
-                        </Button>
-                      )}
-                    />
-                  )}
-                  {scenario && (
-                    <PropertySale
-                      scenario={scenario} property={p} caseStartTaxYear={caseStartTaxYear} people={people}
-                      sale={propertySaleFor(events, scenario.id, p.id)} onSave={saveSale} onDelete={deleteSale}
-                    />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      {cashAccounts.length > 0 && (
-        <section aria-label="Cash" className="pt-2">
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted uppercase">Cash</h3>
-          <ul className="space-y-2.5">
-            {cashAccounts.map((a) => {
-              const label = `${a.name} cash account`;
-              const isOpen = open === a.id;
-              return (
-                <li key={a.id} aria-label={label} className={`rounded-xl border ${isOpen ? 'border-brand' : 'border-line'}`}>
-                  <button
-                    type="button" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : 'Edit'} ${label}`}
-                    onClick={() => setOpen(isOpen ? null : a.id)}
-                    className="flex w-full items-start justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm"
-                  >
-                    <span className="min-w-0">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-ink">{a.name}</span>
-                        {a.isCashIsa && <Badge tone="neutral">Cash ISA</Badge>}
-                        {a.owners.length > 1 && <Badge tone="neutral">Joint</Badge>}
-                        {a.scenarioId && scenario && <Badge tone="neutral">{newInText(scenario.name)}</Badge>}
-                      </span>
-                      <span className="mt-0.5 block text-ink-muted">{cashAccountSummary(a, people)}</span>
-                    </span>
-                  </button>
-                  {isOpen && (
-                    <CashAccountForm
-                      caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} record={a} scenario={scenario}
-                      label={`Edit ${label}`} onSave={(v) => save(a.id, v)} onDone={() => setOpen(null)}
-                      extra={(
-                        <Button type="button" size="sm" variant="secondary" className="text-danger" onClick={() => setDeleting(a)} aria-label={`Delete ${label}`}>
-                          Delete
-                        </Button>
-                      )}
-                    />
-                  )}
-                  {planTransfers(a)}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      <p className="pt-3 text-sm text-ink-muted">
-        Each account earns interest on its balance at the start of each tax year, at its own rate or the cash interest setting. The interest stays in the account, and each owner’s share is their savings income: taxed after their other income, with the starting rate for savings and the personal savings allowance, or tax-free in a cash ISA. Paying in and taking money out come in Phase 5. Pension pots are under Pensions.
-      </p>
-      <p className="text-sm text-ink-muted">
-        Each property grows at its own rate or the property growth setting. Rent from it is added under Income and split between its owners by their shares. A sale belongs to the scenario: the purchase price, its costs and improvements are the base cost for capital gains tax, less private residence relief for the time it was the main home. Mortgages and inheritance tax come later. Brought-forward figures (finance costs and capital losses) are recorded on each client under People.
-      </p>
-      <p className="text-sm text-ink-muted">
-        Each general investment account grows at its own total return or the investment return setting, less its charges. Its yield is each owner’s dividend income, reinvested or paid out; reinvested income adds to the base cost. Sales belong to the scenario: each takes its share of the base cost, and each owner pays capital gains tax on their gains for the year, from their cash reserve. ISAs and Lifetime ISAs grow the same way, tax-free: no tax on the income and no gain on a sale. Payments into a Lifetime ISA are added under Contributions. Other investments come in Phase 5.
-      </p>
-      <p className="text-sm text-ink-muted">
-        Each investment bond grows at its own rate or the investment return setting, less its charges, with no income to tax. Withdrawals belong to the scenario and are taken on 6 April: each premium builds up a {allowance.rateText} allowance a policy year for {allowance.years} years (the settings), and what isn’t used carries forward. Withdrawals over it, and surrenders, give chargeable event gains, taxed as the owners’ income with top-slicing relief. The owners are the lives assured: the bond ends on the last one’s death.
-      </p>
+      <RecordPanel
+        open={panelOpen}
+        onOpenChange={(o) => !o && close()}
+        kicker={current ? `Assets · ${ASSET_TYPE_LABELS[current.kind]}` : 'Assets'}
+        title={current ? `Edit: ${current.record.name}` : ''}
+        typeLabel={current ? ASSET_TYPE_LABELS[current.kind] : undefined}
+        saveLabel="Save changes"
+        formId={FORM_ID}
+        onDelete={current ? () => setDeleting(current) : undefined}
+      >
+        {actionError && <InlineError className="mb-4">{actionError}</InlineError>}
+        {current && editing(current)}
+      </RecordPanel>
 
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
-        title={`Delete the ${deleting?.name ?? ''} account?`}
-        description="It is removed from this case and every scenario in it. Clones of the case keep their own copy."
-        confirmLabel="Delete account"
+        title={deleting?.kind === 'cash' ? `Delete the ${deleting.record.name} account?` : `Delete ${deleting?.record.name ?? 'it'}?`}
+        description={deleting ? deleteNote(deleting) : ''}
+        confirmLabel={deleting ? DELETE_LABEL[deleting.kind] : 'Delete'}
         onConfirm={() => deleting && remove(deleting)}
       />
-      <ConfirmDialog
-        open={deletingInvestment !== null}
-        onOpenChange={(o) => !o && setDeletingInvestment(null)}
-        title={`Delete ${deletingInvestment?.name ?? 'the investment account'}?`}
-        description={`It is removed from this case and every scenario in it${deletingInvestment && events.some((e) => e.investmentId === deletingInvestment.id) ? ', with its sales in every scenario' : ''}. Clones of the case keep their own copy.`}
-        confirmLabel="Delete investment account"
-        onConfirm={() => deletingInvestment && removeInvestment(deletingInvestment)}
-      />
-      <ConfirmDialog
-        open={deletingBond !== null}
-        onOpenChange={(o) => !o && setDeletingBond(null)}
-        title={`Delete ${deletingBond?.name ?? 'the investment bond'}?`}
-        description={`It is removed from this case and every scenario in it${deletingBond && events.some((e) => e.bondId === deletingBond.id) ? ', with its withdrawals in every scenario' : ''}. Clones of the case keep their own copy.`}
-        confirmLabel="Delete investment bond"
-        onConfirm={() => deletingBond && removeBond(deletingBond)}
-      />
-      <ConfirmDialog
-        open={deletingProperty !== null}
-        onOpenChange={(o) => !o && setDeletingProperty(null)}
-        title={`Delete ${deletingProperty?.name ?? 'the property'}?`}
-        description={deletingProperty && rentsOf(deletingProperty).length > 0
-          ? 'It has rental income under Income, which must be deleted first.'
-          : `It is removed from this case and every scenario in it${events.some((e) => e.propertyId === deletingProperty?.id) ? ', with its sales' : ''}. Clones of the case keep their own copy.`}
-        confirmLabel="Delete property"
-        onConfirm={() => deletingProperty && removeProperty(deletingProperty)}
-      />
-    </div>
+    </section>
   );
 }

@@ -301,6 +301,15 @@ describe('the person panel as on the board (FAT-186 follow-up)', () => {
     expect(screen.getByRole('button', { name: 'Male' }).getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('ChoicePills: a disabled pill can’t be picked (FAT-188)', () => {
+    const onChange = vi.fn();
+    render(<ChoicePills label="Plan" options={[{ value: 'p1', label: 'Plan 1', disabled: true }, { value: 'p2', label: 'Plan 2' }]} value={null} onChange={onChange} />);
+    const held = screen.getByRole('button', { name: 'Plan 1' }) as HTMLButtonElement;
+    expect(held.disabled).toBe(true);
+    fireEvent.click(held);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('PanelSection: a titled section; with more, folded behind "More detail" in its header, kept mounted', () => {
     render(<PanelSection title="Brought forward" note="Per person." more><input aria-label="Capital losses" defaultValue="5" /></PanelSection>);
     expect(screen.getByRole('heading', { level: 3, name: 'Brought forward' })).toBeTruthy();

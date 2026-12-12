@@ -253,17 +253,20 @@ export function PensionContributionForm({ formId, label, caseId, clientId, caseS
  * A Lifetime ISA payment (FAT-97) or a Gift Aid donation (FAT-83), as the board: into which Lifetime ISA or to which
  * charity, how much and how often, and when. Both are paid from take-home pay, the same in every scenario.
  */
-export function PaymentForm({ formId, label, kind, caseId, clientId, caseStartTaxYear, clients, people, contribution: c, lisas = [], terms, onSave, onDone }: Common & {
+export function PaymentForm({ formId, label, kind, caseId, clientId, caseStartTaxYear, clients, people, contribution: c, lisas = [], initialLisaId, terms, onSave, onDone }: Common & {
   kind: 'lisa' | 'gift_aid';
   /** The household's Lifetime ISAs (for a payment). */
   lisas?: Investment[];
+  /** A new payment's account, e.g. from "Add on Contributions" on the account's record (FAT-188). */
+  initialLisaId?: string | null;
   terms?: LisaSettings;
 }) {
   const lisa = kind === 'lisa';
   const whose = whoseOptions(clients, people, c);
-  const [personId, setPersonId] = useState<string | null>(c?.personId ?? (whose.length === 1 ? whose[0].value : null));
+  const startLisa = c ? null : lisas.find((i) => i.id === initialLisaId) ?? null;
+  const [personId, setPersonId] = useState<string | null>(c?.personId ?? startLisa?.owners[0]?.personId ?? (whose.length === 1 ? whose[0].value : null));
   const lisasOf = (id: string | null) => lisas.filter((i) => i.owners.some((o) => o.personId === id));
-  const [account, setAccount] = useState(c?.assetId ?? lisasOf(personId)[0]?.id ?? '');
+  const [account, setAccount] = useState(c?.assetId ?? startLisa?.id ?? lisasOf(personId)[0]?.id ?? '');
   const [charity, setCharity] = useState(c?.charityName ?? '');
   const [amount, setAmount] = useState(c?.employeeValue != null ? String(c.employeeValue) : '');
   const [frequency, setFrequency] = useState<ContributionFrequency>(c?.frequency ?? (lisa ? 'annual' : 'monthly'));

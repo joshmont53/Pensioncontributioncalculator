@@ -1,15 +1,14 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent } from 'react';
 import { BOND_WRAPPERS, BondSaveSchema, type Bond, type BondSave, type BondWrapper, type Person } from '@calc/core/cashflow';
 import type { BondAllowanceTerms } from '../bonds';
-import { Button, Field, InlineForm, Input, NativeSelect } from '../../kit';
-import { fullName } from '../clients';
+import { ChoiceField, Input, PanelSection } from '../../kit';
+import { BOND_PILLS } from '../assetList';
 import { toRepositoryError } from '../data/errors';
 import { invalid } from '../formHelpers';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
-import { BOND_WRAPPER_LABELS } from '../bonds';
+import { JOINT, OwnershipFields } from './OwnershipFields';
+import { PanelInput, type BoxKind } from './panelFields';
 import { ScenarioPlanSwitch, type ScenarioPlanTarget } from './ScenarioPlanSwitch';
-
-const JOINT = 'joint';
 
 type PremiumFields = { date: string; amount: string; segments: string };
 type Fields = {
@@ -30,6 +29,8 @@ type Fields = {
   /** A new plan in the open scenario (FAT-172): no value, premiums or history of its own, its money comes from transfers. */
   scenarioPlan: boolean;
 };
+/** A new bond's starting fields, from the Add asset page's product (FAT-188). */
+export type BondPreset = Partial<Omit<Fields, 'premiums'>>;
 type ErrorKey = Exclude<keyof BondSave, 'premiums'> | 'firstShare' | 'premiums';
 type Errors = Partial<Record<ErrorKey, string>>;
 type PremiumErrors = Partial<Record<keyof PremiumFields, string>>[];
@@ -89,6 +90,8 @@ function toSave(f: Fields, people: Person[], caseId: string, clientId: string, n
 }
 
 interface Props {
+  /** The record panel's (or the Add asset page's) Save submits this form. */
+  formId: string;
   caseId: string;
   clientId: string;
   valuationDate: string;
@@ -98,33 +101,32 @@ interface Props {
   onSave: (values: BondSave) => Promise<void>;
   onDone: () => void;
   label: string;
-  extra?: ReactNode;
-  /** The withdrawal allowance's terms from the settings, for the wording. */
+  /** The withdrawal allowance's terms (the settings), for the notes. */
   allowance: BondAllowanceTerms;
   /** The open scenario: a bond added can be new in it. */
   scenario?: ScenarioPlanTarget | null;
+  /** A new bond's starting fields. */
+  preset?: BondPreset;
 }
 
 /** Add or edit an investment bond, in place in the Assets section (FAT-93). Same rules as the asset tables. */
-export function BondForm({ caseId, clientId, valuationDate, people, record, onSave, onDone, label, extra, allowance, scenario = null }: Props) {
-  const [fields, setFields] = useState<Fields>(() => fromRecord(record, people, valuationDate));
+export function BondForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, allowance, scenario = null, preset }: Props) {
+  const [fields, setFields] = useState<Fields>(() => ({ ...fromRecord(record, people, valuationDate), ...(record ? {} : preset) }));
   const [errors, setErrors] = useState<Errors>({});
   const [premiumErrors, setPremiumErrors] = useState<PremiumErrors>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setFields((f) => ({ ...f, [k]: v }));
-  const text = (k: keyof Fields) => (e: { target: { value: string } }) => set(k, e.target.value as never);
   const setPremium = (i: number, k: keyof PremiumFields, v: string) => set('premiums', fields.premiums.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
-  const box = (id: string, k: keyof Fields & ErrorKey, lab: string, hint?: string, type?: string) => (
-    <Field id={id} label={lab} error={errors[k]} hint={hint}>
-      <Input id={id} type={type} inputMode={type ? undefined : 'decimal'} value={fields[k] as string} onChange={text(k)} {...invalid(id, errors[k])} />
-    </Field>
+  const input = (id: string, k: keyof Fields & ErrorKey, lab: string, kind: BoxKind, opts: { optional?: boolean; hint?: string; placeholder?: string } = {}) => (
+    <PanelInput id={id} label={lab} kind={kind} value={fields[k] as string} onChange={(v) => set(k, v as never)} error={errors[k]} {...opts} />
   );
   const joint = fields.owner === JOINT;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (saving) return;
     const errs: Errors = {};
     const perPremium: PremiumErrors = fields.premiums.map(() => ({}));
     const share = parsePercent(fields.firstShare);
@@ -157,81 +159,86 @@ export function BondForm({ caseId, clientId, valuationDate, people, record, onSa
     }
   }
 
+  const cell = (i: number, k: keyof PremiumFields, name: string, type?: string) => {
+    const id = `bond-premium-${k}-${i}`;
+    const err = premiumErrors[i]?.[k];
+    return (
+      <div className="min-w-0">
+        <Input id={id} aria-label={`Premium ${i + 1}: ${name}`} type={type} inputMode={type ? undefined : 'decimal'} value={fields.premiums[i][k]} onChange={(e) => setPremium(i, k, e.target.value)} {...invalid(id, err)} />
+        {err && <p id={`${id}-error`} className="mt-1 text-xs text-danger">{err}</p>}
+      </div>
+    );
+  };
+  const historyErrors = Boolean(errors.withdrawalsToDate || errors.gainsTaxed || errors.allowanceAvailable);
+
   return (
-    <InlineForm label={label} onSubmit={submit} onCancel={onDone} saving={saving} submitLabel={record ? 'Save changes' : 'Add bond'} extra={extra}>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {box('bond-name', 'name', 'Provider or policy name', undefined, 'text')}
-        <Field id="bond-wrapper" label="Type" error={errors.wrapper} hint="Onshore: a UK insurer, with 20% treated as already paid on gains. Offshore: no tax inside the fund.">
-          <NativeSelect id="bond-wrapper" value={fields.wrapper} onChange={text('wrapper')} {...invalid('bond-wrapper', errors.wrapper)}>
-            <option value="">Choose…</option>
-            {BOND_WRAPPERS.map((w) => <option key={w} value={w}>{BOND_WRAPPER_LABELS[w]}</option>)}
-          </NativeSelect>
-        </Field>
-        <Field id="bond-owner" label="Owner" error={errors.owners} hint="The owners are the lives assured: the bond runs until the last of them dies.">
-          <NativeSelect id="bond-owner" value={fields.owner} onChange={text('owner')} {...invalid('bond-owner', errors.owners)}>
-            <option value="">Choose…</option>
-            {people.map((p) => <option key={p.id} value={p.id}>{fullName(p)}</option>)}
-            {people.length >= 2 && <option value={JOINT}>Joint: {fullName(people[0])} and {fullName(people[1])}</option>}
-          </NativeSelect>
-        </Field>
-      </div>
-      {joint && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          {box('bond-share', 'firstShare', `${fullName(people[0])}’s share (%)`, `${fullName(people[1])} owns the rest.`)}
-        </div>
-      )}
-
-      {scenario && (!record || fields.scenarioPlan) && (
-        <ScenarioPlanSwitch id="bond-scenario-plan" scenario={scenario} checked={fields.scenarioPlan} onChange={(v) => set('scenarioPlan', v)} readOnly={Boolean(record)} />
-      )}
-
-      {!fields.scenarioPlan && <div className="grid gap-4 sm:grid-cols-3">
-        {box('bond-value', 'value', 'Value (£)', 'Used as the value at the start of the first tax year.')}
-        {box('bond-as-at', 'valueAsAt', 'As at', undefined, 'date')}
-      </div>}
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        {box('bond-growth', 'growthRate', 'Growth (% a year, optional)', 'After any tax inside the fund. Blank: the investment return setting.')}
-        {box('bond-charge', 'annualCharge', 'Charges (% a year, optional)', 'Product and fund charges, on the value after growth.')}
-      </div>
-
-      {!fields.scenarioPlan && <>
-      <fieldset className="space-y-2" aria-describedby="bond-premiums-hint">
-        <legend className="text-sm font-medium text-ink">Premiums paid</legend>
-        <p id="bond-premiums-hint" className="text-xs text-ink-muted">
-          The first premium (when the bond started) and any top-ups, each with the segments it bought. Each premium builds up its own {allowance.rateText} withdrawal allowance for {allowance.years} policy years (the settings).
-        </p>
-        {fields.premiums.map((p, i) => (
-          <div key={i} className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_1fr_auto]">
-            <Field id={`bond-premium-date-${i}`} label={`Premium ${i + 1}: paid on`} error={premiumErrors[i]?.date}>
-              <Input id={`bond-premium-date-${i}`} type="date" value={p.date} onChange={(e) => setPremium(i, 'date', e.target.value)} {...invalid(`bond-premium-date-${i}`, premiumErrors[i]?.date)} />
-            </Field>
-            <Field id={`bond-premium-amount-${i}`} label={`Premium ${i + 1}: amount (£)`} error={premiumErrors[i]?.amount}>
-              <Input id={`bond-premium-amount-${i}`} inputMode="decimal" value={p.amount} onChange={(e) => setPremium(i, 'amount', e.target.value)} {...invalid(`bond-premium-amount-${i}`, premiumErrors[i]?.amount)} />
-            </Field>
-            <Field id={`bond-premium-segments-${i}`} label={`Premium ${i + 1}: segments`} error={premiumErrors[i]?.segments}>
-              <Input id={`bond-premium-segments-${i}`} inputMode="numeric" value={p.segments} onChange={(e) => setPremium(i, 'segments', e.target.value)} {...invalid(`bond-premium-segments-${i}`, premiumErrors[i]?.segments)} />
-            </Field>
-            {fields.premiums.length > 1
-              ? <Button type="button" size="sm" variant="secondary" onClick={() => set('premiums', fields.premiums.filter((_, j) => j !== i))} aria-label={`Remove premium ${i + 1}`}>Remove</Button>
-              : <span />}
+    <form id={formId} aria-label={label} noValidate onSubmit={submit}>
+      <PanelSection title="The bond">
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <ChoiceField
+              id="bond-wrapper" label="Type" error={errors.wrapper} hint="Onshore: a UK insurer, with 20% treated as already paid on gains. Offshore: no tax inside the fund."
+              options={BOND_WRAPPERS.map((w) => ({ value: w, label: BOND_PILLS[w] }))} value={fields.wrapper || null} onChange={(v: BondWrapper) => set('wrapper', v)}
+            />
           </div>
-        ))}
-        <Button type="button" size="sm" variant="secondary" onClick={() => set('premiums', [...fields.premiums, blankPremium()])}>Add a top-up</Button>
-        {errors.premiums && <p role="alert" className="text-sm text-danger">{errors.premiums}</p>}
-      </fieldset>
-
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium text-ink">Before the valuation date</legend>
-        <div className="grid gap-4 sm:grid-cols-3">
-          {box('bond-withdrawn', 'withdrawalsToDate', 'Withdrawals to date (£, optional)', 'Part surrenders already taken, for the gain on a later surrender.')}
-          {box('bond-gains', 'gainsTaxed', 'Gains already taxed (£, optional)', `From earlier chargeable events, such as withdrawals over the ${allowance.rateText} allowance.`)}
-          {box('bond-allowance', 'allowanceAvailable', 'Withdrawal allowance available (£, optional)', 'From the provider’s statement, this policy year’s included. Blank: worked out from the premiums less the withdrawals, assuming no excess so far.')}
+          {input('bond-name', 'name', 'Name', 'text')}
+          {!fields.scenarioPlan && (
+            <>
+              {input('bond-value', 'value', 'Value', 'money', { hint: 'Used as the value at the start of the first tax year.' })}
+              {input('bond-as-at', 'valueAsAt', 'Valued at', 'date')}
+            </>
+          )}
+          {input('bond-growth', 'growthRate', 'Growth a year', 'pct', { optional: true, hint: 'After any tax inside the fund. Blank: the investment return setting.' })}
+          {input('bond-charge', 'annualCharge', 'Annual charge', 'pct', { optional: true, hint: 'Product and fund charges, on the value after growth.' })}
         </div>
-      </fieldset>
-      </>}
+      </PanelSection>
 
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    </InlineForm>
+      {!fields.scenarioPlan && (
+        <>
+          <PanelSection title="Premiums" note={`Each premium starts its own ${allowance.rateText} allowance, for ${allowance.years} policy years (the settings): the first premium, when the bond started, and any top-ups.`}>
+            <div role="group" aria-label="Premiums" className="space-y-2">
+              <div className="grid grid-cols-[1fr_1fr_1fr_32px] gap-2 text-xs text-ink-muted"><span>Paid on</span><span>Amount</span><span>Segments</span><span /></div>
+              {fields.premiums.map((_, i) => (
+                <div key={i} className="grid grid-cols-[1fr_1fr_1fr_32px] items-start gap-2">
+                  {cell(i, 'date', 'paid on', 'date')}
+                  {cell(i, 'amount', 'amount')}
+                  {cell(i, 'segments', 'segments')}
+                  <button
+                    type="button" aria-label={`Remove premium ${i + 1}`} disabled={fields.premiums.length === 1}
+                    onClick={() => set('premiums', fields.premiums.filter((_, j) => j !== i))}
+                    className="h-9 rounded-md text-lg text-ink-muted hover:text-ink disabled:opacity-30"
+                  >×</button>
+                </div>
+              ))}
+              <button type="button" onClick={() => set('premiums', [...fields.premiums, blankPremium()])} className="text-[13px] font-medium text-brand hover:underline">+ Add another</button>
+              {errors.premiums && <p role="alert" className="text-sm text-danger">{errors.premiums}</p>}
+            </div>
+          </PanelSection>
+
+          <PanelSection title="History before the valuation date" more forceOpen={historyErrors}>
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              {input('bond-withdrawn', 'withdrawalsToDate', 'Withdrawals to date', 'money', { optional: true, hint: 'Part surrenders already taken, for the gain on a later surrender.' })}
+              {input('bond-gains', 'gainsTaxed', 'Gains already taxed', 'money', { optional: true, hint: `From earlier chargeable events, such as withdrawals over the ${allowance.rateText} allowance.` })}
+              {input('bond-allowance', 'allowanceAvailable', `${allowance.rateText} allowance available`, 'money', { optional: true, hint: 'From the provider’s statement, this policy year’s included. Blank: worked out from the premiums less the withdrawals, assuming no excess so far.' })}
+            </div>
+          </PanelSection>
+        </>
+      )}
+
+      <PanelSection title="Ownership">
+        <OwnershipFields
+          idPrefix="bond" people={people} owner={fields.owner} onOwner={(v) => set('owner', v)} allowJoint
+          share={fields.firstShare} onShare={(v) => set('firstShare', v)} errors={errors}
+          hint="The owners are the lives assured: the bond runs until the last of them dies."
+        />
+        {scenario && (!record || fields.scenarioPlan) && (
+          <div className="mt-3.5">
+            <ScenarioPlanSwitch id="bond-scenario-plan" scenario={scenario} checked={fields.scenarioPlan} onChange={(v) => set('scenarioPlan', v)} readOnly={Boolean(record)} />
+          </div>
+        )}
+      </PanelSection>
+
+      {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
+    </form>
   );
 }

@@ -107,6 +107,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const setBasis = (b: Basis) => update((s) => (b === 'real' ? s.set('money', 'real') : s.delete('money')));
   /** A State Pension record, opened from Income or Contributions on the Pensions page. */
   const pensionParam = search.get('pension');
+  const assetParam = search.get('asset');
   // Settings: whose settings (?level=defaults|scenario; the case's by default)
   const levelParam = search.get('level');
   const level: OverrideLevel = levelParam === 'defaults' ? 'global' : levelParam === 'scenario' ? 'scenario' : 'case';
@@ -257,8 +258,13 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     if (c && scenario) navigate(withChartState(sectionPath(c.id, scenario.id, 'pensions'), { pension: id }));
   };
   // FAT-187: a pension's contributions are edited on the Contributions page
-  const openContribution = (to: { id: string } | { potId: string }) => {
-    if (c && scenario) navigate(withChartState(sectionPath(c.id, scenario.id, 'contributions'), 'id' in to ? { contribution: to.id } : { contribution: 'new', pot: to.potId }));
+  const openContribution = (to: { id: string } | { potId: string } | { assetId: string }) => {
+    if (!c || !scenario) return;
+    const q = 'id' in to ? { contribution: to.id } : 'potId' in to ? { contribution: 'new', pot: to.potId } : { contribution: 'new', asset: to.assetId };
+    navigate(withChartState(sectionPath(c.id, scenario.id, 'contributions'), q));
+  };
+  const openIncome = () => {
+    if (c && scenario) navigate(withChartState(sectionPath(c.id, scenario.id, 'income')));
   };
   const incomePanel = c && (
     <IncomePanel
@@ -278,13 +284,15 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     <ContributionsPanel
       caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} people={data.people} contributions={data.contributions} dcPensions={data.dcPensions} incomes={data.incomes}
       investments={data.investments} overrides={data.overrides} scenario={scenario} scenarios={data.scenarios} events={data.events}
-      initial={{ contribution: search.get('contribution'), pot: search.get('pot') }} key={`${search.get('contribution') ?? ''}:${search.get('pot') ?? ''}`} reload={state.reload}
+      initial={{ contribution: search.get('contribution'), pot: search.get('pot'), asset: search.get('asset') }} key={`${search.get('contribution') ?? ''}:${search.get('pot') ?? ''}:${search.get('asset') ?? ''}`} reload={state.reload}
     />
   );
 
   const assetsPanel = c && (
     <AssetsPanel caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people} cashAccounts={data.cashAccounts} properties={data.properties} incomes={data.incomes} investments={data.investments} subscriptionLots={data.subscriptionLots} bonds={data.bonds} dcPensions={data.dcPensions} overrides={data.overrides} scenario={scenario} events={data.events} caseStartTaxYear={c.startTaxYear}
-      scenarios={data.scenarios} contributions={data.contributions} onOpenContribution={(id) => openContribution({ id })} reload={state.reload} />
+      everyInvestment={loaded.investments} everyCashAccount={loaded.cashAccounts} everyBond={loaded.bonds} everyDcPension={loaded.dcPensions}
+      scenarios={data.scenarios} contributions={data.contributions} onOpenContribution={openContribution} onOpenIncome={openIncome}
+      key={assetParam ?? ''} initialOpen={assetParam} addPath={scenario ? `${sectionPath(c.id, scenario.id, 'assets')}/new` : ''} reload={state.reload} />
   );
 
   const liabilitiesPanel = c && (
@@ -296,7 +304,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     if (!c) return <NoCase name={client.name} />;
     if (!scenario) return <NotFound what="Scenario" back={{ to: casePath(c.id), label: `Back to ${c.name}` }} />;
     if (view === 'income') return incomePanel;
-    if (view === 'assets') return <SectionPage title="Assets" description={`${c.name}: property and cash accounts; pension pots are under Pensions. The chart updates when you save.`}>{assetsPanel}</SectionPage>;
+    if (view === 'assets') return assetsPanel;
     if (view === 'pensions') return pensionsPanel;
     if (view === 'contributions') return contributionsPanel;
     if (view === 'section') {

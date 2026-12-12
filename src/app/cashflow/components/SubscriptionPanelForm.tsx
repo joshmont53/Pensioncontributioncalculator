@@ -20,7 +20,7 @@ const yearValue = (y: number | null | undefined) => (y == null ? '' : String(y))
  * A VCT, EIS or SEIS subscription (FAT-98; on Contributions from FAT-187), as the FactContributions board: the holding,
  * the amount a year, the years, and which scenarios it's in. Saving writes one copy into each scenario ticked.
  */
-export function SubscriptionPanelForm({ formId, label, caseId, caseStartTaxYear, clients, people, holdings, scenarios, openScenarioId, group, events, onApply, onDone }: {
+export function SubscriptionPanelForm({ formId, label, caseId, caseStartTaxYear, clients, people, holdings, initialHoldingId, scenarios, openScenarioId, group, events, onApply, onDone }: {
   formId: string;
   label: string;
   caseId: string;
@@ -29,6 +29,8 @@ export function SubscriptionPanelForm({ formId, label, caseId, caseStartTaxYear,
   people: Person[];
   /** The household's VCT, EIS and SEIS holdings that every scenario sees. */
   holdings: Investment[];
+  /** A new subscription's holding, e.g. from "Add on Contributions" on the holding's record (FAT-188). */
+  initialHoldingId?: string | null;
   /** The case's scenarios, one switch each. */
   scenarios: { id: string; name: string }[];
   /** Ticked when adding. */
@@ -44,7 +46,7 @@ export function SubscriptionPanelForm({ formId, label, caseId, caseStartTaxYear,
   const first = group?.events[0] ?? null;
   const current = first ? eventParams(first) : null;
   const p = (current?.ok && current.eventType === 'investment_subscription' ? current.params : {}) as Record<string, unknown>;
-  const holding0 = holdings.find((h) => h.id === first?.investmentId) ?? null;
+  const holding0 = holdings.find((h) => h.id === (first ? first.investmentId : initialHoldingId)) ?? null;
   const ownerOf = (h: Investment | null) => h?.owners[0]?.personId ?? null;
   const whose = (first ? people.filter((x) => x.id === ownerOf(holding0)) : clients).map((x) => ({ value: x.id, label: x.firstName }));
   const [personId, setPersonId] = useState<string | null>(ownerOf(holding0) ?? (whose.length === 1 ? whose[0].value : null));

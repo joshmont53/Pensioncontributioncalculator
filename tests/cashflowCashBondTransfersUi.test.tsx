@@ -48,9 +48,13 @@ const at = (s: { id: string }) => `/cash-flow/cases/${model.id}/scenarios/${s.id
 const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const pick = (group: string, option: string) => fireEvent.click(within(screen.getByRole('group', { name: group })).getByRole('button', { name: option }));
 const pills = (group: string) => within(screen.getByRole('group', { name: group })).getAllByRole('button').map((b) => b.textContent);
-const group = async (name: string) => within(await screen.findByRole('region', { name: `Transfers from ${name} in Move` }));
+const group = async (name: string) => {
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^Open ${name}, `) }));
+  return within(screen.getByRole('region', { name: 'Transfers in each scenario' }));
+};
+const transferSave = () => fireEvent.click(within(within(screen.getByRole('region', { name: 'Transfers in each scenario' })).getByRole('form')).getByRole('button', { name: 'Save' }));
 const options = (label = 'To') => [...(screen.getByLabelText(label) as HTMLSelectElement).options].map((o) => o.textContent);
-const submit = () => fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Save' }));
+const submit = () => transferSave();
 
 describe('transfer summaries', () => {
   it('names a surrender, an assignment and cash paid into an ISA', () => {

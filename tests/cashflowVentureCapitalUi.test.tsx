@@ -7,6 +7,8 @@ import {
   fakeRepository, makeCase, makeClient, makeIncome, makeInvestment, makePerson, makeProfile, makeScenario, makeScenarioEvent, makeSubscriptionLot, type FakeData,
 } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { card, openAsset, pick, pills, renderAssetForm } from './cashflow/assetPanel';
+import { InvestmentForm } from '../src/app/cashflow/components/InvestmentForm';
 
 // FAT-98: VCT, EIS and SEIS on screen: the holding in Assets with its existing subscriptions, new subscriptions in the
 // scenario, and the relief, clawback and exemption in the year drill-down.
@@ -77,34 +79,39 @@ describe('the chart', () => {
 });
 
 describe('the Assets section', () => {
-  it('adds an EIS holding: no base cost, one owner, an EIS badge', async () => {
-    const fake = fakeRepository(data());
-    renderCashFlow(`${at}/assets`, fake);
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Assets' })).getByRole('button', { name: 'Add investment account' }));
-    set('Account type', 'eis');
-    expect(screen.queryByLabelText('Base cost (£)')).toBeNull();
+  it('adds an EIS holding: no base cost, one owner', async () => {
+    const f = renderAssetForm((p) => (
+      <InvestmentForm caseId={model.id} clientId={household.id} valuationDate="2026-06-01" people={[ann]} label="Add investment account" venture={ventureTerms(2026, [], model.id)} {...p} />
+    ));
+    pick('Account type', 'EIS');
+    expect(screen.queryByLabelText('Base cost')).toBeNull();
     expect(screen.getByText('30% income tax relief on up to £1,000,000 a year, kept if held 3 years.')).toBeTruthy();
-    set('Provider or account name', 'Seedrs');
-    set('Owner', ann.id);
-    set('Value (£)', '0');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add investment' }));
-    await waitFor(() => expect(fake.db.investments).toHaveLength(1));
-    expect(fake.db.investments[0]).toMatchObject({ wrapper: 'eis', baseCost: 0, owners: [{ personId: ann.id, share: 1 }] });
-    const row = await screen.findByRole('listitem', { name: 'Seedrs EIS' });
-    expect(within(row).getByText('EIS')).toBeTruthy();
+    expect(pills('Owner')).toEqual(['Ann']);
+    set('Name', 'Seedrs');
+    pick('Owner', 'Ann');
+    set('Value', '0');
+    f.save();
+    await waitFor(() => expect(f.onSave).toHaveBeenCalled());
+    expect(f.saved()).toMatchObject({ wrapper: 'eis', owners: [{ personId: ann.id, share: 1 }] });
+  });
+
+  it('lists an EIS holding with its type', async () => {
+    renderCashFlow(`${at}/assets`, data({ investments: [eis] }));
+    expect((await screen.findByRole('button', { name: 'Open Seedrs, Ann' })).textContent).toContain('EIS');
   });
 
   it('adds an existing subscription, with its holding clock', async () => {
     const fake = fakeRepository(data({ investments: [vct] }));
     renderCashFlow(`${at}/assets`, fake);
-    const lots = within(await screen.findByRole('group', { name: 'Subscriptions to Octopus' }));
+    await openAsset('Open Octopus, Ann');
+    const lots = card('Subscription lots (VCT, EIS, SEIS)');
     expect(lots.getByText(/None recorded/)).toBeTruthy();
     fireEvent.click(lots.getByRole('button', { name: 'Add subscription' }));
-    set('Date subscribed', '2025-01-15');
-    set('Amount (£)', '10000');
-    set('Relief rate (%)', '30');
-    set('Tax year claimed', '2024');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add subscription' }));
+    set('Subscribed on', '2025-01-15');
+    set('Amount', '10000');
+    set('Relief rate', '30');
+    set('Tax year relief claimed', '2024');
+    fireEvent.click(within(lots.getByRole('form')).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fake.db.subscriptionLots).toHaveLength(1));
     expect(fake.db.subscriptionLots[0]).toMatchObject({ assetId: vct.id, subscriptionDate: '2025-01-15', amount: 10_000, reliefRate: 0.3, reliefAmount: null, claimTaxYear: 2024 });
     expect(await screen.findByText('15 January 2025 · £10,000 · 30% relief, £3,000 claimed 2024/25 · clock ends 15 January 2030')).toBeTruthy();
@@ -144,10 +151,27 @@ describe('the Assets section', () => {
 
   it('Assets lists what is paid into a holding, with a link to Contributions', async () => {
     renderCashFlow(`${at}/assets`, fakeRepository(data({ investments: [vct], scenarioEvents: [subscribe(vct.id, 2026, 20_000)] })));
-    const paid = within(await screen.findByRole('group', { name: 'Paid into Octopus' }));
-    expect(paid.getByText('Base: Subscribe £20,000 in 2026/27')).toBeTruthy();
-    fireEvent.click(paid.getByRole('button', { name: 'Edit on Contributions' }));
+    await openAsset('Open Octopus, Ann');
+    const paid = card('Paying in, in each scenario');
+    expect(paid.getByText('Subscribe £20,000 in 2026/27')).toBeTruthy();
+    fireEvent.click(paid.getByRole('button', { name: 'Edit Subscribe £20,000 in 2026/27 on Contributions' }));
     expect(await screen.findByRole('heading', { name: 'Edit: Into Octopus' })).toBeTruthy();
+  });
+
+  it('“Add on Contributions” opens a subscription into the holding', async () => {
+    renderCashFlow(`${at}/assets`, fakeRepository(data({ investments: [vct, eis] })));
+    await openAsset('Open Seedrs, Ann');
+    fireEvent.click(card('Paying in, in each scenario').getByRole('button', { name: 'Add on Contributions' }));
+    const panel = within(await screen.findByRole('dialog'));
+    expect(await panel.findByRole('form', { name: 'Add VCT, EIS or SEIS' })).toBeTruthy();
+    expect(within(panel.getByRole('group', { name: 'Type' })).getByRole('button', { name: 'EIS' }).getAttribute('aria-pressed')).toBe('true');
+    expect((panel.getByLabelText('Holding') as HTMLSelectElement).value).toBe(eis.id);
+  });
+
+  it('a VCT has no transfers out: the card says why', async () => {
+    renderCashFlow(`${at}/assets`, data({ investments: [vct] }));
+    await openAsset('Open Octopus, Ann');
+    expect(card('Transfers in each scenario').getByText(/Nothing can be transferred out of a VCT, EIS or SEIS\./)).toBeTruthy();
   });
 });
 

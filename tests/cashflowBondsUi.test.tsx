@@ -8,6 +8,9 @@ import { chartRows } from '../src/app/cashflow/projection';
 import { formatPounds } from '../src/app/format';
 import { fakeRepository, makeBond, makeCase, makeOverride, makeClient, makePerson, makeProfile, makeScenario, makeScenarioEvent, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { card, dialog, moreDetail, openAsset, pick, pressed, renderAssetForm, set } from './cashflow/assetPanel';
+import { BondForm } from '../src/app/cashflow/components/BondForm';
+import { bondAllowanceTerms } from '../src/app/cashflow/bonds';
 
 // FAT-93: investment bonds in the Assets section, their withdrawals in the open scenario, and the bond's year in the
 // drill-down (withdrawals, growth, charges and the 5% allowance).
@@ -35,7 +38,8 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
   clients: [{ ...household }], people: [{ ...ann }, { ...bob }], cases: [{ ...model }], scenarios: [{ ...base }], profiles, ...over,
 });
 const at = `/cash-flow/cases/${model.id}/scenarios/${base.id}`;
-const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const asset = { caseId: model.id, clientId: household.id, valuationDate: '2026-06-01', people: [ann, bob], label: 'Add investment bond', allowance: bondAllowanceTerms(2026, [], model.id) };
+const saveSub = (title: string) => fireEvent.click(within(card(title).getByRole('form')).getByRole('button', { name: 'Save' }));
 const withdrawal = (params: Record<string, unknown>, firstYear: number, bondId: string) =>
   makeScenarioEvent(base, { eventType: 'bond_withdrawal', bondId, triggerKind: 'tax_year', triggerValue: firstYear, params: { basis: 'amount', amount: null, rate: null, endTaxYear: null, increase: 'none', increaseRate: null, ...params } });
 
@@ -56,68 +60,74 @@ describe('helpers', () => {
 
 describe('the Assets section', () => {
   it('adds a joint bond with a top-up and its history', async () => {
-    const fake = fakeRepository(data());
-    renderCashFlow(`${at}/assets`, fake);
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Assets' })).getByRole('button', { name: 'Add investment bond' }));
-    set('Provider or policy name', 'Growth bond');
-    set('Type', 'offshore_bond');
-    set('Owner', 'joint');
-    set('Ann Smith’s share (%)', '50');
-    set('Value (£)', '180,000');
+    const f = renderAssetForm((p) => <BondForm {...asset} {...p} />);
+    set('Name', 'Growth bond');
+    pick('Type', 'Offshore');
+    pick('Owner', 'Joint');
+    set('Ann’s share', '50');
+    set('Value', '180,000');
     set('Premium 1: paid on', '2016-09-01');
-    set('Premium 1: amount (£)', '100,000');
+    set('Premium 1: amount', '100,000');
     set('Premium 1: segments', '100');
-    fireEvent.click(screen.getByRole('button', { name: 'Add a top-up' }));
+    fireEvent.click(screen.getByRole('button', { name: '+ Add another' }));
     set('Premium 2: paid on', '2021-01-15');
-    set('Premium 2: amount (£)', '50000');
+    set('Premium 2: amount', '50000');
     set('Premium 2: segments', '50');
-    set('Withdrawals to date (£, optional)', '20,000');
-    set('Withdrawal allowance available (£, optional)', '42,500');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add bond' }));
-    await waitFor(() => expect(fake.db.bonds).toHaveLength(1));
-    expect(fake.db.bonds[0]).toMatchObject({
+    moreDetail();
+    set(/^Withdrawals to date/, '20,000');
+    set(/^5% allowance available/, '42,500');
+    f.save();
+    await waitFor(() => expect(f.onSave).toHaveBeenCalled());
+    expect(f.saved()).toMatchObject({
       name: 'Growth bond', wrapper: 'offshore_bond', value: 180_000, valueAsAt: '2026-06-01', growthRate: null, annualCharge: null,
       premiums: [{ date: '2016-09-01', amount: 100_000, segments: 100 }, { date: '2021-01-15', amount: 50_000, segments: 50 }],
       withdrawalsToDate: 20_000, gainsTaxed: 0, allowanceAvailable: 42_500,
       owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }],
     });
-    const row = await screen.findByRole('listitem', { name: 'Growth bond investment bond' });
-    expect(row.textContent).toContain('Offshore bond');
-    expect(row.textContent).toContain('Joint');
-    expect(row.textContent).toContain('2 premiums £150,000 in 150 segments');
+  });
+
+  it('lists a bond with its premiums', async () => {
+    renderCashFlow(`${at}/assets`, data({ bonds: [makeBond(model, ann.id, { name: 'Growth bond', wrapper: 'offshore_bond' })] }));
+    const row = await screen.findByRole('button', { name: 'Open Growth bond, Ann' });
+    expect(row.textContent).toContain('Offshore');
+    expect(row.textContent).toMatch(/segments/);
   });
 
   it('a premium needs a date and an amount', async () => {
-    const fake = fakeRepository(data());
-    renderCashFlow(`${at}/assets`, fake);
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Assets' })).getByRole('button', { name: 'Add investment bond' }));
-    set('Provider or policy name', 'Growth bond');
-    set('Type', 'onshore_bond');
-    set('Owner', ann.id);
-    set('Value (£)', '120000');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add bond' }));
+    const f = renderAssetForm((p) => <BondForm {...asset} {...p} />);
+    set('Name', 'Growth bond');
+    pick('Type', 'Onshore');
+    pick('Owner', 'Ann');
+    set('Value', '120000');
+    f.save();
     expect(await screen.findByText('Enter the date it was paid')).toBeTruthy();
-    expect(fake.db.bonds).toHaveLength(0);
+    expect(f.onSave).not.toHaveBeenCalled();
+  });
+
+  it('a preset fills the fields (the Add asset page’s product)', () => {
+    renderAssetForm((p) => <BondForm {...asset} {...p} preset={{ wrapper: 'offshore_bond', name: 'Offshore bond' }} />);
+    expect(pressed('Type')).toBe('Offshore');
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Offshore bond');
   });
 
   it('adds 5% of the premiums a year in the open scenario, and deletes it', async () => {
     const bond = makeBond(model, ann.id);
     const fake = fakeRepository(data({ bonds: [bond] }));
     renderCashFlow(`${at}/assets`, fake);
-    const group = await screen.findByRole('group', { name: `Withdrawals from Investment bond in ${base.name}` });
-    fireEvent.click(within(group).getByRole('button', { name: 'Add withdrawal' }));
-    expect((screen.getByLabelText('Withdraw') as HTMLSelectElement).value).toBe('premiums');
-    expect((screen.getByLabelText('Share of the premiums (% a year)') as HTMLInputElement).value).toBe('5');
+    await openAsset('Open Investment bond, Ann');
+    fireEvent.click(card('Withdrawals in each scenario').getByRole('button', { name: 'Add withdrawal' }));
+    expect(pressed('Withdraw')).toBe('% of premiums');
+    expect((screen.getByLabelText('Rate a year') as HTMLInputElement).value).toBe('5');
     set('First tax year', '2027');
-    set('Last tax year', '2036');
-    fireEvent.click(within(group).getByRole('button', { name: 'Add withdrawal' }));
+    set(/^Last tax year/, '2036');
+    saveSub('Withdrawals in each scenario');
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(1));
     expect(fake.db.scenarioEvents[0]).toMatchObject({
       eventType: 'bond_withdrawal', scenarioId: base.id, bondId: bond.id, triggerKind: 'tax_year', triggerValue: 2027,
       params: { basis: 'premiums', rate: 0.05, amount: null, endTaxYear: 2036, increase: 'none', increaseRate: null },
     });
-    const item = await screen.findByRole('listitem', { name: 'Withdraw 5% of the premiums a year, 2027/28 to 2036/37' });
-    fireEvent.click(within(item).getByRole('button', { name: /^Delete/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Withdraw 5% of the premiums a year, 2027/28 to 2036/37' }));
+    fireEvent.click(within(card('Withdrawals in each scenario').getByRole('form')).getByRole('button', { name: 'Delete' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Delete withdrawal' }));
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(0));
   });
@@ -129,53 +139,53 @@ describe('the Assets section', () => {
       makeOverride({ scope: 'case', caseId: model.id, key: 'bonds.allowanceYears', value: 25 }),
     ];
     renderCashFlow(`${at}/assets`, fakeRepository(data({ bonds: [bond], overrides })));
-    const group = await screen.findByRole('group', { name: `Withdrawals from Investment bond in ${base.name}` });
-    expect(screen.getByText(/builds up a 4% allowance a policy year for 25 years/)).toBeTruthy();
-    fireEvent.click(within(group).getByRole('button', { name: 'Add withdrawal' }));
-    expect((screen.getByLabelText('Share of the premiums (% a year)') as HTMLInputElement).value).toBe('4');
-    expect(screen.getByText('4% a year is the allowance: no tax now, until it’s used up.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Investment bond investment bond' }));
-    expect(screen.getByText(/its own 4% withdrawal allowance for 25 policy years/)).toBeTruthy();
+    await openAsset('Open Investment bond, Ann');
+    expect(dialog().getByText(/Each premium starts its own 4% allowance, for 25 policy years/)).toBeTruthy();
+    fireEvent.click(card('Withdrawals in each scenario').getByRole('button', { name: 'Add withdrawal' }));
+    expect((screen.getByLabelText('Rate a year') as HTMLInputElement).value).toBe('4');
+    expect(screen.getByText('Of the premiums. 4% a year is the allowance: no tax now, until it’s used up.')).toBeTruthy();
   });
 
   it('plans cashing in whole segments, and surrendering everything (FAT-94)', async () => {
     const bond = makeBond(model, ann.id);
     const fake = fakeRepository(data({ bonds: [bond] }));
     renderCashFlow(`${at}/assets`, fake);
-    const group = await screen.findByRole('group', { name: `Withdrawals from Investment bond in ${base.name}` });
-    fireEvent.click(within(group).getByRole('button', { name: 'Add withdrawal' }));
-    set('Withdraw', 'amount');
+    await openAsset('Open Investment bond, Ann');
+    const title = 'Withdrawals in each scenario';
+    fireEvent.click(card(title).getByRole('button', { name: 'Add withdrawal' }));
+    pick('Withdraw', 'An amount');
     set('First tax year', '2028');
-    set('Amount (£)', '12,000');
-    set('How', 'segments');
-    fireEvent.click(within(group).getByRole('button', { name: 'Add withdrawal' }));
+    set('Amount a year', '12,000');
+    pick('How', 'By cashing in whole segments');
+    saveSub(title);
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(1));
     expect(fake.db.scenarioEvents[0].params).toMatchObject({ basis: 'amount', amount: 12_000, method: 'segments' });
-    expect(await screen.findByRole('listitem', { name: 'Withdraw £12,000 in 2028/29, cashing in whole segments' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Edit Withdraw £12,000 in 2028/29, cashing in whole segments' })).toBeTruthy();
 
-    fireEvent.click(within(group).getByRole('button', { name: 'Add withdrawal' }));
-    set('Withdraw', 'all');
-    expect(screen.queryByLabelText('Last tax year')).toBeNull();
-    expect(screen.queryByLabelText('How')).toBeNull();
+    fireEvent.click(card(title).getByRole('button', { name: 'Add withdrawal' }));
+    pick('Withdraw', 'All of it');
+    expect(screen.queryByLabelText(/^Last tax year/)).toBeNull();
+    expect(screen.queryByRole('group', { name: 'How' })).toBeNull();
     set('Tax year', '2035');
-    fireEvent.click(within(group).getByRole('button', { name: 'Add withdrawal' }));
+    saveSub(title);
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(2));
     expect(fake.db.scenarioEvents[1]).toMatchObject({ triggerValue: 2035, params: { basis: 'all', amount: null, rate: null, endTaxYear: null, method: 'across' } });
-    expect(await screen.findByRole('listitem', { name: 'Surrender everything in 2035/36' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Edit Surrender everything in 2035/36' })).toBeTruthy();
   });
 
   it('deleting the bond deletes its withdrawals', async () => {
     const bond = makeBond(model, ann.id);
     const fake = fakeRepository(data({ bonds: [bond], scenarioEvents: [withdrawal({ amount: 5_000 }, 2027, bond.id)] }));
     renderCashFlow(`${at}/assets`, fake);
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Investment bond investment bond' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Investment bond investment bond' }));
+    await openAsset('Open Investment bond, Ann');
+    fireEvent.click(dialog().getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText(/with its withdrawals in every scenario/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Delete investment bond' }));
     await waitFor(() => expect(fake.db.bonds).toHaveLength(0));
     expect(fake.db.scenarioEvents).toHaveLength(0);
   });
 });
+
 
 describe('the year drill-down', () => {
   const bond = makeBond(model, ann.id, { owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }] });

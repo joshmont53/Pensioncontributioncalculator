@@ -6,6 +6,8 @@ import { lisaTerms } from '../src/app/cashflow/investments';
 import { investmentSummary, saleSummary } from '../src/app/cashflow/investments';
 import { fakeRepository, makeCase, makeClient, makeContribution, makeIncome, makeInvestment, makePerson, makeProfile, makeScenario, makeScenarioEvent, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { card, openAsset, pick, pills, renderAssetForm } from './cashflow/assetPanel';
+import { InvestmentForm } from '../src/app/cashflow/components/InvestmentForm';
 
 // FAT-97: Lifetime ISAs on screen: the account in Assets, payments in under Contributions, a sale's reason, and the
 // bonus and charge in the year drill-down.
@@ -70,38 +72,42 @@ describe('the age check on Lifetime ISA payments', () => {
 });
 
 describe('the Assets section', () => {
-  it('adds a Lifetime ISA: no base cost, one owner, a LISA badge', async () => {
-    const fake = fakeRepository(data());
-    renderCashFlow(`${at}/assets`, fake);
-    fireEvent.click(within(await screen.findByRole('region', { name: 'Assets' })).getByRole('button', { name: 'Add investment account' }));
-    set('Account type', 'lisa');
-    expect(screen.queryByLabelText('Base cost (£)')).toBeNull();
-    expect(within(screen.getByLabelText('Owner')).queryByRole('option', { name: /Joint/ })).toBeNull();
-    set('Provider or account name', 'Moneybox');
-    set('Owner', ann.id);
-    set('Value (£)', '10000');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add investment' }));
-    await waitFor(() => expect(fake.db.investments).toHaveLength(1));
-    expect(fake.db.investments[0]).toMatchObject({ wrapper: 'lisa', baseCost: 0, owners: [{ personId: ann.id, share: 1 }] });
-    const row = await screen.findByRole('listitem', { name: 'Moneybox Lifetime ISA' });
-    expect(within(row).getByText('LISA')).toBeTruthy();
+  it('adds a Lifetime ISA: no base cost, one owner', async () => {
+    const f = renderAssetForm((p) => <InvestmentForm caseId={model.id} clientId={household.id} valuationDate="2026-06-01" people={[ann, bob]} label="Add investment account" {...p} />);
+    pick('Account type', 'Lifetime ISA');
+    expect(screen.queryByLabelText('Base cost')).toBeNull();
+    expect(pills('Owner')).toEqual(['Ann', 'Bob']);
+    set('Name', 'Moneybox');
+    pick('Owner', 'Ann');
+    set('Value', '10000');
+    f.save();
+    await waitFor(() => expect(f.onSave).toHaveBeenCalled());
+    expect(f.saved()).toMatchObject({ wrapper: 'lisa', owners: [{ personId: ann.id, share: 1 }] });
+  });
+
+  it('lists a Lifetime ISA with its type', async () => {
+    renderCashFlow(`${at}/assets`, data({ investments: [lisa] }));
+    expect((await screen.findByRole('button', { name: 'Open Moneybox, Ann' })).textContent).toContain('Lifetime ISA');
   });
 
   it('a sale from a LISA has a reason; a GIA’s doesn’t', async () => {
     const gia = makeInvestment(model, ann.id, { name: 'Shares' });
     const fake = fakeRepository(data({ investments: [lisa, gia] }));
     renderCashFlow(`${at}/assets`, fake);
-    const sales = within(await screen.findByRole('group', { name: 'Sales from Moneybox in Base' }));
+    await openAsset('Open Moneybox, Ann');
+    const sales = card('Sales in each scenario');
     fireEvent.click(sales.getByRole('button', { name: 'Add sale' }));
     expect(screen.getByText(/No charge from 60, for a first home/)).toBeTruthy();
-    set('Amount (£)', '10000');
-    set('Reason', 'first_home');
-    fireEvent.click(within(screen.getByRole('form')).getByRole('button', { name: 'Add sale' }));
+    expect(screen.getByText('Other reasons pay the 25% withdrawal charge')).toBeTruthy();
+    set('Amount a year', '10000');
+    pick('Reason (Lifetime ISA only)', 'First home');
+    fireEvent.click(within(sales.getByRole('form')).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fake.db.scenarioEvents).toHaveLength(1));
     expect(fake.db.scenarioEvents[0].params).toMatchObject({ amount: 10_000, reason: 'first_home' });
     expect(await screen.findByText('Sell £10,000 in 2026/27 (first home)')).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('group', { name: 'Sales from Shares in Base' })).getByRole('button', { name: 'Add sale' }));
-    expect(screen.queryByLabelText('Reason')).toBeNull();
+    await openAsset('Open Shares, Ann');
+    fireEvent.click(card('Sales in each scenario').getByRole('button', { name: 'Add sale' }));
+    expect(screen.queryByRole('group', { name: 'Reason (Lifetime ISA only)' })).toBeNull();
   });
 });
 
@@ -143,10 +149,20 @@ describe('the Contributions section', () => {
 
   it('Assets lists the payments into it, with a link to Contributions', async () => {
     renderCashFlow(`${at}/assets`, fakeRepository(data({ investments: [lisa], contributions: [payIn(4_000)] })));
-    const paid = within(await screen.findByRole('group', { name: 'Paid into Moneybox' }));
+    await openAsset('Open Moneybox, Ann');
+    const paid = card('Paying in, in each scenario');
     expect(paid.getByText('Lifetime ISA payment £4,000 a year · every year · no increase')).toBeTruthy();
-    fireEvent.click(paid.getByRole('button', { name: 'Edit on Contributions' }));
+    fireEvent.click(paid.getByRole('button', { name: 'Edit Lifetime ISA payment £4,000 a year · every year · no increase on Contributions' }));
     expect(await screen.findByRole('heading', { name: 'Edit: Into Moneybox' })).toBeTruthy();
+  });
+
+  it('“Add on Contributions” opens a Lifetime ISA payment into it', async () => {
+    renderCashFlow(`${at}/assets`, fakeRepository(data({ investments: [lisa] })));
+    await openAsset('Open Moneybox, Ann');
+    fireEvent.click(card('Paying in, in each scenario').getByRole('button', { name: 'Add on Contributions' }));
+    expect(await dialog().findByRole('form', { name: 'Add Lifetime ISA payment' })).toBeTruthy();
+    expect((dialog().getByLabelText('Lifetime ISA') as HTMLSelectElement).value).toBe(lisa.id);
+    expect(within(dialog().getByRole('group', { name: 'Whose' })).getByRole('button', { name: 'Ann' }).getAttribute('aria-pressed')).toBe('true');
   });
 });
 
