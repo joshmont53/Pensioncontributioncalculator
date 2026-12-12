@@ -6,6 +6,7 @@ import {
   fakeRepository, makeCase, makeClient, makeDcPension, makeIncome, makeInvestment, makePerson, makeProfile, makeScenario, makeScenarioEvent, type FakeData,
 } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { openWorking } from './cashflow/drillDown';
 
 // FAT-177: Bed and SIPP on screen: under a GIA, into its holder's pensions.
 
@@ -83,6 +84,7 @@ describe('in the year drill-down', () => {
     expect(pot.getByText('Contributions')).toBeTruthy();
     expect(pot.getByText('+£10,000')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: /Income detail/ }));
+    openWorking(await screen.findByRole('region', { name: 'Tax relief on contributions' }));
     expect(await screen.findByText(/Aviva SIPP, Bed and SIPP from Share portfolio/)).toBeTruthy();
   });
 });

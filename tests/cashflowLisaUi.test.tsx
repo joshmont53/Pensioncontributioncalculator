@@ -8,6 +8,7 @@ import { fakeRepository, makeCase, makeClient, makeContribution, makeIncome, mak
 import { renderCashFlow } from './cashflow/renderCashFlow';
 import { card, openAsset, pick, pills, renderAssetForm } from './cashflow/assetPanel';
 import { InvestmentForm } from '../src/app/cashflow/components/InvestmentForm';
+import { findSurplusCard, taxWorking } from './cashflow/drillDown';
 
 // FAT-97: Lifetime ISAs on screen: the account in Assets, payments in under Contributions, a sale's reason, and the
 // bonus and charge in the year drill-down.
@@ -187,14 +188,14 @@ describe('the year drill-down', () => {
     expect(table.getByText('LISA withdrawal')).toBeTruthy();
     expect(table.getByText('25% charge')).toBeTruthy();
     expect(table.getByText('Tax-free, but a 25% withdrawal charge of £2,500')).toBeTruthy();
-    const card = within(screen.getByRole('region', { name: 'Total tax liability' }));
-    expect(card.getByText('Lifetime ISA withdrawal charge')).toBeTruthy();
+    const card = taxWorking();
+    expect(card.getAllByText('Lifetime ISA withdrawal charge')).toHaveLength(2); // the card's row and the working's section
     expect(card.getByText('Combined Lifetime ISA withdrawal charge')).toBeTruthy();
   });
 
   it('the summary shows LISA payments and the charge, not as pension contributions', async () => {
     renderCashFlow(`${at}/years/2026`, both());
-    const card = within(await screen.findByRole('region', { name: 'Net income vs outflows' }));
+    const card = await findSurplusCard();
     expect(card.queryByText('Pension contributions paid')).toBeNull();
     expect(card.getByText('Lifetime ISA payments')).toBeTruthy();
     expect(card.getByText('-£4,000')).toBeTruthy();

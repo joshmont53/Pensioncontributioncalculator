@@ -23,7 +23,7 @@ export { DataTable, Th, Td, Tr } from './Table';
 export { KeyFigure } from './KeyFigure';
 export { EmptyState, ErrorState, InlineError, LoadingState, Notice } from './States';
 export { Field, Input, Label, MoneyInput, NativeSelect, PercentInput, Textarea } from './Field';
-export { ConfirmDialog, FormDialog } from './Dialog';
+export { ConfirmDialog, FormDialog, ViewDialog } from './Dialog';
 export { InlineForm } from './InlineForm';
 export { Switch } from './Switch';
 export { Popover, PopoverAnchor, PopoverContent } from '../components/ui/popover';

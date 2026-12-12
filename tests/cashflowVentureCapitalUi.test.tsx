@@ -9,6 +9,7 @@ import {
 import { renderCashFlow } from './cashflow/renderCashFlow';
 import { card, openAsset, pick, pills, renderAssetForm } from './cashflow/assetPanel';
 import { InvestmentForm } from '../src/app/cashflow/components/InvestmentForm';
+import { findTaxWorking } from './cashflow/drillDown';
 
 // FAT-98: VCT, EIS and SEIS on screen: the holding in Assets with its existing subscriptions, new subscriptions in the
 // scenario, and the relief, clawback and exemption in the year drill-down.
@@ -187,7 +188,7 @@ describe('the year drill-down', () => {
   it('the tax card has the relief', async () => {
     renderCashFlow(`${at}/years/2026`, data({ investments: [vct], scenarioEvents: [subscribe(vct.id, 2026, 20_000)] }));
     fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
-    const card = within(await screen.findByRole('region', { name: 'Total tax liability' }));
+    const card = await findTaxWorking();
     expect(card.getByText('Venture capital relief')).toBeTruthy();
     expect(card.getByText('VCT relief')).toBeTruthy();
     expect(card.getByText('−£4,000')).toBeTruthy();
@@ -210,7 +211,7 @@ describe('the year drill-down', () => {
     const card = within(await screen.findByRole('region', { name: 'Seedrs (EIS)' }));
     expect(card.getByText('start of year; relief withdrawn £3,000; chargeable gain £1,000')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: /Income detail/ }));
-    const tax = within(await screen.findByRole('region', { name: 'Total tax liability' }));
+    const tax = await findTaxWorking();
     expect(tax.getByText('Relief withdrawn')).toBeTruthy();
   });
 });

@@ -8,6 +8,7 @@ import {
   fakeRepository, makeCase, makeClient, makeContribution, makeDcPension, makeIncome, makePerson, makeProfile, makeScenario,
 } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { openWorking } from './cashflow/drillDown';
 
 // FAT-84: the relief display. The band chart's relief zones and the tax card's
 // relief sections must be the engine's figures. 2026/27 rUK: allowance £12,570,
@@ -114,6 +115,8 @@ describe('the tax card’s relief sections', () => {
       clients: [{ ...household }], people: [{ ...ann }], cases: [{ ...model }], scenarios: [{ ...base }], profiles: [profile], dcPensions: [{ ...pot }], incomes, contributions,
     }));
     fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
+    openWorking(screen.getByRole('region', { name: 'Total tax liability' }));
+    openWorking(screen.getByRole('region', { name: 'Tax relief on contributions' }));
     return within(screen.getByRole('tabpanel', { name: 'Income detail' }));
   };
   const row = (panel: ReturnType<typeof within>, label: string) => panel.getByText(label).closest('div')!.textContent;

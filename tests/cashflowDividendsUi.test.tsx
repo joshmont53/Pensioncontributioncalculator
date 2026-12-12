@@ -5,6 +5,7 @@ import { project, type IncomeWithDetails } from '@calc/core/cashflow';
 import { incomeSourceRows, taxBandPicture } from '../src/app/cashflow/drilldown';
 import { makeCase, makeClient, makeIncome, makePerson, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { findTaxWorking, taxWorking } from './cashflow/drillDown';
 
 // FAT-76: company dividends in the year drill-down: their treatment, their
 // zones on the band bar, and the tax card's dividend section. 2026/27 rUK:
@@ -92,7 +93,7 @@ describe('on the drill-down', () => {
     const table = within(await screen.findByRole('table', { name: 'Income sources' }));
     expect(table.getByText('Income tax · dividends, no NI')).toBeTruthy();
 
-    const card = within(screen.getByRole('region', { name: 'Total tax liability' }));
+    const card = taxWorking();
     expect(card.getByText('Dividend income tax')).toBeTruthy();
     expect(card.getByText('£50,000 dividends, taxed after all other income')).toBeTruthy();
     expect(card.getByText('Dividend allowance (0%)')).toBeTruthy();
@@ -120,7 +121,7 @@ describe('on the drill-down', () => {
   it('says where the allowance went when some is set against dividends', async () => {
     renderCashFlow(`${at}/years/2026`, data([salary(50_000), dividends(10_000)]));
     fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
-    const card = within(await screen.findByRole('region', { name: 'Total tax liability' }));
+    const card = await findTaxWorking();
     expect(card.getByText('£12,300 of the allowance used here; £270 against dividends, as that gives less tax (ITA 2007 s25)')).toBeTruthy();
     expect(card.getByText('Dividend allowance (0%)')).toBeTruthy();
     expect(card.getByText('on £270')).toBeTruthy(); // the personal allowance row in the dividend section

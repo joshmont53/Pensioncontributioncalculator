@@ -7,6 +7,7 @@ import { incomeSourceRows, inflowRows } from '../src/app/cashflow/drilldown';
 import { ChartTooltip } from '../src/app/cashflow/components/CashFlowChart';
 import { makeCase, makeClient, makeIncome, makePerson, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { surplusCard } from './cashflow/drillDown';
 
 // FAT-99: gifts, inheritances and protection payouts are capital inflows. The chart shows them as their own band,
 // the year view keeps them out of gross income and lists them apart, and the form offers the protection payout type.
@@ -91,7 +92,7 @@ describe('the year view', () => {
   it('adds a row to the Summary card, and counts it in the surplus', async () => {
     renderCashFlow(`${cashFlowAt}/years/2027`, data());
     await screen.findByRole('tablist', { name: 'Year detail' });
-    const summary = card('Net income vs outflows');
+    const summary = surplusCard();
     expect(summary.getByText('Gifts, inheritances and payouts').closest('div')!.parentElement!.textContent).toContain('+£100,000');
   });
 });

@@ -7,6 +7,7 @@ import {
   fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeScenario, makeStudentLoan, type FakeData,
 } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { findTaxWorking } from './cashflow/drillDown';
 
 // FAT-86: the Liabilities section: each client's student loans (add, edit, delete).
 
@@ -201,7 +202,7 @@ describe('the year view', () => {
   it('the tax card shows the income repaid on', async () => {
     renderCashFlow(`${at}/years/2026`, fakeRepository(data({ studentLoans: [p2()] })));
     fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
-    const tax = within(await screen.findByRole('region', { name: 'Total tax liability' }));
+    const tax = await findTaxWorking();
     expect(tax.getByText('Income repaid on')).toBeTruthy();
     expect(tax.getByText('Student loan repayments')).toBeTruthy();
   });

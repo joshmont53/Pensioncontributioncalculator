@@ -5,6 +5,7 @@ import { project } from '@calc/core/cashflow';
 import { chartRows, yearSummary } from '../src/app/cashflow/projection';
 import { fakeRepository, makeCase, makeClient, makePerson, makeProfile, makeProperty, makeScenario, makeScenarioEvent, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { taxWorking } from './cashflow/drillDown';
 
 // FAT-91: capital gains tax in the chart, the year panel, the drill-down (income sources, tax card, surplus) and the
 // capital losses brought forward, on each client in People (FAT-186).
@@ -69,7 +70,7 @@ describe('the year drill-down', () => {
     expect(table.getByText('Ann’s capital gains tax')).toBeTruthy();
     expect(table.getByText('£3,000 of the £3,000 annual exempt amount used, £0 left')).toBeTruthy();
 
-    const card = within(screen.getByRole('region', { name: 'Total tax liability' }));
+    const card = taxWorking();
     expect(card.getByText('Taxable gains')).toBeTruthy();
     expect(card.getByText('£71,000')).toBeTruthy();
     expect(card.getByText('Basic rate (18%)')).toBeTruthy();

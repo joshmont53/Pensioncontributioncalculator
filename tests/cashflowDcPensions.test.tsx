@@ -149,12 +149,15 @@ describe('in the year drill-down', () => {
     expect(card.getByText('Can be drawn on from 15 June 2032')).toBeTruthy();
   });
 
-  it('lists pots on the Summary under the cash reserves, which don’t include them', async () => {
+  it('counts pots in the balance sheet apart from the cash reserves, and lists each one on the Assets tab (FAT-190)', async () => {
     renderCashFlow(`${at}/years/2026`, data({ dcPensions: [pot] }));
-    const box = within(await screen.findByRole('region', { name: 'Surplus / shortfall' }));
-    expect(box.getByText('Pension pots (end of year)')).toBeTruthy();
-    expect(box.getByText('Ann’s Acme SIPP')).toBeTruthy();
-    expect(box.getByText('£210,410')).toBeTruthy();
+    const sheet = within(await screen.findByRole('region', { name: 'Balance sheet' }));
+    expect(sheet.getByText('Pensions').closest('div')!.textContent).toBe('Pensions£210,410');
+    fireEvent.click(screen.getByRole('tab', { name: /Assets & liabilities/ }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Cards' }));
+    const card = within(screen.getByRole('article', { name: 'Ann’s Acme SIPP' }));
+    expect(card.getByText('£210,410')).toBeTruthy();
+    expect(card.getByText('from £200,000 at the start')).toBeTruthy();
   });
 
   it('says at a glance how the value is used, with no £0 amount', async () => {
@@ -163,9 +166,12 @@ describe('in the year drill-down', () => {
     expect(glance.textContent).toBe('Ann: DC pension: Acme SIPP. The fund value of £200,000.00 (1 June 2026), £50,000.00 of it crystallised, is taken as the value on 6 April 2026.');
   });
 
-  it('with no pots, the Assets tab still says Phase 5', async () => {
+  it('with no pots, the Assets tab lists the cash reserves, and no debts (FAT-190)', async () => {
     renderCashFlow(`${at}/years/2026`, data());
     fireEvent.click(await screen.findByRole('tab', { name: /Assets & liabilities/ }));
-    expect((await screen.findByRole('tabpanel', { name: 'Assets & liabilities' })).textContent).toContain('Phase 5');
+    const panel = within(await screen.findByRole('tabpanel', { name: 'Assets & liabilities' }));
+    expect(panel.queryByRole('region', { name: 'Pensions and allowances' })).toBeNull();
+    expect(panel.getByRole('region', { name: 'Cash and savings' })).toBeTruthy();
+    expect(panel.getByText('No debts recorded. Mortgages and other loans arrive in Phase 4.')).toBeTruthy();
   });
 });

@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
-  CaseSchema, ClientSchema, deathTaxYear, scenarioFacts, taxYearLabel,
+  CaseSchema, ClientSchema, deathTaxYear, resolveYearConfig, scenarioFacts, taxYearLabel,
   type AssumptionOverride, type Case, type OverrideLevel, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan,
 } from '@calc/core/cashflow';
 import { Badge, cardClass, ErrorState, LoadingState, Notice, SegmentedControl } from '../../kit';
@@ -392,7 +392,8 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       const backToChart = (y: number) => `${scenarioPath(c.id, scenario.id)}?${new URLSearchParams({ ...(basis === 'real' ? { money: 'real' } : {}), year: String(y) })}`;
       return year ? (
         <YearDrillDown
-          year={year} people={living} incomes={data.incomes} dbPensions={data.dbPensions} annuities={data.annuities} householdName={client.name} scenarioName={scenario.name}
+          year={year} people={living} incomes={data.incomes} dbPensions={data.dbPensions} annuities={data.annuities} scenarioName={scenario.name}
+          settings={resolveYearConfig(year.year, { overrides: data.overrides, caseId: c.id, scenarioId: scenario.id }).values}
           basis={basis} onBasisChange={setBasis} firstYear={c.startTaxYear} onBack={() => navigate(backToChart(year.year))}
           hasPrevious={years[0]?.year < year.year} hasNext={years[years.length - 1]?.year > year.year}
           onStep={(by) => navigate(yearPath(c.id, scenario.id, year.year + by) + keepMoney, { replace: true })}

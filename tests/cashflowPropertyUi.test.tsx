@@ -9,6 +9,7 @@ import { fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfi
 import { renderCashFlow } from './cashflow/renderCashFlow';
 import { card, dialog, moreDetail, openAsset, pick, pressed, renderAssetForm, saveChanges, set } from './cashflow/assetPanel';
 import { PropertyForm } from '../src/app/cashflow/components/PropertyForm';
+import { findTaxWorking } from './cashflow/drillDown';
 
 // FAT-78: property in the Assets section, rental income linked to it, and both in the year drill-down.
 
@@ -333,7 +334,7 @@ describe('in the year drill-down', () => {
     const salary = makeIncome(model, ann.id, { amount: 30_000, escalationType: 'none' });
     renderCashFlow(`${at}/years/2026`, data({ properties: [house], incomes: [salary, rent] }));
     fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
-    const card = within(await screen.findByRole('region', { name: 'Total tax liability' }));
+    const card = await findTaxWorking();
     expect(card.getAllByText('Property income tax')).toHaveLength(2); // Ann and Bob
     expect(card.getByText('£6,300 property income, taxed after the other income, at the main rates (the property rates start in 2027/28); no National Insurance')).toBeTruthy();
     expect(card.getByText('Employment £30,000 = £30,000 non-savings income')).toBeTruthy();
@@ -354,7 +355,7 @@ describe('in the year drill-down', () => {
     const salary = makeIncome(model, ann.id, { amount: 30_000, escalationType: 'none' });
     renderCashFlow(`${at}/years/2026`, data({ properties: [{ ...house, annualFinanceCosts: 5_000 }], incomes: [salary, rent] }));
     fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
-    const card = within(await screen.findByRole('region', { name: 'Total tax liability' }));
+    const card = await findTaxWorking();
     expect(card.getAllByText('Finance cost relief (Section 24, 20%)')).toHaveLength(2);
     expect(card.getByText('−£700')).toBeTruthy();
     expect(card.getByText('£4,046')).toBeTruthy(); // Ann's total income tax: £3,486 + £1,260 − £700

@@ -75,3 +75,26 @@ export function ConfirmDialog({
     </AlertDialog>
   );
 }
+
+/**
+ * A wide dialog to read something in full, e.g. a card's full working: title, a line under it, actions beside the
+ * title (such as "Copy as text"), and the close button.
+ */
+export function ViewDialog({
+  open, onOpenChange, title, description, actions, children,
+}: { open: boolean; onOpenChange: (open: boolean) => void; title: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-line p-6 shadow-pop sm:max-w-5xl">
+        <DialogHeader className="flex-row flex-wrap items-start justify-between gap-3 pr-8">
+          <div>
+            <DialogTitle className="text-ink">{title}</DialogTitle>
+            {description && <DialogDescription className="mt-1 text-ink-muted">{description}</DialogDescription>}
+          </div>
+          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        </DialogHeader>
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}

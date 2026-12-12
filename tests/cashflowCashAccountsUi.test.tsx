@@ -8,6 +8,7 @@ import { fakeRepository, makeCase, makeCashAccount, makeClient, makeIncome, make
 import { renderCashFlow } from './cashflow/renderCashFlow';
 import { dialog, openAsset, pick, pills, pressed, renderAssetForm, saveChanges, set } from './cashflow/assetPanel';
 import { CashAccountForm } from '../src/app/cashflow/components/CashAccountForm';
+import { findSurplusCard, taxWorking } from './cashflow/drillDown';
 
 // FAT-73: cash accounts in the Assets section, and their interest in the year drill-down.
 
@@ -212,18 +213,17 @@ describe('in the year drill-down', () => {
   it('shows the savings tax on the tax card, the zone on the bar and the account on the Assets tab', async () => {
     renderCashFlow(`${at}/years/2026`, data({ people: [{ ...ann }], profiles: [profiles[0]], incomes: [salary], cashAccounts: cash }));
     // the Summary: £62,300 gross, less £15,242.60 tax and NI, less £2,300 kept in the accounts = £44,757.40 saved to the reserve
-    const summary = within(await screen.findByRole('region', { name: 'Net income vs outflows' }));
+    const summary = await findSurplusCard();
     expect(summary.getByText('-£2,300')).toBeTruthy();
-    expect(summary.getByText('+£44,757')).toBeTruthy();
-    expect(screen.getByText('+£44,757', { selector: 'div' })).toBeTruthy(); // the surplus box agrees
-    expect(within(screen.getAllByRole('region', { name: 'Surplus / shortfall' })[0]).getByText('£52,000')).toBeTruthy();
+    expect(summary.getAllByText('+£44,757').map((e) => e.tagName)).toEqual(['P', 'SPAN']); // the headline figure and the last row agree
+    // the account's £52,000 at the end of the year is on the Assets tab (below)
 
     fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
     const table = within(await screen.findByRole('table', { name: 'Income sources' }));
     expect(table.getByText('Income tax · savings, no NI')).toBeTruthy();
     expect(table.getByText('Tax-free (cash ISA)')).toBeTruthy();
 
-    const card = within(screen.getByRole('region', { name: 'Total tax liability' }));
+    const card = taxWorking();
     expect(card.getByText('Savings income tax')).toBeTruthy();
     expect(card.getByText('Personal savings allowance (0%)')).toBeTruthy();
     expect(card.getByText('on £500 of £500')).toBeTruthy();
@@ -232,7 +232,7 @@ describe('in the year drill-down', () => {
     expect(card.getByText('£11,432')).toBeTruthy();
     expect(card.getByText('£12,032')).toBeTruthy();
 
-    const surplus = within(screen.getAllByRole('region', { name: 'Surplus / shortfall' })[0]);
+    const surplus = within(screen.getByRole('region', { name: 'Against the spending target' }));
     expect(surplus.getByText('Of which interest kept in cash accounts')).toBeTruthy();
     expect(surplus.getByText(/£2,300 of it is interest that stays in the cash accounts; the rest is saved to the cash reserve/)).toBeTruthy();
 

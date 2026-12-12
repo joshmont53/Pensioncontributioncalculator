@@ -11,6 +11,7 @@ import { renderCashFlow } from './cashflow/renderCashFlow';
 import { card, dialog, moreDetail, openAsset, pick, pressed, renderAssetForm, set } from './cashflow/assetPanel';
 import { BondForm } from '../src/app/cashflow/components/BondForm';
 import { bondAllowanceTerms } from '../src/app/cashflow/bonds';
+import { findTaxWorking } from './cashflow/drillDown';
 
 // FAT-93: investment bonds in the Assets section, their withdrawals in the open scenario, and the bond's year in the
 // drill-down (withdrawals, growth, charges and the 5% allowance).
@@ -249,6 +250,7 @@ describe('the year drill-down', () => {
     const solo = makeBond(model, ann.id, { name: 'Growth bond', value: 150_000, withdrawalsToDate: 20_000 });
     renderCashFlow(`${at}/years/2027`, data({ bonds: [solo], scenarioEvents: [withdrawal({ basis: 'all' }, 2027, solo.id)] }));
     fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
+    await findTaxWorking();
     expect(await screen.findByText('Investment bond gains')).toBeTruthy();
     expect(screen.getByText('Tax on the gains')).toBeTruthy();
     expect(screen.getByText('Top-slicing relief')).toBeTruthy();

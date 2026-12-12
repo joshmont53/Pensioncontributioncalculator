@@ -8,6 +8,7 @@ import {
   fakeRepository, makeCase, makeClient, makeDcPension, makePerson, makeProfile, makeScenario, makeScenarioEvent, type FakeData,
 } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
+import { findSurplusCard } from './cashflow/drillDown';
 
 // FAT-68: DC withdrawal plans under each pot in Pensions, and what they pay in the year drill-down.
 
@@ -213,9 +214,9 @@ describe('in the year drill-down', () => {
 
   it('shows the year on the Summary and the pot’s card', async () => {
     renderCashFlow(`${at()}/years/2026`, data({ scenarioEvents: [drawdown()] }));
-    const summary = within(await screen.findByRole('region', { name: 'Net income vs outflows' }));
+    const summary = await findSurplusCard();
     expect(summary.getByText('£70,000')).toBeTruthy();
-    expect(summary.getByText('+£68,514')).toBeTruthy();
+    expect(summary.getAllByText('+£68,514').map((e) => e.tagName)).toEqual(['P', 'SPAN']); // the headline figure and the last row
     fireEvent.click(screen.getByRole('tab', { name: /Assets & liabilities/ }));
     const card = within(await screen.findByRole('region', { name: 'Ann’s Acme SIPP' }));
     // 200,000 − 70,000 = 130,000 × 1.05 = 136,500
