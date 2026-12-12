@@ -150,7 +150,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
               : `In today’s money: each year’s figures divided by CPI inflation since ${taxYearLabel(firstYear)}.`}
           </p>
         </div>
-        {setBasis && <SegmentedControl label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Money of each year' }, { value: 'real', label: 'Today’s money' }]} />}
+        {setBasis && <SegmentedControl label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Nominal' }, { value: 'real', label: 'Today’s money' }]} />}
       </div>
 
       <ul aria-label="Key" className="mb-2 flex flex-wrap gap-4 text-xs text-ink-2">

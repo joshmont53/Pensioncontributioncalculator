@@ -11,7 +11,7 @@ const segment = (on: boolean) => cn(
 export interface SegmentOption<T extends string> { value: T; label: ReactNode }
 
 /**
- * Two to four mutually exclusive choices, e.g. "Money of each year / Today's
+ * Two to four mutually exclusive choices, e.g. "Nominal / Today's
  * money". Buttons with aria-pressed inside a labelled group.
  */
 export function SegmentedControl<T extends string>({

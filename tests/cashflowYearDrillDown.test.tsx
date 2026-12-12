@@ -239,7 +239,7 @@ describe('the drill-down screen', () => {
     await open(2030);
     const y = engine().years.find((x) => x.year === 2030)!;
     const money = within(screen.getByRole('group', { name: 'Money' }));
-    expect(money.getByRole('button', { name: 'Money of each year' }).getAttribute('aria-pressed')).toBe('true');
+    expect(money.getByRole('button', { name: 'Nominal' }).getAttribute('aria-pressed')).toBe('true');
     expect(row(surplus(), 'Gross income')).toBe(formatPounds(y.household.externalIncome));
     fireEvent.click(screen.getByRole('tab', { name: /Income detail/ }));
     fireEvent.click(money.getByRole('button', { name: 'Today’s money' }));
@@ -247,7 +247,7 @@ describe('the drill-down screen', () => {
     expect([currentPath(), currentSearch()]).toEqual([yearAt(2030), '?money=real']);
     expect(screen.getByRole('tab', { name: /Income detail/ }).getAttribute('aria-selected')).toBe('true');
     expect(card('Total tax liability').getByText('Combined tax liability').parentElement!.textContent).toBe(`Combined tax liability${formatPounds(y.household.tax / y.cpiIndex)}`);
-    fireEvent.click(money.getByRole('button', { name: 'Money of each year' }));
+    fireEvent.click(money.getByRole('button', { name: 'Nominal' }));
     expect([currentPath(), currentSearch()]).toEqual([yearAt(2030), '']);
     expect(card('Total tax liability').getByText('Combined tax liability').parentElement!.textContent).toBe(`Combined tax liability${formatPounds(y.household.tax)}`);
   });

@@ -81,7 +81,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
             <p className="mt-1.5"><span className="rounded-full border border-brand-line bg-brand-soft px-2.5 py-0.5 text-[11px] text-brand">▼ Today’s money (inflation-adjusted to {taxYearLabel(firstYear)} prices)</span></p>
           )}
         </div>
-        <SegmentedControl label="Money" className="ml-auto" value={basis} onChange={onBasisChange} options={[{ value: 'nominal', label: 'Money of each year' }, { value: 'real', label: 'Today’s money' }]} />
+        <SegmentedControl label="Money" className="ml-auto" value={basis} onChange={onBasisChange} options={[{ value: 'nominal', label: 'Nominal' }, { value: 'real', label: 'Today’s money' }]} />
       </div>
 
       <TabList label="Year detail" className="mt-5 mb-5" value={tab} onChange={setTab} tabs={TABS.map((t) => ({ id: t.id, label: t.label }))} />

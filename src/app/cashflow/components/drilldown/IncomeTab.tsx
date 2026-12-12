@@ -112,7 +112,7 @@ function WorkingCard({ ctx, title, big, bigColor, sub, rows, note, working }: {
       {open && <div className="mt-4 border-t border-line pt-3">{working}</div>}
       <ViewDialog
         open={full} onOpenChange={setFull} title={`${title}: the full working`}
-        description={`${taxYearLabel(ctx.year.year)} · ${ctx.scenarioName} · ${ctx.basis === 'real' ? 'today’s money' : 'money of each year'} · ${big}`}
+        description={`${taxYearLabel(ctx.year.year)} · ${ctx.scenarioName} · ${ctx.basis === 'real' ? 'today’s money' : 'nominal'} · ${big}`}
         actions={(
           <>
             <Button variant="secondary" size="sm" onClick={copy}>{copied ? 'Copied' : 'Copy as text'}</Button>

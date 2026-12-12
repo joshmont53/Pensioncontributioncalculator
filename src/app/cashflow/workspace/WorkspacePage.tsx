@@ -444,7 +444,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       );
     }
 
-    const money = <SegmentedControl label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Money of each year' }, { value: 'real', label: 'Today’s money' }]} />;
+    const money = <SegmentedControl label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Nominal' }, { value: 'real', label: 'Today’s money' }]} />;
 
     if (view === 'assumptions') {
       const levelLine = {
