@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { computeTax, DEFAULT_CONFIG } from '@calc/core';
 import {
   bondAssetId, bondGainsTax, BOND_WRAPPERS, INVESTMENT_WRAPPERS, isOneOwnerWrapper, isVentureWrapper, mainRatesAsPropertyRates, stackedIncomeTax, CASH_ACCOUNT_TYPES, cashAccountAssetId, investmentAssetId, propertyAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES, STUDENT_LOAN_PLANS,
-  REPAYMENT_TYPES, TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, type ScenarioChoice,
+  REPAYMENT_TYPES, TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, taxYearLabel, type ScenarioChoice,
 } from '@calc/core/cashflow';
 import type { GoldenCalculator } from './harness';
 
@@ -65,6 +65,10 @@ const ProjectionYearInput = z.object({
     section24FinanceCostsBf: z.number().min(0).default(0),
     /** Capital losses brought forward from before the projection (FAT-91). */
     capitalLossesBf: z.number().min(0).default(0),
+    /** Unused annual allowance from the 3 years before (FAT-103): 1 is the year before, 3 the earliest; null if not a member. */
+    unusedAa1: z.number().min(0).nullable().default(null),
+    unusedAa2: z.number().min(0).nullable().default(null),
+    unusedAa3: z.number().min(0).nullable().default(null),
   })).min(1),
   incomes: z.array(z.object({
     /** Names an employment for workplace pension contributions (FAT-82). */
@@ -256,6 +260,11 @@ const ProjectionYearInput = z.object({
     interestRate: z.number().min(0),
     repaymentType: z.enum(REPAYMENT_TYPES).default('interest_only'),
     termEnd: z.iso.date(),
+    /** A fixed rate until this date (FAT-101), then the base rate setting plus `reversionMargin`, or `reversionRate`. */
+    fixedUntil: z.iso.date().nullable().default(null),
+    reversion: z.enum(['base', 'set']).nullable().default(null),
+    reversionMargin: z.number().nullable().default(null),
+    reversionRate: z.number().nullable().default(null),
     borrowers: z.array(z.object({ person: z.string(), share: z.number().gt(0).max(1) })).min(1),
   })).default([]),
   /** The scenario's pension choices (FAT-159, FAT-68, FAT-160); with any, the scenario isn't the base. */
@@ -277,6 +286,8 @@ const ProjectionYearInput = z.object({
     z.object({ type: z.literal('bond_withdrawal'), bond: z.string(), year: z.number().int(), params: z.record(z.string(), z.unknown()) }),
     // a transfer between DC pensions (FAT-173) in a tax year; params as TransferParamsSchema
     z.object({ type: z.literal('transfer'), from: z.string(), to: z.string(), year: z.number().int(), params: z.record(z.string(), z.unknown()) }),
+    // a payment into an ISA, general or cash account (FAT-103) from a tax year; params as AccountPaymentParamsSchema
+    z.object({ type: z.literal('account_payment'), account: z.string(), year: z.number().int(), params: z.record(z.string(), z.unknown()) }),
     // a property's sale (FAT-90) in a tax year
     z.object({ type: z.literal('property_sale'), property: z.string(), year: z.number().int(), price: z.number().nullable().default(null), saleCostsRate: z.number().nullable().default(null) }),
   ])).default([]),
@@ -434,8 +445,8 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
     if (!properties.some((pr) => pr.id === m.property)) throw new Error(`Mortgage ${m.id}: no property "${m.property}"`);
     return {
       id: m.id, category: 'mortgage' as const, name: m.id, balance: m.balance, balanceAsAt: `${start}-04-06`, interestRate: m.interestRate,
-      securedOnAssetId: m.property, repaymentType: m.repaymentType, interestOnlyPart: null, termEnd: m.termEnd, fixedUntil: null, reversion: null,
-      reversionMargin: null, reversionRate: null, monthlyPayment: null, overpayYearly: null, ercRate: null, offsetAssetId: null, clearedMonthly: false,
+      securedOnAssetId: m.property, repaymentType: m.repaymentType, interestOnlyPart: null, termEnd: m.termEnd, fixedUntil: m.fixedUntil, reversion: m.reversion,
+      reversionMargin: m.reversionMargin, reversionRate: m.reversionRate, monthlyPayment: null, overpayYearly: null, ercRate: null, offsetAssetId: null, clearedMonthly: false,
       owners: m.borrowers.map((o) => ({ personId: known(`Mortgage ${m.id}`, o.person), share: o.share })),
     };
   });
@@ -461,6 +472,10 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
       }
       return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, assetId: c.from, targetAssetId: c.to, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
     }
+    if (c.type === 'account_payment') {
+      if (![...investments, ...cashAccounts].some((a) => a.id === c.account)) throw new Error(`Choice ${n + 1}: no account "${c.account}"`);
+      return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, targetAssetId: c.account, personId: null, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: c.params };
+    }
     if (c.type === 'property_sale') {
       if (!properties.some((pr) => pr.id === c.property)) throw new Error(`Choice ${n + 1}: no property "${c.property}"`);
       return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, propertyId: c.property, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: { price: c.price, saleCostsRate: c.saleCostsRate } };
@@ -484,7 +499,7 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
     {
       caseRecord: { id: 'case', startTaxYear: start, valuationDate: `${start}-06-01` }, people, profiles: v.people.map((p) => ({
         personId: p.key, ageAtDeath: p.ageAtDeath, lsaUsed: p.lsaUsed, lsdbaUsed: p.lsdbaUsed, mpaaTriggeredOn: p.mpaaTriggeredOn, smallPotsTaken: p.smallPotsTaken,
-        section24FinanceCostsBf: p.section24FinanceCostsBf, capitalLossesBf: p.capitalLossesBf,
+        section24FinanceCostsBf: p.section24FinanceCostsBf, capitalLossesBf: p.capitalLossesBf, unusedAa1: p.unusedAa1, unusedAa2: p.unusedAa2, unusedAa3: p.unusedAa3,
       })), incomes,
       statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, liabilities,
     },
@@ -516,6 +531,7 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
     const s24 = p.taxDetail?.section24;
     const relief = p.taxDetail?.relief;
     const note = (name: string) => y.lines.find((l) => l.id === `${taxYear}:note:${k}:${name}`)?.amount ?? 0;
+    const aa = p.annualAllowance;
     Object.assign(out, {
       [`${k}.grossIncome`]: p.grossIncome,
       [`${k}.tradingAllowance`]: y.lines.find((l) => l.personId === k && l.label === 'Trading allowance')?.amount ?? 0,
@@ -631,6 +647,25 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
       [`${k}.cgtHigherRateTax`]: cgt?.higher.tax ?? 0,
       [`${k}.capitalGainsTax`]: p.capitalGainsTax ?? 0,
       [`${k}.capitalLossesCarriedForward`]: cgt?.lossesCarriedForward ?? 0,
+      // the pension annual allowance (FAT-103): the year's input, the taper, carry forward, the MPAA and the charge (in `.totalTax`)
+      [`${k}.pensionInput`]: aa?.input ?? 0,
+      [`${k}.thresholdIncome`]: aa?.thresholdIncome ?? 0,
+      [`${k}.aaAdjustedIncome`]: aa?.adjustedIncome ?? 0,
+      [`${k}.annualAllowance`]: aa?.allowance ?? 0,
+      [`${k}.taperReduction`]: aa?.taperReduction ?? 0,
+      /** 1 if the input is over the money purchase annual allowance (FAT-70). */
+      [`${k}.mpaaExceeded`]: aa?.mpaaExceeded ? 1 : 0,
+      [`${k}.carryForwardAvailable`]: aa?.carryForwardAvailable ?? 0,
+      [`${k}.carryForwardUsed`]: (aa?.carryForwardUsed ?? []).reduce((t, c) => t + c.unused, 0),
+      [`${k}.annualAllowanceExcess`]: aa?.excess ?? 0,
+      [`${k}.annualAllowanceUnused`]: aa?.unused ?? 0,
+      [`${k}.annualAllowanceCharge`]: aa?.charge ?? 0,
+      /** 1 if the projection's warning that this person is over the annual allowance (given once) names this year. */
+      [`${k}.annualAllowanceWarning`]: projection.warnings.includes(`${k} Golden’s pension contributions are over the annual allowance in ${taxYearLabel(taxYear)}, so the annual allowance charge applies: see that year’s notes.`) ? 1 : 0,
+      // payments into accounts (FAT-103): paid into ISAs, what wasn't paid in, and the warning when the allowance stops one
+      [`${k}.isaPayments`]: p.isaPayments ?? 0,
+      [`${k}.accountPaymentsNotPaidIn`]: (p.accountPayments ?? []).reduce((t, x) => t + x.requested - x.paid, 0),
+      [`${k}.isaAllowanceWarning`]: projection.warnings.some((w) => w.startsWith(`Some of ${k} Golden’s payments into ISAs are over the allowance from ${taxYearLabel(taxYear)},`)) ? 1 : 0,
     });
     // investment bond gains (FAT-95), in a year with any
     const bg = p.taxDetail?.bondGains;
@@ -720,6 +755,8 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
       [`${i.id}.bonus`]: a?.investment?.bonus ?? 0,
       /** A VCT, EIS or SEIS holding's new subscriptions this year (FAT-98). */
       [`${i.id}.subscribed`]: a?.investment?.subscribed ?? 0,
+      /** Paid in this year (FAT-103 payments, Lifetime ISA payments and their bonus). */
+      [`${i.id}.contributions`]: a?.contributions ?? 0,
     });
   }
   for (const pr of properties) {
@@ -756,7 +793,22 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
       [`${b.id}.closing`]: a?.closing ?? 0,
     });
   }
+  for (const m of liabilities) {
+    const l = y.liabilities.find((x) => x.liabilityId === m.id);
+    Object.assign(out, {
+      [`${m.id}.opening`]: l?.opening ?? 0,
+      [`${m.id}.interest`]: l?.interest ?? 0,
+      /** The monthly payments (interest and capital), the balance repaid at the term end, and everything paid. */
+      [`${m.id}.monthlyPayments`]: l?.detail?.regular ?? 0,
+      [`${m.id}.finalPayment`]: l?.detail?.finalPayment ?? 0,
+      [`${m.id}.repayments`]: l?.repayments ?? 0,
+      [`${m.id}.closing`]: l?.closing ?? 0,
+      /** The monthly payment at the end of the year (or when it was cleared). */
+      [`${m.id}.monthlyPayment`]: l?.detail?.payment ?? 0,
+    });
+  }
   out['household.capitalGainsTax'] = y.household.capitalGainsTax;
+  out['household.unfundedShortfall'] = y.household.unfundedShortfall;
   out['household.lisaWithdrawalCharge'] = y.household.lisaWithdrawalCharge;
   out['household.externalIncome'] = y.household.externalIncome;
   out['household.tax'] = y.household.tax;
