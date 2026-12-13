@@ -114,9 +114,11 @@ import { buildTimeline, type Timeline } from '../timeline.js';
 import type { Outgoing } from '../schemas/outgoings.js';
 import { liabilityRepayments, liabilityYear, startLiability, type LiabilityInput, type LiabilityLumpSum, type LiabilityState } from '../liabilities/schedule.js';
 import { LIABILITY_CATEGORY_LABELS } from '../schemas/liabilities.js';
+import { premiumInYear, dateAtAge, type InForce, type PolicyFacts } from '../protection/premiums.js';
+import { policyTitle, POLICY_TYPE_LABELS, PREMIUM_BASIS_LABELS } from '../schemas/protection.js';
 import type { LiabilityChangeParams } from '../schemas/scenarioEvents.js';
 import { spendingSchedule, type SpendingChangeFacts, type SpendingItemYear } from '../spending/spending.js';
-import type { AssetYear, AuditLine, LiabilityYear, PropertyAssetDetail, CapitalInflowYear, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
+import type { AssetYear, AuditLine, LiabilityYear, ProtectionYear, PropertyAssetDetail, CapitalInflowYear, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
 
 export type ProjectPerson = Pick<Person, 'id' | 'firstName' | 'lastName' | 'dateOfBirth' | 'sex' | 'taxResidency' | 'isClient' | 'dateOfDeath' | 'archivedAt'>;
 
@@ -166,6 +168,8 @@ export interface CaseFacts {
   outgoings?: readonly Outgoing[];
   /** Mortgages, loans and credit (FAT-101); none if left out. What a scenario changes is a scenario event. */
   liabilities?: readonly LiabilityInput[];
+  /** Protection policies (FAT-104); none if left out. What a scenario changes is a scenario event. */
+  protectionPolicies?: readonly PolicyFacts[];
 }
 
 /**
@@ -1781,6 +1785,31 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     if (!r.ok || r.eventType !== 'liability_change' || e.triggerValue == null) { warnings.push(`A change to a mortgage or loan isn’t used: ${r.ok ? 'it has no tax year' : r.reason}.`); continue; }
     debtChanges.set(e.liabilityId, [...(debtChanges.get(e.liabilityId) ?? []), { eventId: e.id, year: e.triggerValue, params: r.params }]);
   }
+  // protection policies (FAT-104): this scenario's changes (stop paying, take out), and the people each covers
+  const policyChanges = new Map<string, { year: number; change: 'stop_paying' | 'take_out' }[]>();
+  for (const e of scenario.events ?? []) {
+    if (e.eventType !== 'protection_change' || !e.policyId) continue;
+    const r = eventParams(e);
+    if (!r.ok || r.eventType !== 'protection_change' || e.triggerValue == null) { warnings.push(`A change to a protection policy isn’t used: ${r.ok ? 'it has no tax year' : r.reason}.`); continue; }
+    policyChanges.set(e.policyId, [...(policyChanges.get(e.policyId) ?? []), { year: e.triggerValue, change: r.params.change }]);
+  }
+  const policies = (facts.protectionPolicies ?? []).flatMap((f) => {
+    const lives = f.lives.map((id) => clients.find((p) => p.person.id === id));
+    const title = policyTitle(f, (id) => plans.find((p) => p.person.id === id)?.person.firstName ?? 'Someone');
+    if (lives.some((x) => !x)) { warnings.push(`${title} covers someone who isn’t a client, so its premiums aren’t paid.`); return []; }
+    const job = f.employmentIncomeId ? clients.flatMap((p) => p.incomes).find((i) => i.id === f.employmentIncomeId) : undefined;
+    if (f.employmentIncomeId && !job) warnings.push(`${title} is through a job that isn’t in the case; its premiums are paid regardless.`);
+    // in force from the start (life cover's) or a scenario's take-out, to the end, the age (income protection) or a stop
+    const changes = policyChanges.get(f.id) ?? [];
+    const takeOut = changes.filter((c) => c.change === 'take_out').map((c) => `${c.year}-04-06`).sort()[0];
+    const stop = changes.filter((c) => c.change === 'stop_paying').map((c) => `${c.year}-04-06`).sort()[0];
+    const dob = lives[0]!.person.dateOfBirth;
+    const ends = [f.endDate, f.policyType === 'income_protection' && f.endAge != null && dob ? dateAtAge(dob, f.endAge) : null, stop ?? null].filter((d): d is string => d != null).sort();
+    const starts = [f.startDate, takeOut ?? null].filter((d): d is string => d != null).sort();
+    const inForce: InForce = { from: starts.at(-1) ?? null, to: ends[0] ?? null };
+    return [{ facts: f, lives: lives as PersonPlan[], job, title, inForce }];
+  });
+
   for (const d of debts) {
     const f = d.facts;
     if (taxYearOf(f.balanceAsAt) !== base) {
@@ -2113,6 +2142,28 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const liabilityYears: LiabilityYear[] = [];
     const debtByPerson = new Map<string, number>();
     const living = clients.filter((p) => isAlive(p, year));
+    // protection premiums (FAT-104): paid monthly while in force, by the living lives in equal shares; a single life's or
+    // joint first death policy stops after a death, joint second death after both; through a job, only while it pays
+    const premiumByPerson = new Map<string, number>();
+    const protectionYears: ProtectionYear[] = [];
+    for (const pol of policies) {
+      const f = pol.facts;
+      const alive = pol.lives.filter((p) => isAlive(p, year));
+      if (alive.length === 0 || (f.basis !== 'joint_second' && alive.length < pol.lives.length)) continue;
+      if (pol.job && incomeInYear(pol.job, year, base, rates).total <= 0) continue;
+      const { months, premium } = premiumInYear(f, year, base, rates, pol.inForce);
+      if (months === 0) continue;
+      const payers = alive.map((p) => ({ personId: p.person.id, share: 1 / alive.length }));
+      for (const x of payers) premiumByPerson.set(x.personId, (premiumByPerson.get(x.personId) ?? 0) + premium * x.share);
+      protectionYears.push({ policyId: f.id, title: pol.title, months, premium, payers });
+      lines.push({
+        id: `${year}:outgoing:protection:${f.id}`, category: 'outgoing', ...(payers.length === 1 ? { personId: payers[0].personId } : {}), amount: premium,
+        label: `Premium: ${pol.title}`,
+        explanation: `${POLICY_TYPE_LABELS[f.policyType]}: ${formatMoney(f.premiumAmount)} ${f.premiumFrequency === 'monthly' ? 'a month' : 'a year'}, ${PREMIUM_BASIS_LABELS[f.premiumBasis].toLowerCase()}`
+          + `${f.premiumBasis === 'indexed' && year > base ? ', risen with RPI' : ''}; ${months === 12 ? 'all year' : `${months} month${months === 1 ? '' : 's'} in force`}`
+          + `${payers.length > 1 ? ', paid half each' : ''}. From the cash reserve.`,
+      });
+    }
     for (const d of debts) {
       const f = d.facts;
       if (d.state.closed || living.length === 0) continue;
@@ -3155,7 +3206,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const spent = spendingOf(p.person.id);
       // mortgage, loan and credit repayments (FAT-101)
       const debt = debtByPerson.get(p.person.id) ?? 0;
-      const outgoings = giftAidPaid + spent + debt;
+      // protection premiums (FAT-104)
+      const premiums = premiumByPerson.get(p.person.id) ?? 0;
+      const outgoings = giftAidPaid + spent + debt + premiums;
       // savings interest is income, but stays in the cash accounts; so does reinvested investment income (FAT-89)
       const interest = savingsIncome.get(p.person.id);
       const interestKept = interest ? interest.taxable + interest.taxFree : 0;
@@ -3483,7 +3536,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     return {
       year, cpiIndex: cpiDeflator(base, year, rates),
       economic: { cpi: rates('economic.cpi', year), rpi: rates('economic.rpi', year), earnings: rates('economic.earnings', year), salaryGrowth: rates('economic.salaryGrowth', year), rentalGrowth: rates('economic.rentalGrowth', year) },
-      people, assets, liabilities: liabilityYears, lines,
+      people, assets, liabilities: liabilityYears, ...(protectionYears.length > 0 ? { protection: protectionYears } : {}), lines,
       household: {
         // DC withdrawals are part of people's income, but come from an asset; so are savings interest, which stays in its
         // account, and investment income, reinvested or paid out of the account (FAT-89)
@@ -3493,8 +3546,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         capitalGainsTax: sum(people, (p) => p.capitalGainsTax ?? 0),
         lisaWithdrawalCharge: sum(people, (p) => p.lisaWithdrawalCharge ?? 0),
         ventureSubscriptions: sum(people, (p) => (p.ventureSubscriptions ?? []).reduce((t, x) => t + x.amount, 0)),
-        outgoings: sum([...giftAidByPerson.values()], (g) => g.paid) + sum(allFees, (x) => x.fromCash) + sum(spendingItems, (it) => it.amount) + sum([...debtByPerson.values()], (x) => x),
+        outgoings: sum([...giftAidByPerson.values()], (g) => g.paid) + sum(allFees, (x) => x.fromCash) + sum(spendingItems, (it) => it.amount) + sum([...debtByPerson.values()], (x) => x) + sum([...premiumByPerson.values()], (x) => x),
         ...(debtByPerson.size > 0 ? { debtRepayments: sum([...debtByPerson.values()], (x) => x) } : {}),
+        ...(premiumByPerson.size > 0 ? { protectionPremiums: sum([...premiumByPerson.values()], (x) => x) } : {}),
         spending: sum(spendingItems, (it) => it.amount),
         ...(spendingItems.length > 0 ? { spendingItems: spendingItems.map(({ outgoingId, description, category, isEssential, kind, amount }) => ({ outgoingId, description, category, isEssential, kind, amount })) } : {}),
         // exit charges, and Lifetime ISA charges taken from investment transfers (FAT-174)

@@ -17,7 +17,7 @@ describe('sidebar sections', () => {
     expect(when).toEqual({
       cashflow: null, goals: 'Phase 7b', compare: 'Phase 7', 'stress-tests': 'Phase 8c',
       people: null, income: null, pensions: null, contributions: null, spending: null, assets: null,
-      transfers: null, liabilities: null, protection: 'Phase 4',
+      transfers: null, liabilities: null, protection: null,
     });
   });
 
@@ -28,7 +28,8 @@ describe('sidebar sections', () => {
   });
 
   it('laterSection finds placeholders only', () => {
-    expect(laterSection('protection')?.label).toBe('Protection');
+    expect(laterSection('goals')?.label).toBe('Goals');
+    expect(laterSection('protection')).toBeNull(); // FAT-104: a page of its own
     expect(laterSection('spending')).toBeNull(); // FAT-100: a page of its own
     expect(laterSection('income')).toBeNull();
     expect(laterSection('transfers')).toBeNull(); // FAT-189: a page of its own

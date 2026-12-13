@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   CaseSchema, ClientSchema, deathTaxYear, resolveYearConfig, scenarioFacts, taxYearLabel,
-  type AssumptionOverride, type Case, type OverrideLevel, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan, type Outgoing, type Liability,
+  type AssumptionOverride, type Case, type OverrideLevel, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan, type Outgoing, type Liability, type ProtectionPolicy,
 } from '@calc/core/cashflow';
 import { Badge, cardClass, ErrorState, LoadingState, Notice, SegmentedControl } from '../../kit';
 import { casePath } from '../cases';
@@ -28,6 +28,7 @@ import { ContributionsPanel, contributionRowCount } from './ContributionsPanel';
 import { AddAssetPage } from './AddAssetPage';
 import { AssetsPanel } from './AssetsPanel';
 import { LiabilitiesPanel } from './LiabilitiesPanel';
+import { ProtectionPanel } from './ProtectionPanel';
 import { AddSpendingPage } from './AddSpendingPage';
 import { SpendingPanel } from './SpendingPanel';
 import { TransfersPanel, milestoneText } from './TransfersPanel';
@@ -37,7 +38,7 @@ import { ScenarioKpis, WarningsTray, YearPanel } from './ScenarioOverview';
 import { laterSection, openingScenario, sectionForPanel, sectionPath, type SectionKey } from './sections';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 
-export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'add-asset' | 'transfers' | 'liabilities' | 'spending' | 'add-spending' | 'section';
+export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'add-asset' | 'transfers' | 'liabilities' | 'protection' | 'spending' | 'add-spending' | 'section';
 
 interface WorkspaceData {
   /** The address the data was loaded for (see `loadKey`). */
@@ -67,10 +68,11 @@ interface WorkspaceData {
   studentLoans: StudentLoan[];
   outgoings: Outgoing[];
   liabilities: Liability[];
+  protectionPolicies: ProtectionPolicy[];
   events: ScenarioEvent[];
 }
 
-const EMPTY: WorkspaceData = { key: '', client: null, people: [], relationships: [], cases: [], caseRecord: null, scenarios: [], profiles: [], overrides: [], incomes: [], statePensions: [], dbPensions: [], annuities: [], dcPensions: [], cashAccounts: [], properties: [], investments: [], subscriptionLots: [], bonds: [], contributions: [], studentLoans: [], outgoings: [], liabilities: [], events: [] };
+const EMPTY: WorkspaceData = { key: '', client: null, people: [], relationships: [], cases: [], caseRecord: null, scenarios: [], profiles: [], overrides: [], incomes: [], statePensions: [], dbPensions: [], annuities: [], dcPensions: [], cashAccounts: [], properties: [], investments: [], subscriptionLots: [], bonds: [], contributions: [], studentLoans: [], outgoings: [], liabilities: [], protectionPolicies: [], events: [] };
 
 /**
  * The client workspace (FAT-153), which replaced the separate client, case and scenario pages.
@@ -148,7 +150,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     ]);
     if (!client) return EMPTY;
     if (!caseRecord) return { ...EMPTY, client, people, relationships, cases };
-    const [scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, outgoings, liabilities, events] = await Promise.all([
+    const [scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, outgoings, liabilities, protectionPolicies, events] = await Promise.all([
       repo.scenarios.listByCase(caseRecord.id, { includeArchived: true }),
       repo.profiles.listByCase(caseRecord.id),
       repo.overrides.listForCase(caseRecord.id),
@@ -166,9 +168,10 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       repo.studentLoans.listByCase(caseRecord.id),
       repo.outgoings.listByCase(caseRecord.id),
       repo.liabilities.listByCase(caseRecord.id),
+      repo.protectionPolicies.listByCase(caseRecord.id),
       repo.scenarioEvents.listByCase(caseRecord.id),
     ]);
-    return { key: '', client, people, relationships, cases, caseRecord, scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, outgoings, liabilities, events };
+    return { key: '', client, people, relationships, cases, caseRecord, scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, outgoings, liabilities, protectionPolicies, events };
   }
 
   const fresh = state.status === 'ready' && state.data.key === loadKey;
@@ -185,7 +188,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const projected = useMemo(() => {
     if (!c || !scenario) return null;
     try {
-      const p = scenarioProjection({ caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, statePensions: data.statePensions, dbPensions: data.dbPensions, annuities: data.annuities, dcPensions: data.dcPensions, cashAccounts: data.cashAccounts, properties: data.properties, investments: data.investments, subscriptionLots: data.subscriptionLots, bonds: data.bonds, contributions: data.contributions, studentLoans: data.studentLoans, outgoings: data.outgoings, liabilities: data.liabilities, events: data.events, overrides: data.overrides });
+      const p = scenarioProjection({ caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, statePensions: data.statePensions, dbPensions: data.dbPensions, annuities: data.annuities, dcPensions: data.dcPensions, cashAccounts: data.cashAccounts, properties: data.properties, investments: data.investments, subscriptionLots: data.subscriptionLots, bonds: data.bonds, contributions: data.contributions, studentLoans: data.studentLoans, outgoings: data.outgoings, liabilities: data.liabilities, protectionPolicies: data.protectionPolicies, events: data.events, overrides: data.overrides });
       return { projection: p, rows: { nominal: chartRows(p, active, 'nominal'), real: chartRows(p, active, 'real') }, error: null };
     } catch (e) {
       return { projection: null, rows: null, error: e instanceof Error ? e.message : String(e) };
@@ -242,6 +245,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       contributionCount={contributionRowCount(data.contributions, data.events, data.scenarios, data.investments)}
       liabilityCount={data.studentLoans.length + data.liabilities.length}
       spendingCount={data.outgoings.length}
+      protectionCount={data.protectionPolicies.length}
       transferCount={scenario ? scenarioTransfers(data.events, scenario.id).length : 0}
       current={currentSection}
       sectionHref={sectionHref}
@@ -367,6 +371,14 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       );
     }
     if (view === 'liabilities') return liabilitiesPanel;
+    if (view === 'protection') {
+      return (
+        <ProtectionPanel
+          caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} people={data.people} policies={data.protectionPolicies} incomes={data.incomes}
+          liabilities={data.liabilities} properties={data.properties} scenario={scenario} scenarios={data.scenarios} events={data.events} reload={state.reload}
+        />
+      );
+    }
     if (view === 'spending') {
       return (
         <SpendingPanel

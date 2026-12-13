@@ -6,7 +6,7 @@ import { RepositoryProvider } from '../../src/app/cashflow/data/RepositoryProvid
 import { AccountBar } from '../../src/app/cashflow/shell/AccountBar';
 import { signedIn } from '../../tests/cashflow/renderCashFlow';
 import {
-  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeDcPension, makeCashAccount, makeProperty, makeInvestment, makeScenarioEvent, makeContribution, makeStudentLoan, makeOutgoing, makeLiability, OWNER,
+  fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeRelationship, makeScenario, makeStatePension, makeDbPension, makeAnnuity, makeDcPension, makeCashAccount, makeProperty, makeInvestment, makeScenarioEvent, makeContribution, makeStudentLoan, makeOutgoing, makeLiability, makePolicy, OWNER,
 } from '../../tests/cashflow/fakeRepository';
 import '../../src/styles/index.css';
 import { KitGallery } from './KitGallery';
@@ -144,7 +144,7 @@ const data = {
   // interest-only buy-to-let mortgage on the flat (£4,800 of interest a year, Section 24 relief)
   liabilities: [
     makeLiability(model, ann.id, {
-      category: 'mortgage', name: 'Example Building Society', balance: 115_000, balanceAsAt: '2026-04-01', interestRate: 0.039, securedOnAssetId: id(14),
+      id: id(26), category: 'mortgage', name: 'Example Building Society', balance: 115_000, balanceAsAt: '2026-04-01', interestRate: 0.039, securedOnAssetId: id(14),
       repaymentType: 'repayment', termEnd: '2036-03-01', fixedUntil: '2028-06-01', reversion: 'base', reversionMargin: 0.015, monthlyPayment: null, ercRate: 0.03,
       owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }],
     }),
@@ -153,6 +153,20 @@ const data = {
       repaymentType: 'interest_only', termEnd: '2042-03-01', monthlyPayment: null, owners: [{ personId: ann.id, share: 0.7 }, { personId: bob.id, share: 0.3 }],
     }),
     makeLiability(model, ann.id, { category: 'credit_card', name: 'Credit card', balance: 2_400, interestRate: 0.239, monthlyPayment: null, clearedMonthly: true }),
+  ],
+  // FAT-104: the Protection board's policies: Bob's mortgage life cover, Ann's income protection, joint critical illness
+  protectionPolicies: [
+    makePolicy(model, bob.id, {
+      lifeKind: 'decreasing_term', coverAmount: 140_000, coverFallsWith: 'mortgage', fallsWithLiabilityId: id(26), endDate: '2036-03-01', premiumAmount: 30, payoutTo: 'clear_mortgage',
+    }),
+    makePolicy(model, ann.id, {
+      policyType: 'income_protection', lifeKind: null, coverAmount: null, endDate: null, benefitAmount: 2_500, waitingWeeks: 13, benefitPeriod: 'to_age', endAge: 60,
+      benefitIncrease: 'level', ownOccupation: true, premiumAmount: 45, inTrust: null, payoutTo: null,
+    }),
+    makePolicy(model, ann.id, {
+      policyType: 'critical_illness', lifeKind: null, basis: 'joint_first', lives: [ann.id, bob.id], coverAmount: 60_000, coverShape: 'level', endDate: '2041-04-01',
+      childrenCover: false, premiumAmount: 20, inTrust: null, payoutTo: null,
+    }),
   ],
   outgoings: [
     makeOutgoing(model, { description: 'Household bills', category: 'housing', amount: 6_000 }),

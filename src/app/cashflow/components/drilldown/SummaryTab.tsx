@@ -193,7 +193,6 @@ function Outflows({ year, money }: { year: ProjectionYear; money: (v: number) =>
           <span className="text-right tabular-nums">{money(c.amount)}</span>
         </div>
       ))}
-      <Hint className="pt-2">Insurance premiums join here with protection.</Hint>
     </>
   );
 }

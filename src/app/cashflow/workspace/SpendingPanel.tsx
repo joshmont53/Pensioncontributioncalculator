@@ -12,6 +12,7 @@ import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { useViewPreference } from '../hooks/useViewPreference';
 import { repaymentOutgoings } from '../liabilities';
+import { premiumsInYear } from '../protection';
 import {
   SPENDING_KIND_LABELS, changeText, risesText, spendingChanges, spendingFigures, spendingGroups, spendingSub, spendingTags, spendingTimeline, spendingValue,
   whenText, yearlyAmount,
@@ -69,6 +70,8 @@ export function SpendingPanel({
     const y = projection?.years.find((x) => x.year === figures.firstYear);
     return y ? repaymentOutgoings(y, people, []).reduce((t, o) => t + o.amount, 0) : 0;
   }, [projection, figures.firstYear, people]);
+  // FAT-104: the protection premiums this year, from the Protection tab (Auto outgoings), beside them
+  const premiumsNow = premiumsInYear(projection?.years.find((x) => x.year === figures.firstYear));
   const groups = spendingGroups(outgoings);
   const ordered = groups.flatMap((g) => g.items);
   const current = open ? outgoings.find((o) => o.id === open) ?? null : null;
@@ -94,7 +97,7 @@ export function SpendingPanel({
 
   const share = figures.now > 0 ? Math.round((figures.essentialNow / figures.now) * 100) : 0; // not-config: a percentage
   const max = Math.max(1, ...figures.years.map((y) => y.essential + y.discretionary));
-  const maxCat = Math.max(1, debtNow, ...figures.byCategory.map((c) => c.amount));
+  const maxCat = Math.max(1, debtNow, premiumsNow, ...figures.byCategory.map((c) => c.amount));
   const axis = [
     { year: figures.firstYear, label: String(figures.firstYear) },
     ...(figures.retirementYear != null ? [{ year: figures.retirementYear, label: `${figures.retirementYear} retire` }] : []),
@@ -202,14 +205,14 @@ export function SpendingPanel({
           </section>
           <section aria-label="By category" className="min-w-0 flex-[1_1_320px] rounded-2xl border border-line px-5 py-4">
             <h2 className="mb-3 text-[15px] font-semibold text-ink">By category, this year</h2>
-            {[...figures.byCategory.map((c) => ({ key: c.category, label: c.label, amount: c.amount })), ...(debtNow > 0 ? [{ key: 'debt', label: 'Debt repayment *', amount: debtNow }] : [])].map((c) => (
+            {[...figures.byCategory.map((c) => ({ key: c.category, label: c.label, amount: c.amount })), ...(debtNow > 0 ? [{ key: 'debt', label: 'Debt repayment *', amount: debtNow }] : []), ...(premiumsNow > 0 ? [{ key: 'premiums', label: 'Insurance premiums *', amount: premiumsNow }] : [])].map((c) => (
               <div key={c.key} className="grid grid-cols-[130px_1fr_70px] items-center gap-2.5 py-[5px] text-[13px]">
                 <span>{c.label}</span>
                 <span className="h-2.5 rounded-[3px] bg-surface-sunken"><span className="block h-full rounded-[3px]" style={{ width: `${(c.amount / maxCat) * 100}%`, background: ESSENTIAL }} /></span>
                 <span className="text-right tabular-nums">{formatPounds(c.amount)}</span>
               </div>
             ))}
-            <p className="mt-2 text-xs text-ink-muted">{debtNow > 0 ? '* From the Liabilities tab. Insurance premiums join here with protection.' : 'Debt repayments come from the Liabilities tab; insurance premiums join here with protection.'}</p>
+            <p className="mt-2 text-xs text-ink-muted">{debtNow > 0 || premiumsNow > 0 ? '* From the Liabilities and Protection tabs.' : 'Debt repayments and insurance premiums come from the Liabilities and Protection tabs.'}</p>
           </section>
         </div>
       )}

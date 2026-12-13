@@ -109,7 +109,7 @@ describe('repayments as Auto outgoings', () => {
     let cats = within(await screen.findByRole('region', { name: 'By category' }));
     expect(cats.getByText('Debt repayment *')).toBeTruthy();
     expect(cats.getByText('£4,800')).toBeTruthy();
-    expect(cats.getByText('* From the Liabilities tab. Insurance premiums join here with protection.')).toBeTruthy();
+    expect(cats.getByText('* From the Liabilities and Protection tabs.')).toBeTruthy();
     // not in the spending totals
     expect(screen.getAllByText('£9,600 a year').length).toBeGreaterThan(0);
 

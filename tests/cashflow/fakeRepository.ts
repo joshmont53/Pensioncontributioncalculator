@@ -13,7 +13,7 @@ import {
   CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioUpdateSchema,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientOpen, type ViewMode, type ViewPreference, ViewKeySchema, ViewModeSchema, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
-  type Relationship, type RelationshipCreate, type RelationshipUpdate, type Scenario, type Outgoing, type OutgoingSave, OutgoingSaveSchema, type Liability, type LiabilitySave, LiabilitySaveSchema,
+  type Relationship, type RelationshipCreate, type RelationshipUpdate, type Scenario, type Outgoing, type OutgoingSave, OutgoingSaveSchema, type Liability, type LiabilitySave, LiabilitySaveSchema, type ProtectionPolicy, type ProtectionPolicySave, ProtectionPolicySaveSchema,
   type ScenarioCreate, type ScenarioDuplicate, type ScenarioUpdate,
   IncomeSaveSchema, type IncomeSave, type IncomeWithDetails,
   StatePensionSaveSchema, type StatePension, type StatePensionSave,
@@ -131,7 +131,7 @@ export function makeScenarioEvent(s: Pick<Scenario, 'id' | 'caseId'>, over: Part
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: s.caseId, scenarioId: s.id, personId: null, statePensionId: null, dbPensionId: null, dcPensionId: null, investmentId: null, propertyId: null, bondId: null,
-    assetId: null, targetAssetId: null, outgoingId: null, liabilityId: null,
+    assetId: null, targetAssetId: null, outgoingId: null, liabilityId: null, policyId: null,
     triggerKind: null, triggerValue: null, sortOrder: 0, createdAt: t, updatedAt: t, ...over,
   };
 }
@@ -271,6 +271,7 @@ export interface FakeData {
   studentLoans?: StudentLoan[];
   outgoings?: Outgoing[];
   liabilities?: Liability[];
+  protectionPolicies?: ProtectionPolicy[];
   dcPensions?: DcPension[];
   cashAccounts?: CashAccount[];
   properties?: Property[];
@@ -333,6 +334,20 @@ export function makeLiability(c: { id: string; clientId: string }, personId: str
 
 const copyLiability = (l: Liability): Liability => ({ ...l, owners: l.owners.map((o) => ({ ...o })) });
 
+/** A protection policy (FAT-104): Ann's level term life cover, £30 a month, unless overridden. */
+export function makePolicy(c: { id: string; clientId: string }, personId: string, over: Partial<ProtectionPolicy> = {}): ProtectionPolicy {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, policyType: 'life', lifeKind: 'level_term', basis: 'single', coverAmount: 200_000,
+    salaryMultiple: null, coverFallsWith: null, fallsWithLiabilityId: null, coverFallRate: null, coverShape: null, startDate: null, endDate: '2046-04-01',
+    endAge: null, benefitAmount: null, benefitIncrease: null, benefitIncreaseRate: null, waitingWeeks: null, benefitPeriod: null, ownOccupation: null,
+    childrenCover: null, premiumAmount: 30, premiumFrequency: 'monthly', premiumBasis: 'guaranteed', inTrust: true, payoutTo: 'survivor_cash',
+    employmentIncomeId: null, lives: [personId], createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+const copyPolicy = (p: ProtectionPolicy): ProtectionPolicy => ({ ...p, lives: [...p.lives] });
+
 const copyOutgoing = (o: Outgoing): Outgoing => ({ ...o, steps: o.steps.map((st) => ({ ...st })), gift: o.gift && { ...o.gift } });
 
 export function fakeRepository(initial: FakeData = {}) {
@@ -353,6 +368,7 @@ export function fakeRepository(initial: FakeData = {}) {
     studentLoans: [...(initial.studentLoans ?? [])],
     outgoings: [...(initial.outgoings ?? [])],
     liabilities: [...(initial.liabilities ?? [])],
+    protectionPolicies: [...(initial.protectionPolicies ?? [])],
     dcPensions: [...(initial.dcPensions ?? [])],
     cashAccounts: [...(initial.cashAccounts ?? [])],
     properties: [...(initial.properties ?? [])],
@@ -566,6 +582,16 @@ export function fakeRepository(initial: FakeData = {}) {
           db.liabilities.push(copy);
           newLiability.set(l.id, copy.id);
         }
+        const newPolicy = new Map<string, string>();
+        for (const pol of db.protectionPolicies.filter((x) => x.caseId === src.id)) {
+          const copy = makePolicy(c, pol.lives[0], {
+            ...copyPolicy(pol), id: newId(), caseId: c.id,
+            fallsWithLiabilityId: pol.fallsWithLiabilityId && (newLiability.get(pol.fallsWithLiabilityId) ?? null),
+            employmentIncomeId: null, // the fake doesn't map incomes here; the SQL test covers it
+          });
+          db.protectionPolicies.push(copy);
+          newPolicy.set(pol.id, copy.id);
+        }
         // scenario choices, withdrawal plans and sales, pointing at the copied scenarios, pensions and investments
         const to = (pensionId: string | null) => pensionId && newPension.get(pensionId)!;
         for (const e of db.scenarioEvents.filter((x) => x.caseId === src.id && newScenario.has(x.scenarioId))) {
@@ -576,6 +602,7 @@ export function fakeRepository(initial: FakeData = {}) {
             bondId: e.bondId && newBond.get(e.bondId)!,
             outgoingId: e.outgoingId && newOutgoing.get(e.outgoingId)!,
             liabilityId: e.liabilityId && newLiability.get(e.liabilityId)!,
+            policyId: e.policyId && newPolicy.get(e.policyId)!,
             caseId: c.id, scenarioId: newScenario.get(e.scenarioId)!,
           }));
         }
@@ -717,7 +744,12 @@ export function fakeRepository(initial: FakeData = {}) {
         if (db.contributions.some((x) => x.employmentIncomeId === id)) {
           throw new RepositoryError('invalid_reference', 'This employment has pension contributions paid through it. Remove them, or link them to another employment, first.');
         }
+        // like the database's protection_policies_multiple: life cover worked out from the job's salary
+        if (db.protectionPolicies.some((x) => x.employmentIncomeId === id && x.salaryMultiple != null)) {
+          throw new RepositoryError('constraint', 'Life cover is worked out as a multiple of this job’s salary. Change the cover first.');
+        }
         db.incomes.splice(i, 1);
+        for (const pol of db.protectionPolicies) if (pol.employmentIncomeId === id) pol.employmentIncomeId = null;
       }),
     },
     dbPensions: {
@@ -849,6 +881,27 @@ export function fakeRepository(initial: FakeData = {}) {
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.liabilities.splice(i, 1);
         db.scenarioEvents = db.scenarioEvents.filter((x) => x.liabilityId !== id);
+        for (const pol of db.protectionPolicies) if (pol.fallsWithLiabilityId === id) pol.fallsWithLiabilityId = null;
+      }),
+    },
+    protectionPolicies: {
+      listAll: vi.fn(async () => db.protectionPolicies.map(copyPolicy)),
+      listByCase: vi.fn(async (caseId: string) => db.protectionPolicies.filter((x) => x.caseId === caseId).map(copyPolicy)),
+      /** Like the real one: every field is replaced, with the lives. */
+      save: vi.fn(async (id: string | null, input: ProtectionPolicySave) => {
+        const v = check(ProtectionPolicySaveSchema, input);
+        const values = { ...v, lives: [...v.lives] };
+        if (id) return copyPolicy(patch(db.protectionPolicies, id, values));
+        const row = makePolicy({ id: v.caseId, clientId: v.clientId }, v.lives[0], values);
+        db.protectionPolicies.push(row);
+        return copyPolicy(row);
+      }),
+      /** Its lives and scenario changes go with it (on delete cascade). */
+      delete: vi.fn(async (id: string) => {
+        const i = db.protectionPolicies.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.protectionPolicies.splice(i, 1);
+        db.scenarioEvents = db.scenarioEvents.filter((x) => x.policyId !== id);
       }),
     },
     outgoings: {

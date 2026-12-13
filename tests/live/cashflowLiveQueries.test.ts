@@ -135,6 +135,15 @@ const calls = (r: CashFlowRepository): Calls => ({
     }),
     delete: () => r.liabilities.delete(ID),
   },
+  protectionPolicies: {
+    listAll: () => r.protectionPolicies.listAll(),
+    listByCase: () => r.protectionPolicies.listByCase(ID),
+    save: () => r.protectionPolicies.save(null, {
+      caseId: ID, clientId: ID, policyType: 'critical_illness', basis: 'single', coverAmount: 1, coverShape: 'level', endDate: '2041-03-01',
+      premiumAmount: 1, premiumFrequency: 'monthly', premiumBasis: 'guaranteed', lives: [ID2],
+    }),
+    delete: () => r.protectionPolicies.delete(ID),
+  },
   studentLoans: {
     listAll: () => r.studentLoans.listAll(),
     listByCase: () => r.studentLoans.listByCase(ID),
@@ -241,6 +250,19 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
     })],
     ['scenarioEvents.save (a change to a liability, FAT-101)', () => repo.scenarioEvents.save(null, {
       caseId: ID, scenarioId: ID, eventType: 'liability_change', liabilityId: ID2, triggerValue: 2030, params: { change: 'overpay', amount: 1, paidFrom: 'cash' },
+    })],
+    ['protectionPolicies.save (joint decreasing life cover falling with a mortgage, FAT-104)', () => repo.protectionPolicies.save(ID, {
+      caseId: ID, clientId: ID, policyType: 'life', lifeKind: 'decreasing_term', basis: 'joint_first', coverAmount: 1, coverFallsWith: 'mortgage',
+      fallsWithLiabilityId: ID2, endDate: '2036-03-01', premiumAmount: 1, premiumFrequency: 'monthly', premiumBasis: 'indexed', inTrust: true,
+      payoutTo: 'clear_mortgage', lives: [ID, ID2],
+    })],
+    ['protectionPolicies.save (income protection through a job, FAT-104)', () => repo.protectionPolicies.save(ID, {
+      caseId: ID, clientId: ID, policyType: 'income_protection', basis: 'single', benefitAmount: 1, waitingWeeks: 13, benefitPeriod: 'to_age', endAge: 60,
+      benefitIncrease: 'rate', benefitIncreaseRate: 0.03, ownOccupation: true, premiumAmount: 1, premiumFrequency: 'annual', premiumBasis: 'reviewable',
+      employmentIncomeId: ID2, lives: [ID],
+    })],
+    ['scenarioEvents.save (a change to a protection policy, FAT-104)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'protection_change', policyId: ID2, triggerValue: 2030, params: { change: 'stop_paying' },
     })],
     ['scenarioEvents.save (a DC withdrawal plan, FAT-68)', () => repo.scenarioEvents.save(null, {
       caseId: ID, scenarioId: ID, eventType: 'dc_ufpls', personId: ID2, dcPensionId: ID2, triggerValue: 60,

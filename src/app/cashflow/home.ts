@@ -37,6 +37,8 @@ export interface HomeData {
   outgoings?: Outgoing[];
   /** Mortgages, loans and credit (FAT-101). */
   liabilities?: Liability[];
+  /** Protection policies (FAT-104). */
+  protectionPolicies?: ProtectionPolicy[];
   /** Every case's scenario decisions; each projection uses its scenario's own. */
   events?: ScenarioEvent[];
   overrides: AssumptionOverride[];
@@ -89,6 +91,7 @@ export function clientProjections(d: HomeData, today: string): ClientProjection[
         studentLoans: d.studentLoans.filter((x) => x.caseId === kase.id),
         outgoings: (d.outgoings ?? []).filter((x) => x.caseId === kase.id),
         liabilities: (d.liabilities ?? []).filter((x) => x.caseId === kase.id),
+        protectionPolicies: (d.protectionPolicies ?? []).filter((x) => x.caseId === kase.id),
         events: (d.events ?? []).filter((x) => x.caseId === kase.id),
         overrides: d.overrides.filter((o) => o.scope === 'global' || o.caseId === kase.id),
       });

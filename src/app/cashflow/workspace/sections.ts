@@ -18,7 +18,7 @@ export type SectionKey =
   | 'people' | 'income' | 'pensions' | 'contributions' | 'spending' | 'assets' | 'transfers' | 'liabilities' | 'protection';
 
 /** Fact sections that are built, each with a page of its own. */
-export type BuiltSection = 'people' | 'income' | 'pensions' | 'contributions' | 'spending' | 'assets' | 'transfers' | 'liabilities';
+export type BuiltSection = 'people' | 'income' | 'pensions' | 'contributions' | 'spending' | 'assets' | 'transfers' | 'liabilities' | 'protection';
 
 export interface Section { key: SectionKey; label: string; group: 'plan' | 'facts'; later?: { when: string; what: string } }
 
@@ -35,7 +35,7 @@ export const SECTIONS: Section[] = [
   { key: 'assets', label: 'Assets', group: 'facts' },
   { key: 'transfers', label: 'Transfers', group: 'facts' },
   { key: 'liabilities', label: 'Liabilities', group: 'facts' },
-  { key: 'protection', label: 'Protection', group: 'facts', later: { when: 'Phase 4', what: 'Life cover, critical illness and income protection policies. Payouts are modelled in Phase 8.' } },
+  { key: 'protection', label: 'Protection', group: 'facts' },
 ];
 
 /** The address segment after the scenario: none for the cash flow (the scenario's own address). */

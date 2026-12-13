@@ -79,7 +79,12 @@ The output contract these rules check is `Projection` in `packages/core/src/cash
 - `cashflowAccountPaymentsUi`: the forms, the rows, copies per scenario, the side menu count and the drill-down's ISA panel and rings.
 - `supabase/tests/contribution_allowances.sql`: the checks and rules in the database, and `clone_case`.
 
-## Data layer against the real API (`pnpm test:live`)
+## Protection (FAT-104)
+
+- `cashflowProtection`: premiums on their own (due dates, months in force, ages, annual and indexed premiums) and in the projection: £360 a year with its audit line and the cash reserve, the term end (£330 then nil), the start, income protection to an age, a job ending, deaths (single, joint first and second), a scenario's stop and take-out, and the schema's rules; each run through `checkInvariants`.
+- `cashflowProtectionUi`: the rows' words, the Timeline's lanes and gaps, the Cards / Table / Timeline views, adding life cover (with a salary multiple) and income protection, editing with changes in each scenario, critical illness's claims, deleting, and premiums on Spending and in the drill-down's outflows.
+- `supabase/tests/protection.sql`: the checks, `save_protection_policy`, the links, and `clone_case` / `duplicate_scenario`.
+
 The screen and repository tests use stand-ins for Supabase, so they can't tell whether the real API accepts the app's requests. `tests/live/cashflowLiveQueries.test.ts` runs every repository method against the Supabase project in `.env` (dev), **signed out**. Every table and function refuses a signed-out caller with "permission denied", and nothing is read or written. PostgREST checks the request before that, so any other answer is a bug in the app: an ambiguous or unknown embed (PGRST200/201), a missing column or table, or a function called with the wrong argument names (PGRST202).
 
 - It's skipped in `pnpm test` (it needs the network). Run `pnpm test:live` after any change to the repository or a migration, once the migration is applied to dev.

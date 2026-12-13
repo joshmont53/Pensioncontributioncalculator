@@ -35,7 +35,7 @@ the board itself marks the row for a later phase.
 | 26 | Liabilities | Student loan | Liabilities › Student loan (`StudentLoanForm`) | Same | `cashflowLiabilitiesUi` |
 | 27 | Liabilities | Mortgages, loans and credit | Liabilities › Mortgage (`MortgageForm`) and Loan or credit (`LoanForm`); a mortgage's Changes in each scenario (`LiabilityChanges`) | New, built in FAT-101 | `cashflowDebtsUi`, `cashflowLiabilitiesUi` |
 | 28 | Spending | Spending items | Spending (`SpendingPanel`, `SpendingForm`) and Add spending (`AddSpendingPage`) | New, built in FAT-100 | `cashflowSpendingUi` |
-| 29 | Protection | Policies | The Protection page names Phase 4 | New, *later* | `cashflowWorkspace` |
+| 29 | Protection | Policies | Protection: life cover, family income benefit, critical illness, income protection; lives, cover, term, premium, trust, payout, through a job (FAT-104) | New | `cashflowProtectionUi` |
 | 30 | Settings | Case, client and scenario forms | Case and scenario settings (`CaseFormDialog`, `ClientFormDialog`, `ScenarioFormDialog`) | Same | `cashflowCases`, `cashflowClients`, `cashflowScenarios` |
 | 31 | Settings | Assumption overrides | Settings (`SettingsPanel`, `OverrideDialog`, `YearGrid`) | Same | `cashflowSettings`, `cashflowYearGrid` |
 | 32 | Contributions | — | New contribution types: Contributions › ISA or general account (`AccountPaymentForm`: ISAs, general and cash accounts, from cash or only from surplus) and Bond top-up (`BondTopUpForm`); VCT, EIS and SEIS from FAT-98 | New, built in FAT-103 | `cashflowAccountPaymentsUi`, `cashflowContributionAllowances` |
@@ -47,8 +47,8 @@ the board itself marks the row for a later phase.
 All 28 rows that exist today are in the app with the fields the board lists.
 Of the 6 rows the board marks for later, spending and spending by scenario
 are built (FAT-100), mortgages and loans (FAT-101) and the property finance
-cost replacement (FAT-102) and the new contribution types (FAT-103);
-protection is later in Phase 4. Of the extras the board notes, the
+cost replacement (FAT-102), the new contribution types (FAT-103) and
+protection (FAT-104). Of the extras the board notes, the
 reserve floor (row 16) and buying a new home (row 25) are later stories, and
 the risk level (rows 7 and 17) comes with the stress tests (Phase 8c). The app
 names when each section arrives.

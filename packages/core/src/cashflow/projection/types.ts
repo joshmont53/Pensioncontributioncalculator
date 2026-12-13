@@ -414,6 +414,8 @@ export interface HouseholdYear {
   adviserFeesFromCash: number;
   /** Mortgage, loan and credit repayments this year, with any early repayment charges (FAT-101); part of `outgoings`. */
   debtRepayments?: number;
+  /** Protection premiums this year (FAT-104); part of `outgoings`. */
+  protectionPremiums?: number;
   /** Spending this year (FAT-100); part of `outgoings`. */
   spending: number;
   /** Each item of spending this year (FAT-100), for the categories. */
@@ -460,6 +462,16 @@ export interface AuditLine {
   explanation?: string;
 }
 
+/** A protection policy's year (FAT-104): the premiums paid while it's in force, by its living lives. */
+export interface ProtectionYear {
+  policyId: string;
+  title: string;
+  /** Months of premiums paid this year (0 to 12). */
+  months: number;
+  premium: number;
+  payers: { personId: string; share: number }[];
+}
+
 export interface ProjectionYear {
   /** Tax year start year (2026 = 2026/27). */
   year: number;
@@ -473,6 +485,8 @@ export interface ProjectionYear {
   people: PersonYear[];
   assets: AssetYear[];
   liabilities: LiabilityYear[];
+  /** Each protection policy in force this year (FAT-104): its premium and who paid it. */
+  protection?: ProtectionYear[];
   household: HouseholdYear;
   lines: AuditLine[];
 }

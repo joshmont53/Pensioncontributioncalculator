@@ -18,7 +18,7 @@ import {
   SubscriptionLotSaveSchema, SubscriptionLotSchema, type SubscriptionLot, type SubscriptionLotSave,
   StudentLoanSaveSchema, StudentLoanSchema, type StudentLoan, type StudentLoanSave,
   OutgoingRowSchema, OutgoingShareSchema, GiftDetailsSchema, OutgoingStepRowSchema, OutgoingSaveSchema, outgoingFromRows, type Outgoing, type OutgoingSave,
-  LiabilitySchema, LiabilitySaveSchema, type Liability, type LiabilitySave,
+  LiabilitySchema, LiabilitySaveSchema, type Liability, type LiabilitySave, ProtectionPolicySchema, ProtectionPolicySaveSchema, type ProtectionPolicy, type ProtectionPolicySave,
   AssetOwnershipSchema, AssetSchema, DcPensionDetailsSchema, DcPensionSaveSchema, dcPensionFromRows, type DcPension, type DcPensionSave,
   CashAccountSaveSchema, CashDetailsSchema, cashAccountFromRows, type CashAccount, type CashAccountSave,
   PropertyDetailsSchema, PropertyResidencePeriodRowSchema, PropertySaveSchema, propertyFromRows, type Property, type PropertySave,
@@ -202,6 +202,19 @@ function toOutgoing(row: Record<string, unknown>): Outgoing {
 
 /** A liability with its borrowers (FAT-101). */
 export const LIABILITY_SELECT = '*, liability_ownership!liability_ownership_liability_id_case_id_fkey(*)';
+
+/** A protection policy with its lives (FAT-104). */
+export const POLICY_SELECT = '*, policy_lives!policy_lives_policy_id_case_id_fkey(*)';
+
+/** A protection_policies row with its embedded lives, as the combined record (lives in the order they were added). */
+function toPolicy(row: Record<string, unknown>): ProtectionPolicy {
+  const { policy_lives: lives, ...policy } = row;
+  const list = (Array.isArray(lives) ? lives : lives ? [lives] : []) as Record<string, unknown>[];
+  return ProtectionPolicySchema.parse({
+    ...camelize(policy),
+    lives: [...list].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map((l) => l.person_id),
+  });
+}
 
 /** A liabilities row with its embedded borrowers, as the combined record. */
 function toLiability(row: Record<string, unknown>): Liability {
@@ -727,6 +740,44 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
       delete: (id: string) =>
         run(async () => {
           const { data, error } = await db.from('liabilities').delete().eq('id', id).select('id');
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /** Protection policies (FAT-104): each with its lives. Changes in a scenario are scenario events. */
+    protectionPolicies: {
+      /** Every case's policies, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<ProtectionPolicy[]> =>
+        run(async () => {
+          const { data, error } = await db.from('protection_policies').select(POLICY_SELECT).order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toPolicy(r as Record<string, unknown>));
+        }),
+      listByCase: (caseId: string): Promise<ProtectionPolicy[]> =>
+        run(async () => {
+          const { data, error } = await db.from('protection_policies').select(POLICY_SELECT).eq('case_id', caseId).order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toPolicy(r as Record<string, unknown>));
+        }),
+      /** Creates (id null) or replaces a policy and its lives (every field is saved), in one transaction. */
+      save: (id: string | null, input: ProtectionPolicySave): Promise<ProtectionPolicy> =>
+        run(async () => {
+          const { lives, ...policy } = validate(ProtectionPolicySaveSchema, input);
+          const { data: saved, error: saveError } = await db.rpc('save_protection_policy', {
+            p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
+            p_policy: snakeize(policy) as never,
+            p_lives: lives as never,
+          });
+          if (saveError) throw fromDatabaseError(saveError);
+          const { data, error } = await db.from('protection_policies').select(POLICY_SELECT).eq('id', (saved as { id: string }).id).single();
+          if (error) throw fromDatabaseError(error);
+          return toPolicy(data as Record<string, unknown>);
+        }),
+      /** Deletes the policy; its lives and its scenario changes go with it. */
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('protection_policies').delete().eq('id', id).select('id');
           if (error) throw fromDatabaseError(error);
           if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
         }),

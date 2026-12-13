@@ -6,7 +6,7 @@
 import type {
   AgeAtDeathSet, PensionAllowancesSet, EmploymentDetails, Income, IncomeSave, SelfEmploymentDetails, AssumptionOverride, AssumptionOverrideCreate, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, ClientOpen, ViewPreference, Person, PersonCreate,
   Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave, DbPension, DbPensionSave, Annuity, AnnuitySave, Asset, AssetOwnership, DcPensionDetails, CashDetails, PropertyDetails, PropertyResidencePeriodRow, InvestmentDetails, RentalDetails, ScenarioEvent, ScenarioEventSave,
-  BondDetails, BondPremiumRow, OutgoingRow, OutgoingShare, GiftDetails, OutgoingStepRow, Liability, LiabilityOwnershipRow,
+  BondDetails, BondPremiumRow, OutgoingRow, OutgoingShare, GiftDetails, OutgoingStepRow, Liability, LiabilityOwnershipRow, ProtectionPolicy, PolicyLifeRow,
 } from '@calc/core/cashflow';
 import type { Database } from './database.types';
 import type { Camelize } from './caseConvert';
@@ -71,6 +71,9 @@ export const driftCheck: {
   // liabilities and their borrowers are written through save_liability (FAT-101)
   liabilities: [MatchesRow<Omit<Liability, 'owners'>, RowOf<'liabilities'>>];
   liability_ownership: [MatchesRow<LiabilityOwnershipRow, RowOf<'liability_ownership'>>];
+  // protection policies and their lives are written through save_protection_policy (FAT-104)
+  protection_policies: [MatchesRow<Omit<ProtectionPolicy, 'lives'>, RowOf<'protection_policies'>>];
+  policy_lives: [MatchesRow<PolicyLifeRow, RowOf<'policy_lives'>>];
   self_employment_details: [MatchesRow<SelfEmploymentDetails, RowOf<'self_employment_details'>>, FitsInsert<NonNullable<IncomeSave['selfEmployment']>, InsertOf<'self_employment_details'>>];
 } = {
   clients: [true, true],
@@ -105,4 +108,6 @@ export const driftCheck: {
   outgoing_steps: [true],
   liabilities: [true],
   liability_ownership: [true],
+  protection_policies: [true],
+  policy_lives: [true],
 };

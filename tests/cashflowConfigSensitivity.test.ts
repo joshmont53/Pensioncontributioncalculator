@@ -9,7 +9,7 @@ import {
   propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, lisaContributionsYear, lisaSettings, lisaWithdrawalCharge, ventureSettings, reliefForYear, sellFromLots, type VentureLot, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
   capitalGainsTax, cgtSettings, bondGainsTax, mainRatesAsPropertyRates,
-  investmentTransfersForYear, liabilityYear, startLiability, type LiabilityFacts,
+  investmentTransfersForYear, liabilityYear, startLiability, type LiabilityFacts, yearlyPremium,
 } from '@calc/core/cashflow';
 
 // FAT-53: no hard-coded values. Every setting, changed at every level, must
@@ -530,6 +530,13 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
       overpayYearly: null, ercRate: null, clearedMonthly: false,
     };
     return years.map((y) => liabilityYear(f, startLiability(f), { year: y.year, baseRate: rates('economic.baseRate', y.year) }).interest);
+  },
+  // an indexed premium of £100 a month from the case's start: each year's premium (FAT-104)
+  protectionPremiums: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const p = { premiumAmount: 100, premiumFrequency: 'monthly' as const, premiumBasis: 'indexed' as const };
+    return years.map((y) => yearlyPremium(p, y.year, years[0].year, rates));
   },
   studentLoans: (overrides) => {
     const years = resolve(overrides, LAST).years;

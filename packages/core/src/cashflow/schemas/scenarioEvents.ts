@@ -37,6 +37,9 @@ import { id, timestamp } from './common.js';
 // FAT-103 adds payments into an ISA, general investment account or cash account (account_payment) and bond top-ups
 // (bond_top_up): each names the plan it's paid into (targetAssetId), the payer (personId; null for a joint plan, paid
 // by its owners in their shares) and its first tax year (triggerKind 'tax_year'). Saved once for each scenario ticked.
+//
+// FAT-104 adds changes to a protection policy (protection_change): each names the policy (policyId) and, from the start
+// of a tax year (triggerKind 'tax_year'), stops paying it or takes it out. The base scenario can have them too.
 
 export const PENSION_CHOICE_TYPES = ['defer_state_pension', 'take_db_pension'] as const;
 export const DC_WITHDRAWAL_TYPES = ['dc_drawdown', 'dc_ufpls', 'dc_tfc_only', 'dc_small_pot'] as const;
@@ -57,7 +60,9 @@ export const LIABILITY_CHANGE_TYPES = ['liability_change'] as const;
 /** FAT-103: payments into an ISA, general investment account or cash account, and bond top-ups. */
 export const ACCOUNT_PAYMENT_TYPES = ['account_payment'] as const;
 export const BOND_TOP_UP_TYPES = ['bond_top_up'] as const;
-export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES, ...TRANSFER_TYPES, ...SPENDING_CHANGE_TYPES, ...LIABILITY_CHANGE_TYPES, ...ACCOUNT_PAYMENT_TYPES, ...BOND_TOP_UP_TYPES] as const;
+/** Stop paying a protection policy, or take it out, from a tax year (FAT-104). */
+export const PROTECTION_CHANGE_TYPES = ['protection_change'] as const;
+export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES, ...TRANSFER_TYPES, ...SPENDING_CHANGE_TYPES, ...LIABILITY_CHANGE_TYPES, ...ACCOUNT_PAYMENT_TYPES, ...BOND_TOP_UP_TYPES, ...PROTECTION_CHANGE_TYPES] as const;
 export type PensionChoiceType = (typeof PENSION_CHOICE_TYPES)[number];
 export type DcWithdrawalType = (typeof DC_WITHDRAWAL_TYPES)[number];
 export const EVENT_TRIGGER_KINDS = ['age', 'tax_year'] as const;
@@ -453,6 +458,15 @@ export const BondTopUpParamsSchema = z
   });
 export type BondTopUpParams = z.infer<typeof BondTopUpParamsSchema>;
 
+/** What a scenario changes about a protection policy (board FactProtection, "Changes in each scenario"). */
+export const PROTECTION_CHANGES = ['stop_paying', 'take_out'] as const;
+export type ProtectionChange = (typeof PROTECTION_CHANGES)[number];
+export const PROTECTION_CHANGE_LABELS: Record<ProtectionChange, string> = { stop_paying: 'Stop paying from', take_out: 'Take out from' };
+
+/** Stop paying the policy (it ends) or take it out (it starts), on 6 April of the trigger's tax year. */
+export const ProtectionChangeParamsSchema = z.strictObject({ change: z.enum(PROTECTION_CHANGES, { error: 'Choose the change' }) });
+export type ProtectionChangeParams = z.infer<typeof ProtectionChangeParamsSchema>;
+
 export const ScenarioEventSchema = z.object({
   id,
   ownerId: id,
@@ -476,6 +490,8 @@ export const ScenarioEventSchema = z.object({
   outgoingId: id.nullable().default(null),
   /** The liability a change is to (FAT-101); absent on rows read before the column existed. */
   liabilityId: id.nullable().default(null),
+  /** The protection policy a change is to (FAT-104); absent on rows read before the column existed. */
+  policyId: id.nullable().default(null),
   triggerKind: z.enum(EVENT_TRIGGER_KINDS).nullable(),
   triggerValue: z.number().int().nullable(),
   /** Checked per event type by the schemas above (see eventParams). */
@@ -515,6 +531,8 @@ const yearUnlessLeftOut = (v: { triggerKind: 'tax_year' | null; triggerValue: nu
 
 const liabilityChange = { ...base, liabilityId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('tax year') };
 
+const protectionChange = { ...base, policyId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('tax year') };
+
 const payment = { ...base, targetAssetId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('first year') };
 
 /** Create or replace a scenario's pension choice, DC withdrawal plan, investment sale, property sale or bond withdrawal (every field is saved). */
@@ -534,6 +552,7 @@ export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...liabilityChange, eventType: z.literal('liability_change'), params: LiabilityChangeParamsSchema }),
   z.object({ ...payment, eventType: z.literal('account_payment'), params: AccountPaymentParamsSchema }).superRefine(lastAfterFirst),
   z.object({ ...payment, eventType: z.literal('bond_top_up'), params: BondTopUpParamsSchema }).superRefine(lastAfterFirst),
+  z.object({ ...protectionChange, eventType: z.literal('protection_change'), params: ProtectionChangeParamsSchema }),
 ]);
 export type ScenarioEventSave = z.input<typeof ScenarioEventSaveSchema>;
 
@@ -553,7 +572,8 @@ export type EventParams =
   | { ok: true; eventType: 'spending_change'; params: SpendingChangeParams }
   | { ok: true; eventType: 'liability_change'; params: LiabilityChangeParams }
   | { ok: true; eventType: 'account_payment'; params: AccountPaymentParams }
-  | { ok: true; eventType: 'bond_top_up'; params: BondTopUpParams };
+  | { ok: true; eventType: 'bond_top_up'; params: BondTopUpParams }
+  | { ok: true; eventType: 'protection_change'; params: ProtectionChangeParams };
 
 const PARAMS_SCHEMAS = {
   defer_state_pension: DeferStatePensionParamsSchema,
@@ -571,6 +591,7 @@ const PARAMS_SCHEMAS = {
   liability_change: LiabilityChangeParamsSchema,
   account_payment: AccountPaymentParamsSchema,
   bond_top_up: BondTopUpParamsSchema,
+  protection_change: ProtectionChangeParamsSchema,
 } as const satisfies Record<ScenarioEventType, z.ZodType>;
 
 /** A stored event's params, checked for its type; null (with the reason) if they don't fit. */
@@ -591,3 +612,4 @@ export const isSpendingChange = (t: ScenarioEventType): t is (typeof SPENDING_CH
 export const isLiabilityChange = (t: ScenarioEventType): t is (typeof LIABILITY_CHANGE_TYPES)[number] => (LIABILITY_CHANGE_TYPES as readonly string[]).includes(t);
 export const isAccountPayment = (t: ScenarioEventType): t is (typeof ACCOUNT_PAYMENT_TYPES)[number] => (ACCOUNT_PAYMENT_TYPES as readonly string[]).includes(t);
 export const isBondTopUp = (t: ScenarioEventType): t is (typeof BOND_TOP_UP_TYPES)[number] => (BOND_TOP_UP_TYPES as readonly string[]).includes(t);
+export const isProtectionChange = (t: ScenarioEventType): t is (typeof PROTECTION_CHANGE_TYPES)[number] => (PROTECTION_CHANGE_TYPES as readonly string[]).includes(t);

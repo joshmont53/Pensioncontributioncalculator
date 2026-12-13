@@ -1723,6 +1723,56 @@ export type Database = {
           },
         ]
       }
+      policy_lives: {
+        Row: {
+          case_id: string
+          client_id: string
+          created_at: string
+          owner_id: string
+          person_id: string
+          policy_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          case_id: string
+          client_id: string
+          created_at?: string
+          owner_id?: string
+          person_id: string
+          policy_id: string
+        }
+        Update: {
+          case_id?: string
+          client_id?: string
+          created_at?: string
+          owner_id?: string
+          person_id?: string
+          policy_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "policy_lives_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "policy_lives_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "policy_lives_policy_id_case_id_fkey"
+            columns: ["policy_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "protection_policies"
+            referencedColumns: ["id", "case_id"]
+          },
+        ]
+      }
       property_details: {
         Row: {
           asset_id: string
@@ -1837,6 +1887,138 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "assets"
             referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
+      protection_policies: {
+        Row: {
+          basis: string
+          benefit_amount: number | null
+          benefit_increase: string | null
+          benefit_increase_rate: number | null
+          benefit_period: string | null
+          case_id: string
+          children_cover: boolean | null
+          client_id: string
+          cover_amount: number | null
+          cover_fall_rate: number | null
+          cover_falls_with: string | null
+          cover_shape: string | null
+          created_at: string
+          employment_income_id: string | null
+          end_age: number | null
+          end_date: string | null
+          falls_with_liability_id: string | null
+          id: string
+          in_trust: boolean | null
+          life_kind: string | null
+          own_occupation: boolean | null
+          owner_id: string
+          payout_to: string | null
+          policy_type: string
+          premium_amount: number
+          premium_basis: string
+          premium_frequency: string
+          salary_multiple: number | null
+          start_date: string | null
+          updated_at: string
+          waiting_weeks: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          basis: string
+          benefit_amount?: number | null
+          benefit_increase?: string | null
+          benefit_increase_rate?: number | null
+          benefit_period?: string | null
+          case_id: string
+          children_cover?: boolean | null
+          client_id: string
+          cover_amount?: number | null
+          cover_fall_rate?: number | null
+          cover_falls_with?: string | null
+          cover_shape?: string | null
+          created_at?: string
+          employment_income_id?: string | null
+          end_age?: number | null
+          end_date?: string | null
+          falls_with_liability_id?: string | null
+          id?: string
+          in_trust?: boolean | null
+          life_kind?: string | null
+          own_occupation?: boolean | null
+          owner_id?: string
+          payout_to?: string | null
+          policy_type: string
+          premium_amount: number
+          premium_basis: string
+          premium_frequency: string
+          salary_multiple?: number | null
+          start_date?: string | null
+          updated_at?: string
+          waiting_weeks?: number | null
+        }
+        Update: {
+          basis?: string
+          benefit_amount?: number | null
+          benefit_increase?: string | null
+          benefit_increase_rate?: number | null
+          benefit_period?: string | null
+          case_id?: string
+          children_cover?: boolean | null
+          client_id?: string
+          cover_amount?: number | null
+          cover_fall_rate?: number | null
+          cover_falls_with?: string | null
+          cover_shape?: string | null
+          created_at?: string
+          employment_income_id?: string | null
+          end_age?: number | null
+          end_date?: string | null
+          falls_with_liability_id?: string | null
+          id?: string
+          in_trust?: boolean | null
+          life_kind?: string | null
+          own_occupation?: boolean | null
+          owner_id?: string
+          payout_to?: string | null
+          policy_type?: string
+          premium_amount?: number
+          premium_basis?: string
+          premium_frequency?: string
+          salary_multiple?: number | null
+          start_date?: string | null
+          updated_at?: string
+          waiting_weeks?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "protection_policies_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "protection_policies_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "protection_policies_employment_income_id_case_id_fkey"
+            columns: ["employment_income_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "incomes"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "protection_policies_falls_with_liability_id_case_id_fkey"
+            columns: ["falls_with_liability_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "liabilities"
+            referencedColumns: ["id", "case_id"]
           },
         ]
       }
@@ -2003,6 +2185,7 @@ export type Database = {
           owner_id: string
           params: NonNullable<Json>
           person_id: string | null
+          policy_id: string | null
           property_id: string | null
           scenario_id: string
           sort_order: number
@@ -2028,6 +2211,7 @@ export type Database = {
           owner_id?: string
           params?: NonNullable<Json>
           person_id?: string | null
+          policy_id?: string | null
           property_id?: string | null
           scenario_id: string
           sort_order?: number
@@ -2052,6 +2236,7 @@ export type Database = {
           owner_id?: string
           params?: NonNullable<Json>
           person_id?: string | null
+          policy_id?: string | null
           property_id?: string | null
           scenario_id?: string
           sort_order?: number
@@ -2124,6 +2309,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "people"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scenario_events_policy_fkey"
+            columns: ["policy_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "protection_policies"
+            referencedColumns: ["id", "case_id"]
           },
           {
             foreignKeyName: "scenario_events_property_fkey"
@@ -2854,6 +3046,48 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "assets"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_protection_policy: {
+        Args: { p_id: string; p_lives: Json; p_policy: Json }
+        Returns: {
+          basis: string
+          benefit_amount: number | null
+          benefit_increase: string | null
+          benefit_increase_rate: number | null
+          benefit_period: string | null
+          case_id: string
+          children_cover: boolean | null
+          client_id: string
+          cover_amount: number | null
+          cover_fall_rate: number | null
+          cover_falls_with: string | null
+          cover_shape: string | null
+          created_at: string
+          employment_income_id: string | null
+          end_age: number | null
+          end_date: string | null
+          falls_with_liability_id: string | null
+          id: string
+          in_trust: boolean | null
+          life_kind: string | null
+          own_occupation: boolean | null
+          owner_id: string
+          payout_to: string | null
+          policy_type: string
+          premium_amount: number
+          premium_basis: string
+          premium_frequency: string
+          salary_multiple: number | null
+          start_date: string | null
+          updated_at: string
+          waiting_weeks: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "protection_policies"
           isOneToOne: true
           isSetofReturn: false
         }

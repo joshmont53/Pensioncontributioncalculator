@@ -38,6 +38,7 @@ export const CONFIG_CONSUMERS = {
   ventureCapital: 'VCT, EIS and SEIS: the income tax relief on subscriptions, its yearly limits, and the holding periods for clawback and the CGT exemption (FAT-98)',
   investmentBonds: 'Investment bonds: the 5% withdrawal allowance, built up per premium for 20 policy years (FAT-93)',
   liabilities: 'Mortgages and loans: the base rate a mortgage follows after its fixed rate (FAT-101)',
+  protectionPremiums: 'Protection premiums: an indexed premium rises with RPI each year (FAT-104)',
   studentLoans: 'Student loans: repayment thresholds and rates, the unearned income threshold for self-assessment (FAT-86), and interest, the balance and write-off (FAT-87)',
 } as const;
 export type ConfigConsumer = keyof typeof CONFIG_CONSUMERS;
@@ -51,7 +52,7 @@ export interface ConfigUse {
 
 export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'economic.cpi': { usedBy: ['taxTableProjection', 'incomeEscalation', 'realTermsDeflator', 'dbPension', 'annuity', 'dcPension'], planned: [] },
-  'economic.rpi': { usedBy: ['taxTableProjection', 'incomeEscalation', 'dbPension', 'annuity'], planned: [] },
+  'economic.rpi': { usedBy: ['taxTableProjection', 'incomeEscalation', 'dbPension', 'annuity', 'protectionPremiums'], planned: [] },
   'economic.earnings': { usedBy: ['taxTableProjection', 'incomeEscalation'], planned: [] },
   'economic.tripleLockMinimum': { usedBy: ['taxTableProjection'], planned: [] },
   'economic.salaryGrowth': { usedBy: ['incomeEscalation'], planned: [] },

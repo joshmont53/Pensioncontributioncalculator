@@ -46,6 +46,8 @@ interface Props {
   /** Student loans so far (FAT-86). */
   liabilityCount?: number;
   spendingCount?: number;
+  /** Protection policies in the case (FAT-104). */
+  protectionCount?: number;
   /** The open scenario's transfers (FAT-189), shown as "Base · 2". */
   transferCount?: number;
   /** The section whose page is open, marked in the sidebar. */
@@ -74,7 +76,7 @@ const heading = 'mb-1.5 text-[11px] font-semibold tracking-wide text-ink-muted u
 export function WorkspaceSidebar(p: Props) {
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const living = p.people.filter((x) => !x.archivedAt);
-  const notes: Partial<Record<SectionKey, string>> = { people: String(living.length), income: p.caseRecord ? String(p.incomeCount) : '', pensions: p.caseRecord ? String(p.pensionCount) : '', contributions: p.caseRecord ? String(p.contributionCount ?? 0) : '', assets: p.caseRecord ? String(p.assetCount ?? 0) : '', liabilities: p.caseRecord ? String(p.liabilityCount ?? 0) : '', spending: p.caseRecord ? String(p.spendingCount ?? 0) : '' };
+  const notes: Partial<Record<SectionKey, string>> = { people: String(living.length), income: p.caseRecord ? String(p.incomeCount) : '', pensions: p.caseRecord ? String(p.pensionCount) : '', contributions: p.caseRecord ? String(p.contributionCount ?? 0) : '', assets: p.caseRecord ? String(p.assetCount ?? 0) : '', liabilities: p.caseRecord ? String(p.liabilityCount ?? 0) : '', spending: p.caseRecord ? String(p.spendingCount ?? 0) : '', protection: p.caseRecord ? String(p.protectionCount ?? 0) : '' };
   const open = p.scenarios.find((s) => s.id === p.scenarioId);
   if (p.caseRecord && open) notes.transfers = `${open.name} · ${p.transferCount ?? 0}`;
 
