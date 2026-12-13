@@ -16,7 +16,7 @@ Every value below can be overridden as an adviser default, for a case, or for a 
 | `economic.salaryGrowth` | Salary growth | 3.5% from 2026/27 | In line with average earnings growth | -20% to 20% | Income escalation |
 | `economic.investmentReturn` | Investment return (ISA, GIA) | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Investments; Investment bonds; planned: Phase 5: ISAs and other investments |
 | `economic.pensionReturn` | Pension fund return | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Defined contribution pensions |
-| `economic.cashReturn` | Cash interest | 3% from 2026/27 | Adviser assumption | -20% to 20% | Cash accounts |
+| `economic.cashReturn` | Cash interest | 3% from 2026/27 | Adviser assumption | -20% to 20% | Cash accounts; Cash reserves |
 | `economic.propertyGrowth` | Property growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Property |
 | `economic.rentalGrowth` | Rental growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Income escalation; Rental income |
 | `economic.businessGrowth` | Business value growth | 2% from 2026/27 | Adviser assumption | -20% to 20% | Phase 5: asset growth |

@@ -9,7 +9,7 @@ import {
   propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, lisaContributionsYear, lisaSettings, lisaWithdrawalCharge, ventureSettings, reliefForYear, sellFromLots, type VentureLot, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
   capitalGainsTax, cgtSettings, bondGainsTax, mainRatesAsPropertyRates,
-  investmentTransfersForYear, liabilityYear, startLiability, type LiabilityFacts, yearlyPremium,
+  investmentTransfersForYear, liabilityYear, startLiability, type LiabilityFacts, yearlyPremium, project, cashReserveId,
 } from '@calc/core/cashflow';
 
 // FAT-53: no hard-coded values. Every setting, changed at every level, must
@@ -351,6 +351,16 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     const years = resolve(overrides, LAST).years;
     const rates = ratesFromConfig(years);
     return years.map((y) => cashInterest(10_000, cashInterestRate({ interestRate: null }, y.year, rates), [{ personId: 'p', share: 1 }]).interest);
+  },
+  // the interest on a cash reserve built from a £30,000 salary, every year (FAT-109)
+  cashReserve: (overrides) => {
+    const p = project({
+      caseRecord: { id: CASE, startTaxYear: 2026, valuationDate: '2026-06-01' },
+      people: [{ id: 'p', firstName: 'P', lastName: 'Q', dateOfBirth: '1980-06-15', sex: 'female', taxResidency: 'ruk', isClient: true, dateOfDeath: null, archivedAt: null }],
+      profiles: [{ personId: 'p', ageAtDeath: 90 }],
+      incomes: [{ id: 'pay', personId: 'p', incomeType: 'employment', description: null, amount: 30_000, frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'none', escalationRate: null, employment: { bonusAmount: 0 }, selfEmployment: null }],
+    }, { id: SCEN, caseId: CASE }, { overrides });
+    return p.years.filter((y) => y.year <= LAST).map((y) => y.assets.find((a) => a.assetId === cashReserveId('p'))?.growth ?? 0);
   },
   // the growth rate of a property with no rate of its own, every year
   property: (overrides) => {

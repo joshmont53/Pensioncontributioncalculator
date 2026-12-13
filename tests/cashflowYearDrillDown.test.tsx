@@ -232,7 +232,7 @@ describe('the drill-down screen', () => {
     await open(2030, '?money=real');
     const y = engine().years.find((x) => x.year === 2030)!;
     expect(screen.getByText(/Today’s money \(inflation-adjusted to 2026\/27 prices\)/)).toBeTruthy();
-    expect(row(surplus(), 'Gross income')).toBe(formatPounds(y.household.externalIncome / y.cpiIndex));
+    expect(row(surplus(), 'Gross income')).toBe(formatPounds(y.people.reduce((t, x) => t + x.grossIncome, 0) / y.cpiIndex)); // the reserves’ interest included (FAT-109)
     fireEvent.click(screen.getByRole('tab', { name: /Income detail/ }));
     const first = within(within(screen.getByRole('table', { name: 'Income sources' })).getAllByRole('row')[1]).getAllByRole('cell')[3].textContent;
     expect(first).toBe(formatPounds(y.lines.find((l) => l.incomeId === salary.id)!.amount / y.cpiIndex));
@@ -243,7 +243,7 @@ describe('the drill-down screen', () => {
     const y = engine().years.find((x) => x.year === 2030)!;
     const money = within(screen.getByRole('group', { name: 'Money' }));
     expect(money.getByRole('button', { name: 'Nominal' }).getAttribute('aria-pressed')).toBe('true');
-    expect(row(surplus(), 'Gross income')).toBe(formatPounds(y.household.externalIncome));
+    expect(row(surplus(), 'Gross income')).toBe(formatPounds(y.people.reduce((t, x) => t + x.grossIncome, 0)));
     fireEvent.click(screen.getByRole('tab', { name: /Income detail/ }));
     fireEvent.click(money.getByRole('button', { name: 'Today’s money' }));
     showWorking('Total tax liability');

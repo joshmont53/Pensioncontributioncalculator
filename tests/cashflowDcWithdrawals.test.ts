@@ -3,6 +3,7 @@ import {
   checkInvariants, dcPensionAssetId, dcStepsForYear, formatViolations, project, scheduleDcPlan, withdrawFromPot,
   type AssetYear, type CaseFacts, type DcPensionFacts, type DcPlanFacts, type ProjectPerson, type Projection, type ScenarioChoice,
 } from '@calc/core/cashflow';
+import { NO_RESERVE_INTEREST } from './cashflow/noReserveInterest';
 
 // FAT-68: drawdown, UFPLS and tax-free cash withdrawals from DC pensions.
 
@@ -32,7 +33,7 @@ const ufpls = (age: number, p: Record<string, unknown>) => event('dc_ufpls', age
 const tfcOnly = (age: number, p: Record<string, unknown> = {}) => event('dc_tfc_only', age, { crystallise: 'all', crystalliseAmount: null, ...p });
 
 const run = (f: CaseFacts, events: ScenarioChoice[]): Projection => {
-  const p = project(f, { ...BASE, events }, { overrides: [] });
+  const p = project(f, { ...BASE, events }, { overrides: [NO_RESERVE_INTEREST] });
   const v = checkInvariants(p);
   if (v.length) throw new Error(formatViolations(v));
   return p;

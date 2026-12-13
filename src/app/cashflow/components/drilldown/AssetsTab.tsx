@@ -192,7 +192,8 @@ function ReserveCard({ asset: a, name, money }: { asset: AssetYear; name: (id: s
   return (
     <Card title={assetName(a, name)}>
       <Row label="Start of year" value={money(a.opening)} />
-      {a.growth !== 0 && <Row label="Interest" value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />}
+      {/* FAT-109: the cash interest setting on the balance at 6 April, kept in the reserve */}
+      {a.growth !== 0 && <Row label="Interest" note="the cash interest setting, on the start of year" value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />}
       {a.contributions > 0 && <Row label="Saved" note="surplus, sale proceeds and payouts" value={`+${money(a.contributions)}`} valueColor={GOOD} />}
       {a.transfersIn > 0 && <Row label="Moved in" value={`+${money(a.transfersIn)}`} valueColor={GOOD} />}
       {a.withdrawals > 0 && <Row label="Drawn" note="to cover a shortfall" value={`-${money(a.withdrawals)}`} valueColor={BAD} />}

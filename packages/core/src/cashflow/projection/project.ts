@@ -2188,6 +2188,26 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       });
     }
 
+    // the cash reserves (FAT-109): a year's interest on the balance at 6 April at the cash interest setting, taxed as the
+    // client's savings income and added to the reserve, as a cash account's is
+    const reserveInterest = new Map<string, number>();
+    for (const p of clients) {
+      if (!isAlive(p, year)) continue;
+      const opening = reserves.get(cashReserveId(p.person.id)) ?? 0;
+      const rate = rates('economic.cashReturn', year);
+      const interest = opening * rate;
+      if (interest <= 0) continue;
+      reserveInterest.set(p.person.id, interest);
+      const inc = savingsIncome.get(p.person.id) ?? { taxable: 0, taxFree: 0, lines: [] };
+      savingsIncome.set(p.person.id, inc);
+      inc.taxable += interest;
+      inc.lines.push({
+        id: `${year}:income:savings-interest:cash-reserve:${p.person.id}`, category: 'income', personId: p.person.id, assetId: cashReserveId(p.person.id), amount: interest,
+        label: 'Savings interest: cash reserve',
+        explanation: `${percent(rate)} (the cash interest setting) on ${formatMoney(opening)}, the cash reserve on 6 April. It stays in the reserve. Taxed as savings income.`,
+      });
+    }
+
     // mortgages, loans and credit (FAT-101): lump sums at the start of the year (a change, or the property sold), then the
     // monthly payments; paid by the borrowers by their shares, a borrower who has died by the surviving client
     const liabilityYears: LiabilityYear[] = [];
@@ -3317,7 +3337,8 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       householdLeft -= alloc.total;
       // what goes straight into plans and never reaches the bank (FAT-105): net pay pension contributions, taken by the
       // employer, and interest and investment income left in their accounts
-      intoPlans += kept + (contributionsByPerson.get(p.person.id)?.contributions ?? []).filter((x) => x.method === 'net_pay').reduce((t, x) => t + x.clientPays, 0);
+      // the cash reserve's own interest (FAT-109) is cash: it isn't money paid into a plan
+      intoPlans += kept - (reserveInterest.get(p.person.id) ?? 0) + (contributionsByPerson.get(p.person.id)?.contributions ?? []).filter((x) => x.method === 'net_pay').reduce((t, x) => t + x.clientPays, 0);
       if (alloc.payments.length > 0) {
         py.accountPayments = alloc.payments;
         if (alloc.isa > 0) py.isaPayments = alloc.isa;
@@ -3338,10 +3359,13 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       const intoAccounts = alloc.total;
       const net = beforePayments - intoAccounts;
       const contributions = Math.max(0, net);
-      const withdrawals = Math.min(opening + proceeds, Math.max(0, -net));
+      // the reserve's interest (FAT-109) is in `kept`, so it's added here, and can pay a shortfall like the rest of it
+      const growth = reserveInterest.get(p.person.id) ?? 0;
+      const withdrawals = Math.min(opening + proceeds + growth, Math.max(0, -net));
       unfundedShortfall += Math.max(0, -net) - withdrawals;
       if (Math.max(0, -net) - withdrawals > PENNY) shortOf.set(p.person.id, Math.max(0, -net) - withdrawals);
-      assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: proceeds, transfersOut: 0, closing: opening + proceeds + contributions - withdrawals });
+      assets.push({ assetId, liquid: true, opening, growth, charges: 0, contributions, withdrawals, transfersIn: proceeds, transfersOut: 0, closing: opening + proceeds + growth + contributions - withdrawals });
+      if (growth > 0) lines.push({ id: `${year}:asset:${assetId}:interest`, category: 'asset', personId: p.person.id, assetId, amount: growth, label: 'Interest: cash reserve', explanation: `${percent(rates('economic.cashReturn', year))} (the cash interest setting) on the reserve of ${formatMoney(opening)} on 6 April. Added to the reserve.` });
       if (proceeds > 0) lines.push({ id: `${year}:asset:${assetId}:sale-proceeds`, category: 'asset', personId: p.person.id, assetId, amount: proceeds, label: 'Sale proceeds', explanation: 'From the sales of investments and property, and bond withdrawals, at the start of the year (see each one).' });
       const keptText = [interestKept > 0 ? `${formatMoney(interestKept)} of interest left in cash accounts` : '', incomeKept > 0 ? `${formatMoney(incomeKept)} of investment income reinvested` : ''].filter(Boolean).join(' and ');
       if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${inflow > 0 ? `, with ${formatMoney(inflow)} of gifts, inheritances and payouts received,` : ''}${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${spent > 0 ? ` and after ${formatMoney(spent)} of spending,` : ''}${debt > 0 ? ` and after ${formatMoney(debt)} of mortgage and loan repayments,` : ''}${giftAidPaid > 0 ? ` and after ${formatMoney(giftAidPaid)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''}${lisaPaid > 0 ? ` and after ${formatMoney(lisaPaid)} paid into Lifetime ISAs,` : ''}${lisaCharge > 0 ? ` and after the ${formatMoney(lisaCharge)} Lifetime ISA withdrawal charge,` : ''}${subscribed > 0 ? ` and after ${formatMoney(subscribed)} of VCT, EIS and SEIS subscriptions,` : ''}${fees > 0 ? ` and after ${formatMoney(fees)} of adviser fees,` : ''}${toppedUp > 0 ? ` and after ${formatMoney(toppedUp)} of bond top-ups,` : ''}${intoAccounts > 0 ? ` and after ${formatMoney(intoAccounts)} paid into accounts,` : ''}${aaCharge > 0 ? ` and after the ${formatMoney(aaCharge)} annual allowance charge,` : ''} saved in the cash reserve.` });

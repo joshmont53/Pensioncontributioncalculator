@@ -3,6 +3,7 @@ import {
   checkInvariants, formatViolations, project, propertyAssetId, propertyBusinessYear, rentalInYear, ratesFromConfig, resolveConfig,
   type CaseFacts, type LiabilityInput, type OverrideRow, type ProjectIncome, type ProjectPerson, type Projection, type PropertyFacts,
 } from '@calc/core/cashflow';
+import { NO_RESERVE_INTEREST } from './cashflow/noReserveInterest';
 
 // FAT-78: properties and rental income in the projection. Figures worked by
 // hand from the 2026/27 settings: allowance £12,570, basic rate band £37,700
@@ -39,7 +40,8 @@ const facts = (people: ProjectPerson[], incomes: ProjectIncome[], properties: Pr
   people, profiles: people.map((p) => ({ personId: p.id, ageAtDeath })), incomes, properties,
 });
 const run = (f: CaseFacts, overrides: OverrideRow[] = []): Projection => {
-  const p = project(f, scenario, { overrides });
+  // the reserves earn nothing here, so the income is what each test sets up; reserve interest is FAT-109's tests
+  const p = project(f, scenario, { overrides: [NO_RESERVE_INTEREST, ...overrides] });
   const v = checkInvariants(p);
   if (v.length) throw new Error(formatViolations(v));
   return p;

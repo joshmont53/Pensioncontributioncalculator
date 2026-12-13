@@ -48,6 +48,8 @@ const BondGainsTaxInput = z.object({
 const ProjectionYearInput = z.object({
   /** First projected tax year; defaults to the fixture's tax year. */
   startTaxYear: z.number().int().optional(),
+  /** Settings changed for every year of the case, by key: e.g. { "economic.cashReturn": 0 } so the cash reserves earn nothing (FAT-109). */
+  settings: z.record(z.string(), z.number()).default({}),
   /** Clients, each with a short key used in the output lines (e.g. "ann"). */
   people: z.array(z.object({
     key: z.string().regex(/^[a-z]+$/),
@@ -505,7 +507,11 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
     },
     // the base has none of the scenario's choices, and none of the plans it creates (theirs is 'scenario')
     asBase ? { id: 'base', caseId: 'case', isBase: true, events: [] } : { id: 'scenario', caseId: 'case', isBase: events.length === 0, events },
-    { overrides: [] },
+    {
+      overrides: Object.entries(v.settings).map(([key, value]) => ({
+        id: `setting-${key}`, scope: 'case' as const, caseId: 'case', scenarioId: null, key, value, fromTaxYear: null, toTaxYear: null, note: null, uprateBy: null,
+      })),
+    },
   );
   const unread = projection.warnings.filter((w) => /couldn’t be read/.test(w));
   if (unread.length) throw new Error(unread.join(' '));
@@ -623,6 +629,7 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
       /** 1 from the tax year the MPAA is triggered (FAT-70). */
       [`${k}.mpaaTriggered`]: p.mpaa ? 1 : 0,
       [`${k}.cashReserve`]: y.assets.find((a) => a.assetId === cashReserveId(k))?.closing ?? 0,
+      [`${k}.cashReserveOpening`]: y.assets.find((a) => a.assetId === cashReserveId(k))?.opening ?? 0,
       /** Capital gains tax (FAT-91): their share of the sales, the gains and losses, and how they were taxed. */
       [`${k}.saleProceeds`]: (p.capitalGains ?? []).reduce((t, g) => t + g.proceeds, 0),
       /** Stocks and shares ISA (FAT-167): sales make no gain, the yield is tax-free income. */

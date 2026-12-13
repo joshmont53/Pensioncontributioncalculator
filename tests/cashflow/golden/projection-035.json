@@ -6,6 +6,9 @@
   "taxYear": 2028,
   "input": {
     "startTaxYear": 2026,
+    "settings": {
+      "economic.cashReturn": 0
+    },
     "people": [
       {
         "key": "ann",
@@ -55,11 +58,9 @@
     "2027/28: £47,250 − £30,000 = £17,250, + 5% = £18,112.50.",
     "2028/29 (this fixture): £30,000 is planned but only £18,112.50 is left. That much is paid, and the pot is empty with no growth (the engine warns that the plan runs short). Later years pay nothing.",
     "Income tax: (£18,112.50 − £12,570) × 20% = £1,108.50. Net £18,112.50 − £1,108.50 = £17,004. No NI on pension income.",
-    "The MPAA, triggered by the first drawdown income in 2026/27, still applies."
+    "The MPAA, triggered by the first drawdown income in 2026/27, still applies.",
+    "The cash interest setting is 0% here (economic.cashReturn), so the cash reserve earns nothing and the figures are this case’s own (the reserve’s interest, FAT-109, has its own cases)."
   ],
   "source": "Pension fund return 5% a year (economic.pensionReturn, FCA intermediate projection rate); withdrawals come off on 6 April, before growth; charges are taken from the year-end value (FAT-67, FAT-68). Drawdown income is capped at what is left in the crystallised fund (FAT-68). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). Pension income is taxed as pension income with no National Insurance (ITEPA 2003 Part 9; SSCBA 1992 s3 earnings exclude pensions).",
-  "signedOff": {
-    "by": "adviser",
-    "date": "2026-12-07"
-  }
+  "signedOff": null
 }
