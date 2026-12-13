@@ -5,6 +5,7 @@ import { taxYearLabel } from '@calc/core/cashflow';
 import { chartRows, scenarioProjection } from '../src/app/cashflow/projection';
 import { debtAndCommitments, madeByModel, outflowByCategory, outflowRows, outflowTotals, yearLeft } from '../src/app/cashflow/outflow';
 import { formatPounds } from '../src/app/format';
+import { barRow } from '../src/app/cashflow/components/CashFlowChart';
 import { makeBond, makeCase, makeClient, makeContribution, makeIncome, makeLiability, makeOutgoing, makePerson, makePolicy, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
 
@@ -174,16 +175,26 @@ describe('the main chart’s figures', () => {
     await screen.findByRole('list', { name: 'Key' });
     expect(within(screen.getByRole('group', { name: 'Detail' })).getByRole('button', { name: 'Detailed' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(within(screen.getByRole('group', { name: 'Detail' })).getByRole('button', { name: 'Simple' }));
-    expect(key().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Money in', 'Shortfall, from savings or not funded', 'Spending and tax']);
+    expect(key().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Money in', 'Shortfall, drawn from savings or not funded', 'Spending and tax']);
     fireEvent.click(within(screen.getByRole('group', { name: 'Detail' })).getByRole('button', { name: 'Detailed' }));
     expect(key().getByText('Net income')).toBeTruthy();
-    expect(key().getByText('Drawn from savings')).toBeTruthy();
+    expect(key().getByText('Shortfall, drawn from savings or not funded')).toBeTruthy();
+  });
+
+  it('both views draw the same bars: money in is the Detailed parts added up, the shortfall on top', () => {
+    for (const basis of ['nominal', 'real'] as const) for (const r of chartRows(projection, people, basis)) {
+      const b = barRow(r);
+      expect(b.moneyIn).toBeCloseTo(r.netBar + r.salesAfterCgt + r.inflows + r.taxWithCgt, 6);
+      // money in is income before tax plus every inflow, CGT counted once (it is paid from the sales)
+      if (r.net >= 0) expect(b.moneyIn).toBeCloseTo(r.gross + Math.max(0, r.sales) + r.inflows, 4);
+      expect(b.shortfall).toBeCloseTo(r.drawn + r.unfunded, 6);
+    }
   });
 
   it('the key and the table show them', async () => {
     renderCashFlow(`/cash-flow/cases/${model.id}/scenarios/${base.id}`, data());
     const key = within(await screen.findByRole('list', { name: 'Key' }));
-    for (const k of ['Drawn from savings', 'Shortfall, not funded', 'Spending and tax']) expect(key.getByText(k)).toBeTruthy();
+    for (const k of ['Shortfall, drawn from savings or not funded', 'Spending and tax']) expect(key.getByText(k)).toBeTruthy();
     expect(screen.queryByText(/arrives with the Outflow tab/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show figures as a table' }));
     const table = within(screen.getByRole('table', { name: 'Cash flow figures' }));
