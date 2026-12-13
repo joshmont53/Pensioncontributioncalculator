@@ -72,6 +72,13 @@ The output contract these rules check is `Projection` in `packages/core/src/cash
 
 `project(caseFacts, scenario, settings)` (`projection/project.ts`, FAT-54) produces it. `tests/cashflowProject.test.ts` runs every projection it builds through `checkInvariants()`, plus 200 random households and a determinism check (`checkDeterministic`). Each year runs in a fixed order: opening → growth → incomes → tax → surplus or shortfall → closing. Each client's surplus goes to their cash reserve (asset id `cash-reserve:<personId>`), which passes to the surviving client in their final year. Anything the engine can't project yet (rent with no property in the case, a non-client's income) is listed in `projection.warnings`.
 
+## Contributions and allowances (FAT-103)
+
+- `cashflowAnnualAllowance`: the annual allowance on its own: the taper, carry forward from the 3 years before (oldest first), the MPAA and its alternative allowance, and the charge as the top slice at the main rates.
+- `cashflowContributionAllowances`: the same in the projection (hand-worked: £70,000 in on £100,000 of pay is £10,000 over, a £4,000 charge), payments into ISAs, general and cash accounts (end of year, the ISA allowance shared in order, surplus only, joint shares, a GIA's base cost) and bond top-ups (6 April, own segments), each run through `checkInvariants`; and the allowance rings built from it.
+- `cashflowAccountPaymentsUi`: the forms, the rows, copies per scenario, the side menu count and the drill-down's ISA panel and rings.
+- `supabase/tests/contribution_allowances.sql`: the checks and rules in the database, and `clone_case`.
+
 ## Data layer against the real API (`pnpm test:live`)
 The screen and repository tests use stand-ins for Supabase, so they can't tell whether the real API accepts the app's requests. `tests/live/cashflowLiveQueries.test.ts` runs every repository method against the Supabase project in `.env` (dev), **signed out**. Every table and function refuses a signed-out caller with "permission denied", and nothing is read or written. PostgREST checks the request before that, so any other answer is a bug in the app: an ambiguous or unknown embed (PGRST200/201), a missing column or table, or a function called with the wrong argument names (PGRST202).
 

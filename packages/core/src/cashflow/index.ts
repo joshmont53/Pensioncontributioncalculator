@@ -49,6 +49,8 @@ export * from './transfers/bondTransfers.js';
 export * from './contributions/pension.js';
 export * from './contributions/giftAid.js';
 export * from './contributions/lisa.js';
+export * from './contributions/annualAllowance.js';
+export * from './contributions/accountPayments.js';
 export * from './studentLoans/repayment.js';
 export * from './studentLoans/balance.js';
 export * from './liabilities/schedule.js';

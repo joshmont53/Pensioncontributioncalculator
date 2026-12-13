@@ -12,6 +12,7 @@ import { bondTransferTargets, investmentTransferTargets, planWrapper, transfersF
 import { BondWithdrawals } from './BondWithdrawals';
 import { InvestmentSales } from './InvestmentSales';
 import { PaidIn } from './PaidIn';
+import { paymentsIntoText } from '../accountPayments';
 import { PlanTransfers } from './PlanTransfers';
 import { PropertySale } from './PropertySale';
 import { SubscriptionLots } from './SubscriptionLots';
@@ -102,14 +103,32 @@ export function AssetPlans(p: AssetPlansProps) {
     );
   };
 
-  if (r.kind === 'cash') return transfers(r.record);
+  const open = p.onOpenContribution;
+  /** Payments into an ISA, general or cash account, or top-ups of a bond (FAT-103), in a scenario. */
+  const payingIn = (planId: string, extra: (scenarioId: string) => { key: string; id: string; text: string }[] = () => []) => (
+    <PaidIn
+      key={`p${planId}`} scenarios={where} scenarioId={openId}
+      itemsIn={(id) => [...extra(id), ...paymentsIntoText(events, id, planId)]}
+      onOpen={open ? (id) => open({ id }) : undefined}
+      onAdd={open ? () => open({ assetId: planId }) : undefined}
+      addNote={open ? undefined : p.paidInNote}
+    />
+  );
+
+  if (r.kind === 'cash') {
+    return (
+      <>
+        {where.length > 0 && payingIn(r.record.id)}
+        {transfers(r.record)}
+      </>
+    );
+  }
 
   if (r.kind === 'inv') {
     const i = r.record;
     const scheme = isVentureWrapper(i.wrapper) ? i.wrapper : null;
     const lisaPayments = p.contributions.filter((c) => c.assetId === i.id)
       .map((c) => ({ key: c.id, id: c.id, text: contributionSummary(c, p.incomes, caseStartTaxYear) }));
-    const open = p.onOpenContribution;
     return (
       <>
         {scheme && (
@@ -124,16 +143,8 @@ export function AssetPlans(p: AssetPlansProps) {
               key={`s${i.id}`} scenarios={where} scenarioId={openId} investment={i} caseStartTaxYear={caseStartTaxYear} people={people} events={events}
               onSave={onSaveEvent} onDelete={onDeleteEvent} lisa={i.wrapper === 'lisa' ? (id) => lisaTerms(caseStartTaxYear, overrides, caseId, id) : undefined}
             />
-            {/* payments into a GIA or ISA arrive with FAT-103: only a Lifetime ISA and a VCT, EIS or SEIS can be paid into today */}
-            {(scheme || i.wrapper === 'lisa') && (
-              <PaidIn
-                key={`p${i.id}`} scenarios={where} scenarioId={openId}
-                itemsIn={(id) => [...lisaPayments, ...subscriptionsFor(events, id, i.id).map((e) => ({ key: e.id, id: e.id, text: subscriptionSummary(e) }))]}
-                onOpen={open ? (id) => open({ id }) : undefined}
-                onAdd={open ? () => open({ assetId: i.id }) : undefined}
-                addNote={open ? undefined : p.paidInNote}
-              />
-            )}
+            {/* everything paid in: Lifetime ISA payments, VCT, EIS and SEIS subscriptions, and payments into an ISA or GIA (FAT-103) */}
+            {payingIn(i.id, (id) => [...lisaPayments, ...subscriptionsFor(events, id, i.id).map((e) => ({ key: e.id, id: e.id, text: subscriptionSummary(e) }))])}
           </>
         )}
         {transfers(i)}
@@ -151,6 +162,7 @@ export function AssetPlans(p: AssetPlansProps) {
             onSave={onSaveEvent} onDelete={onDeleteEvent}
           />
         )}
+        {where.length > 0 && payingIn(b.id)}
         {transfers(b)}
       </>
     );

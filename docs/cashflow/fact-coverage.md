@@ -26,7 +26,7 @@ the board itself marks the row for a later phase.
 | 17 | Assets | Investment account | Assets › Investment account (`InvestmentForm`) | Same; risk level is *later* | `cashflowInvestmentsUi` |
 | 18 | Assets | Subscription lots | Add asset › Details (VCT, EIS, SEIS) and the record (`SubscriptionLots`) | Same | `cashflowVentureCapitalUi`, `cashflowAddAssetUi` |
 | 19 | Assets | Sales (scenario) | Record › Sales in each scenario (`InvestmentSales`): an amount or all of it, years, increases, LISA reason | Same | `cashflowInvestmentsUi`, `cashflowLisaUi` |
-| 20 | Assets | New subscriptions (scenario) | Contributions › ISA or general account; VCT, EIS or SEIS; bond top-up; still listed on the account | Moved | `cashflowContributionsUi`, `cashflowVentureCapitalUi` |
+| 20 | Assets | New subscriptions (scenario) | Contributions › ISA or general account; VCT, EIS or SEIS; bond top-up; still listed on the account | Moved | `cashflowContributionsUi`, `cashflowVentureCapitalUi`, `cashflowAccountPaymentsUi` |
 | 21 | Assets | Investment bond | Assets › Investment bond (`BondForm`) | Same | `cashflowBondsUi` |
 | 22 | Assets | Bond withdrawals (scenario) | Bond › Withdrawals in each scenario (`BondWithdrawals`) | Same | `cashflowBondsUi` |
 | 23 | Assets | Property | Assets › Property (`PropertyForm`) | Same | `cashflowPropertyUi` |
@@ -38,7 +38,7 @@ the board itself marks the row for a later phase.
 | 29 | Protection | Policies | The Protection page names Phase 4 | New, *later* | `cashflowWorkspace` |
 | 30 | Settings | Case, client and scenario forms | Case and scenario settings (`CaseFormDialog`, `ClientFormDialog`, `ScenarioFormDialog`) | Same | `cashflowCases`, `cashflowClients`, `cashflowScenarios` |
 | 31 | Settings | Assumption overrides | Settings (`SettingsPanel`, `OverrideDialog`, `YearGrid`) | Same | `cashflowSettings`, `cashflowYearGrid` |
-| 32 | Contributions | — | New contribution types (ISAs, general accounts, cash, bonds, VCT, EIS, SEIS; from cash or from surplus) | New, *later* (Phase 4) | — |
+| 32 | Contributions | — | New contribution types: Contributions › ISA or general account (`AccountPaymentForm`: ISAs, general and cash accounts, from cash or only from surplus) and Bond top-up (`BondTopUpForm`); VCT, EIS and SEIS from FAT-98 | New, built in FAT-103 | `cashflowAccountPaymentsUi`, `cashflowContributionAllowances` |
 | 33 | Spending | — | Spending varied by scenario: Spending › Different in a scenario (`SpendingChanges`) | New, built in FAT-100 | `cashflowSpendingUi` |
 | 34 | Transfers | — | Plan › Transfers: every transfer in a scenario as a flow or a table, with a guided add that greys out plans it can't go to | New, built in FAT-189 | `cashflowTransfersPageUi` |
 
@@ -47,8 +47,8 @@ the board itself marks the row for a later phase.
 All 28 rows that exist today are in the app with the fields the board lists.
 Of the 6 rows the board marks for later, spending and spending by scenario
 are built (FAT-100), mortgages and loans (FAT-101) and the property finance
-cost replacement (FAT-102); protection and the new contribution types are
-later in Phase 4. Of the extras the board notes, the
+cost replacement (FAT-102) and the new contribution types (FAT-103);
+protection is later in Phase 4. Of the extras the board notes, the
 reserve floor (row 16) and buying a new home (row 25) are later stories, and
 the risk level (rows 7 and 17) comes with the stress tests (Phase 8c). The app
 names when each section arrives.

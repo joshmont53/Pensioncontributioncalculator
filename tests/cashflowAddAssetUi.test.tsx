@@ -91,8 +91,8 @@ describe('the Add asset page', () => {
     await isaDetails();
     button('Continue');
     expect(await screen.findByText('What happens to it in each scenario. You can skip this and add plans later from the record.')).toBeTruthy();
-    // payments into an ISA arrive with FAT-103
-    expect(screen.queryByRole('region', { name: 'Paying in, in each scenario' })).toBeNull();
+    // payments into an ISA are added on Contributions once it's saved (FAT-103)
+    expect(screen.getByRole('region', { name: 'Paying in, in each scenario' }).textContent).toContain('Once it’s saved, add payments on Contributions.');
     pick('Scenario', 'Retire early');
     fireEvent.click(card('Sales in each scenario').getByRole('button', { name: 'Add sale' }));
     set('Amount a year', '3000');

@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { CircleCheck, Maximize2 } from 'lucide-react';
-import { longDate, taxYearLabel, type ProjectionYear } from '@calc/core/cashflow';
+import { taxYearLabel, taxYearOf, type ProjectionYear } from '@calc/core/cashflow';
 import { bondWithdrawalRows, capitalSourceRows, incomeSourceRows, inflowRows, outflowNote, yearCash, type IncomeSourceRow } from '../../drilldown';
 import { allowanceRings } from '../../yearSummary';
 import { useViewPreference } from '../../hooks/useViewPreference';
@@ -9,7 +9,7 @@ import { Button, ViewDialog, ViewSwitch } from '../../../kit';
 import { TaxBandChart } from '../TaxBandChart';
 import { IncomeSourceCards, IncomeSourcesTable, IncomeSourceVisual, notIncomeNote } from './IncomeSources';
 import { AllowanceRing, Avatar, BAD, Card, GOOD, Hint, NEAR, OVER, Row, Tile, Tiles, TX, type DrillContext } from './parts';
-import { GiftAidRows, PensionContributionRows, TaxCards } from './taxWorking';
+import { AnnualAllowanceRows, GiftAidRows, PensionContributionRows, TaxCards } from './taxWorking';
 
 // The Income detail tab (FAT-190, board DrillIncome): the headline figures, the income sources in three views, the tax
 // bands, the tax and relief cards with their working, the year against the spending target, the ISA allowance and net
@@ -179,6 +179,8 @@ function ReliefCard({ ctx }: { ctx: DrillContext }) {
           <div>
             <div className="mb-1 text-[11px] font-semibold uppercase tracking-[.07em]" style={{ color: TX.hint }}>Pension contributions</div>
             <PensionContributionRows year={year} name={name} money={money} />
+            <div className="mt-3 mb-1 text-[11px] font-semibold uppercase tracking-[.07em]" style={{ color: TX.hint }}>Annual allowance test</div>
+            <AnnualAllowanceRows year={year} name={name} money={money} />
           </div>
           <div>
             <div className="mb-1 text-[11px] font-semibold uppercase tracking-[.07em]" style={{ color: TX.hint }}>Gift Aid</div>
@@ -196,7 +198,7 @@ function SpendingTargetCard({ year, money }: { year: ProjectionYear; money: (v: 
   const cash = yearCash(year);
   const net = cash.net;
   const cgtPaid = h.capitalGainsTax;
-  const lisaOut = cash.lisaPaid + cash.lisaCharge + cash.subscribed;
+  const lisaOut = cash.lisaPaid + cash.lisaCharge + cash.subscribed + cash.accountsPaid + cash.topUps;
   const leftWithKept = net + cash.inflows - h.outgoings - cash.paidIn - cgtPaid - lisaOut;
   const ok = leftWithKept >= 0;
   return (
@@ -209,6 +211,8 @@ function SpendingTargetCard({ year, money }: { year: ProjectionYear; money: (v: 
       {cash.inflows > 0 && <Row label="Gifts, inheritances and payouts" note="not income" value={`+${money(cash.inflows)}`} valueColor={GOOD} />}
       <Row label="Total outflows" note={outflowNote(h)} value={`−${money(h.outgoings)}`} />
       {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`−${money(cash.paidIn)}`} />}
+      {cash.accountsPaid > 0 && <Row label="Payments into accounts" note="ISAs, general and cash accounts" value={`−${money(cash.accountsPaid)}`} />}
+      {cash.topUps > 0 && <Row label="Bond top-ups" value={`−${money(cash.topUps)}`} />}
       {cgtPaid > 0 && <Row label="Capital gains tax" note="on asset sales" value={`−${money(cgtPaid)}`} />}
       {cash.lisaPaid > 0 && <Row label="Lifetime ISA payments" note="no tax relief" value={`−${money(cash.lisaPaid)}`} />}
       {cash.lisaCharge > 0 && <Row label="Lifetime ISA withdrawal charge" value={`−${money(cash.lisaCharge)}`} />}
@@ -218,7 +222,7 @@ function SpendingTargetCard({ year, money }: { year: ProjectionYear; money: (v: 
       {leftWithKept > 0 && (
         <div className="mt-3 rounded-lg border border-[rgba(99,153,34,.3)] bg-[#EAF3DE] px-4 py-3.5 text-[12.5px] leading-[1.65] text-[#173404]">
           <strong className="mb-1 flex items-center gap-1.5 text-[13px]"><CircleCheck className="size-3.5" aria-hidden /> Surplus — {money(leftWithKept)}</strong>
-          {cash.inflows > 0 ? 'Net income, with gifts, inheritances and payouts,' : 'Net income'} is {money(leftWithKept)} a year ({money(leftWithKept / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cgtPaid > 0 ? ' and capital gains tax' : ''}{cash.lisaPaid > 0 ? ' and Lifetime ISA payments' : ''}{cash.lisaCharge > 0 ? ' and the Lifetime ISA withdrawal charge' : ''}{cash.subscribed > 0 ? ' and VCT, EIS and SEIS subscriptions' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in the cash accounts; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
+          {cash.inflows > 0 ? 'Net income, with gifts, inheritances and payouts,' : 'Net income'} is {money(leftWithKept)} a year ({money(leftWithKept / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cash.accountsPaid > 0 ? ' and payments into accounts' : ''}{cash.topUps > 0 ? ' and bond top-ups' : ''}{cgtPaid > 0 ? ' and capital gains tax' : ''}{cash.lisaPaid > 0 ? ' and Lifetime ISA payments' : ''}{cash.lisaCharge > 0 ? ' and the Lifetime ISA withdrawal charge' : ''}{cash.subscribed > 0 ? ' and VCT, EIS and SEIS subscriptions' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in the cash accounts; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
         </div>
       )}
       <Hint className="mt-2.5">The full working, with how a shortfall is funded, arrives with shortfall funding in Phase 6.</Hint>
@@ -236,7 +240,7 @@ function AnnualAllowances({ ctx }: { ctx: DrillContext }) {
     <Card title="Annual allowances used this tax year">
       <div className={`grid gap-6 ${people.length > 1 ? 'md:grid-cols-2' : ''}`}>
         {people.map(({ c, p }) => {
-          const isa = allowanceRings(p!, settings, money).find((r) => r.key === 'isa')!;
+          const isa = allowanceRings(p!, settings, money, year.year).find((r) => r.key === 'isa')!;
           const left = Math.max(0, (isa.of ?? 0) - isa.used);
           return (
             <div key={c.id} role="group" aria-label={`${c.firstName}’s annual allowances`}>
@@ -254,13 +258,7 @@ function AnnualAllowances({ ctx }: { ctx: DrillContext }) {
                   </div>
                   <Hint className="mt-2">Unused allowance is lost at 5 April.</Hint>
                 </div>
-                <div className="rounded-[10px] border border-line p-3.5">
-                  <p className="text-[13px] font-medium">Pension annual allowance</p>
-                  <p className="mt-1.5 text-[13px]" style={{ color: TX.sec }}>
-                    {p!.mpaa ? `The money purchase annual allowance applies from ${longDate(p!.mpaa.triggeredOn)} (${p!.mpaa.how}).` : 'The standard annual allowance applies: no flexible access yet.'}
-                  </p>
-                  <Hint className="mt-2">The annual allowance test, with carry forward, arrives with the contribution checks in Phase 4.</Hint>
-                </div>
+                <PensionAllowanceCard p={p!} ctx={ctx} />
               </div>
             </div>
           );
@@ -269,10 +267,39 @@ function AnnualAllowances({ ctx }: { ctx: DrillContext }) {
       <div className="mt-4 flex flex-wrap gap-4 text-xs" style={{ color: TX.sec }}>
         <span>Ring colours:</span>
         <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#00B894]" />ISA</span>
+        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#257DE0]" />Pension</span>
         <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full" style={{ background: NEAR }} />80% or more used, with a “Near the limit” label</span>
         <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full" style={{ background: OVER }} />Over the limit, with an “Over the limit” label</span>
       </div>
     </Card>
+  );
+}
+
+/** The pension annual allowance card: the ring, the allowance, what was paid in and carry forward (FAT-103). */
+function PensionAllowanceCard({ p, ctx }: { p: ProjectionYear['people'][number]; ctx: DrillContext }) {
+  const { money, settings, year } = ctx;
+  const ring = allowanceRings(p, settings, money, year.year).find((r) => r.key === 'pension')!;
+  const aa = p.annualAllowance;
+  const mpaa = aa?.limitedBy === 'mpaa';
+  const of = ring.of ?? 0;
+  const note = mpaa && p.mpaa
+    ? `Money purchase annual allowance since ${p.mpaa.how === 'before the projection' ? 'before the projection' : `${p.mpaa.how.replace(/^the first /, '')} in ${taxYearLabel(taxYearOf(p.mpaa.triggeredOn))}`}. The ${money(aa!.allowance)} standard allowance no longer applies.`
+    : aa && aa.excess > 0 ? `${money(aa.excess)} over the allowance: the annual allowance charge of ${money(aa.charge)} is in the tax.`
+      : aa && aa.taperReduction > 0 ? `Tapered by ${money(aa.taperReduction)}: adjusted income is ${money(aa.adjustedIncome)}.`
+        : 'Unused allowance carries forward 3 years, while a member of a pension scheme.';
+  return (
+    <div className="rounded-[10px] border border-line p-3.5">
+      <div className="flex items-start gap-3">
+        <AllowanceRing ring={{ ...ring, label: mpaa ? 'Pension: MPAA' : 'Pension annual allowance' }} money={money} size={64} />
+      </div>
+      <div className="mt-2">
+        <Row label="Allowance" value={mpaa ? `${money(of)} (MPAA)` : money(aa ? aa.allowance : of)} />
+        <Row label="Contributions this year" value={money(aa?.input ?? 0)} />
+        <Row label="Remaining" value={money(Math.max(0, of - (aa?.input ?? 0)))} />
+        <Row label="Carry forward" value={mpaa ? 'Not available' : aa && aa.carryForwardAvailable > 0 ? `${money(aa.carryForwardAvailable)}${aa.carryForwardUsed > 0 ? `, ${money(aa.carryForwardUsed)} used` : ''}` : 'None'} />
+      </div>
+      <Hint className="mt-2">{note}</Hint>
+    </div>
   );
 }
 

@@ -138,12 +138,12 @@ function ShortfallOrSurplus({ ctx }: { ctx: DrillContext }) {
   const cgtPaid = h.capitalGainsTax;
   // Lifetime ISA payments come out of take-home pay and the withdrawal charge out of the reserve, as CGT does (FAT-97)
   // new VCT, EIS and SEIS subscriptions come out of take-home pay too (FAT-98)
-  const lisaOut = cash.lisaPaid + cash.lisaCharge + cash.subscribed;
+  const lisaOut = cash.lisaPaid + cash.lisaCharge + cash.subscribed + cash.accountsPaid + cash.topUps;
   // gifts, inheritances and protection payouts aren't income, but are paid into the reserves (FAT-99)
   const left = net + cash.inflows - cash.kept - cash.paidIn - h.outgoings - cgtPaid - lisaOut;
   const ok = left >= 0;
   const reserves = year.assets.filter(isCashReserve);
-  const explain = `Net income${cash.inflows > 0 ? ', plus gifts, inheritances and payouts' : ''}${cash.kept > 0 ? ', less interest kept in cash accounts' : ''}${cash.paidIn > 0 ? ', less pension contributions paid' : ''}${cgtPaid > 0 ? ', less capital gains tax' : ''}${cash.lisaPaid > 0 ? ', less Lifetime ISA payments' : ''}${cash.lisaCharge > 0 ? ', less the Lifetime ISA withdrawal charge' : ''}${cash.subscribed > 0 ? ', less VCT, EIS and SEIS subscriptions' : ''}, vs total outflows`;
+  const explain = `Net income${cash.inflows > 0 ? ', plus gifts, inheritances and payouts' : ''}${cash.kept > 0 ? ', less interest kept in cash accounts' : ''}${cash.paidIn > 0 ? ', less pension contributions paid' : ''}${cash.accountsPaid > 0 ? ', less payments into accounts' : ''}${cash.topUps > 0 ? ', less bond top-ups' : ''}${cgtPaid > 0 ? ', less capital gains tax' : ''}${cash.lisaPaid > 0 ? ', less Lifetime ISA payments' : ''}${cash.lisaCharge > 0 ? ', less the Lifetime ISA withdrawal charge' : ''}${cash.subscribed > 0 ? ', less VCT, EIS and SEIS subscriptions' : ''}, vs total outflows`;
   return (
     <>
       <p className="text-[22px] font-semibold tabular-nums" style={{ color: ok ? GOOD : BAD }}>{ok ? '+' : '-'}{money(Math.abs(left))}</p>
@@ -158,6 +158,8 @@ function ShortfallOrSurplus({ ctx }: { ctx: DrillContext }) {
       <Row label="Total outflows" note={outflowNote(h)} value={`-${money(h.outgoings)}`} />
       {cash.kept > 0 && <Row label="Interest kept in cash accounts" value={`-${money(cash.kept)}`} />}
       {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`-${money(cash.paidIn)}`} />}
+      {cash.accountsPaid > 0 && <Row label="Payments into accounts" note="ISAs, general and cash accounts" value={`-${money(cash.accountsPaid)}`} />}
+      {cash.topUps > 0 && <Row label="Bond top-ups" value={`-${money(cash.topUps)}`} />}
       {cgtPaid > 0 && <Row label="Capital gains tax" note="on asset sales" value={`-${money(cgtPaid)}`} />}
       {cash.lisaPaid > 0 && <Row label="Lifetime ISA payments" note="no tax relief" value={`-${money(cash.lisaPaid)}`} />}
       {cash.lisaCharge > 0 && <Row label="Lifetime ISA withdrawal charge" value={`-${money(cash.lisaCharge)}`} />}
@@ -225,9 +227,14 @@ function Allowances({ ctx }: { ctx: DrillContext }) {
   const people = clients
     .map((c) => ({ c, p: year.people.find((x) => x.personId === c.id) }))
     .filter((x) => x.p?.alive)
-    .map(({ c, p }) => ({ c, rings: allowanceRings(p!, settings, money) }));
+    .map(({ c, p }) => ({ c, rings: allowanceRings(p!, settings, money, year.year) }));
   if (people.length === 0) return null;
-  const rows = people[0].rings.map((r, i) => ({ label: r.label, cells: people.map((x) => x.rings[i]) }));
+  const rowLabel = (labels: string[]) => {
+    const unique = [...new Set(labels)];
+    if (unique.length === 1) return unique[0].replace(/^Pension \(MPAA\)$/, 'Pension: MPAA');
+    return unique.join(' / ');
+  };
+  const rows = people[0].rings.map((r, i) => ({ key: r.key, label: rowLabel(people.map((x) => x.rings[i].label)), cells: people.map((x) => x.rings[i]) }));
   return (
     <Card
       title="Allowances used this year" className="md:col-span-3"
@@ -237,12 +244,12 @@ function Allowances({ ctx }: { ctx: DrillContext }) {
         ? (
           <>
             {people.map(({ c, rings }) => (
-              <div key={c.id} role="group" aria-label={`${c.firstName}’s allowances`} className="grid grid-cols-[80px_repeat(5,minmax(0,1fr))] items-start gap-2.5 border-b border-[#F3F4F6] py-3">
+              <div key={c.id} role="group" aria-label={`${c.firstName}’s allowances`} className="grid grid-cols-[80px_repeat(7,minmax(0,1fr))] items-start gap-2.5 border-b border-[#F3F4F6] py-3">
                 <span className="flex items-center gap-2 pt-[30px] text-sm font-medium"><Avatar name={c.firstName} index={ctx.avatarIndex(c.id)} size="md" />{c.firstName}</span>
                 {rings.map((r) => <AllowanceRing key={r.key} ring={r} money={money} />)}
               </div>
             ))}
-            <Hint className="mt-3">The ISA ring turns amber from 80% used and red when over, with a label. Tax-band rings stay one colour: filling them is normal. The pension annual allowance and the lump sum allowance arrive with the contribution checks in Phase 4.</Hint>
+            <Hint className="mt-3">ISA, pension and lump sum rings turn amber from 80% used and red when over, with a label. Tax-band rings stay one colour: filling them is normal. The ISA and pension cards with carry-forward are on the Income detail tab.</Hint>
           </>
         )
         : (
@@ -259,7 +266,7 @@ function Allowances({ ctx }: { ctx: DrillContext }) {
                 {rows.map((r) => {
                   const notes = [...new Set(r.cells.map((x) => x.note))];
                   return (
-                    <tr key={r.label}>
+                    <tr key={r.key}>
                       <td className="border-t border-line-soft p-2">{r.label}</td>
                       {r.cells.map((x, i) => (
                         <td key={people[i].c.id} className="border-t border-line-soft p-2">

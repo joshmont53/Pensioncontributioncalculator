@@ -24,7 +24,7 @@ import { scenarioPath, yearPath } from '../scenarios';
 import { assumptionsPath, firstSettingsYear } from '../settings';
 import { IncomePanel } from './IncomePanel';
 import { PensionsPanel } from './PensionsPanel';
-import { ContributionsPanel } from './ContributionsPanel';
+import { ContributionsPanel, contributionRowCount } from './ContributionsPanel';
 import { AddAssetPage } from './AddAssetPage';
 import { AssetsPanel } from './AssetsPanel';
 import { LiabilitiesPanel } from './LiabilitiesPanel';
@@ -239,7 +239,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       incomeCount={data.incomes.length}
       pensionCount={data.statePensions.length + data.dbPensions.length + data.annuities.length + data.dcPensions.length}
       assetCount={data.cashAccounts.length + data.properties.length + data.investments.length + data.bonds.length}
-      contributionCount={data.contributions.length}
+      contributionCount={contributionRowCount(data.contributions, data.events, data.scenarios, data.investments)}
       liabilityCount={data.studentLoans.length + data.liabilities.length}
       spendingCount={data.outgoings.length}
       transferCount={scenario ? scenarioTransfers(data.events, scenario.id).length : 0}
@@ -279,6 +279,8 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const backToTransfers = (to: string) => {
     if (c && scenario && transferFrom) navigate(withChartState(sectionPath(c.id, scenario.id, 'transfers'), { from: transferFrom, to }));
   };
+  // FAT-103: "A new account (or bond) in this scenario…" on Contributions adds one (?for=contribution) and comes back
+  const forContribution = search.get('for') === 'contribution';
   const openIncome = () => {
     if (c && scenario) navigate(withChartState(sectionPath(c.id, scenario.id, 'income')));
   };
@@ -305,6 +307,9 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     <ContributionsPanel
       caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} people={data.people} contributions={data.contributions} dcPensions={data.dcPensions} incomes={data.incomes}
       investments={data.investments} overrides={data.overrides} scenario={scenario} scenarios={data.scenarios} events={data.events}
+      cashAccounts={data.cashAccounts} bonds={data.bonds} everyPlan={[...loaded.investments, ...loaded.cashAccounts, ...loaded.bonds].map((x) => ({ id: x.id, name: x.name }))}
+      newPlanHref={() => (scenario ? withChartState(`${sectionPath(c.id, scenario.id, 'assets')}/new`, { for: 'contribution' }) : '')}
+      addPlanHref={scenario ? `${sectionPath(c.id, scenario.id, 'assets')}/new` : ''}
       initial={{ contribution: search.get('contribution'), pot: search.get('pot'), asset: search.get('asset') }} key={`${search.get('contribution') ?? ''}:${search.get('pot') ?? ''}:${search.get('asset') ?? ''}`} reload={state.reload}
     />
   );
@@ -342,9 +347,9 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
           everyInvestment={loaded.investments} everyCashAccount={loaded.cashAccounts} everyBond={loaded.bonds} everyDcPension={loaded.dcPensions} incomes={data.incomes}
           current={{ count: rows.length, total: rows.reduce((t, v) => t + v, 0) }}
           assetsPath={assetsHref} sectionPath={(key) => withChartState(sectionPath(c.id, scenario.id, key))}
-          onSaved={(id, notice) => (transferFrom && !notice ? backToTransfers(id)
+          onSaved={(id, notice) => (transferFrom && !notice ? backToTransfers(id) : forContribution && !notice ? openContribution({ assetId: id })
             : navigate(withChartState(sectionPath(c.id, scenario.id, 'assets'), { asset: id }), { state: notice ? { notice } : null }))}
-          forTransfer={transferFrom != null}
+          forTransfer={transferFrom != null || forContribution}
           reload={state.reload}
         />
       );

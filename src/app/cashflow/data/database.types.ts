@@ -479,6 +479,9 @@ export type Database = {
           protected_lsdba: number | null
           section24_finance_costs_bf: number
           small_pots_taken: number
+          unused_aa1: number | null
+          unused_aa2: number | null
+          unused_aa3: number | null
           updated_at: string
         }
         ComputedFields: never
@@ -500,6 +503,9 @@ export type Database = {
           protected_lsdba?: number | null
           section24_finance_costs_bf?: number
           small_pots_taken?: number
+          unused_aa1?: number | null
+          unused_aa2?: number | null
+          unused_aa3?: number | null
           updated_at?: string
         }
         Update: {
@@ -520,6 +526,9 @@ export type Database = {
           protected_lsdba?: number | null
           section24_finance_costs_bf?: number
           small_pots_taken?: number
+          unused_aa1?: number | null
+          unused_aa2?: number | null
+          unused_aa3?: number | null
           updated_at?: string
         }
         Relationships: [

@@ -1,4 +1,4 @@
-import { isTaxFreeWrapper, type AssetYear, type PersonYear, type ProjectionYear, type StudentLoanBalanceYear } from '@calc/core/cashflow';
+import { isTaxFreeWrapper, taxYearLabel, taxYearOf, type AssetYear, type PersonYear, type ProjectionYear, type StudentLoanBalanceYear } from '@calc/core/cashflow';
 import { assetActiveInYear, yearCash } from './drilldown';
 
 // The year drill-down's figures as the FAT-190 boards lay them out (DrillSummary, DrillIncome, DrillAssets). All come
@@ -40,7 +40,7 @@ export function moneyFlows(year: ProjectionYear): { in: FlowPart[]; out: FlowPar
   const moneyOut = parts([
     { key: 'spending', label: 'Spending', amount: h.outgoings },
     { key: 'tax', label: 'Tax', amount: h.tax + h.capitalGainsTax + cash.lisaCharge },
-    { key: 'saved', label: 'Into savings', amount: cash.paidIn + cash.lisaPaid + cash.subscribed + cash.kept + cash.saved },
+    { key: 'saved', label: 'Into savings', amount: cash.paidIn + cash.accountsPaid + cash.topUps + cash.lisaPaid + cash.subscribed + cash.kept + cash.saved },
   ]);
   const sum = (xs: FlowPart[]) => xs.reduce((t, x) => t + x.amount, 0);
   return { in: moneyIn, out: moneyOut, inTotal: sum(moneyIn), outTotal: sum(moneyOut) };
@@ -171,7 +171,7 @@ export function liquidAssets(year: ProjectionYear): number {
 // ------------------------------------------------------------------ allowances
 
 export interface Ring {
-  key: 'personal' | 'basic' | 'savings' | 'cgt' | 'isa';
+  key: 'personal' | 'basic' | 'savings' | 'cgt' | 'isa' | 'pension' | 'lsa';
   label: string;
   used: number;
   /** The allowance; null when the year doesn't say (no savings income, so the tier isn't known). */
@@ -193,9 +193,9 @@ export function ringState(r: Pick<Ring, 'used' | 'of' | 'limit'>): 'over' | 'nea
 type Settings = Record<string, unknown>;
 const setting = (s: Settings, key: string) => Number(s[key] ?? 0);
 
-/** What they put into ISAs this year: Bed and ISA subscriptions and Lifetime ISA payments, as the engine counts them (FAT-174). */
+/** What they put into ISAs this year: Bed and ISA, Lifetime ISA payments and payments in (FAT-103), as the engine counts them (FAT-174). */
 export function isaUsed(p: PersonYear): number {
-  return (p.isaSubscriptions ?? 0) + (p.lisaPayments ?? []).reduce((t, x) => t + x.paid, 0);
+  return (p.isaSubscriptions ?? 0) + (p.lisaPayments ?? []).reduce((t, x) => t + x.paid, 0) + (p.isaPayments ?? 0);
 }
 
 /** How much of the basic rate band their income fills: taxable income from all sources, up to the (extended) band. */
@@ -211,7 +211,7 @@ function basicBandUsed(p: PersonYear): { used: number; of: number } {
 }
 
 /** Each allowance ring for a person this year, from their tax working where they have one, else the settings. */
-export function allowanceRings(p: PersonYear, settings: Settings, money: (v: number) => string): Ring[] {
+export function allowanceRings(p: PersonYear, settings: Settings, money: (v: number) => string, year?: number): Ring[] {
   const d = p.taxDetail;
   const cgt = d?.capitalGainsTax;
   const st = d?.savingsTax;
@@ -237,12 +237,36 @@ export function allowanceRings(p: PersonYear, settings: Settings, money: (v: num
     : { key: 'savings', label: 'Savings allowance', used: 0, of: null, limit: false, note: 'No savings income' });
   rings.push(cgt
     ? { key: 'cgt', label: 'CGT exempt amount', used: cgt.exemptUsed, of: cgt.annualExemptAmount, limit: false,
-      note: `Gains ${money(cgt.gains)}; ${money(cgt.taxableGains)} taxed` }
+      note: [
+        `Gains ${money(cgt.gains)}`,
+        cgt.losses > 0 ? `${money(cgt.losses)} of losses this year` : '',
+        cgt.broughtForwardUsed > 0 ? `${money(cgt.broughtForwardUsed)} of losses brought forward used` : '',
+        `${money(cgt.taxableGains)} taxed`,
+        cgt.lossesCarriedForward > 0 ? `${money(cgt.lossesCarriedForward)} of losses carried forward` : '',
+      ].filter(Boolean).join('; ') }
     : { key: 'cgt', label: 'CGT exempt amount', used: 0, of: setting(settings, 'cgt.annualExemptAmount'), limit: false, note: 'No gains this year' });
   const isaOf = setting(settings, 'isa.annualLimit');
   const isa = isaUsed(p);
   rings.push({ key: 'isa', label: 'ISA allowance', used: isa, of: isaOf, limit: true,
-    note: isa > 0 ? 'Bed and ISA and Lifetime ISA payments count' : 'Nothing paid in' });
+    note: isa > 0 ? 'Payments in, Bed and ISA and Lifetime ISA payments count' : 'Nothing paid in' });
+  // the pension annual allowance, or the MPAA once it applies (FAT-103)
+  const aa = p.annualAllowance;
+  const mpaa = p.mpaa;
+  if (aa?.limitedBy === 'mpaa' && mpaa) {
+    rings.push({ key: 'pension', label: 'Pension (MPAA)', used: aa.input, of: setting(settings, 'pensions.moneyPurchaseAnnualAllowance'), limit: true,
+      note: `Triggered ${mpaa.how === 'before the projection' ? 'before the projection' : `by ${mpaa.how.replace(/^the first /, '')}`} in ${taxYearLabel(taxYearOf(mpaa.triggeredOn))}${aa.excess > 0 ? `; ${money(aa.excess)} over, charged` : ''}` });
+  } else if (aa) {
+    rings.push({ key: 'pension', label: 'Pension annual allowance', used: aa.input, of: aa.allowance + aa.carryForwardAvailable, limit: true,
+      note: aa.excess > 0 ? `${money(aa.excess)} over, so the annual allowance charge applies`
+        : [aa.taperReduction > 0 ? `Tapered to ${money(aa.allowance)}` : '', aa.carryForwardAvailable > 0 ? `${money(aa.carryForwardAvailable)} carried forward` : ''].filter(Boolean).join('; ') || (aa.input > 0 ? `${money(aa.unused)} unused` : 'Nothing paid in') });
+  } else {
+    rings.push({ key: 'pension', label: 'Pension annual allowance', used: 0, of: setting(settings, 'pensions.annualAllowance'), limit: true, note: 'Nothing paid in' });
+  }
+  const lsa = p.lumpSumAllowance;
+  rings.push(lsa
+    ? { key: 'lsa', label: 'Lump sum allowance', used: lsa.used, of: lsa.of, limit: true,
+      note: lsa.paidThisYear > 0 ? (year == null ? 'Tax-free cash taken this year' : `Tax-free cash taken in ${taxYearLabel(year)}`) : lsa.used > 0 ? `${money(lsa.used)} used to date` : 'None taken yet' }
+    : { key: 'lsa', label: 'Lump sum allowance', used: 0, of: setting(settings, 'pensions.lumpSumAllowance'), limit: true, note: 'None taken yet' });
   return rings;
 }
 

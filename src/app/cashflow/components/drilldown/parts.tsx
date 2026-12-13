@@ -109,7 +109,7 @@ export function Bar({ share, fill = TX.pri, className }: { share: number; fill?:
   );
 }
 
-const RING_COLOURS: Record<Ring['key'], string> = { personal: '#1D4E3A', basic: '#1D4E3A', savings: '#F2A600', cgt: '#EE7FAC', isa: '#00B894' };
+const RING_COLOURS: Record<Ring['key'], string> = { personal: '#1D4E3A', basic: '#1D4E3A', savings: '#F2A600', cgt: '#EE7FAC', isa: '#00B894', pension: '#257DE0', lsa: '#F47230' };
 
 export function ringColour(r: Ring): string {
   const s = ringState(r);

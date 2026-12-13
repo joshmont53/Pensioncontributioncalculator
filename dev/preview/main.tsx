@@ -36,7 +36,7 @@ const data = {
     { clientId: smith.id, ownerId: OWNER, lastOpenedAt: '2026-12-05T17:30:00Z' },
     { clientId: patel.id, ownerId: OWNER, lastOpenedAt: '2026-11-24T15:00:00Z' },
   ],
-  profiles: [makeProfile(model, ann.id, { ageAtDeath: 95, pensionProtection: 'fp2016', lsaUsed: 25_000, lsdbaUsed: 25_000 }), makeProfile(model, bob.id, { ageAtDeath: 92 })],
+  profiles: [makeProfile(model, ann.id, { ageAtDeath: 95, pensionProtection: 'fp2016', lsaUsed: 25_000, lsdbaUsed: 25_000 }), makeProfile(model, bob.id, { ageAtDeath: 92, unusedAa1: 20_000, unusedAa2: 15_000, unusedAa3: null })],
   incomes: [
     makeIncome(model, ann.id, { id: id(20), description: 'Acme Ltd salary', amount: 60_000, endTaxYear: 2045, employment: {} }),
     makeIncome(model, bob.id, {
@@ -108,6 +108,16 @@ const data = {
       params: { sell: 'all', amount: null, endTaxYear: null, increase: 'none', increaseRate: null },
     }),
     // retiring at 60, the buy-to-let flat is sold in 2032/33 at its projected value (FAT-90)
+    // FAT-103: Ann pays £15,000 a year into her ISA from cash, rising with CPI; the household saves £200 a month into
+    // the joint easy saver from surplus income
+    makeScenarioEvent(base, {
+      eventType: 'account_payment', personId: ann.id, targetAssetId: id(24), triggerKind: 'tax_year', triggerValue: 2026,
+      params: { amount: 15_000, frequency: 'annual', endTaxYear: 2040, increase: 'cpi', increaseRate: null, paidFrom: 'cash' },
+    }),
+    makeScenarioEvent(base, {
+      eventType: 'account_payment', personId: null, targetAssetId: id(25), triggerKind: 'tax_year', triggerValue: 2026,
+      params: { amount: 200, frequency: 'monthly', endTaxYear: null, increase: 'none', increaseRate: null, paidFrom: 'surplus' },
+    }),
     makeScenarioEvent(retireEarly, {
       eventType: 'property_sale', propertyId: id(13), triggerKind: 'tax_year', triggerValue: 2032,
       params: { price: null, saleCostsRate: null },
@@ -157,7 +167,7 @@ const data = {
   ],
   // a joint easy access account at 4.5%, Ann's cash ISA on the cash interest setting
   cashAccounts: [
-    makeCashAccount(model, ann.id, { name: 'Nationwide Easy Saver', balance: 60_000, interestRate: 0.045, owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }] }),
+    makeCashAccount(model, ann.id, { id: id(25), name: 'Nationwide Easy Saver', balance: 60_000, interestRate: 0.045, owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }] }),
     makeCashAccount(model, ann.id, { name: 'Marcus Cash ISA', balance: 20_000, isCashIsa: true }),
   ],
   // general investment accounts (FAT-89): a joint portfolio with a 2% yield reinvested and 0.45% charges; Bob's
@@ -167,6 +177,7 @@ const data = {
       id: id(22), name: 'Hargreaves Lansdown share portfolio', value: 180_000, baseCost: 110_000, yieldRate: 0.02, annualCharge: 0.0045,
       owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }],
     }),
+    makeInvestment(model, ann.id, { id: id(24), name: 'Vanguard stocks and shares ISA', wrapper: 'isa', value: 45_000, baseCost: 0 }),
     makeInvestment(model, bob.id, { id: id(23), name: 'Vanguard income fund', value: 40_000, baseCost: 36_000, growthRate: 0.055, yieldRate: 0.04, incomeTreatment: 'distribute' }),
   ],
   // Ravi (born 1963) already has an RPI annuity capped at 5%

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  allocatePayments, annualAllowanceSettings, annualAllowanceYear,
   bondYear, CONFIG_CONSUMERS, CONFIG_KEYS, CONFIG_REGISTRY, CONFIG_USAGE, ECONOMIC_KEYS, TAX_KEYS, TAX_TABLE, UPRATE_METHODS,
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
   incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
@@ -468,6 +469,24 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
         { id: 'i', assetId: 'i', label: 'i', wrapper: 'isa', owners: [{ personId: 'p', share: 1 }], value: 0, cost: 0 },
       ], { allowanceLeft: new Map([['p', settingNumber(y, 'isa.annualLimit')]]), lisaCharge: () => 0, holderName: () => 'P' });
       return r.isaUsed.get('p') ?? 0;
+    }),
+  // payments into ISAs (FAT-103): £50,000 into an ISA, and into a cash ISA under 65 with the allowance no limit
+  isaPayments: (overrides) =>
+    resolve(overrides, LAST).years.flatMap((y) => {
+      const claim = (kind: 'isa' | 'cash_isa') => ({ paymentId: 'p', targetId: 't', targetLabel: 'T', kind, paidFrom: 'cash' as const, requested: 50_000 });
+      return [
+        allocatePayments([claim('isa')], 0, settingNumber(y, 'isa.annualLimit'), null).total,
+        allocatePayments([claim('cash_isa')], 0, 1e9, settingNumber(y, 'isa.cashLimitUnder65')).total,
+      ];
+    }),
+  // the pension annual allowance (FAT-103): £70,000 in on modest income; £15,000 in with the MPAA; and the taper at
+  // threshold income £210,000 and adjusted income £300,000, and at £400,000 and £500,000 (the minimum), every year
+  annualAllowance: (overrides) =>
+    resolve(overrides, LAST).years.flatMap((y) => {
+      const s = annualAllowanceSettings(y);
+      const run = (input: number, threshold: number, adjusted: number, mpaa = false) =>
+        annualAllowanceYear({ year: y.year, input, thresholdIncome: threshold, adjustedIncome: adjusted, mpaaApplies: mpaa, member: true, carriedIn: [] }, s);
+      return [run(70_000, 50_000, 50_000).excess, run(15_000, 50_000, 50_000, true).excess, run(0, 210_000, 300_000).allowance, run(0, 400_000, 500_000).allowance];
     }),
   lisa: (overrides) =>
     resolve(overrides, LAST).years.flatMap((y) => {

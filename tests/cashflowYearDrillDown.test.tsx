@@ -146,6 +146,11 @@ describe('the drill-down screen', () => {
     const wheels = within(screen.getByRole('group', { name: 'Ann’s allowances' }));
     expect(wheels.getByRole('img', { name: 'Basic-rate band: £37,700 of £37,700 used' })).toBeTruthy();
     expect(within(screen.getByRole('group', { name: 'Bob’s allowances' })).getByRole('img', { name: 'Basic-rate band: £6,430 of £37,700 used' })).toBeTruthy();
+    // seven rings, in the board's order, with the pension and lump sum allowances (FAT-103)
+    expect(wheels.getAllByRole('img').map((i) => i.getAttribute('aria-label')!.split(':')[0])).toEqual([
+      'Personal allowance', 'Basic-rate band', 'Savings allowance', 'CGT exempt amount', 'ISA allowance', 'Pension annual allowance', 'Lump sum allowance',
+    ]);
+    expect(card('Allowances used this year').getByText(/ISA, pension and lump sum rings turn amber from 80% used/)).toBeTruthy();
     fireEvent.click(within(card('Allowances used this year').getByRole('group', { name: 'View' })).getByRole('button', { name: 'Table' }));
     expect(within(screen.getByRole('table', { name: 'Allowances used this year' })).getByText('Personal allowance').closest('tr')!.textContent).toContain('£12,570 of £12,570');
     expect(card('At a glance').getAllByRole('listitem').map((l) => l.textContent)).toContain('Bob: Trading allowance £1,000. Taken off self-employment receipts marked “no expenses claimed”, leaving taxable profit of £19,000.00.');
@@ -304,6 +309,10 @@ describe('the restyled tabs (FAT-190)', () => {
     expect(sources.getByText('Not income, so not listed here: £5,000 gift received (Bob). The Table view lists them.')).toBeTruthy();
     fireEvent.click(within(sources.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Visual' }));
     expect(sources.getByRole('img', { name: 'Ann: Employment (PAYE) £60,000; total £60,000' })).toBeTruthy();
+    // the ISA and pension cards (FAT-103): no pension contributions here, so nothing is used
+    const ann = within(screen.getByRole('group', { name: 'Ann’s annual allowances' }));
+    expect(ann.getByRole('img', { name: /^Pension annual allowance: £0 of / })).toBeTruthy();
+    expect(ann.getByText('Contributions this year').parentElement!.textContent).toContain('£0');
   });
 
   it('Assets: tiles and the cash reserves, as cards and in a table that adds up', async () => {

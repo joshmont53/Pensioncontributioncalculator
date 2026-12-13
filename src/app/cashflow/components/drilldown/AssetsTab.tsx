@@ -1,4 +1,4 @@
-import { STUDENT_LOAN_PLAN_LABELS, taxYearLabel, longDate, type AssetYear, type LiabilityYear, type ProjectionYear } from '@calc/core/cashflow';
+import { STUDENT_LOAN_PLAN_LABELS, taxYearLabel, longDate, type AssetYear, type LiabilityYear, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
 import { useViewPreference } from '../../hooks/useViewPreference';
 import {
   assetGroups, assetMovement, balanceSheet, hiddenAssets, isaUsed, isCashReserve, liquidAssets, mainHomeValue, owedCount, studentLoans,
@@ -146,7 +146,7 @@ function VisualView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] }
         <Card title={isas.title}>
           <div className="grid items-start gap-3 md:grid-cols-2">
             {isas.assets.map((a) => (a.cashAccount ? <CashAccountCard key={a.assetId} asset={a} name={name} money={money} /> : <InvestmentCard key={a.assetId} asset={a} name={name} money={money} />))}
-            <IsaAllowance living={living.map(({ c, p }) => ({ who: c.firstName, used: isaUsed(p!) }))} limit={isaLimit} money={money} />
+            <IsaAllowance living={living.map(({ c, p }) => ({ who: c.firstName, used: isaUsed(p!), note: isaParts(p!, money) }))} limit={isaLimit} money={money} />
           </div>
         </Card>
       )}
@@ -223,7 +223,18 @@ function Segments({ asset }: { asset: AssetYear }) {
   );
 }
 
-function IsaAllowance({ living, limit, money }: { living: { who: string; used: number }[]; limit: number; money: (v: number) => string }) {
+/** What made up a person's ISA subscriptions this year: payments in, Bed and ISA and Lifetime ISA payments. */
+function isaParts(p: PersonYear, money: (v: number) => string): string {
+  const lisa = (p.lisaPayments ?? []).reduce((t, x) => t + x.paid, 0);
+  const parts = [
+    (p.isaPayments ?? 0) > 0 ? `${money(p.isaPayments!)} paid in` : '',
+    (p.isaSubscriptions ?? 0) > 0 ? `${money(p.isaSubscriptions!)} by Bed and ISA` : '',
+    lisa > 0 ? `${money(lisa)} into the Lifetime ISA` : '',
+  ].filter(Boolean);
+  return parts.length ? parts.join(', ') : 'Nothing paid in';
+}
+
+function IsaAllowance({ living, limit, money }: { living: { who: string; used: number; note: string }[]; limit: number; money: (v: number) => string }) {
   return (
     <div role="group" aria-label="ISA allowance this year" className="rounded-xl border border-line px-[18px] py-4">
       <p className="mb-3 text-sm font-semibold">ISA allowance this year</p>
@@ -231,9 +242,10 @@ function IsaAllowance({ living, limit, money }: { living: { who: string; used: n
         <div key={x.who} className="mb-3">
           <div className="mb-1 flex justify-between text-[13px] tabular-nums"><span>{x.who}</span><span>{money(x.used)} of {money(limit)}</span></div>
           <Bar share={limit ? x.used / limit : 0} fill={x.used > limit ? '#DC2626' : '#00B894'} />
+          <Hint className="mt-1">{x.note}</Hint>
         </div>
       ))}
-      <Hint>Bed and ISA subscriptions and Lifetime ISA payments count. Unused allowance is lost at 5 April.</Hint>
+      <Hint>Payments in, Bed and ISA and Lifetime ISA payments all count. Unused allowance is lost at 5 April.</Hint>
     </div>
   );
 }

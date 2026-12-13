@@ -107,9 +107,9 @@ describe('the Assets page', () => {
     expect(fake.db.scenarioEvents[0]).toMatchObject({ eventType: 'investment_sale', scenarioId: retire.id, investmentId: shares.id });
   });
 
-  it('a GIA has no "Paying in" card: payments into it arrive with FAT-103', async () => {
+  it('a GIA has a "Paying in" card, with payments added on Contributions (FAT-103)', async () => {
     renderCashFlow(`${at}/assets`, data());
     await openAsset('Open Share portfolio, Ann');
-    expect(screen.queryByRole('region', { name: 'Paying in, in each scenario' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Paying in, in each scenario' })).toBeTruthy();
   });
 });

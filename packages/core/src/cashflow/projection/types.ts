@@ -27,6 +27,8 @@ import type { CgtResult, CgtSettings } from '../tax/cgt.js';
 import type { BondGainsTaxResult } from '../tax/bonds.js';
 import type { GiftAidYear } from '../contributions/giftAid.js';
 import type { LisaPayment } from '../contributions/lisa.js';
+import type { AnnualAllowanceCharge, AnnualAllowanceYear } from '../contributions/annualAllowance.js';
+import type { PaymentPaid } from '../contributions/accountPayments.js';
 import type { LisaWithdrawalReason } from '../schemas/scenarioEvents.js';
 import type { StudentLoanYear } from '../studentLoans/repayment.js';
 import type { CashAccountType, CashOwner } from '../schemas/cashAccounts.js';
@@ -72,6 +74,16 @@ export interface PersonYear {
   adviserFeesFromCash?: number;
   /** Their Bed and ISA subscriptions this year (FAT-174), part of their ISA allowance. */
   isaSubscriptions?: number;
+  /** Their payments into ISAs, general and cash accounts this year (FAT-103), at the end of the year. */
+  accountPayments?: PaymentPaid[];
+  /** What those payments put into ISAs and cash ISAs: part of the ISA allowance. */
+  isaPayments?: number;
+  /** Their share of this year's bond top-ups (FAT-103), paid from cash on 6 April. */
+  bondTopUps?: number;
+  /** Their Lump Sum Allowance used to date, of their allowance, and the tax-free cash paid this year (FAT-103's wheel). */
+  lumpSumAllowance?: { used: number; of: number; paidThisYear: number };
+  /** Their pension annual allowance this year (FAT-103), and the charge on any excess (in `tax`). */
+  annualAllowance?: AnnualAllowanceYear & { charge: number; chargeBands: AnnualAllowanceCharge['bands']; dbNote: boolean };
   /**
    * Gifts, inheritances and protection payouts received this year (FAT-99): capital, not income, so they're kept out of
    * `grossIncome` and tax, and paid into their cash reserve.

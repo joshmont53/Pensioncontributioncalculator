@@ -139,11 +139,11 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `pensions.annualAllowance` | Annual allowance | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
-| `pensions.moneyPurchaseAnnualAllowance` | Money purchase annual allowance | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks (FAT-70 finds when it applies) |
-| `pensions.taperThresholdIncome` | Tapered AA: threshold income | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
-| `pensions.taperAdjustedIncome` | Tapered AA: adjusted income | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
-| `pensions.taperMinimumAllowance` | Tapered AA: minimum | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+| `pensions.annualAllowance` | Annual allowance | £ a year | £0 to £100,000,000 | yes | The pension annual allowance |
+| `pensions.moneyPurchaseAnnualAllowance` | Money purchase annual allowance | £ a year | £0 to £100,000,000 | yes | The pension annual allowance |
+| `pensions.taperThresholdIncome` | Tapered AA: threshold income | £ a year | £0 to £100,000,000 | yes | The pension annual allowance |
+| `pensions.taperAdjustedIncome` | Tapered AA: adjusted income | £ a year | £0 to £100,000,000 | yes | The pension annual allowance |
+| `pensions.taperMinimumAllowance` | Tapered AA: minimum | £ a year | £0 to £100,000,000 | yes | The pension annual allowance |
 | `pensions.lumpSumAllowance` | Lump sum allowance (max tax-free cash) | £ a year | £0 to £100,000,000 | yes | Defined benefit pensions; Defined contribution pensions |
 | `pensions.lumpSumDeathBenefitAllowance` | Lump sum and death benefit allowance | £ a year | £0 to £100,000,000 | yes | Defined benefit pensions; Defined contribution pensions; planned: Phase 8: lump sum death benefits |
 | `pensions.smallPotLimit` | Small pot lump sum: most a pot can be | £ a year | £0 to £100,000,000 | yes | Defined contribution pensions |
@@ -164,10 +164,10 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `isa.annualLimit` | ISA subscription limit | £ a year | £0 to £100,000,000 | yes | The ISA allowance; planned: Phase 4: contribution checks |
-| `isa.cashLimitUnder65` | Cash ISA limit (under 65) | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+| `isa.annualLimit` | ISA subscription limit | £ a year | £0 to £100,000,000 | yes | The ISA allowance; Payments into ISAs and cash ISAs |
+| `isa.cashLimitUnder65` | Cash ISA limit (under 65) | £ a year | £0 to £100,000,000 | yes | Payments into ISAs and cash ISAs |
 | `isa.juniorLimit` | Junior ISA limit | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
-| `isa.lifetimeLimit` | Lifetime ISA limit (part of the ISA limit) | £ a year | £0 to £100,000,000 | yes | Lifetime ISAs; planned: Phase 4: contribution checks |
+| `isa.lifetimeLimit` | Lifetime ISA limit (part of the ISA limit) | £ a year | £0 to £100,000,000 | yes | Lifetime ISAs |
 | `isa.lifetimeBonusRate` | Lifetime ISA government bonus | rate | 0% to 100% |  | Lifetime ISAs |
 | `isa.lifetimeWithdrawalCharge` | Lifetime ISA withdrawal charge (unauthorised) | rate | 0% to 100% |  | Lifetime ISAs |
 | `isa.lifetimeMinContributionAge` | Lifetime ISA: youngest age to pay in | age | 16 to 100, whole |  | Lifetime ISAs |

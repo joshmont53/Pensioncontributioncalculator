@@ -33,6 +33,10 @@ import { id, timestamp } from './common.js';
 // FAT-101 adds changes to a liability: each names a mortgage, loan or credit card (liabilityId) and, from the start of a
 // tax year (triggerKind 'tax_year'), pays it off, overpays it, remortgages it at a new rate, or moves it with the home
 // when its property is sold. The base scenario can have them too.
+//
+// FAT-103 adds payments into an ISA, general investment account or cash account (account_payment) and bond top-ups
+// (bond_top_up): each names the plan it's paid into (targetAssetId), the payer (personId; null for a joint plan, paid
+// by its owners in their shares) and its first tax year (triggerKind 'tax_year'). Saved once for each scenario ticked.
 
 export const PENSION_CHOICE_TYPES = ['defer_state_pension', 'take_db_pension'] as const;
 export const DC_WITHDRAWAL_TYPES = ['dc_drawdown', 'dc_ufpls', 'dc_tfc_only', 'dc_small_pot'] as const;
@@ -50,7 +54,10 @@ export type TransferMethod = (typeof TRANSFER_METHODS)[number];
 export const SPENDING_CHANGE_TYPES = ['spending_change'] as const;
 /** Change a mortgage, loan or credit card in this scenario (FAT-101). */
 export const LIABILITY_CHANGE_TYPES = ['liability_change'] as const;
-export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES, ...TRANSFER_TYPES, ...SPENDING_CHANGE_TYPES, ...LIABILITY_CHANGE_TYPES] as const;
+/** FAT-103: payments into an ISA, general investment account or cash account, and bond top-ups. */
+export const ACCOUNT_PAYMENT_TYPES = ['account_payment'] as const;
+export const BOND_TOP_UP_TYPES = ['bond_top_up'] as const;
+export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES, ...TRANSFER_TYPES, ...SPENDING_CHANGE_TYPES, ...LIABILITY_CHANGE_TYPES, ...ACCOUNT_PAYMENT_TYPES, ...BOND_TOP_UP_TYPES] as const;
 export type PensionChoiceType = (typeof PENSION_CHOICE_TYPES)[number];
 export type DcWithdrawalType = (typeof DC_WITHDRAWAL_TYPES)[number];
 export const EVENT_TRIGGER_KINDS = ['age', 'tax_year'] as const;
@@ -395,6 +402,57 @@ export const LiabilityChangeParamsSchema = z
   });
 export type LiabilityChangeParams = z.infer<typeof LiabilityChangeParamsSchema>;
 
+/** How often a payment into an account is made (FAT-103). */
+export const PAYMENT_FREQUENCIES = ['annual', 'monthly', 'one_off'] as const;
+export type PaymentFrequency = (typeof PAYMENT_FREQUENCIES)[number];
+export const PAYMENT_FREQUENCY_LABELS: Record<PaymentFrequency, string> = { annual: 'Each year', monthly: 'Monthly', one_off: 'One-off' };
+/** Where a payment comes from: cash each year, or only from surplus income, up to the amount (FAT-103 ruling 7). */
+export const PAID_FROM_CHOICES = ['cash', 'surplus'] as const;
+export type PaidFrom = (typeof PAID_FROM_CHOICES)[number];
+/** How a payment rises each year after its first. */
+export const PAYMENT_INCREASE_TYPES = ['none', 'cpi', 'earnings', 'fixed'] as const;
+export type PaymentIncreaseType = (typeof PAYMENT_INCREASE_TYPES)[number];
+
+/**
+ * Pay into an ISA, general investment account or cash account (FAT-103), at the end of each tax year from the first
+ * (triggerValue) to the last (null: no end): an amount at a frequency, rising as chosen, from cash or only from surplus
+ * income. Within the ISA allowance; what's over it stays in cash.
+ */
+export const AccountPaymentParamsSchema = z
+  .strictObject({
+    amount: planMoney('the amount').gt(0, 'Enter the amount'),
+    frequency: z.enum(PAYMENT_FREQUENCIES),
+    endTaxYear: saleYear('last year').nullable(),
+    increase: z.enum(PAYMENT_INCREASE_TYPES),
+    increaseRate: increase.increaseRate,
+    paidFrom: z.enum(PAID_FROM_CHOICES),
+  })
+  .superRefine((v, ctx) => {
+    if (v.increase === 'fixed' && v.increaseRate == null) ctx.addIssue({ code: 'custom', path: ['increaseRate'], message: 'Enter the increase' });
+    if (v.increase !== 'fixed' && v.increaseRate != null) ctx.addIssue({ code: 'custom', path: ['increaseRate'], message: 'A rate is only for a fixed increase' });
+    if (v.frequency === 'one_off' && v.endTaxYear != null) ctx.addIssue({ code: 'custom', path: ['endTaxYear'], message: 'A one-off has no last year' });
+  });
+export type AccountPaymentParams = z.infer<typeof AccountPaymentParamsSchema>;
+
+export const BOND_TOP_UP_FREQUENCIES = ['one_off', 'annual'] as const;
+export type BondTopUpFrequency = (typeof BOND_TOP_UP_FREQUENCIES)[number];
+
+/**
+ * Top up a bond (FAT-103) on 6 April of the first tax year, or each year to the last: a new premium with its own
+ * segments, starting its own 5% allowance from the year it's paid. Paid from cash by the bond's owners in their shares.
+ */
+export const BondTopUpParamsSchema = z
+  .strictObject({
+    premium: planMoney('the premium').gt(0, 'Enter the premium'),
+    segments: z.number({ error: 'Enter the segments' }).int('Segments must be a whole number').min(1, 'There must be at least 1 segment').max(BOND_SEGMENTS_MAX, `There can be at most ${BOND_SEGMENTS_MAX.toLocaleString('en-GB')} segments`),
+    frequency: z.enum(BOND_TOP_UP_FREQUENCIES),
+    endTaxYear: saleYear('last year').nullable(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.frequency === 'one_off' && v.endTaxYear != null) ctx.addIssue({ code: 'custom', path: ['endTaxYear'], message: 'A one-off has no last year' });
+  });
+export type BondTopUpParams = z.infer<typeof BondTopUpParamsSchema>;
+
 export const ScenarioEventSchema = z.object({
   id,
   ownerId: id,
@@ -457,6 +515,8 @@ const yearUnlessLeftOut = (v: { triggerKind: 'tax_year' | null; triggerValue: nu
 
 const liabilityChange = { ...base, liabilityId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('tax year') };
 
+const payment = { ...base, targetAssetId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('first year') };
+
 /** Create or replace a scenario's pension choice, DC withdrawal plan, investment sale, property sale or bond withdrawal (every field is saved). */
 export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...base, eventType: z.literal('defer_state_pension'), statePensionId: id, params: DeferStatePensionParamsSchema }),
@@ -472,6 +532,8 @@ export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...transfer, eventType: z.literal('transfer'), params: TransferParamsSchema }).superRefine(notIntoItself),
   z.object({ ...spendingChange, eventType: z.literal('spending_change'), params: SpendingChangeParamsSchema }).superRefine(yearUnlessLeftOut),
   z.object({ ...liabilityChange, eventType: z.literal('liability_change'), params: LiabilityChangeParamsSchema }),
+  z.object({ ...payment, eventType: z.literal('account_payment'), params: AccountPaymentParamsSchema }).superRefine(lastAfterFirst),
+  z.object({ ...payment, eventType: z.literal('bond_top_up'), params: BondTopUpParamsSchema }).superRefine(lastAfterFirst),
 ]);
 export type ScenarioEventSave = z.input<typeof ScenarioEventSaveSchema>;
 
@@ -489,7 +551,9 @@ export type EventParams =
   | { ok: true; eventType: 'investment_subscription'; params: InvestmentSubscriptionParams }
   | { ok: true; eventType: 'transfer'; params: TransferParams }
   | { ok: true; eventType: 'spending_change'; params: SpendingChangeParams }
-  | { ok: true; eventType: 'liability_change'; params: LiabilityChangeParams };
+  | { ok: true; eventType: 'liability_change'; params: LiabilityChangeParams }
+  | { ok: true; eventType: 'account_payment'; params: AccountPaymentParams }
+  | { ok: true; eventType: 'bond_top_up'; params: BondTopUpParams };
 
 const PARAMS_SCHEMAS = {
   defer_state_pension: DeferStatePensionParamsSchema,
@@ -505,6 +569,8 @@ const PARAMS_SCHEMAS = {
   transfer: TransferParamsSchema,
   spending_change: SpendingChangeParamsSchema,
   liability_change: LiabilityChangeParamsSchema,
+  account_payment: AccountPaymentParamsSchema,
+  bond_top_up: BondTopUpParamsSchema,
 } as const satisfies Record<ScenarioEventType, z.ZodType>;
 
 /** A stored event's params, checked for its type; null (with the reason) if they don't fit. */
@@ -523,3 +589,5 @@ export const isTransfer = (t: ScenarioEventType): t is (typeof TRANSFER_TYPES)[n
 export const isBondWithdrawal = (t: ScenarioEventType): t is (typeof BOND_WITHDRAWAL_TYPES)[number] => (BOND_WITHDRAWAL_TYPES as readonly string[]).includes(t);
 export const isSpendingChange = (t: ScenarioEventType): t is (typeof SPENDING_CHANGE_TYPES)[number] => (SPENDING_CHANGE_TYPES as readonly string[]).includes(t);
 export const isLiabilityChange = (t: ScenarioEventType): t is (typeof LIABILITY_CHANGE_TYPES)[number] => (LIABILITY_CHANGE_TYPES as readonly string[]).includes(t);
+export const isAccountPayment = (t: ScenarioEventType): t is (typeof ACCOUNT_PAYMENT_TYPES)[number] => (ACCOUNT_PAYMENT_TYPES as readonly string[]).includes(t);
+export const isBondTopUp = (t: ScenarioEventType): t is (typeof BOND_TOP_UP_TYPES)[number] => (BOND_TOP_UP_TYPES as readonly string[]).includes(t);
