@@ -35,5 +35,8 @@
     "The savings tax comes out of the year's surplus: saved £25,119.60 − £127.1480736 = £24,992.4519264. Closing £50,992.788 + £1,529.78364 + £24,992.4519264 = £77,515.0235664."
   ],
   "source": "Cash interest setting 3% a year (economic.cashReturn, adviser assumption), on the reserve's balance on 6 April, kept in the reserve (FAT-109, ruled 13 December 2026). Savings income is taxed after non-savings income (ITA 2007 s16): starting rate band £5,000 reduced by non-savings taxable income (ss7, 12), personal savings allowance £1,000 for a basic rate taxpayer (ss12A, 12B), then the savings rates (2027/28 onwards: 24%, 44%, 49%, Budget 2026; docs/cashflow/tax-tables.md). Income tax: personal allowance £12,570, basic rate band £37,700 (ITA 2007 ss10, 35). Class 1: primary threshold £12,570, 8% to £50,270 (SSCBA 1992 s8).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-13"
+  }
 }

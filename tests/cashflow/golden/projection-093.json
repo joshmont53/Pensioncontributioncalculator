@@ -37,5 +37,8 @@
     "Saved to the reserve: net £40,403.52928 less the £1,185.588 of interest already in it = £39,217.94128. Closing £39,519.60 + £1,185.588 + £39,217.94128 = £79,923.12928."
   ],
   "source": "Cash interest setting 3% a year (economic.cashReturn, adviser assumption), on the reserve's balance on 6 April, kept in the reserve (FAT-109, ruled 13 December 2026). Savings income is taxed after non-savings income (ITA 2007 s16): starting rate band £5,000 reduced by non-savings taxable income (ss7, 12), personal savings allowance £1,000 / £500 / £0 by the highest band reached (ss12A, 12B), then the savings rates (2027/28: 24%, 44%, 49%, Budget 2026; docs/cashflow/tax-tables.md). Income tax: personal allowance £12,570, basic rate band £37,700 (ITA 2007 ss10, 35). Class 1: primary threshold £12,570, 8% to £50,270 (SSCBA 1992 s8).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-13"
+  }
 }
