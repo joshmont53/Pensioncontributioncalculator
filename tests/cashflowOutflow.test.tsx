@@ -174,7 +174,7 @@ describe('the main chart’s figures', () => {
     await screen.findByRole('list', { name: 'Key' });
     expect(within(screen.getByRole('group', { name: 'Detail' })).getByRole('button', { name: 'Detailed' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(within(screen.getByRole('group', { name: 'Detail' })).getByRole('button', { name: 'Simple' }));
-    expect(key().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Money in', 'Shortfall, not funded', 'Spending and tax']);
+    expect(key().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Money in', 'Shortfall, from savings or not funded', 'Spending and tax']);
     fireEvent.click(within(screen.getByRole('group', { name: 'Detail' })).getByRole('button', { name: 'Detailed' }));
     expect(key().getByText('Net income')).toBeTruthy();
     expect(key().getByText('Drawn from savings')).toBeTruthy();

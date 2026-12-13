@@ -198,8 +198,10 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
   const simple = detail === 'simple';
   const [frameRef, frameWidth] = useWidth<HTMLDivElement>(1000);
   const plotWidth = Math.max(1, frameWidth - PLOT_LEFT - PLOT_RIGHT);
-  // Simple's one block: everything that paid for the year, the savings drawn included
-  const data = rows[basis].map((r) => ({ ...r, moneyIn: r.netBar + r.salesAfterCgt + r.inflows + r.taxWithCgt + r.drawn }));
+  // Simple's one block is every inflow, the Detailed bar's coloured parts added up: net income, tax and NI (with CGT),
+  // sales and withdrawals, and gifts, inheritances and payouts. Its red is the shortfall before it's funded: what was
+  // drawn from savings and what wasn't funded, so it reaches the spending and tax line as Detailed's bar does.
+  const data = rows[basis].map((r) => ({ ...r, moneyIn: r.netBar + r.salesAfterCgt + r.inflows + r.taxWithCgt, shortfallBeforeFunding: r.drawn + r.unfunded }));
   // about a dozen labelled years, however long the projection, and fewer where a label (about 56px) wouldn't fit
   const labels = Math.max(2, Math.min(12, Math.floor(plotWidth / 56)));
   const interval = Math.max(0, Math.ceil(data.length / labels) - 1);
@@ -231,12 +233,13 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
 
       <ul aria-label="Key" className="mb-2 flex flex-wrap gap-4 text-xs text-ink-2">
         {simple && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: SIMPLE_COLOR }} />Money in</li>}
+        {simple && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: UNFUNDED_COLOR }} />Shortfall, from savings or not funded</li>}
         {!simple && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: NET_COLOR }} />Net income</li>}
         {!simple && anySales && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: SALES_COLOR }} />{anyCgt ? `${salesLabel} after CGT (capital)` : `${salesLabel} (capital)`}</li>}
         {!simple && anyInflows && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: INFLOW_COLOR }} />{INFLOW_LABEL} (not income)</li>}
         {!simple && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: TAX_COLOR }} />{taxLabel}</li>}
         {!simple && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: DRAWN_SWATCH }} />Drawn from savings</li>}
-        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: UNFUNDED_COLOR }} />Shortfall, not funded</li>
+        {!simple && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: UNFUNDED_COLOR }} />Shortfall, not funded</li>}
         <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-0.5 w-3" style={{ background: SPEND_COLOR }} />Spending and tax</li>
       </ul>
 
@@ -264,8 +267,12 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />}
             {!simple && <Bar dataKey="drawn" name="Drawn from savings" stackId="cash" fill={DRAWN_BACK} shape={HatchedBar} maxBarSize={24}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />}
-            <Bar dataKey="unfunded" name="Shortfall, not funded" stackId="cash" fill={UNFUNDED_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
-              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
+            {simple && (
+              <Bar dataKey="shortfallBeforeFunding" name="Shortfall" stackId="cash" fill={UNFUNDED_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
+                cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
+            )}
+            {!simple && <Bar dataKey="unfunded" name="Shortfall, not funded" stackId="cash" fill={UNFUNDED_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
+              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />}
             <Line dataKey="spendingAndTax" name="Spending and tax" type={columnSteps} stroke={SPEND_COLOR} strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} />
           </ComposedChart>
         </ResponsiveContainer>
