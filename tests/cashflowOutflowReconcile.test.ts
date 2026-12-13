@@ -32,3 +32,26 @@ it('the surplus or shortfall equals the cash reserves’ moves, in every golden 
   expect(off).toEqual([]);
   expect(years).toBeGreaterThan(1_000);
 });
+
+it('on the chart, a year with a shortfall reaches the spending and tax line exactly, and no other year falls short of it', async () => {
+  const { barRow, chartRows } = await import('../src/app/cashflow/projection');
+  let short = 0;
+  const off: string[] = [];
+  for (const { fixture: f } of loadFixtures()) {
+    if (f.calculator !== 'projection.year') continue;
+    captured.length = 0;
+    try { CALCULATORS[f.calculator](f.input, f.taxYear); } catch { continue; }
+    for (const p of captured) {
+      for (const r of chartRows(p, [], 'nominal')) {
+        const b = barRow(r);
+        const top = b.moneyIn + b.shortfall;
+        if (r.unfunded > 0.005) {
+          short += 1;
+          if (Math.abs(top - r.spendingAndTax) > 0.01) off.push(`${f.id} ${r.year}: bar ${top.toFixed(2)} vs line ${r.spendingAndTax.toFixed(2)}`);
+        } else if (top < r.spendingAndTax - 0.01) off.push(`${f.id} ${r.year}: bar ${top.toFixed(2)} under line ${r.spendingAndTax.toFixed(2)} with no shortfall`);
+      }
+    }
+  }
+  expect(off).toEqual([]);
+  expect(short).toBeGreaterThan(0);
+});

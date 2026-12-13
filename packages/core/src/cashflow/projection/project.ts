@@ -185,7 +185,8 @@ export interface ProjectionSettings {
 }
 
 /** The id of a client's cash reserve in the projection's assets. */
-export const cashReserveId = (personId: string) => `cash-reserve:${personId}`;
+const CASH_RESERVE_PREFIX = 'cash-reserve:';
+export const cashReserveId = (personId: string) => `${CASH_RESERVE_PREFIX}${personId}`;
 /** The id of a cash account in the projection's assets (FAT-73). */
 export const cashAccountAssetId = (cashAccountId: string) => `cash-account:${cashAccountId}`;
 /** The id of a property in the projection's assets (FAT-78). */
@@ -1256,7 +1257,45 @@ function dcWithdrawalLines(
 /** Projects a case under one scenario, year by year. */
 const SHARE_EPSILON = 0.000001; // not-config: an ownership share this small is none
 
+/** At most this many runs to settle which contributions can be paid (FAT-105); a run takes a few milliseconds. */
+const CUT_BACK_RUNS = 40; // not-config(not a tax figure): a limit on the work, not a rate
+
+/**
+ * Contributions the clients choose to make (relief at source pension contributions, Lifetime ISA payments, VCT, EIS
+ * and SEIS subscriptions, bond top-ups and payments into accounts from cash) are paid only from what's left after
+ * spending and tax: income, then the cash reserves (FAT-105). A year whose spending and tax isn't all paid has its
+ * contributions cut back, all in the same proportion, by what's unpaid; cutting them changes that year's tax relief and
+ * bonuses, and what later years have, so the projection runs again until nothing moves. Net pay pension contributions
+ * are taken by the employer, so they're never cut; payments into accounts from surplus already only use the surplus.
+ */
 export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings: ProjectionSettings): Projection {
+  let shares = new Map<number, number>();
+  let result = projectOnce(facts, scenario, settings, shares);
+  for (let run = 1; run < CUT_BACK_RUNS; run++) {
+    const next = new Map(shares);
+    let moved = false;
+    for (const y of result.years) {
+      const chosen = y.household.chosenContributions;
+      if (!chosen || chosen.requested <= PENNY) continue;
+      const short = y.household.unfundedShortfall;
+      // what's left in the cash reserves at the end of the year, for contributions cut back before that aren't needed now
+      const spare = y.assets.filter((a) => a.assetId.startsWith(CASH_RESERVE_PREFIX)).reduce((t, a) => t + a.closing, 0);
+      let paid = chosen.paid;
+      if (short > PENNY && paid > PENNY) paid = Math.max(0, paid - short);
+      else if (short <= PENNY && paid < chosen.requested - PENNY && spare > PENNY) paid = Math.min(chosen.requested, paid + spare);
+      if (Math.abs(paid - chosen.paid) <= PENNY) continue;
+      next.set(y.year, paid / chosen.requested);
+      moved = true;
+    }
+    if (!moved) return result;
+    shares = next;
+    result = projectOnce(facts, scenario, settings, shares);
+  }
+  return { ...result, warnings: [...result.warnings, 'The contributions that can be paid didn’t settle, so some years may show a small shortfall or a little too much cut back.'] };
+}
+
+/** One run of the projection, with each year's share of the chosen contributions that's paid (missing: all of it). */
+function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: ProjectionSettings, paidShare: ReadonlyMap<number, number>): Projection {
   const c = facts.caseRecord;
   if (scenario.caseId !== c.id) throw new Error('The scenario belongs to a different case');
   const base = c.startTaxYear;
@@ -1829,10 +1868,20 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     }
   }
 
+  let cutBackWarned = false;
   const years: ProjectionYear[] = timeline.years.map((ty) => {
     const year = ty.taxYear;
     const cfg = resolved.years[year - base];
     const lines: AuditLine[] = [];
+    // the share of this year's chosen contributions that's paid (FAT-105, see project()), and each one, for the notes
+    const share = paidShare.get(year) ?? 1;
+    const optional: { personId: string; what: string; requested: number; paid: number }[] = [];
+    /** A client's plan with their relief at source pension contributions and Lifetime ISA payments cut back. */
+    const cutBack = (q: PersonPlan): PersonPlan => (share >= 1 ? q : {
+      ...q,
+      contributions: q.contributions.map((x) => (x.method === 'relief_at_source' && x.employeeValue != null ? { ...x, employeeValue: x.employeeValue * share } : x)),
+      lisaContributions: q.lisaContributions.map((x) => (x.employeeValue != null ? { ...x, employeeValue: x.employeeValue * share } : x)),
+    });
 
     // events
     for (const p of plans) {
@@ -1977,7 +2026,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const lisaS = lisaSettings(cfg);
     for (const p of clients) {
       if (p.lisaContributions.length === 0 || !isAlive(p, year)) continue;
-      const ly = lisaContributionsYear(p.lisaContributions, year, base, rates, ty.ages[p.person.id] ?? null, lisaS);
+      const full = lisaContributionsYear(p.lisaContributions, year, base, rates, ty.ages[p.person.id] ?? null, lisaS);
+      const ly = share < 1 ? lisaContributionsYear(cutBack(p).lisaContributions, year, base, rates, ty.ages[p.person.id] ?? null, lisaS) : full;
+      if (full.paid > 0) optional.push({ personId: p.person.id, what: 'Lifetime ISA payments', requested: full.paid, paid: ly.paid });
       if (ly.payments.length === 0) continue;
       lisaYears.set(p.person.id, { ...ly, payments: ly.payments.map((x) => ({ ...x, assetId: investmentAssetId(x.assetId) })) });
       if (ly.warnings.length > 0) {
@@ -2014,7 +2065,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const basicRate = settingNumber(cfg, 'incomeTax.basicRate');
     for (const p of clients) {
       if (!isAlive(p, year)) continue;
-      const cy = contributionsFor(p, year, base, rates, cfg);
+      const cy = contributionsFor(cutBack(p), year, base, rates, cfg);
       const limit = Math.max(cy.relevantEarnings, settingNumber(cfg, 'pensions.reliefBasicAmount'));
       pensionRoom.set(p.person.id, Math.max(0, limit - cy.netPayRelief - cy.reliefAtSourceGross) * (1 - basicRate));
     }
@@ -2277,6 +2328,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         }
         const costLeft = lotsCost(lots);
         fresh = inv.pending.filter((l) => Number(l.date.slice(0, 4)) === year && living(l.personId)); // not-config: the year in an ISO date
+        for (const l of fresh) optional.push({ personId: l.personId, what: `${VENTURE_NAMES[l.scheme]} subscription to ${f.name}`, requested: l.cost, paid: l.cost * share });
+        // cut back (FAT-105): a smaller subscription, with its relief in proportion
+        if (share < 1) fresh = fresh.map((l) => ({ ...l, cost: l.cost * share, reliefDue: l.reliefDue * share })).filter((l) => l.cost > PENNY);
         subscribed = fresh.reduce((t, l) => t + l.cost, 0);
         for (const l of fresh) ventureSubs.set(l.personId, [...(ventureSubs.get(l.personId) ?? []), { lotId: l.id, assetId: inv.assetId, scheme: l.scheme, amount: l.cost }]);
         inv.lots = [...lots, ...fresh];
@@ -2503,6 +2557,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       if (!bd) warnings.push(`A bond top-up in ${taxYearLabel(year)} isn’t used: its bond isn’t in the case.`);
       else if (bd.ended) warnings.push(`A top-up of ${bd.facts.name} in ${taxYearLabel(year)} isn’t used: the bond has ended.`);
       else if (!ownersLiving(bd.owners)) warnings.push(`A top-up of ${bd.facts.name} in ${taxYearLabel(year)} isn’t used: not every owner is a living client that year.`);
+      else for (const o of bd.owners) optional.push({ personId: o.personId, what: `top-up of ${bd.facts.name}`, requested: bondTopUpDue(t, year) * o.share, paid: bondTopUpDue(t, year) * o.share * share });
     }
     const leaving = (b: BondState) => bondMoves.surrenders.has(b.facts.id) || bondMoves.assignments.has(b.facts.id);
     for (const bd of [...bonds].sort((x, y) => Number(leaving(y)) - Number(leaving(x)))) {
@@ -2517,8 +2572,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const payIn = () => {
         // top-ups (FAT-103): new premiums on 6 April, from the owners' cash in their shares
         for (const t of topUpFacts) {
-          const amount = bondTopUpDue(t, year);
-          if (t.bondId !== bd.facts.id || amount <= 0 || !ownersLiving(bd.owners)) continue;
+          const amount = bondTopUpDue(t, year) * share;
+          if (t.bondId !== bd.facts.id || amount <= PENNY || !ownersLiving(bd.owners)) continue;
           const added = addPremium(bd.facts, { value: bd.value, allowance: bd.allowance, segments: bd.seg }, { date: `${year}-04-06`, amount, segments: t.params.segments }, allowanceSettings);
           bd.facts = { ...bd.facts, premiums: added.premiums };
           bd.value = added.value;
@@ -3037,7 +3092,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         ...(claims.length > 0 || withdrawnNow > 0 ? { venture: { claims, withdrawn: withdrawnNow, settings: ventureSettings(cfg) } } : {}),
       };
       const extra = bedAndSipp.get(id) ?? [];
-      const withBedAndSipp: PersonPlan = extra.length > 0 ? { ...p, contributions: [...p.contributions, ...extra] } : p;
+      const own = cutBack(p);
+      const withBedAndSipp: PersonPlan = extra.length > 0 ? { ...own, contributions: [...own.contributions, ...extra] } : own;
       const taxed = (cap: CapitalContext) => {
         let best: { r: RentalIncome; res: ReturnType<typeof personYear>; out: AuditLine[] } | null = null;
         for (const r of options ?? [NO_RENTAL]) {
@@ -3088,6 +3144,10 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         }
       }
       const { py, earnings, contributions: cy, giftAid: ga } = chosen!.res;
+      // relief at source contributions are a choice (FAT-105): what was asked, from the plan before any cut back
+      const rasPaid = (x: PensionContributionsYear) => x.contributions.filter((q) => q.method === 'relief_at_source').reduce((t, q) => t + q.clientPays, 0);
+      const rasAsked = share < 1 ? rasPaid(contributionsFor(p, year, base, rates, cfg)) : rasPaid(cy);
+      if (rasAsked > PENNY) optional.push({ personId: id, what: 'relief at source pension contributions', requested: rasAsked, paid: rasPaid(cy) });
       if (ga.paid > 0) giftAidByPerson.set(id, ga);
       if (cy.contributions.length > 0) {
         contributionsByPerson.set(id, cy);
@@ -3156,7 +3216,10 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
       for (const o of target.owners) {
         const list = paymentClaims.get(o.personId) ?? [];
-        list.push({ paymentId: pf.id, targetId: pf.targetId, targetLabel: target.label, kind: target.kind, paidFrom: pf.params.paidFrom, requested: requested * o.share });
+        // a payment from cash is a choice that waits for spending and tax (FAT-105); one from surplus only uses the surplus
+        const fromCash = pf.params.paidFrom === 'cash';
+        if (fromCash) optional.push({ personId: o.personId, what: `payment into ${target.label}`, requested: requested * o.share, paid: requested * o.share * share });
+        list.push({ paymentId: pf.id, targetId: pf.targetId, targetLabel: target.label, kind: target.kind, paidFrom: pf.params.paidFrom, requested: requested * o.share * (fromCash ? share : 1) });
         paymentClaims.set(o.personId, list);
       }
     }
@@ -3198,8 +3261,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         amount: it.amount, label: it.description, explanation: it.explanation,
       });
     }
-    for (const p of clients) {
-      if (!isAlive(p, year)) continue;
+    // each living client's money this year before payments into accounts, first, so a couple's payments from surplus
+    // can use what the two of them have left (FAT-105)
+    const before = clients.filter((p) => isAlive(p, year)).map((p) => {
       const py = people.find((x) => x.personId === p.person.id)!;
       const assetId = cashReserveId(p.person.id);
       const opening = reserves.get(assetId) ?? 0;
@@ -3237,13 +3301,23 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       if (toppedUp > 0) py.bondTopUps = toppedUp;
       const aaCharge = py.annualAllowance?.charge ?? 0;
       const beforePayments = py.netIncome + inflow - kept - outgoings - fees - paid - cgt - lisaPaid - lisaCharge - subscribed - toppedUp;
+      return { p, py, assetId, opening, giftAidPaid, spent, debt, premiums, outgoings, interest, interestKept, incomeKept, kept, proceeds, paid, cgt, lisaPaid, lisaCharge, subscribed, inflow, fees, isaSubscribed, toppedUp, aaCharge, beforePayments };
+    });
+    let householdLeft = before.reduce((t, x) => t + x.beforePayments, 0);
+    let intoPlans = 0;
+    for (const { p, py, assetId, opening, giftAidPaid, spent, debt, premiums, outgoings, interest, interestKept, incomeKept, kept, proceeds, paid, cgt, lisaPaid, lisaCharge, subscribed, inflow, fees, isaSubscribed, toppedUp, aaCharge, beforePayments } of before) {
       // payments into ISAs, general and cash accounts (FAT-103), at the end of the year, in the order entered
       const age = ty.ages[p.person.id] ?? null;
       const alloc = allocatePayments(
-        paymentClaims.get(p.person.id) ?? [], beforePayments,
+        // from surplus: never more than the household has left, so nothing goes in while the other client is short
+        paymentClaims.get(p.person.id) ?? [], Math.min(beforePayments, householdLeft),
         settingNumber(cfg, 'isa.annualLimit') - lisaPaid - isaSubscribed,
         age != null && age >= CASH_ISA_LIMIT_AGE ? null : settingNumber(cfg, 'isa.cashLimitUnder65'),
       );
+      householdLeft -= alloc.total;
+      // what goes straight into plans and never reaches the bank (FAT-105): net pay pension contributions, taken by the
+      // employer, and interest and investment income left in their accounts
+      intoPlans += kept + (contributionsByPerson.get(p.person.id)?.contributions ?? []).filter((x) => x.method === 'net_pay').reduce((t, x) => t + x.clientPays, 0);
       if (alloc.payments.length > 0) {
         py.accountPayments = alloc.payments;
         if (alloc.isa > 0) py.isaPayments = alloc.isa;
@@ -3279,7 +3353,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     for (const [personId, short] of shortOf) {
       let rest = short;
       for (const a of assets) {
-        if (rest <= PENNY || a.assetId === cashReserveId(personId) || !a.assetId.startsWith('cash-reserve:')) continue;
+        if (rest <= PENNY || a.assetId === cashReserveId(personId) || !a.assetId.startsWith(CASH_RESERVE_PREFIX)) continue;
         const take = Math.min(rest, a.closing);
         if (take <= PENNY) continue;
         a.withdrawals += take;
@@ -3293,6 +3367,22 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         });
       }
       unfundedShortfall -= short - rest;
+    }
+    // contributions cut back (FAT-105): what wasn't paid in, and why
+    const askedTotal = optional.reduce((t, x) => t + x.requested, 0);
+    const paidTotal = optional.reduce((t, x) => t + x.paid, 0);
+    if (askedTotal - paidTotal > PENNY) {
+      const cut = optional.filter((x) => x.requested - x.paid > PENNY);
+      lines.push({
+        id: `${year}:note:contributions-cut-back`, category: 'note', amount: askedTotal - paidTotal, label: 'Contributions cut back',
+        ...(new Set(cut.map((x) => x.personId)).size === 1 ? { personId: cut[0].personId } : {}),
+        explanation: `${cut.map((x) => `${formatMoney(x.requested - x.paid)} of ${clientsById.get(x.personId) ? `${clientsById.get(x.personId)!.person.firstName}’s` : 'the'} ${x.what} (of ${formatMoney(x.requested)})`).join('; ')} isn’t paid in: `
+          + `after spending and tax, ${paidTotal > PENNY ? 'only part of it could be paid' : 'nothing was left to pay it'} from income and the cash reserves. Contributions the clients choose are paid only from what’s left; net pay pension contributions, taken by the employer, aren’t cut.`,
+      });
+      if (!cutBackWarned) {
+        cutBackWarned = true;
+        warnings.push(`Some contributions aren’t paid in full from ${taxYearLabel(year)}: after spending and tax, income and the cash reserves couldn’t pay for them. See each year’s notes.`);
+      }
     }
 
     // defined contribution pensions: this year's withdrawals, then growth less charges on what's left (contributions from Phase 3f)
@@ -3584,6 +3674,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         assetWithdrawals: sum(assets, (a) => a.withdrawals),
         newBorrowing: 0,
         unfundedShortfall,
+        intoPlans,
+        ...(askedTotal > PENNY ? { chosenContributions: { requested: askedTotal, paid: paidTotal } } : {}),
       },
     };
   });

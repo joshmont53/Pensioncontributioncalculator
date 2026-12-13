@@ -430,6 +430,17 @@ export interface HouseholdYear {
   newBorrowing: number;
   /** Shortfall that no asset could fund (≥ 0); shown in red. */
   unfundedShortfall: number;
+  /**
+   * Money that goes straight into plans and never reaches the bank (FAT-105): net pay pension contributions and the
+   * interest and investment income left in their accounts. Income, but not there to spend.
+   */
+  intoPlans: number;
+  /**
+   * The contributions the clients chose to make this year (FAT-105): relief at source pension contributions, Lifetime
+   * ISA payments, VCT, EIS and SEIS subscriptions, bond top-ups and payments into accounts from cash; what was asked
+   * and what was paid, after any cut back because spending and tax came first.
+   */
+  chosenContributions?: { requested: number; paid: number };
 }
 
 /** One line of the audit trail: explains a figure for the drill-down and the AI. */

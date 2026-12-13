@@ -88,7 +88,8 @@ The output contract these rules check is `Projection` in `packages/core/src/cash
 ## Outflow tab and chart (FAT-105)
 
 - `cashflowOutflow`: the rows add up to each year's outgoings; who, category and type; by category; made by the model against the reserves and tax; what's left against the reserves' moves; debt and commitments; a couple's pooled cash; the chart's spending and tax, drawn and shortfall in both bases, its key and table; and the tab's table, cards, blocks, cards beside them and today's money.
-- `cashflowOutflowReconcile`: in every golden projection year, the Summary's surplus or shortfall (`yearLeft`) equals the cash reserves' moves.
+- `cashflowOutflowReconcile`: in every golden projection year, the Summary's surplus or shortfall (`yearLeft`) equals the cash reserves' moves; and on the chart, a year with a shortfall reaches the spending and tax line exactly, and no other year falls short of it (`barRow`).
+- `cashflowContributionAllowances` (*contributions come after spending and tax*): chosen contributions cut back to what's left, with the note and warning; net pay never cut; a top-up paid from saved cash; a couple's payments from surplus within the household's surplus; no year short while a chosen contribution is paid.
 
 ## Live checks against dev
 

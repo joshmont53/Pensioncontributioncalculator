@@ -76,11 +76,17 @@ export interface ChartRow {
   /** Gifts, inheritances and protection payouts received (FAT-99): capital, not income, so outside gross and net. */
   inflows: number;
   /**
-   * For the bars: net income, never below nil. Tax can be more than income, e.g. on a bond's gain when it ends on a death;
-   * that tax is paid from the proceeds, so it comes off `salesAfterCgt` instead and no bar goes below £0.
+   * Money that goes straight into plans and never reaches the bank (FAT-105): net pay pension contributions and the
+   * interest and investment income left in their accounts. Part of net income, but not on the bar.
+   */
+  intoPlans: number;
+  /**
+   * For the bars: take-home income, net income less `intoPlans`, never below nil. Tax can be more than income, e.g. on a
+   * bond's gain when it ends on a death; what's over is paid from the proceeds, so it comes off `salesAfterCgt` instead
+   * (then the gifts and payouts, then what was drawn) and no bar goes below £0.
    */
   netBar: number;
-  /** For the bars: the proceeds less the CGT and LISA charges (and any tax beyond income), and tax and NI with them, so a bar is still income plus proceeds. */
+  /** For the bars: the proceeds less the CGT and LISA charges (and anything over take-home income), and tax and NI with them. */
   salesAfterCgt: number;
   taxWithCgt: number;
   /** Outgoings (FAT-105): spending, debt repayments, premiums, Gift Aid and adviser fees paid from cash. */
@@ -94,6 +100,9 @@ export interface ChartRow {
   drawn: number;
   /** The shortfall nothing could fund (FAT-105), stacked on the bar in red. */
   unfunded: number;
+  /** For the bars: `inflows` and `drawn`, less anything over take-home income the proceeds couldn't cover (see `netBar`). */
+  inflowsBar: number;
+  drawnBar: number;
 }
 
 /** One row per projected year, straight from the engine (divided by the year's CPI index for today's money). */
@@ -119,8 +128,14 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
     // the Lifetime ISA withdrawal charge (FAT-97) is paid from the proceeds, as CGT is, so it's stacked with it
     const lisaCharge = sum((py) => py.lisaWithdrawalCharge ?? 0);
     const net = sum((py) => py.netIncome);
-    // tax beyond income (FAT-105 follow-up): paid from the proceeds, so the bar never goes below £0
-    const taxOverIncome = Math.max(0, -net);
+    const intoPlans = (y.household.intoPlans ?? 0) / k;
+    const inflows = y.household.capitalInflows / k;
+    const drawn = Math.max(0, y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.opening - a.closing, 0)) / k;
+    // anything over take-home income (tax beyond income, or more into plans than net income) is paid from the year's
+    // other money: the proceeds, then gifts and payouts, then what was drawn, so the bar never goes below £0
+    let over = Math.max(0, intoPlans - net);
+    const takeOff = (v: number) => { const t = Math.min(v, over); over -= t; return v - t; };
+    const salesAfterCgt = takeOff(Math.max(0, sales - cgt - lisaCharge));
     return {
       year: y.year,
       label: taxYearLabel(y.year),
@@ -129,20 +144,34 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
       gross: sum((py) => py.grossIncome),
       tax,
       net,
-      netBar: Math.max(0, net),
+      intoPlans,
+      netBar: Math.max(0, net - intoPlans),
       sales,
       withdrawals,
       cgt,
       lisaCharge,
-      inflows: y.household.capitalInflows / k,
-      salesAfterCgt: Math.max(0, sales - cgt - lisaCharge - taxOverIncome),
+      inflows,
+      salesAfterCgt,
+      inflowsBar: takeOff(inflows),
       taxWithCgt: tax + cgt + lisaCharge,
       outgoings: y.household.outgoings / k,
       spendingAndTax: y.household.outgoings / k + tax + cgt + lisaCharge,
-      drawn: Math.max(0, y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.opening - a.closing, 0)) / k,
+      drawn,
+      drawnBar: takeOff(drawn),
       unfunded: y.household.unfundedShortfall / k,
     };
   });
+}
+
+/**
+ * One bar of the main chart (FAT-105), for the chart and its tests. Money in is everything that paid for the year, as the hover card lists it:
+ * net income, tax and NI with CGT, sales and withdrawals, gifts, inheritances and payouts, and what was drawn from the
+ * cash reserves. CGT is paid from the sales, so it is counted once: the sales part is after it. Detailed draws those
+ * parts; Simple draws `moneyIn`, their total, so both bars are the same height. Only the shortfall nothing could fund is
+ * red, on top in both, so a bar with a gap reaches the spending and tax line.
+ */
+export function barRow(r: ChartRow) {
+  return { ...r, moneyIn: r.netBar + r.salesAfterCgt + r.inflowsBar + r.drawnBar + r.taxWithCgt, shortfall: r.unfunded };
 }
 
 /** One year's headline figures, for the key figures and the year panel under the chart (FAT-154). */

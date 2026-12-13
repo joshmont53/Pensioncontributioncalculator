@@ -234,7 +234,8 @@ describe('VCT, EIS and SEIS in the projection', () => {
   });
 
   it('relief is capped at the tax due, and the rest is lost', () => {
-    const lowPay = { incomes: [salary(20_000)] };
+    // the gift pays for the subscription (one nothing can pay for is cut back, FAT-105); it isn't taxed
+    const lowPay = { incomes: [salary(20_000), { ...salary(60_000), id: 'gift', incomeType: 'gift_received' as const, employment: null }] };
     const without = run({ ...lowPay, investments: [holding('vct')] });
     const p = run({ ...lowPay, investments: [holding('vct')] }, [subscribe(2026, 50_000)]);
     expect(tax(without, 2026)).toBeGreaterThan(1_000);

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  allocatePayments, bondAssetId, cashAccountAssetId, cashReserveId, checkInvariants, formatViolations, investmentAssetId, project,
+  allocatePayments, bondAssetId, cashAccountAssetId, dcPensionAssetId, cashReserveId, checkInvariants, formatViolations, investmentAssetId, project,
   AccountPaymentParamsSchema, BondTopUpParamsSchema, UnusedAnnualAllowanceSetSchema, resolveYearConfig,
   type BondFacts, type CaseFacts, type CashAccountFacts, type ContributionFacts, type InvestmentFacts, type ProjectIncome, type ProjectPerson, type Projection, type ScenarioChoice,
 } from '@calc/core/cashflow';
 import { allowanceRings, ringState } from '../src/app/cashflow/yearSummary';
+import { makeOutgoing } from './cashflow/fakeRepository';
 import { formatPounds } from '../src/app/format';
 
 // FAT-103: the pension annual allowance in the projection, payments into ISAs, general and cash accounts, and bond
@@ -168,7 +169,8 @@ describe('bond top-ups', () => {
   });
 
   it('is a new premium on 6 April, from cash, with its own segments', () => {
-    const p = run({ incomes: [job(40_000)], bonds: [bond] }, [topUp(50_000)]);
+    // pay enough to afford it: a top-up nothing can pay for is cut back (FAT-105)
+    const p = run({ incomes: [job(100_000)], bonds: [bond] }, [topUp(50_000)]);
     const a = asset(p, 2026, bondAssetId('b'));
     expect(a).toMatchObject({ opening: 100_000, contributions: 50_000, closing: 150_000 });
     expect(a.bond).toMatchObject({ premiumsPaid: 150_000, segments: 120 });
@@ -245,5 +247,78 @@ describe('the allowance gauges (FAT-103)', () => {
     const p = run({ incomes: [job(60_000)] });
     expect(ring(p, 'pension')).toMatchObject({ used: 0, note: 'Nothing paid in' });
     expect(ring(p, 'lsa')).toMatchObject({ used: 0, of: settings['pensions.lumpSumAllowance'] });
+  });
+});
+
+describe('contributions come after spending and tax (FAT-105)', () => {
+  const spend = (amount: number, personId: string | null = null) => makeOutgoing({ id: CASE, clientId: CASE }, { amount, personId });
+  const ras = (net: number): ContributionFacts => ({
+    ...employer(0), id: 'ras', employmentIncomeId: null, method: 'relief_at_source', employeeBasis: 'amount', employeeValue: net, employeeAmountIsNet: true, employerBasis: null, employerValue: null,
+  });
+  const netPay = (amount: number): ContributionFacts => ({ ...employer(0), id: 'np', method: 'net_pay', employeeBasis: 'amount', employeeValue: amount, employerBasis: null, employerValue: null });
+  const bond: BondFacts = {
+    id: 'b', name: 'Bond', wrapper: 'onshore_bond', value: 100_000, valueAsAt: '2026-06-01', growthRate: 0, annualCharge: null,
+    premiums: [{ date: '2020-07-01', amount: 100_000, segments: 100 }], withdrawalsToDate: 0, gainsTaxed: 0, allowanceAvailable: null, owners: [{ personId: 'p1', share: 1 }],
+  };
+  const topUp = (premium: number, year: number): ScenarioChoice => ({
+    id: 'top', eventType: 'bond_top_up', statePensionId: null, dbPensionId: null, targetAssetId: 'b', personId: null, triggerKind: 'tax_year', triggerValue: year, sortOrder: 0,
+    params: { premium, segments: 20, frequency: 'one_off', endTaxYear: null },
+  });
+
+  it('net income £32,319.60, spending £25,000 and £10,000 of contributions: what’s left is paid in, the rest cut back, and nothing is short', () => {
+    const p = run({ incomes: [job(40_000)], dcPensions: [pot], contributions: [ras(10_000)], outgoings: [spend(25_000)] });
+    const y = yr(p, 2026);
+    expect(y.people[0].netIncome).toBeCloseTo(32_319.6, 6);
+    const left = y.people[0].netIncome - 25_000;
+    expect(y.household.unfundedShortfall).toBeCloseTo(0, 6);
+    expect(y.household.chosenContributions!.requested).toBeCloseTo(10_000, 6);
+    expect(y.household.chosenContributions!.paid).toBeCloseTo(left, 6);
+    // £7,319.60 net, £9,149.50 gross with the basic rate top-up
+    expect(asset(p, 2026, dcPensionAssetId('pot')).contributions).toBeCloseTo(7_319.6 / 0.8, 6);
+    expect(line(p, 2026, '2026:note:contributions-cut-back')?.amount).toBeCloseTo(2_680.4, 6);
+    expect(line(p, 2026, '2026:note:contributions-cut-back')?.explanation).toContain('£2,680.40 of Ann’s relief at source pension contributions (of £10,000.00) isn’t paid in');
+    expect(p.warnings.filter((w) => w.startsWith('Some contributions aren’t paid in full from 2026/27'))).toHaveLength(1);
+    // with nothing else to pay, all of it goes in
+    const all = run({ incomes: [job(40_000)], dcPensions: [pot], contributions: [ras(10_000)] });
+    expect(yr(all, 2026).household.chosenContributions).toEqual({ requested: 10_000, paid: 10_000 });
+    expect(line(all, 2026, '2026:note:contributions-cut-back')).toBeUndefined();
+  });
+
+  it('net pay is taken by the employer, so it’s never cut: the spending it leaves unpaid is a shortfall', () => {
+    const p = run({ incomes: [job(20_000)], dcPensions: [pot], contributions: [netPay(10_000)], outgoings: [spend(15_000)] });
+    const y = yr(p, 2026);
+    expect(asset(p, 2026, dcPensionAssetId('pot')).contributions).toBe(10_000);
+    expect(y.household.unfundedShortfall).toBeGreaterThan(0);
+    expect(y.household.chosenContributions).toBeUndefined();
+    expect(y.household.intoPlans).toBe(10_000);
+  });
+
+  it('a bond top-up is paid from the cash reserve when there’s enough, and cut back when there isn’t', () => {
+    // 2026/27’s surplus is saved, so 2027/28’s £50,000 top-up is paid in full
+    const saved = run({ incomes: [job(40_000)], bonds: [bond] }, [topUp(50_000, 2027)]);
+    expect(asset(saved, 2027, bondAssetId('b')).contributions).toBe(50_000);
+    expect(yr(saved, 2027).household.unfundedShortfall).toBe(0);
+    // in the first year there is only the year’s net income
+    const first = run({ incomes: [job(40_000)], bonds: [bond] }, [topUp(50_000, 2026)]);
+    const y = yr(first, 2026);
+    expect(asset(first, 2026, bondAssetId('b')).contributions).toBeCloseTo(y.people[0].netIncome, 1);
+    expect(y.household.unfundedShortfall).toBeCloseTo(0, 6);
+    expect(asset(first, 2026, cashReserveId('p1')).closing).toBeCloseTo(0, 1);
+  });
+
+  it('a couple’s payments from surplus use what the two of them have left, so nothing goes in while the other is short', () => {
+    const p = run(
+      // Bob has no income and £40,000 of spending: Ann's £45,357.40 net leaves £5,357.40 for the ISA
+      { incomes: [job(60_000)], investments: [isa()], outgoings: [spend(40_000, 'p2')] },
+      [payment('i', 20_000, { paidFrom: 'surplus' })], [ann, bob],
+    );
+    const y = yr(p, 2026);
+    expect(y.people[0].accountPayments![0].paid).toBeCloseTo(y.people[0].netIncome - 40_000, 6);
+    expect(y.household.unfundedShortfall).toBeCloseTo(0, 6);
+  });
+
+  it('no year is left short while a contribution it chose is paid', () => {
+    const p = run({ incomes: [job(30_000)], dcPensions: [pot], contributions: [ras(6_000)], outgoings: [spend(20_000)], bonds: [bond] }, [topUp(20_000, 2028)]);
+    for (const y of p.years) if (y.household.unfundedShortfall > 0.01) expect(y.household.chosenContributions?.paid ?? 0).toBeCloseTo(0, 1);
   });
 });

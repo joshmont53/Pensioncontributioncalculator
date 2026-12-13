@@ -2,10 +2,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { taxYearLabel } from '@calc/core/cashflow';
-import { chartRows, scenarioProjection } from '../src/app/cashflow/projection';
+import { barRow, chartRows, scenarioProjection } from '../src/app/cashflow/projection';
 import { debtAndCommitments, madeByModel, outflowByCategory, outflowRows, outflowTotals, yearLeft } from '../src/app/cashflow/outflow';
 import { formatPounds } from '../src/app/format';
-import { barRow } from '../src/app/cashflow/components/CashFlowChart';
 import { makeBond, makeCase, makeClient, makeContribution, makeIncome, makeLiability, makeOutgoing, makePerson, makePolicy, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
 
@@ -185,9 +184,10 @@ describe('the main chart’s figures', () => {
   it('both views draw the same bars: money in is the Detailed parts added up, the shortfall on top', () => {
     for (const basis of ['nominal', 'real'] as const) for (const r of chartRows(projection, people, basis)) {
       const b = barRow(r);
-      expect(b.moneyIn).toBeCloseTo(r.netBar + r.salesAfterCgt + r.inflows + r.drawn + r.taxWithCgt, 6);
-      // money in is income before tax plus every inflow and what was drawn from cash, CGT counted once (paid from the sales)
-      if (r.net >= 0) expect(b.moneyIn).toBeCloseTo(r.gross + Math.max(0, r.sales) + r.inflows + r.drawn, 4);
+      expect(b.moneyIn).toBeCloseTo(r.netBar + r.salesAfterCgt + r.inflowsBar + r.drawnBar + r.taxWithCgt, 6);
+      // money in is income before tax, less what goes straight into plans, plus every inflow and what was drawn from
+      // cash, CGT counted once (paid from the sales)
+      if (r.net >= r.intoPlans) expect(b.moneyIn).toBeCloseTo(r.gross - r.intoPlans + Math.max(0, r.sales) + r.inflows + r.drawn, 4);
       // only what nothing could fund is red
       expect(b.shortfall).toBeCloseTo(r.unfunded, 6);
     }

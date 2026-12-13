@@ -19,6 +19,8 @@ const job = (amount: number, over: Partial<ProjectIncome> = {}): ProjectIncome =
   escalationType: 'none', escalationRate: null, employment: { bonusAmount: 0 }, selfEmployment: null, ...over,
 });
 const dividends = (amount: number): ProjectIncome => ({ ...job(amount), id: 'div', incomeType: 'company_dividend', employment: null });
+/** A gift received: cash to pay a contribution the income can't (FAT-105), and not relevant UK earnings. */
+const gift = (amount: number): ProjectIncome => ({ ...job(amount), id: 'gift', incomeType: 'gift_received', employment: null });
 const pot = { id: 'pot', personId: 'ann', provider: 'Acme', fundValue: 50_000, valueAsAt: '2026-06-01', crystallisedValue: 0, growthRate: 0, annualCharge: null, protectedPensionAge: null };
 let n = 0;
 const base = { personId: 'ann', employmentIncomeId: null, employerBasis: null, employerValue: null, frequency: 'annual' as const, startTaxYear: null, endTaxYear: null, escalationType: 'none' as const, escalationRate: null };
@@ -158,7 +160,8 @@ describe('the extended bands carry through to savings and dividends', () => {
 
 describe('the relief limit', () => {
   it('only relief at source within the limit extends the bands: £4,000 net on £2,000 of pay extends by £3,600', () => {
-    const { d } = at(facts([job(2_000)], [ras(4_000)]));
+    // the gift pays for it: a contribution the clients choose is cut back if nothing can pay it (FAT-105)
+    const { d } = at(facts([job(2_000), gift(10_000)], [ras(4_000)]));
     expect(d.bandExtension!.reliefAtSource).toBeCloseTo(3_600, 8);
   });
 });

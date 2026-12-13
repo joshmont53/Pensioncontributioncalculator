@@ -255,7 +255,9 @@ describe('in the projection', () => {
   });
 
   it('over the relief limit: a warning once, and a note in the year', () => {
-    const p = run(facts([job(2_000)], [contribution({ method: 'relief_at_source', employmentIncomeId: null, employeeBasis: 'amount', employeeValue: 5_000, employeeAmountIsNet: true })]));
+    // a gift pays for it: a contribution nothing can pay for is cut back (FAT-105)
+    const gift = job(10_000, { id: 'gift', incomeType: 'gift_received', employment: null });
+    const p = run(facts([job(2_000), gift], [contribution({ method: 'relief_at_source', employmentIncomeId: null, employeeBasis: 'amount', employeeValue: 5_000, employeeAmountIsNet: true })]));
     expect(p.warnings.filter((w) => w.includes('more than the tax relief allows')).length).toBe(1);
     expect(at(p, 2026).pot.contributions).toBeCloseTo(5_720, 8);
     expect(at(p, 2026).yr.lines.some((l) => l.id === '2026:note:ann:contribution-limit:0')).toBe(true);
