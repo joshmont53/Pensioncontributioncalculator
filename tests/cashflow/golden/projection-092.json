@@ -64,5 +64,8 @@
     "The ISA grows at 0%: £10,000 + £20,000 = £30,000. The cash reserve keeps £45,357.40 − £20,000 = £25,357.40."
   ],
   "source": "Hand calculation. The ISA subscription limit £20,000 a year (Individual Savings Account Regulations 1998, reg 4(7)); 2026/27 income tax and NI rates.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-13"
+  }
 }

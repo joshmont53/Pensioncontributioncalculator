@@ -66,5 +66,8 @@
     "The year: £3,750 + £150,000 = £153,750 paid, the year's outgoings; it closes at nil."
   ],
   "source": "Hand calculation: an interest-only mortgage pays the interest monthly and repays the capital at the end of the term.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-13"
+  }
 }

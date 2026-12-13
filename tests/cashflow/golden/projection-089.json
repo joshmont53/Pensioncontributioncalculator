@@ -67,5 +67,8 @@
     "Total tax £121,203 + £8,010.60 + £2,250 = £131,463.60; net income £168,536.40. The projection warns that the charge applies."
   ],
   "source": "Hand calculation. The taper (FA 2004 s228ZA): £200,000 threshold income, £260,000 adjusted income, £10,000 minimum, from 2023/24; the annual allowance £60,000 (s228); the charge as the top slice of income at the income tax rates (s227(4)); 2026/27 income tax and NI rates.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-13"
+  }
 }

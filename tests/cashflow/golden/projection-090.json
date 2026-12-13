@@ -67,5 +67,8 @@
     "Income tax on £100,000: personal allowance £12,570 (adjusted net income isn't over £100,000); £37,700 at 20% = £7,540; £49,730 at 40% = £19,892; total £27,432. NI £3,016 + (£100,000 − £50,270) × 2% = £994.60: £4,010.60. Net income £68,557.40."
   ],
   "source": "Hand calculation. Carry forward (FA 2004 s228A): the current year's allowance first, then unused allowance from the 3 years before, earliest first, for a member of a registered scheme in those years; the annual allowance £60,000; 2026/27 income tax and NI rates.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-13"
+  }
 }

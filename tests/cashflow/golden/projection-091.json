@@ -65,5 +65,8 @@
     "Total tax £11,432 + £3,210.60 + £2,000 = £16,642.60; net income £43,357.40. The projection warns that the charge applies."
   ],
   "source": "Hand calculation. The money purchase annual allowance £10,000 and the alternative annual allowance (FA 2004 s227ZA), from the tax year after the first flexible access (s227G); carry forward not available for the MPAA (PTM056520); the charge as the top slice of income (s227(4)); 2026/27 rates.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-13"
+  }
 }
