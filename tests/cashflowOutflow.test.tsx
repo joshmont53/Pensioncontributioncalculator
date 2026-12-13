@@ -175,31 +175,44 @@ describe('the main chart’s figures', () => {
     await screen.findByRole('list', { name: 'Key' });
     expect(within(screen.getByRole('group', { name: 'Detail' })).getByRole('button', { name: 'Detailed' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(within(screen.getByRole('group', { name: 'Detail' })).getByRole('button', { name: 'Simple' }));
-    expect(key().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Money in', 'Shortfall, drawn from savings or not funded', 'Spending and tax']);
+    expect(key().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Money in', 'Shortfall, not funded', 'Spending and tax']);
     fireEvent.click(within(screen.getByRole('group', { name: 'Detail' })).getByRole('button', { name: 'Detailed' }));
     expect(key().getByText('Net income')).toBeTruthy();
-    expect(key().getByText('Shortfall, drawn from savings or not funded')).toBeTruthy();
+    expect(key().getByText('Drawn from cash savings')).toBeTruthy();
+    expect(key().getByText('Shortfall, not funded')).toBeTruthy();
   });
 
   it('both views draw the same bars: money in is the Detailed parts added up, the shortfall on top', () => {
     for (const basis of ['nominal', 'real'] as const) for (const r of chartRows(projection, people, basis)) {
       const b = barRow(r);
-      expect(b.moneyIn).toBeCloseTo(r.netBar + r.salesAfterCgt + r.inflows + r.taxWithCgt, 6);
-      // money in is income before tax plus every inflow, CGT counted once (it is paid from the sales)
-      if (r.net >= 0) expect(b.moneyIn).toBeCloseTo(r.gross + Math.max(0, r.sales) + r.inflows, 4);
-      expect(b.shortfall).toBeCloseTo(r.drawn + r.unfunded, 6);
+      expect(b.moneyIn).toBeCloseTo(r.netBar + r.salesAfterCgt + r.inflows + r.drawn + r.taxWithCgt, 6);
+      // money in is income before tax plus every inflow and what was drawn from cash, CGT counted once (paid from the sales)
+      if (r.net >= 0) expect(b.moneyIn).toBeCloseTo(r.gross + Math.max(0, r.sales) + r.inflows + r.drawn, 4);
+      // only what nothing could fund is red
+      expect(b.shortfall).toBeCloseTo(r.unfunded, 6);
     }
+  });
+
+  it('a gap funded from cash savings is money in, not red, and the bar reaches the line', () => {
+    const rows = chartRows(projection, people, 'nominal');
+    const funded = rows.filter((r) => r.drawn > 0 && r.unfunded === 0);
+    expect(funded.length).toBeGreaterThan(0);
+    for (const r of funded) {
+      expect(barRow(r).shortfall).toBe(0);
+      expect(barRow(r).moneyIn).toBeGreaterThanOrEqual(r.spendingAndTax - 0.01);
+    }
+    for (const r of rows.filter((x) => x.unfunded > 0)) expect(barRow(r).moneyIn + barRow(r).shortfall).toBeCloseTo(r.spendingAndTax, 0);
   });
 
   it('the key and the table show them', async () => {
     renderCashFlow(`/cash-flow/cases/${model.id}/scenarios/${base.id}`, data());
     const key = within(await screen.findByRole('list', { name: 'Key' }));
-    for (const k of ['Shortfall, drawn from savings or not funded', 'Spending and tax']) expect(key.getByText(k)).toBeTruthy();
+    for (const k of ['Drawn from cash savings', 'Shortfall, not funded', 'Spending and tax']) expect(key.getByText(k)).toBeTruthy();
     expect(screen.queryByText(/arrives with the Outflow tab/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show figures as a table' }));
     const table = within(screen.getByRole('table', { name: 'Cash flow figures' }));
     const heads = table.getAllByRole('columnheader').map((h) => h.textContent);
-    expect(heads.slice(-3)).toEqual(['Spending and tax', 'Drawn from savings', 'Shortfall, not funded']);
+    expect(heads.slice(-3)).toEqual(['Spending and tax', 'Drawn from cash savings', 'Shortfall, not funded']);
     const row2030 = table.getByRole('button', { name: taxYearLabel(2030) }).closest('tr')!;
     const cells = within(row2030).getAllByRole('cell').map((c) => c.textContent);
     const r = chartRows(projection, people, 'nominal').find((x) => x.year === 2030)!;

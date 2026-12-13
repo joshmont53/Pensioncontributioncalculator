@@ -14,15 +14,18 @@ const SALES_COLOR = color.seriesCapital;
 /** Gifts, inheritances and protection payouts: capital too, stacked above the sales (FAT-99). */
 const INFLOW_COLOR = color.seriesInflow;
 const INFLOW_LABEL = 'Gifts, inheritances and payouts';
-/** The shortfall, in red, on top of the bar: what was drawn from savings and what nothing could fund (FAT-105). */
+/** Drawn from the cash reserves (FAT-105): money in for the year, in slate. */
+const DRAWN_COLOR = color.seriesCash;
+const DRAWN_LABEL = 'Drawn from cash savings';
+/** The shortfall nothing could fund, in red, on top of the bar (FAT-105). */
 const UNFUNDED_COLOR = '#DC2626';
 /** The line for spending and tax, in ink, as on the board. */
 const SPEND_COLOR = color.ink;
 const AXIS_TEXT = color.inkMuted;
 
 /**
- * Both show the same bars: money in, with the shortfall in red on top. Simple shows money in as one blue block;
- * Detailed splits it by where it came from, in the hover card's colours.
+ * Both show the same bars: money in, with any shortfall nothing could fund in red on top. Simple shows money in as one
+ * blue block; Detailed splits it by where it came from, in the hover card's colours.
  */
 type Detail = 'simple' | 'detailed';
 /** Simple's one colour for money in. */
@@ -140,7 +143,7 @@ export function ChartTooltip({ active, payload }: { active?: boolean; payload?: 
         <dd className="text-right tabular-nums">{formatPounds(r.spendingAndTax)}</dd>
         {r.drawn > 0 && (
           <>
-            <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: UNFUNDED_COLOR }} />Drawn from savings</dt>
+            <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: DRAWN_COLOR }} />{DRAWN_LABEL}</dt>
             <dd className="text-right tabular-nums">{formatPounds(r.drawn)}</dd>
           </>
         )}
@@ -159,13 +162,14 @@ export function ChartTooltip({ active, payload }: { active?: boolean; payload?: 
 }
 
 /**
- * One bar's parts (exported for its tests). Money in is every inflow, as the hover card lists them: net income, tax and
- * NI with CGT, sales and withdrawals, and gifts, inheritances and payouts. CGT is paid from the sales, so it is counted
- * once: the sales part is after it. Detailed draws those parts; Simple draws `moneyIn`, their total, so both bars are the
- * same height. The shortfall, drawn from savings and not funded, goes on top in red in both.
+ * One bar's parts (exported for its tests). Money in is everything that paid for the year, as the hover card lists it:
+ * net income, tax and NI with CGT, sales and withdrawals, gifts, inheritances and payouts, and what was drawn from the
+ * cash reserves. CGT is paid from the sales, so it is counted once: the sales part is after it. Detailed draws those
+ * parts; Simple draws `moneyIn`, their total, so both bars are the same height. Only the shortfall nothing could fund is
+ * red, on top in both, so a bar with a gap reaches the spending and tax line.
  */
 export function barRow(r: ChartRow) {
-  return { ...r, moneyIn: r.netBar + r.salesAfterCgt + r.inflows + r.taxWithCgt, shortfall: r.drawn + r.unfunded };
+  return { ...r, moneyIn: r.netBar + r.salesAfterCgt + r.inflows + r.drawn + r.taxWithCgt, shortfall: r.unfunded };
 }
 
 /** Tax year on the first line, clients' ages under it (unless the age rows below the chart show them). */
@@ -201,6 +205,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
   const anyCgt = data.some((r) => r.cgt > 0);
   const anyLisaCharge = data.some((r) => r.lisaCharge > 0);
   const anyInflows = data.some((r) => r.inflows > 0);
+  const anyDrawn = data.some((r) => r.drawn > 0);
   const taxLabel = anyCgt ? 'Tax, NI and CGT' : 'Tax and NI';
 
   return (
@@ -226,7 +231,8 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
         {!simple && anySales && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: SALES_COLOR }} />{anyCgt ? `${salesLabel} after CGT (capital)` : `${salesLabel} (capital)`}</li>}
         {!simple && anyInflows && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: INFLOW_COLOR }} />{INFLOW_LABEL} (not income)</li>}
         {!simple && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: TAX_COLOR }} />{taxLabel}</li>}
-        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: UNFUNDED_COLOR }} />Shortfall, drawn from savings or not funded</li>
+        {!simple && anyDrawn && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: DRAWN_COLOR }} />{DRAWN_LABEL}</li>}
+        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: UNFUNDED_COLOR }} />Shortfall, not funded</li>
         <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-0.5 w-3" style={{ background: SPEND_COLOR }} />Spending and tax</li>
       </ul>
 
@@ -250,10 +256,12 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />}
             {!simple && <Bar dataKey="inflows" name={INFLOW_LABEL} stackId="cash" fill={INFLOW_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />}
+            {!simple && <Bar dataKey="drawn" name={DRAWN_LABEL} stackId="cash" fill={DRAWN_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
+              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />}
             {!simple && <Bar dataKey="taxWithCgt" name={taxLabel} stackId="cash" fill={TAX_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />}
             {/* the shortfall always last, so on top of the bar, in both views */}
-            <Bar dataKey="shortfall" name="Shortfall" stackId="cash" fill={UNFUNDED_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
+            <Bar dataKey="shortfall" name="Shortfall, not funded" stackId="cash" fill={UNFUNDED_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
             <Line dataKey="spendingAndTax" name="Spending and tax" type={columnSteps} stroke={SPEND_COLOR} strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} />
           </ComposedChart>
@@ -282,7 +290,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
               {anyLisaCharge && <Th scope="col" num>Lifetime ISA charges</Th>}
               {anyInflows && <Th scope="col" num>{INFLOW_LABEL}</Th>}
               <Th scope="col" num>Spending and tax</Th>
-              <Th scope="col" num>Drawn from savings</Th>
+              <Th scope="col" num>{DRAWN_LABEL}</Th>
               <Th scope="col" num>Shortfall, not funded</Th>
             </tr>
           </thead>
