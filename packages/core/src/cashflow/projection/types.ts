@@ -418,8 +418,8 @@ export interface HouseholdYear {
   protectionPremiums?: number;
   /** Spending this year (FAT-100); part of `outgoings`. */
   spending: number;
-  /** Each item of spending this year (FAT-100), for the categories. */
-  spendingItems?: { outgoingId: string; description: string; category: OutgoingCategory; isEssential: boolean; kind: OutgoingKind; amount: number }[];
+  /** Each item of spending this year (FAT-100), for the categories; who paid it, for the Outflow tab (FAT-105). */
+  spendingItems?: { outgoingId: string; description: string; category: OutgoingCategory; isEssential: boolean; kind: OutgoingKind; amount: number; paidBy: { personId: string; amount: number }[] }[];
   /** Σ asset contributions. */
   assetContributions: number;
   /** Money into assets from outside the household (FAT-82): employer pension contributions (salary sacrifice included), the provider's relief at source top-up and the Lifetime ISA bonus (FAT-97). */

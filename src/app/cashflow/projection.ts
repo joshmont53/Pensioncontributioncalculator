@@ -78,6 +78,17 @@ export interface ChartRow {
   /** For the bars: the proceeds less the CGT and LISA charges, and tax and NI with them, so a bar is still income plus proceeds. */
   salesAfterCgt: number;
   taxWithCgt: number;
+  /** Outgoings (FAT-105): spending, debt repayments, premiums, Gift Aid and adviser fees paid from cash. */
+  outgoings: number;
+  /** The line over the bars (FAT-105): outgoings plus tax, NI, CGT and Lifetime ISA charges. */
+  spendingAndTax: number;
+  /**
+   * How far the cash reserves fell over the year (FAT-105), stacked on the bar: what was drawn, less what went in (sale
+   * proceeds, a surplus), so money that passes through them isn't counted twice.
+   */
+  drawn: number;
+  /** The shortfall nothing could fund (FAT-105), stacked on the bar in red. */
+  unfunded: number;
 }
 
 /** One row per projected year, straight from the engine (divided by the year's CPI index for today's money). */
@@ -115,6 +126,10 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
       inflows: y.household.capitalInflows / k,
       salesAfterCgt: Math.max(0, sales - cgt - lisaCharge),
       taxWithCgt: tax + cgt + lisaCharge,
+      outgoings: y.household.outgoings / k,
+      spendingAndTax: y.household.outgoings / k + tax + cgt + lisaCharge,
+      drawn: Math.max(0, y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.opening - a.closing, 0)) / k,
+      unfunded: y.household.unfundedShortfall / k,
     };
   });
 }

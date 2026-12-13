@@ -3186,6 +3186,8 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
 
     // surplus or shortfall, into or out of each living client's cash reserve
     let unfundedShortfall = 0;
+    // each client's shortfall their own cash reserve couldn't fund, for the other client's reserve (FAT-105)
+    const shortOf = new Map<string, number>();
     const assets: AssetYear[] = [];
     // spending this year (FAT-100), and each client's part of it
     const spendingItems = spendingByYear.get(year) ?? [];
@@ -3264,12 +3266,33 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const contributions = Math.max(0, net);
       const withdrawals = Math.min(opening + proceeds, Math.max(0, -net));
       unfundedShortfall += Math.max(0, -net) - withdrawals;
+      if (Math.max(0, -net) - withdrawals > PENNY) shortOf.set(p.person.id, Math.max(0, -net) - withdrawals);
       assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: proceeds, transfersOut: 0, closing: opening + proceeds + contributions - withdrawals });
       if (proceeds > 0) lines.push({ id: `${year}:asset:${assetId}:sale-proceeds`, category: 'asset', personId: p.person.id, assetId, amount: proceeds, label: 'Sale proceeds', explanation: 'From the sales of investments and property, and bond withdrawals, at the start of the year (see each one).' });
       const keptText = [interestKept > 0 ? `${formatMoney(interestKept)} of interest left in cash accounts` : '', incomeKept > 0 ? `${formatMoney(incomeKept)} of investment income reinvested` : ''].filter(Boolean).join(' and ');
       if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${inflow > 0 ? `, with ${formatMoney(inflow)} of gifts, inheritances and payouts received,` : ''}${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${spent > 0 ? ` and after ${formatMoney(spent)} of spending,` : ''}${debt > 0 ? ` and after ${formatMoney(debt)} of mortgage and loan repayments,` : ''}${giftAidPaid > 0 ? ` and after ${formatMoney(giftAidPaid)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''}${lisaPaid > 0 ? ` and after ${formatMoney(lisaPaid)} paid into Lifetime ISAs,` : ''}${lisaCharge > 0 ? ` and after the ${formatMoney(lisaCharge)} Lifetime ISA withdrawal charge,` : ''}${subscribed > 0 ? ` and after ${formatMoney(subscribed)} of VCT, EIS and SEIS subscriptions,` : ''}${fees > 0 ? ` and after ${formatMoney(fees)} of adviser fees,` : ''}${toppedUp > 0 ? ` and after ${formatMoney(toppedUp)} of bond top-ups,` : ''}${intoAccounts > 0 ? ` and after ${formatMoney(intoAccounts)} paid into accounts,` : ''}${aaCharge > 0 ? ` and after the ${formatMoney(aaCharge)} annual allowance charge,` : ''} saved in the cash reserve.` });
       if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
       if (fees > 0) lines.push({ id: `${year}:outgoing:${p.person.id}:adviser-fees`, category: 'outgoing', personId: p.person.id, amount: fees, label: 'Adviser fees', explanation: 'Initial adviser fees on this year’s transfers, paid from cash rather than from the money moved.' });
+    }
+    // a couple's cash is pooled (FAT-105): what one client's reserve can't fund comes from the other's, before any of it is
+    // left unfunded; e.g. joint spending split between an earner and a partner with no income
+    for (const [personId, short] of shortOf) {
+      let rest = short;
+      for (const a of assets) {
+        if (rest <= PENNY || a.assetId === cashReserveId(personId) || !a.assetId.startsWith('cash-reserve:')) continue;
+        const take = Math.min(rest, a.closing);
+        if (take <= PENNY) continue;
+        a.withdrawals += take;
+        a.closing -= take;
+        rest -= take;
+        const from = clients.find((c) => cashReserveId(c.person.id) === a.assetId)!.person;
+        const to = clients.find((c) => c.person.id === personId)!.person;
+        lines.push({
+          id: `${year}:asset:${a.assetId}:shortfall-for:${personId}`, category: 'asset', personId: from.id, assetId: a.assetId, amount: take, label: 'Shortfall from cash reserve',
+          explanation: `Towards ${fullName(to)}’s shortfall, which ${to.firstName}’s own cash reserve couldn’t cover: a couple’s cash is pooled.`,
+        });
+      }
+      unfundedShortfall -= short - rest;
     }
 
     // defined contribution pensions: this year's withdrawals, then growth less charges on what's left (contributions from Phase 3f)
@@ -3550,7 +3573,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         ...(debtByPerson.size > 0 ? { debtRepayments: sum([...debtByPerson.values()], (x) => x) } : {}),
         ...(premiumByPerson.size > 0 ? { protectionPremiums: sum([...premiumByPerson.values()], (x) => x) } : {}),
         spending: sum(spendingItems, (it) => it.amount),
-        ...(spendingItems.length > 0 ? { spendingItems: spendingItems.map(({ outgoingId, description, category, isEssential, kind, amount }) => ({ outgoingId, description, category, isEssential, kind, amount })) } : {}),
+        ...(spendingItems.length > 0 ? { spendingItems: spendingItems.map(({ outgoingId, description, category, isEssential, kind, amount, paidBy }) => ({ outgoingId, description, category, isEssential, kind, amount, paidBy })) } : {}),
         // exit charges, and Lifetime ISA charges taken from investment transfers (FAT-174)
         transferCharges: sum(allFees, (x) => x.exitCharge) + invMoves.lisaCharges,
         adviserFees: sum(allFees, (x) => x.fromTransfer),

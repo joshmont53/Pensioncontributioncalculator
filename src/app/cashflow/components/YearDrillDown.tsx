@@ -9,6 +9,7 @@ import { Button, SegmentedControl, TabList } from '../../kit';
 import { cn } from '../../components/ui/utils';
 import { AssetsTab } from './drilldown/AssetsTab';
 import { IncomeTab } from './drilldown/IncomeTab';
+import { OutflowTab } from './drilldown/OutflowTab';
 import { SummaryTab } from './drilldown/SummaryTab';
 import type { DrillContext } from './drilldown/parts';
 
@@ -19,7 +20,7 @@ type Tab = 'summary' | 'income' | 'outflow' | 'assets' | 'iht' | 'rates';
 const TABS: { id: Tab; label: string; later?: string }[] = [
   { id: 'summary', label: 'Summary' },
   { id: 'income', label: 'Income detail' },
-  { id: 'outflow', label: 'Outflow detail', later: 'Spending item by item, debts and commitments arrive later in Phase 4.' },
+  { id: 'outflow', label: 'Outflow detail' },
   { id: 'assets', label: 'Assets & liabilities' },
   { id: 'iht', label: 'Inheritance', later: 'Estates and inheritance tax arrive in Phase 8.' },
   { id: 'rates', label: 'Rates & bands', later: 'The rates and bands used this year, and where each one came from, arrive later. Until then they’re on the Assumptions page.' },
@@ -36,6 +37,10 @@ interface Props {
   dbPensions?: DbPension[];
   /** The annuities behind any annuity rows (FAT-65). */
   annuities?: Annuity[];
+  /** The case's properties, to name a mortgage by what it's on (FAT-105). */
+  properties?: readonly { id: string; name: string }[];
+  /** Every projected year, for the commitments ahead and the policies that have ended (FAT-105). */
+  years?: readonly ProjectionYear[];
   /** The year's settings, resolved for this case and scenario: the allowances the engine doesn't report (FAT-190). */
   settings?: Record<string, unknown>;
   scenarioName: string;
@@ -49,7 +54,7 @@ interface Props {
   onStep?: (by: -1 | 1) => void;
 }
 
-export function YearDrillDown({ year, people, incomes, dbPensions = [], annuities = [], settings = {}, scenarioName, basis, onBasisChange, firstYear, onBack, hasPrevious, hasNext, onStep }: Props) {
+export function YearDrillDown({ year, people, incomes, dbPensions = [], annuities = [], properties = [], years = [], settings = {}, scenarioName, basis, onBasisChange, firstYear, onBack, hasPrevious, hasNext, onStep }: Props) {
   const [tab, setTab] = useState<Tab>('summary');
   const k = basis === 'real' ? year.cpiIndex : 1;
   const clients = people.filter((p) => p.isClient);
@@ -88,6 +93,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
 
       {tab === 'summary' && <SummaryTab ctx={ctx} />}
       {tab === 'income' && <IncomeTab ctx={ctx} incomes={incomes} dbPensions={dbPensions} annuities={annuities} />}
+      {tab === 'outflow' && <OutflowTab ctx={ctx} properties={properties} years={years} />}
       {tab === 'assets' && <AssetsTab ctx={ctx} />}
       {later.later && (
         <div role="tabpanel" aria-label={later.label} className="rounded-xl border border-line bg-white px-5 py-8 text-center text-[13px] text-ink-muted">

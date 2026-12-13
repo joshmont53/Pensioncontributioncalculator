@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, CartesianGrid, ComposedChart, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { taxYearLabel } from '@calc/core/cashflow';
 import { Button, cardClass, color, DataTable, SegmentedControl, Td, Th, Tr } from '../../kit';
 import { formatPounds, formatPoundsShort } from '../../format';
@@ -14,6 +14,14 @@ const SALES_COLOR = color.seriesCapital;
 /** Gifts, inheritances and protection payouts: capital too, stacked above the sales (FAT-99). */
 const INFLOW_COLOR = color.seriesInflow;
 const INFLOW_LABEL = 'Gifts, inheritances and payouts';
+/** Drawn from the cash reserves to fund a shortfall (FAT-105): grey hatching, as on the CashFlow board. */
+const DRAWN_GREY = '#9CA3AF';
+const DRAWN_BACK = '#E5E7EB';
+const DRAWN_SWATCH = `repeating-linear-gradient(135deg,${DRAWN_GREY} 0 2px,#E5E7EB 2px 5px)`;
+/** The shortfall nothing could fund, in red, as on the board. */
+const UNFUNDED_COLOR = '#DC2626';
+/** The line for spending and tax, in ink, as on the board. */
+const SPEND_COLOR = color.ink;
 const AXIS_TEXT = color.inkMuted;
 const SELECTED_TEXT = color.ink;
 
@@ -101,12 +109,43 @@ export function ChartTooltip({ active, payload }: { active?: boolean; payload?: 
             <dd className="text-right tabular-nums">{formatPounds(r.inflows)}</dd>
           </>
         )}
+        <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-0.5 w-2" style={{ background: SPEND_COLOR }} />Spending and tax</dt>
+        <dd className="text-right tabular-nums">{formatPounds(r.spendingAndTax)}</dd>
+        {r.drawn > 0 && (
+          <>
+            <dt className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: DRAWN_SWATCH }} />Drawn from savings</dt>
+            <dd className="text-right tabular-nums">{formatPounds(r.drawn)}</dd>
+          </>
+        )}
+        {r.unfunded > 0 && (
+          <>
+            <dt className="flex items-center gap-1.5 font-semibold"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: UNFUNDED_COLOR }} />Shortfall</dt>
+            <dd className="text-right font-semibold tabular-nums">{formatPounds(r.unfunded)}</dd>
+          </>
+        )}
       </dl>
       {r.sales > 0 && <p className="text-ink-muted">{r.withdrawals > 0 ? 'Sales and withdrawals are' : 'Sales are'} capital, not income{r.cgt + r.lisaCharge > 0 ? `; ${formatPounds(r.salesAfterCgt)} after ${r.cgt > 0 && r.lisaCharge > 0 ? 'CGT and charges' : r.cgt > 0 ? 'CGT' : 'the charge'}` : ''}</p>}
       {r.inflows > 0 && <p className="text-ink-muted">Gifts, inheritances and payouts are not income: they go into the cash reserve</p>}
       <p className="mt-1 text-ink-muted">Click to show this year below</p>
     </div>
   );
+}
+
+/**
+ * The drawn-from-savings segment: light grey with diagonal grey lines, as the board's hatching. Drawn as lines rather
+ * than an SVG pattern, which stopped headless Chrome painting the chart.
+ */
+function HatchedBar({ x = 0, y = 0, width = 0, height = 0 }: { x?: number; y?: number; width?: number; height?: number }) {
+  if (!(height > 0) || !(width > 0)) return <g />;
+  const gap = 5; // not-config: the board's 5px hatching
+  const lines = [];
+  // the lines x + y = c that cross the segment, each cut to its edges
+  for (let c = x + y + gap / 2; c < x + width + y + height; c += gap) {
+    const x1 = Math.max(x, c - (y + height));
+    const x2 = Math.min(x + width, c - y);
+    if (x2 > x1) lines.push(<line key={c} x1={x1} y1={c - x1} x2={x2} y2={c - x2} stroke={DRAWN_GREY} strokeWidth={1.5} />);
+  }
+  return <g><rect x={x} y={y} width={width} height={height} fill={DRAWN_BACK} stroke={color.surface} strokeWidth={1} />{lines}</g>;
 }
 
 /** Tax year on the first line, clients' ages under it (unless the age rows below the chart show them). */
@@ -121,7 +160,10 @@ function YearTick({ x, y, payload, rows, selectedYear, showAges }: { x?: number;
   );
 }
 
-/** Net income and tax per tax year (FAT-59), with asset sales between them (FAT-89, FAT-90). Clicking a bar selects its year (FAT-154). */
+/**
+ * Net income and tax per tax year (FAT-59), with asset sales between them (FAT-89, FAT-90); what was drawn from savings
+ * and any shortfall not funded on top, and spending and tax as a line (FAT-105). Clicking a bar selects its year (FAT-154).
+ */
 export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, basis, onBasisChange: setBasis, ageRows = [], events = [] }: Props) {
   const [showTable, setShowTable] = useState(false);
   const [frameRef, frameWidth] = useWidth<HTMLDivElement>(1000);
@@ -146,7 +188,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
           <h2 id="cash-flow-title" className="text-base font-semibold text-ink">Cash flow</h2>
           <p className="text-sm text-ink-muted">
             {basis === 'nominal'
-              ? `Each year’s income, tax and National Insurance${anySales ? `, and ${salesLabel.toLowerCase()}${anyCgt ? ' with their capital gains tax' : ''}` : ''}${anyInflows ? ', and gifts, inheritances and payouts received' : ''}, in the money of that year.`
+              ? `Each year’s income, tax and National Insurance${anySales ? `, and ${salesLabel.toLowerCase()}${anyCgt ? ' with their capital gains tax' : ''}` : ''}${anyInflows ? ', and gifts, inheritances and payouts received' : ''}, against spending and tax, in the money of that year.`
               : `In today’s money: each year’s figures divided by CPI inflation since ${taxYearLabel(firstYear)}.`}
           </p>
         </div>
@@ -158,12 +200,14 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
         {anySales && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: SALES_COLOR }} />{anyCgt ? `${salesLabel} after CGT (capital)` : `${salesLabel} (capital)`}</li>}
         {anyInflows && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: INFLOW_COLOR }} />{INFLOW_LABEL} (not income)</li>}
         <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: TAX_COLOR }} />{taxLabel}</li>
-        <li className="text-ink-muted">Spending against income arrives with the Outflow tab (Phase 4)</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: DRAWN_SWATCH }} />Drawn from savings</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: UNFUNDED_COLOR }} />Shortfall, not funded</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-0.5 w-3" style={{ background: SPEND_COLOR }} />Spending and tax</li>
       </ul>
 
       <div ref={frameRef} aria-hidden className="h-[320px]">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 8, right: PLOT_RIGHT, bottom: ageRows.length ? 0 : 16, left: 0 }} barCategoryGap={1}>
+          <ComposedChart data={data} margin={{ top: 8, right: PLOT_RIGHT, bottom: ageRows.length ? 0 : 16, left: 0 }} barCategoryGap={1}>
             <CartesianGrid vertical={false} stroke="rgba(0,0,0,0.06)" />
             <XAxis dataKey="label" interval={interval} tickLine={false} axisLine={{ stroke: 'rgba(0,0,0,0.1)' }} height={ageRows.length ? 22 : 36}
               tick={(props: object) => <YearTick {...props} rows={data} selectedYear={selectedYear} showAges={ageRows.length === 0} />} />
@@ -176,9 +220,14 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
             <Bar dataKey="inflows" name={INFLOW_LABEL} stackId="cash" fill={INFLOW_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
-            <Bar dataKey="taxWithCgt" name={taxLabel} stackId="cash" fill={TAX_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1} radius={[4, 4, 0, 0]}
+            <Bar dataKey="taxWithCgt" name={taxLabel} stackId="cash" fill={TAX_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
-          </BarChart>
+            <Bar dataKey="drawn" name="Drawn from savings" stackId="cash" fill={DRAWN_BACK} shape={HatchedBar} maxBarSize={24}
+              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
+            <Bar dataKey="unfunded" name="Shortfall, not funded" stackId="cash" fill={UNFUNDED_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
+              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
+            <Line dataKey="spendingAndTax" name="Spending and tax" type="linear" stroke={SPEND_COLOR} strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} />
+          </ComposedChart>
         </ResponsiveContainer>
       </div>
 
@@ -203,6 +252,9 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
               {anyCgt && <Th scope="col" num>Capital gains tax</Th>}
               {anyLisaCharge && <Th scope="col" num>Lifetime ISA charges</Th>}
               {anyInflows && <Th scope="col" num>{INFLOW_LABEL}</Th>}
+              <Th scope="col" num>Spending and tax</Th>
+              <Th scope="col" num>Drawn from savings</Th>
+              <Th scope="col" num>Shortfall, not funded</Th>
             </tr>
           </thead>
           <tbody>
@@ -219,6 +271,9 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
                 {anyCgt && <Td num className="py-1.5">{r.cgt > 0 ? formatPounds(r.cgt) : '—'}</Td>}
                 {anyLisaCharge && <Td num className="py-1.5">{r.lisaCharge > 0 ? formatPounds(r.lisaCharge) : '—'}</Td>}
                 {anyInflows && <Td num className="py-1.5">{r.inflows > 0 ? formatPounds(r.inflows) : '—'}</Td>}
+                <Td num className="py-1.5">{formatPounds(r.spendingAndTax)}</Td>
+                <Td num className="py-1.5">{r.drawn > 0 ? formatPounds(r.drawn) : '—'}</Td>
+                <Td num className="py-1.5">{r.unfunded > 0 ? formatPounds(r.unfunded) : '—'}</Td>
               </Tr>
             ))}
           </tbody>

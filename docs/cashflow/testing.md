@@ -70,7 +70,7 @@ income-tax-001: £60,000 employment income, 2026/27, rUK, income tax only
 
 The output contract these rules check is `Projection` in `packages/core/src/cashflow/projection/types.ts`.
 
-`project(caseFacts, scenario, settings)` (`projection/project.ts`, FAT-54) produces it. `tests/cashflowProject.test.ts` runs every projection it builds through `checkInvariants()`, plus 200 random households and a determinism check (`checkDeterministic`). Each year runs in a fixed order: opening → growth → incomes → tax → surplus or shortfall → closing. Each client's surplus goes to their cash reserve (asset id `cash-reserve:<personId>`), which passes to the surviving client in their final year. Anything the engine can't project yet (rent with no property in the case, a non-client's income) is listed in `projection.warnings`.
+`project(caseFacts, scenario, settings)` (`projection/project.ts`, FAT-54) produces it. `tests/cashflowProject.test.ts` runs every projection it builds through `checkInvariants()`, plus 200 random households and a determinism check (`checkDeterministic`). Each year runs in a fixed order: opening → growth → incomes → tax → surplus or shortfall → closing. Each client's surplus goes to their cash reserve (asset id `cash-reserve:<personId>`), which passes to the surviving client in their final year. A shortfall comes out of the client's own reserve, then the other living client's (a couple's cash is pooled, FAT-105), and only then is unfunded. Anything the engine can't project yet (rent with no property in the case, a non-client's income) is listed in `projection.warnings`.
 
 ## Contributions and allowances (FAT-103)
 
@@ -84,6 +84,13 @@ The output contract these rules check is `Projection` in `packages/core/src/cash
 - `cashflowProtection`: premiums on their own (due dates, months in force, ages, annual and indexed premiums) and in the projection: £360 a year with its audit line and the cash reserve, the term end (£330 then nil), the start, income protection to an age, a job ending, deaths (single, joint first and second), a scenario's stop and take-out, and the schema's rules; each run through `checkInvariants`.
 - `cashflowProtectionUi`: the rows' words, the Timeline's lanes and gaps, the Cards / Table / Timeline views, adding life cover (with a salary multiple) and income protection, editing with changes in each scenario, critical illness's claims, deleting, and premiums on Spending and in the drill-down's outflows.
 - `supabase/tests/protection.sql`: the checks, `save_protection_policy`, the links, and `clone_case` / `duplicate_scenario`.
+
+## Outflow tab and chart (FAT-105)
+
+- `cashflowOutflow`: the rows add up to each year's outgoings; who, category and type; by category; made by the model against the reserves and tax; what's left against the reserves' moves; debt and commitments; a couple's pooled cash; the chart's spending and tax, drawn and shortfall in both bases, its key and table; and the tab's table, cards, blocks, cards beside them and today's money.
+- `cashflowOutflowReconcile`: in every golden projection year, the Summary's surplus or shortfall (`yearLeft`) equals the cash reserves' moves.
+
+## Live checks against dev
 
 The screen and repository tests use stand-ins for Supabase, so they can't tell whether the real API accepts the app's requests. `tests/live/cashflowLiveQueries.test.ts` runs every repository method against the Supabase project in `.env` (dev), **signed out**. Every table and function refuses a signed-out caller with "permission denied", and nothing is read or written. PostgREST checks the request before that, so any other answer is a bug in the app: an ambiguous or unknown embed (PGRST200/201), a missing column or table, or a function called with the wrong argument names (PGRST202).
 

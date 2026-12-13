@@ -398,7 +398,7 @@ FAT-100 diverged from the first sketch here: the board (AddSpending, FactSpendin
 
 **Scenario changes** are `scenario_events` of type `spending_change` with `outgoing_id` (cascade): params `{change: amount | later_start | earlier_stop | left_out, amount}`, the tax year in `trigger_value` (none for left out). An amount replaces the amount and the steps from its year.
 
-Written through `save_outgoing(p_id, p_outgoing, p_person_id, p_gift, p_steps)`; copied by `clone_case` and `duplicate_scenario`. The engine: `spending/spending.ts` (`spendingSchedule`), in `project.ts` as `household.spending` and `spendingItems`, part of `outgoings`, paid from each payer's surplus and cash reserve.
+Written through `save_outgoing(p_id, p_outgoing, p_person_id, p_gift, p_steps)`; copied by `clone_case` and `duplicate_scenario`. The engine: `spending/spending.ts` (`spendingSchedule`), in `project.ts` as `household.spending` and `spendingItems` (each with who paid it, `paidBy`, FAT-105), part of `outgoings`, paid from each payer's surplus and cash reserve, then the other client's reserve (a couple's cash is pooled, FAT-105).
 
 #### Contributions: **Phase 3f** (pension) and **Phase 4** (ISA and others)
 

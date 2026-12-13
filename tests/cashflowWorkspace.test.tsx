@@ -54,7 +54,8 @@ function figuresTable() {
 /** The chart's figures for a tax year: [gross, tax, net]. */
 function figures(label: string) {
   const row = figuresTable().getByRole('button', { name: label, hidden: true }).closest('tr')!;
-  return within(row).getAllByRole('cell', { hidden: true }).slice(1).map((c) => c.textContent);
+  // gross, tax and net; spending and tax, drawn and shortfall (FAT-105) follow
+  return within(row).getAllByRole('cell', { hidden: true }).slice(1, 4).map((c) => c.textContent);
 }
 
 describe('the sidebar', () => {

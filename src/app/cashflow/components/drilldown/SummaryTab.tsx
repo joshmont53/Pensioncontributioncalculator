@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import type { ProjectionYear } from '@calc/core/cashflow';
 import { outflowCategories, outflowNote, yearCash } from '../../drilldown';
+import { yearLeft } from '../../outflow';
 import { allowanceRings, balanceSheet, isCashReserve, owedKinds, moneyFlows, type AssetGroupKey, type FlowPart } from '../../yearSummary';
 import { color, SegmentedControl } from '../../../kit';
 import { AllowanceRing, Avatar, BAD, Bar, Card, GOOD, Hint, NET_BLUE, ringPct, Row, TX, type DrillContext } from './parts';
@@ -136,11 +137,8 @@ function ShortfallOrSurplus({ ctx }: { ctx: DrillContext }) {
   const surplus = cash.saved - cash.drawn;
   // capital gains tax (FAT-91) is paid from the cash reserves, so it's an outflow here though it isn't in net income
   const cgtPaid = h.capitalGainsTax;
-  // Lifetime ISA payments come out of take-home pay and the withdrawal charge out of the reserve, as CGT does (FAT-97)
-  // new VCT, EIS and SEIS subscriptions come out of take-home pay too (FAT-98)
-  const lisaOut = cash.lisaPaid + cash.lisaCharge + cash.subscribed + cash.accountsPaid + cash.topUps;
-  // gifts, inheritances and protection payouts aren't income, but are paid into the reserves (FAT-99)
-  const left = net + cash.inflows - cash.kept - cash.paidIn - h.outgoings - cgtPaid - lisaOut;
+  // what's left after outflows, contributions, CGT and the Lifetime ISA charges (shared with the Outflow tab, FAT-105)
+  const left = yearLeft(year);
   const ok = left >= 0;
   const reserves = year.assets.filter(isCashReserve);
   const explain = `Net income${cash.inflows > 0 ? ', plus gifts, inheritances and payouts' : ''}${cash.kept > 0 ? ', less interest kept in cash accounts' : ''}${cash.paidIn > 0 ? ', less pension contributions paid' : ''}${cash.accountsPaid > 0 ? ', less payments into accounts' : ''}${cash.topUps > 0 ? ', less bond top-ups' : ''}${cgtPaid > 0 ? ', less capital gains tax' : ''}${cash.lisaPaid > 0 ? ', less Lifetime ISA payments' : ''}${cash.lisaCharge > 0 ? ', less the Lifetime ISA withdrawal charge' : ''}${cash.subscribed > 0 ? ', less VCT, EIS and SEIS subscriptions' : ''}, vs total outflows`;
