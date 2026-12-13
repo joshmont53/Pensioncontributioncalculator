@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bar, CartesianGrid, ComposedChart, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, CartesianGrid, ComposedChart, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis, type LineProps } from 'recharts';
 import { taxYearLabel } from '@calc/core/cashflow';
 import { Button, cardClass, color, DataTable, SegmentedControl, Td, Th, Tr } from '../../kit';
 import { formatPounds, formatPoundsShort } from '../../format';
@@ -23,6 +23,34 @@ const UNFUNDED_COLOR = '#DC2626';
 /** The line for spending and tax, in ink, as on the board. */
 const SPEND_COLOR = color.ink;
 const AXIS_TEXT = color.inkMuted;
+
+/** Simple shows money in as one block and the shortfall in red; Detailed splits money in by where it came from. */
+type Detail = 'simple' | 'detailed';
+/** Simple's one colour for money in. */
+const SIMPLE_COLOR = color.seriesNet;
+
+/**
+ * The spending and tax line as a flat step across each column: each point is drawn from the left edge of its column to
+ * the right, then straight up or down to the next. A d3 curve: Recharts gives it each column's centre.
+ */
+const columnSteps = ((context: { moveTo: (x: number, y: number) => void; lineTo: (x: number, y: number) => void }) => {
+  let points: [number, number][] = [];
+  return {
+    areaStart() {},
+    areaEnd() {},
+    lineStart() { points = []; },
+    point(x: number, y: number) { points.push([+x, +y]); },
+    lineEnd() {
+      // the columns are evenly spaced, so half the gap between centres reaches each column's edges
+      const half = points.length > 1 ? (points[1][0] - points[0][0]) / 2 : 0;
+      points.forEach(([x, y], i) => {
+        if (i === 0) context.moveTo(x - half, y);
+        else context.lineTo(x - half, y);
+        context.lineTo(x + half, y);
+      });
+    },
+  };
+}) as unknown as LineProps['type'];
 const SELECTED_TEXT = color.ink;
 
 // The plot area's insets inside the chart (the y-axis on the left, margin on the right),
@@ -124,7 +152,7 @@ export function ChartTooltip({ active, payload }: { active?: boolean; payload?: 
           </>
         )}
       </dl>
-      {r.sales > 0 && <p className="text-ink-muted">{r.withdrawals > 0 ? 'Sales and withdrawals are' : 'Sales are'} capital, not income{r.cgt + r.lisaCharge > 0 ? `; ${formatPounds(r.salesAfterCgt)} after ${r.cgt > 0 && r.lisaCharge > 0 ? 'CGT and charges' : r.cgt > 0 ? 'CGT' : 'the charge'}` : ''}</p>}
+      {r.sales > 0 && <p className="text-ink-muted">{r.withdrawals > 0 ? 'Sales and withdrawals are' : 'Sales are'} capital, not income{r.net < 0 ? `; ${formatPounds(r.salesAfterCgt)} after the tax on them` : r.cgt + r.lisaCharge > 0 ? `; ${formatPounds(r.salesAfterCgt)} after ${r.cgt > 0 && r.lisaCharge > 0 ? 'CGT and charges' : r.cgt > 0 ? 'CGT' : 'the charge'}` : ''}</p>}
       {r.inflows > 0 && <p className="text-ink-muted">Gifts, inheritances and payouts are not income: they go into the cash reserve</p>}
       <p className="mt-1 text-ink-muted">Click to show this year below</p>
     </div>
@@ -166,9 +194,12 @@ function YearTick({ x, y, payload, rows, selectedYear, showAges }: { x?: number;
  */
 export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, basis, onBasisChange: setBasis, ageRows = [], events = [] }: Props) {
   const [showTable, setShowTable] = useState(false);
+  const [detail, setDetail] = useState<Detail>('detailed');
+  const simple = detail === 'simple';
   const [frameRef, frameWidth] = useWidth<HTMLDivElement>(1000);
   const plotWidth = Math.max(1, frameWidth - PLOT_LEFT - PLOT_RIGHT);
-  const data = rows[basis];
+  // Simple's one block: everything that paid for the year, the savings drawn included
+  const data = rows[basis].map((r) => ({ ...r, moneyIn: r.netBar + r.salesAfterCgt + r.inflows + r.taxWithCgt + r.drawn }));
   // about a dozen labelled years, however long the projection, and fewer where a label (about 56px) wouldn't fit
   const labels = Math.max(2, Math.min(12, Math.floor(plotWidth / 56)));
   const interval = Math.max(0, Math.ceil(data.length / labels) - 1);
@@ -192,15 +223,19 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
               : `In today’s money: each year’s figures divided by CPI inflation since ${taxYearLabel(firstYear)}.`}
           </p>
         </div>
-        {setBasis && <SegmentedControl label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Nominal' }, { value: 'real', label: 'Today’s money' }]} />}
+        <div className="flex flex-wrap gap-2">
+          <SegmentedControl label="Detail" value={detail} onChange={setDetail} options={[{ value: 'simple', label: 'Simple' }, { value: 'detailed', label: 'Detailed' }]} />
+          {setBasis && <SegmentedControl label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Nominal' }, { value: 'real', label: 'Today’s money' }]} />}
+        </div>
       </div>
 
       <ul aria-label="Key" className="mb-2 flex flex-wrap gap-4 text-xs text-ink-2">
-        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: NET_COLOR }} />Net income</li>
-        {anySales && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: SALES_COLOR }} />{anyCgt ? `${salesLabel} after CGT (capital)` : `${salesLabel} (capital)`}</li>}
-        {anyInflows && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: INFLOW_COLOR }} />{INFLOW_LABEL} (not income)</li>}
-        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: TAX_COLOR }} />{taxLabel}</li>
-        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: DRAWN_SWATCH }} />Drawn from savings</li>
+        {simple && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: SIMPLE_COLOR }} />Money in</li>}
+        {!simple && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: NET_COLOR }} />Net income</li>}
+        {!simple && anySales && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: SALES_COLOR }} />{anyCgt ? `${salesLabel} after CGT (capital)` : `${salesLabel} (capital)`}</li>}
+        {!simple && anyInflows && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: INFLOW_COLOR }} />{INFLOW_LABEL} (not income)</li>}
+        {!simple && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: TAX_COLOR }} />{taxLabel}</li>}
+        {!simple && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: DRAWN_SWATCH }} />Drawn from savings</li>}
         <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: UNFUNDED_COLOR }} />Shortfall, not funded</li>
         <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-0.5 w-3" style={{ background: SPEND_COLOR }} />Spending and tax</li>
       </ul>
@@ -211,22 +246,27 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
             <CartesianGrid vertical={false} stroke="rgba(0,0,0,0.06)" />
             <XAxis dataKey="label" interval={interval} tickLine={false} axisLine={{ stroke: 'rgba(0,0,0,0.1)' }} height={ageRows.length ? 22 : 36}
               tick={(props: object) => <YearTick {...props} rows={data} selectedYear={selectedYear} showAges={ageRows.length === 0} />} />
-            <YAxis tickFormatter={formatPoundsShort} tick={{ fontSize: 11, fill: AXIS_TEXT }} axisLine={false} tickLine={false} width={PLOT_LEFT} />
+            {/* never below £0: there's only ever a shortfall, not negative income */}
+            <YAxis domain={[0, 'auto']} allowDataOverflow tickFormatter={formatPoundsShort} tick={{ fontSize: 11, fill: AXIS_TEXT }} axisLine={false} tickLine={false} width={PLOT_LEFT} />
             {selectedLabel && <ReferenceArea x1={selectedLabel} x2={selectedLabel} fill="rgba(0,0,0,0.07)" ifOverflow="extendDomain" />}
             <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
-            <Bar dataKey="net" name="Net income" stackId="cash" fill={NET_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
-              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
-            <Bar dataKey="salesAfterCgt" name={salesLabel} stackId="cash" fill={SALES_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
-              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
-            <Bar dataKey="inflows" name={INFLOW_LABEL} stackId="cash" fill={INFLOW_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
-              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
-            <Bar dataKey="taxWithCgt" name={taxLabel} stackId="cash" fill={TAX_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
-              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
-            <Bar dataKey="drawn" name="Drawn from savings" stackId="cash" fill={DRAWN_BACK} shape={HatchedBar} maxBarSize={24}
-              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
+            {simple && (
+              <Bar dataKey="moneyIn" name="Money in" stackId="cash" fill={SIMPLE_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
+                cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
+            )}
+            {!simple && <Bar dataKey="netBar" name="Net income" stackId="cash" fill={NET_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
+              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />}
+            {!simple && <Bar dataKey="salesAfterCgt" name={salesLabel} stackId="cash" fill={SALES_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
+              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />}
+            {!simple && <Bar dataKey="inflows" name={INFLOW_LABEL} stackId="cash" fill={INFLOW_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
+              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />}
+            {!simple && <Bar dataKey="taxWithCgt" name={taxLabel} stackId="cash" fill={TAX_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
+              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />}
+            {!simple && <Bar dataKey="drawn" name="Drawn from savings" stackId="cash" fill={DRAWN_BACK} shape={HatchedBar} maxBarSize={24}
+              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />}
             <Bar dataKey="unfunded" name="Shortfall, not funded" stackId="cash" fill={UNFUNDED_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
-            <Line dataKey="spendingAndTax" name="Spending and tax" type="linear" stroke={SPEND_COLOR} strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} />
+            <Line dataKey="spendingAndTax" name="Spending and tax" type={columnSteps} stroke={SPEND_COLOR} strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>

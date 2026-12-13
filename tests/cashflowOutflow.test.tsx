@@ -5,7 +5,7 @@ import { taxYearLabel } from '@calc/core/cashflow';
 import { chartRows, scenarioProjection } from '../src/app/cashflow/projection';
 import { debtAndCommitments, madeByModel, outflowByCategory, outflowRows, outflowTotals, yearLeft } from '../src/app/cashflow/outflow';
 import { formatPounds } from '../src/app/format';
-import { makeCase, makeClient, makeContribution, makeIncome, makeLiability, makeOutgoing, makePerson, makePolicy, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
+import { makeBond, makeCase, makeClient, makeContribution, makeIncome, makeLiability, makeOutgoing, makePerson, makePolicy, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
 
 // FAT-105: the drill-down's Outflow tab (board DrillOutflow) and spending and the shortfall on the main chart (board
@@ -147,6 +147,37 @@ describe('the main chart’s figures', () => {
       });
     }
     expect(chartRows(projection, people, 'nominal').find((r) => r.year === 2030)!.drawn).toBeGreaterThan(0);
+  });
+
+  it('no bar goes below £0: a bond ending on a death is paid out on that year’s bar, and the tax on its gain comes from it', () => {
+    // Bob owns a £1m offshore bond alone (premium £100,000) and dies in 2027/28 earning £60,000: the bond ends, its gain is
+    // taxed as his, more than his income, and its value goes to Ann's cash reserve (as on the Roberts case)
+    const bobJob = makeIncome(model, bob.id, { incomeType: 'employment', description: 'Job', amount: 60_000, frequency: 'annual', escalationType: 'none', employment: { bonusAmount: 0 } });
+    const bond = makeBond(model, bob.id, { wrapper: 'offshore_bond', value: 1_000_000, growthRate: 0.05, premiums: [{ date: '2010-07-01', amount: 100_000, segments: 100 }] });
+    const short = [makeProfile(model, ann.id, { ageAtDeath: 90 }), makeProfile(model, bob.id, { ageAtDeath: 48 })];
+    const p = scenarioProjection({ caseRecord: model, scenario: base, people: [ann, bob], profiles: short, statePensions: [], dbPensions: [], incomes: [bobJob], bonds: [bond], overrides: [] });
+    const rows = chartRows(p, people, 'nominal');
+    const y = p.years.find((x) => x.year === 2027)!;
+    const death = rows.find((r) => r.year === 2027)!;
+    // the tax is more than the income, so net income is negative; the bar's net part isn't
+    expect(death.net).toBeLessThan(0);
+    expect(death.netBar).toBe(0);
+    expect(death.withdrawals).toBeCloseTo(y.assets.find((a) => a.bond)!.bond!.paidOutOnDeath!, 6);
+    // the bar is still income plus proceeds: the tax is paid from them
+    expect(death.netBar + death.salesAfterCgt + death.inflows + death.taxWithCgt).toBeCloseTo(death.gross + death.sales + death.inflows, 6);
+    for (const r of rows) for (const v of [r.netBar, r.salesAfterCgt, r.inflows, r.taxWithCgt, r.drawn, r.unfunded, r.spendingAndTax]) expect(v).toBeGreaterThanOrEqual(0);
+  });
+
+  it('Simple shows money in as one block and the shortfall in red; Detailed splits it', async () => {
+    renderCashFlow(`/cash-flow/cases/${model.id}/scenarios/${base.id}`, data());
+    const key = () => within(screen.getByRole('list', { name: 'Key' }));
+    await screen.findByRole('list', { name: 'Key' });
+    expect(within(screen.getByRole('group', { name: 'Detail' })).getByRole('button', { name: 'Detailed' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Detail' })).getByRole('button', { name: 'Simple' }));
+    expect(key().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Money in', 'Shortfall, not funded', 'Spending and tax']);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Detail' })).getByRole('button', { name: 'Detailed' }));
+    expect(key().getByText('Net income')).toBeTruthy();
+    expect(key().getByText('Drawn from savings')).toBeTruthy();
   });
 
   it('the key and the table show them', async () => {

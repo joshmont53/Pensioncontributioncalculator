@@ -75,7 +75,12 @@ export interface ChartRow {
   lisaCharge: number;
   /** Gifts, inheritances and protection payouts received (FAT-99): capital, not income, so outside gross and net. */
   inflows: number;
-  /** For the bars: the proceeds less the CGT and LISA charges, and tax and NI with them, so a bar is still income plus proceeds. */
+  /**
+   * For the bars: net income, never below nil. Tax can be more than income, e.g. on a bond's gain when it ends on a death;
+   * that tax is paid from the proceeds, so it comes off `salesAfterCgt` instead and no bar goes below £0.
+   */
+  netBar: number;
+  /** For the bars: the proceeds less the CGT and LISA charges (and any tax beyond income), and tax and NI with them, so a bar is still income plus proceeds. */
   salesAfterCgt: number;
   taxWithCgt: number;
   /** Outgoings (FAT-105): spending, debt repayments, premiums, Gift Aid and adviser fees paid from cash. */
@@ -101,7 +106,9 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
       .map((c) => ({ c, age: y.people.find((py) => py.personId === c.id && py.alive)?.age ?? null }))
       .filter((a) => a.age != null);
     const tax = sum((py) => py.tax);
-    const withdrawals = sum((py) => (py.bondWithdrawals ?? []).reduce((t, w) => t + w.amount, 0));
+    // a bond that ends on its last owner's death is paid out to the surviving client: on that year's bar, as a withdrawal
+    const paidOutOnDeath = y.assets.reduce((t, a) => t + (a.bond?.paidOutOnDeath ?? 0), 0) / k;
+    const withdrawals = sum((py) => (py.bondWithdrawals ?? []).reduce((t, w) => t + w.amount, 0)) + paidOutOnDeath;
     // stocks and shares ISA (FAT-167) and Lifetime ISA (FAT-97) sales make no gain, so aren't in capitalGains
     const isaSales = sum((py) => (py.isaSales ?? []).reduce((t, x) => t + x.amount, 0));
     // a VCT, EIS or SEIS sale (FAT-98) counts in full once: its capital gain covers only the chargeable part, if any
@@ -111,6 +118,9 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
     const cgt = sum((py) => py.capitalGainsTax ?? 0);
     // the Lifetime ISA withdrawal charge (FAT-97) is paid from the proceeds, as CGT is, so it's stacked with it
     const lisaCharge = sum((py) => py.lisaWithdrawalCharge ?? 0);
+    const net = sum((py) => py.netIncome);
+    // tax beyond income (FAT-105 follow-up): paid from the proceeds, so the bar never goes below £0
+    const taxOverIncome = Math.max(0, -net);
     return {
       year: y.year,
       label: taxYearLabel(y.year),
@@ -118,13 +128,14 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
       agesShort: ages.map((a) => a.age).join(' / '),
       gross: sum((py) => py.grossIncome),
       tax,
-      net: sum((py) => py.netIncome),
+      net,
+      netBar: Math.max(0, net),
       sales,
       withdrawals,
       cgt,
       lisaCharge,
       inflows: y.household.capitalInflows / k,
-      salesAfterCgt: Math.max(0, sales - cgt - lisaCharge),
+      salesAfterCgt: Math.max(0, sales - cgt - lisaCharge - taxOverIncome),
       taxWithCgt: tax + cgt + lisaCharge,
       outgoings: y.household.outgoings / k,
       spendingAndTax: y.household.outgoings / k + tax + cgt + lisaCharge,
