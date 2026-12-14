@@ -464,7 +464,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       );
     }
 
-    const money = <SegmentedControl label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Nominal' }, { value: 'real', label: 'Today’s money' }]} />;
+    const money = <SegmentedControl tone="dark" label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Nominal' }, { value: 'real', label: 'Today’s money' }]} />;
 
     if (view === 'assumptions') {
       const levelLine = {
@@ -545,7 +545,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   return (
     <div className="flex min-h-full flex-col bg-surface font-app text-ink lg:flex-row">
       {sidebar}
-      <main className="min-w-0 flex-1 px-6 py-6 md:px-8">
+      <main className="min-w-0 flex-1 px-6 pt-[22px] pb-12 md:px-7">
         {client.archivedAt && (
           <Notice role="status" className="mb-4">
             This client was archived on {formatDate(client.archivedAt)}. Restore it from the household menu to show it in the client list again.

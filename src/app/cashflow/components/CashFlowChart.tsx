@@ -59,6 +59,11 @@ const SELECTED_TEXT = color.ink;
 // so the age rows and life events under it line up with the bars.
 const PLOT_LEFT = 56;
 const PLOT_RIGHT = 28;
+const PLOT_HEIGHT = 320; // not-config: the CashFlow board's plot height
+const PLOT_TOP = 8; // not-config: room for the top tick label
+const AXIS_WITH_AGES = 22; // not-config: the year labels, with the age rows below the chart
+const AXIS_ALONE = 36; // not-config: the year labels and ages under them
+const BOTTOM_ALONE = 16; // not-config: the margin under them
 
 /** Client colours for the age rows, by order (as in the prototype). */
 const PERSON_INK = ['#185FA5', '#3B6D11'];
@@ -208,7 +213,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
   const taxLabel = anyCgt ? 'Tax, NI and CGT' : 'Tax and NI';
 
   return (
-    <section aria-labelledby="cash-flow-title" className={`${cardClass} mb-6 p-6`}>
+    <section aria-labelledby="cash-flow-title" className={`${cardClass} mb-6 rounded-[14px] px-5 pt-4 pb-3.5`}>
       <div className="mb-1 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="cash-flow-title" className="text-base font-semibold text-ink">Cash flow</h2>
@@ -235,11 +240,12 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
         <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-0.5 w-3" style={{ background: SPEND_COLOR }} />Spending and tax</li>
       </ul>
 
-      <div ref={frameRef} aria-hidden className="h-[320px]">
+      {/* the CashFlow board's plot is 320px tall; the frame adds the top margin and the year axis */}
+      <div ref={frameRef} aria-hidden style={{ height: PLOT_HEIGHT + PLOT_TOP + (ageRows.length ? AXIS_WITH_AGES : AXIS_ALONE + BOTTOM_ALONE) }}>
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={data} margin={{ top: 8, right: PLOT_RIGHT, bottom: ageRows.length ? 0 : 16, left: 0 }} barCategoryGap={1}>
+          <ComposedChart data={data} margin={{ top: PLOT_TOP, right: PLOT_RIGHT, bottom: ageRows.length ? 0 : BOTTOM_ALONE, left: 0 }} barCategoryGap={1}>
             <CartesianGrid vertical={false} stroke="rgba(0,0,0,0.06)" />
-            <XAxis dataKey="label" interval={interval} tickLine={false} axisLine={{ stroke: 'rgba(0,0,0,0.1)' }} height={ageRows.length ? 22 : 36}
+            <XAxis dataKey="label" interval={interval} tickLine={false} axisLine={{ stroke: 'rgba(0,0,0,0.1)' }} height={ageRows.length ? AXIS_WITH_AGES : AXIS_ALONE}
               tick={(props: object) => <YearTick {...props} rows={data} selectedYear={selectedYear} showAges={ageRows.length === 0} />} />
             {/* never below £0: there's only ever a shortfall, not negative income */}
             <YAxis domain={[0, 'auto']} allowDataOverflow tickFormatter={formatPoundsShort} tick={{ fontSize: 11, fill: AXIS_TEXT }} axisLine={false} tickLine={false} width={PLOT_LEFT} />

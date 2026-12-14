@@ -208,6 +208,7 @@
   --brand: #1d4e3a;
   --brand-hover: #123426;
   --brand-soft: #e8f2ec;
+  --brand-nav: #eef5f0;     /* the sidebar's open page, as the Sidebar board */
   --brand-line: #b8d4c4;
 
   /* Status: always with a word or icon, never colour alone */
@@ -254,6 +255,7 @@
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
   --color-brand-soft: var(--brand-soft);
+  --color-brand-nav: var(--brand-nav);
   --color-brand-line: var(--brand-line);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
