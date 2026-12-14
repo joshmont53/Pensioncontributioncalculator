@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkInvariants, formatViolations, type OverrideRow, type Projection, type ScenarioDecisions } from '@calc/core/cashflow';
+import { checkInvariants, formatViolations, type OverrideRow, type Projection, type ScenarioChoice, type ScenarioDecisions } from '@calc/core/cashflow';
+import { makeLiability } from './cashflow/fakeRepository';
 import { fundingSummary, projectFunding, richHousehold, smallHousehold } from './cashflow/fundingHousehold';
 
 // The shortfall funding in the engine (FAT-114, FAT-115, FAT-195), to the signed-off rules in
@@ -124,5 +125,38 @@ describe('the cash a household keeps (§7, §8)', () => {
     expect(year(run(smallHousehold(), [setting('funding.reserveFloor', 3_000)]), 2026).floors).toEqual([3_000]);
     expect(year(run(richHousehold(), [setting('funding.reserveFloorMonths', 3)]), 2026).floors).toEqual([11_250]);
     expect(year(run(richHousehold(), [setting('funding.reserveFloor', 30_000)]), 2026).floors).toEqual([30_000]);
+  });
+});
+
+describe('a payoff paid from investments by the draw order (§9)', () => {
+  // Ann earns £120,000, which pays her spending, tax and National Insurance with about £18,000 over, and pays off a
+  // £10,000 loan in 2026/27
+  const withLoan = (paidFrom: 'cash' | 'investments') => {
+    const h = richHousehold();
+    const loan = makeLiability({ id: h.facts.caseRecord.id, clientId: h.facts.caseRecord.id }, 'ann', { id: 'loan', balance: 10_000, balanceAsAt: '2026-04-06', monthlyPayment: 400, interestRate: 0 });
+    const job = {
+      id: 'job', personId: 'ann', incomeType: 'employment', description: null, amount: 120_000, frequency: 'annual', startTaxYear: null, endTaxYear: null,
+      escalationType: 'none', escalationRate: null, employment: { bonusAmount: 0 }, selfEmployment: null,
+    } as const;
+    const payoff = {
+      id: 'payoff', eventType: 'liability_change', liabilityId: 'loan', triggerKind: 'tax_year', triggerValue: 2026, statePensionId: null, dbPensionId: null, sortOrder: 1,
+      params: { change: 'pay_off', amount: null, paidFrom, rate: null },
+    } as unknown as ScenarioChoice;
+    return { facts: { ...h.facts, incomes: [job], liabilities: [loan] }, events: [...h.events, payoff] };
+  };
+
+  it('from cash: the year’s surplus pays it, and nothing is drawn', () => {
+    const p = run(withLoan('cash'));
+    expect(year(p, 2026).draws).toEqual([]);
+  });
+
+  it('from investments: the plans pay it by the strategy’s steps, even with the cash there', () => {
+    const p = run(withLoan('investments'));
+    const y = p.years.find((x) => x.year === 2026)!;
+    expect(y.household.funding!.draws.length).toBeGreaterThan(0);
+    expect(y.household.unfundedShortfall).toBeCloseTo(0, 2);
+    // the year's surplus is left in the reserve, not spent on the payoff
+    expect(reserve(p, 2026).closing).toBeGreaterThan(5_000);
+    expect(p.warnings.filter((w) => /draw order|settle/.test(w))).toEqual([]);
   });
 });

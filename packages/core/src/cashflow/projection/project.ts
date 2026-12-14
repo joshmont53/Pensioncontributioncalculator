@@ -1365,7 +1365,7 @@ class Settler {
   }
 
   current(): FundingRun {
-    return { draws: this.draws, giveUpFloors: this.giveUp };
+    return { draws: this.draws, raised: new Map(this.met), giveUpFloors: this.giveUp };
   }
 
   /** Works out the next run's draws and shares from this run; true if they moved. */
@@ -1470,12 +1470,16 @@ const SETTLED = 0.01; // not-config(not a tax figure): a penny, a rounding toler
 const sameDraws = (a: readonly FundingDraw[], b: readonly FundingDraw[]) => a.length === b.length
   && a.every((x) => { const y = b.find((z) => z.planId === x.planId); return !!y && Math.abs(x.gross - y.gross) <= SETTLED && Math.abs(x.yieldTaken - y.yieldTaken) <= SETTLED && Math.abs(x.belowFloor - y.belowFloor) <= SETTLED; });
 
-/** A run's automatic draws to cover shortfalls (FAT-115), by year, and the years whose cash is used below its floors. */
+/**
+ * A run's automatic draws to cover shortfalls (FAT-115), by year, what they were planned to raise after tax, and the
+ * years whose cash is used below its floors.
+ */
 interface FundingRun {
   draws: ReadonlyMap<number, readonly FundingDraw[]>;
+  raised: ReadonlyMap<number, number>;
   giveUpFloors: ReadonlySet<number>;
 }
-const NO_FUNDING: FundingRun = { draws: new Map(), giveUpFloors: new Set() };
+const NO_FUNDING: FundingRun = { draws: new Map(), raised: new Map(), giveUpFloors: new Set() };
 
 /** What the shortfall funding needs from a year of a run (FAT-114). */
 interface YearFundingInfo {
@@ -2108,9 +2112,6 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
     if (f.owners.some((o) => !clientsById.has(o.personId))) {
       warnings.push(`Someone who isn’t a client borrowed part of ${f.name}: the clients pay all of it.`);
     }
-    if ((debtChanges.get(f.id) ?? []).some((c) => c.params.paidFrom === 'investments')) {
-      warnings.push(`${f.name}: paying from investments by the draw order comes in Phase 6, so it’s paid from cash for now.`);
-    }
     for (const c of debtChanges.get(f.id) ?? []) {
       if (c.year < base || c.year > end) warnings.push(`A change to ${f.name} in ${taxYearLabel(c.year)} is outside the projection, so it isn’t used.`);
     }
@@ -2547,6 +2548,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
     // monthly payments; paid by the borrowers by their shares, a borrower who has died by the surviving client
     const liabilityYears: LiabilityYear[] = [];
     const debtByPerson = new Map<string, number>();
+    let payoffFromPlans = 0;
     const living = clients.filter((p) => isAlive(p, year));
     // protection premiums (FAT-104): paid monthly while in force, by the living lives in equal shares; a single life's or
     // joint first death policy stops after a death, joint second death after both; through a job, only while it pays
@@ -2593,6 +2595,10 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       const payers = total > 0 ? borrowers.map((o) => ({ personId: o.personId, share: o.share / total })) : living.map((p) => ({ personId: p.person.id, share: 1 / living.length }));
       const paid = liabilityRepayments(detail) + detail.earlyRepaymentCharge;
       for (const x of payers) debtByPerson.set(x.personId, (debtByPerson.get(x.personId) ?? 0) + paid * x.share);
+      // a payoff or overpayment paid from investments by the draw order (FAT-113 §9): the plans pay it, not the reserves
+      if (lumpSum && !(sold && !moves) && changes.some((c) => (c.params.change === 'pay_off' || c.params.change === 'overpay') && c.params.paidFrom === 'investments')) {
+        payoffFromPlans += detail.lumpSum + detail.earlyRepaymentCharge;
+      }
       liabilityYears.push({
         liabilityId: f.id, name: f.name, category: f.category, securedOnAssetId: f.securedOnAssetId, payers, detail,
         opening: detail.opening, interest: detail.interest, repayments: liabilityRepayments(detail), newBorrowing: 0, closing: detail.closing,
@@ -3948,7 +3954,9 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       }];
     });
     fundingInfo.set(year, {
-      strategy, candidates, belowFloors, people: fundingPeople, short: [...fundingShort.values()].reduce((t, x) => t + x, 0),
+      strategy, candidates, belowFloors, people: fundingPeople,
+      // a payoff from investments is drawn from the plans even when the reserves could pay it
+      short: Math.max([...fundingShort.values()].reduce((t, x) => t + x, 0), payoffFromPlans - (funding.raised.get(year) ?? 0)),
       floorsGivenUp: giveUpFloors, reserveFloors: floorsHeld, useCashBelowFloors: settingFlag(cfg, 'funding.useCashBelowFloors'),
     });
     const householdFunding: HouseholdFundingYear = {
