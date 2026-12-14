@@ -1,21 +1,18 @@
-import { STUDENT_LOAN_PLAN_LABELS, taxYearLabel, longDate, type AssetYear, type LiabilityYear, type PersonYear, type ProjectionYear } from '@calc/core/cashflow';
+import { isVentureWrapper, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, type AssetYear, type LiabilityYear } from '@calc/core/cashflow';
 import { useViewPreference } from '../../hooks/useViewPreference';
 import {
   assetGroups, assetMovement, balanceSheet, hiddenAssets, isaUsed, isCashReserve, liquidAssets, mainHomeValue, owedCount, studentLoans,
   type AssetGroup,
 } from '../../yearSummary';
 import { ViewSwitch } from '../../../kit';
-import { BondCard, CashAccountCard, DcPotCard, InvestmentCard, OtherAssetCard, PropertyCard, StudentLoanCard } from './assetCards';
-import { Avatar, BAD, Bar, Card, GOOD, Hint, NET_BLUE, Row, Tile, Tiles, TX, type DrillContext } from './parts';
+import { Card, GOOD, Hint, Row, Tile, Tiles, TX, type DrillContext } from './parts';
 import { GROUP_FILL } from './SummaryTab';
 import { PensionsPanel } from './PensionsPanel';
-import { ExampleArt, ExampleBond, ExampleBusiness, ExampleBuyToLet, ExampleCash, ExampleInterestOnly, ExampleLisa, ExampleLoan, ExampleMortgage, ExampleStudentLoan, ExampleVenture } from './examplePanels';
+import { BondPanel, CashAccountPanel, CashIsaPanel, ClearedMonthlyPanel, DebtPanel, GeneralPanel, IsaAllowancePanel, IsaPanel, isLetProperty, LisaPanel, OtherAssetPanel, PremiumBondsPanel, PropertyPanel, ReservePanel, StudentLoanPanel, VenturePanel } from './boardPanels';
 import { CASH_RISK_LEVEL } from '../../assetList';
 
 // The Assets & liabilities tab (FAT-190, board DrillAssets): net worth tiles, then every asset and debt at the end of the
-// year grouped by type, in three views. The Visual view keeps each asset's full card.
-
-const SEGMENT_GRID_MAX = 200; // not-config: more segments than this aren't drawn one by one
+// year grouped by type, in three views. The Visual view is the board's panels, a section for each type the household has.
 
 /** Who owns an asset: a name, or "Joint". */
 function ownerOf(a: AssetYear, name: (id: string) => string): string {
@@ -93,145 +90,100 @@ export function AssetsTab({ ctx }: { ctx: DrillContext }) {
 // ------------------------------------------------------------------ visual
 
 function VisualView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] }) {
-  const { year, money, name, clients, settings } = ctx;
-  const byKey = (k: AssetGroup['key']) => groups.find((g) => g.key === k);
+  const { year, money, name, clients } = ctx;
+  const byKey = (k: AssetGroup['key']) => groups.find((g) => g.key === k)?.assets ?? [];
   const pensions = byKey('pensions');
   const bonds = byKey('bonds');
-  const isas = byKey('isas');
+  // the board keeps cash ISAs with the cash, and fixed-term deposits beside them
+  const isaGroup = byKey('isas');
+  const isas = isaGroup.filter((a) => a.investment?.wrapper === 'isa');
+  const lisas = isaGroup.filter((a) => a.investment?.wrapper === 'lisa');
+  const cashAll = [...byKey('cash'), ...isaGroup.filter((a) => a.cashAccount)];
   const general = byKey('general');
-  const cash = byKey('cash');
+  const gias = general.filter((a) => a.investment?.wrapper === 'gia');
+  const venture = general.filter((a) => a.investment && isVentureWrapper(a.investment.wrapper));
+  const reserves = cashAll.filter(isCashReserve);
+  const accounts = cashAll.filter((a) => a.cashAccount && !a.cashAccount.isCashIsa && !a.cashAccount.isPremiumBonds && a.cashAccount.accountType !== 'fixed_term');
+  const premium = cashAll.filter((a) => a.cashAccount?.isPremiumBonds);
+  const isaOrFixed = cashAll.filter((a) => a.cashAccount && !a.cashAccount.isPremiumBonds && (a.cashAccount.isCashIsa || a.cashAccount.accountType === 'fixed_term'));
   const property = byKey('property');
+  const homes = property.filter((a) => !isLetProperty(a));
+  const lets = property.filter(isLetProperty);
   const other = byKey('other');
   const loans = studentLoans(year);
   const debts = year.liabilities;
+  const clearedMonthly = (ctx.liabilities ?? []).filter((l) => l.clearedMonthly && !debts.some((d) => d.liabilityId === l.id));
   const owed = loans.reduce((t, l) => t + l.loan.closing, 0) + debts.reduce((t, l) => t + l.closing, 0);
-  const isaLimit = Number(settings['isa.annualLimit'] ?? 0);
-  const living = clients.map((c) => ({ c, p: year.people.find((x) => x.personId === c.id) })).filter((x) => x.p?.alive);
+  const living = clients.map((c) => ({ id: c.id, firstName: c.firstName, py: year.people.find((x) => x.personId === c.id)! })).filter((x) => x.py?.alive);
+  const isaPaid = living.some((x) => isaUsed(x.py) > 0);
+  const grid3 = 'grid items-start gap-4 md:grid-cols-3';
   return (
     <div className="space-y-4">
-      {living.length > 0 && <PensionsPanel ctx={ctx} pots={pensions?.assets ?? []} />}
+      {living.length > 0 && <PensionsPanel ctx={ctx} pots={pensions} />}
 
-      <Card title="Investment bonds and the 5% allowance">
-        <div className="space-y-4">
-          {bonds?.assets.map((a) => <div key={a.assetId} className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]"><BondCard asset={a} name={name} money={money} /><Segments asset={a} /></div>)}
-          {!bonds && <div className="grid gap-3 md:grid-cols-3"><ExampleBond /></div>}
-        </div>
-      </Card>
+      {bonds.length > 0 && (
+        <Card title="Investment bonds and the 5% allowance">
+          <div className="space-y-6">{bonds.map((a) => <BondPanel key={a.assetId} ctx={ctx} asset={a} />)}</div>
+        </Card>
+      )}
 
-      <Card title="ISAs and Lifetime ISAs">
-        <div className="grid items-start gap-3 md:grid-cols-3">
-          {isas?.assets.map((a) => (a.cashAccount ? <CashAccountCard key={a.assetId} asset={a} name={name} money={money} /> : <InvestmentCard key={a.assetId} asset={a} name={name} money={money} />))}
-          <IsaAllowance living={living.map(({ c, p }) => ({ who: c.firstName, used: isaUsed(p!), note: isaParts(p!, money) }))} limit={isaLimit} money={money} />
-          {!year.assets.some((a) => a.investment?.wrapper === 'lisa') && <ExampleLisa />}
-        </div>
-      </Card>
-
-      <Card title="General accounts and tax-advantaged shares">
-        <div className="grid items-start gap-3 md:grid-cols-3">
-          {general?.assets.map((a) => <InvestmentCard key={a.assetId} asset={a} name={name} money={money} />)}
-          {!year.assets.some((a) => a.investment && ['vct', 'eis', 'seis'].includes(a.investment.wrapper)) && <ExampleVenture className="md:col-span-2" />}
-        </div>
-      </Card>
-
-      <Card title="Cash and savings">
-        <div className="grid items-start gap-3 md:grid-cols-3">
-          {cash?.assets.map((a) => (a.cashAccount ? <CashAccountCard key={a.assetId} asset={a} name={name} money={money} /> : <ReserveCard key={a.assetId} asset={a} name={name} money={money} />))}
-          {!year.assets.some((a) => a.cashAccount && (a.cashAccount.isCashIsa || a.cashAccount.accountType === 'fixed_term')) && <ExampleCash />}
-        </div>
-      </Card>
-
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Card title="Property">
-          <div className="space-y-2.5">
-            {property?.assets.map((a) => (
-              <PropertyCard key={a.assetId} asset={a} name={name} money={money} mortgages={mortgagesOn(year, a)} creditRate={section24Rate(year, a)} />
-            ))}
-            {!property?.assets.some((a) => a.property && ['buy_to_let', 'holiday_let'].includes(a.property.propertyUse)) && <ExampleBuyToLet />}
+      {isas.length + lisas.length > 0 || isaPaid ? (
+        <Card title="ISAs and Lifetime ISAs">
+          <div className={grid3}>
+            {isas.map((a) => <IsaPanel key={a.assetId} ctx={ctx} asset={a} />)}
+            <IsaAllowancePanel ctx={ctx} living={living} />
+            {lisas.map((a) => <LisaPanel key={a.assetId} ctx={ctx} asset={a} />)}
           </div>
         </Card>
-        <Card title="Other assets">
-          <div className="space-y-2.5">
-            {other?.assets.map((a) => <OtherAssetCard key={a.assetId} asset={a} name={name} money={money} />)}
-            {!other?.assets.some((a) => a.otherAsset?.kind === 'business') && <ExampleBusiness />}
-            {!other?.assets.some((a) => a.otherAsset?.kind === 'art') && <ExampleArt />}
+      ) : null}
+
+      {gias.length + venture.length > 0 && (
+        <Card title="General accounts and tax-advantaged shares">
+          <div className={grid3}>
+            {gias.map((a) => <GeneralPanel key={a.assetId} ctx={ctx} asset={a} />)}
+            {venture.length > 0 && <VenturePanel ctx={ctx} assets={venture} />}
           </div>
         </Card>
-      </div>
+      )}
 
-      <Card title="Liabilities" action={<span className="text-[15px] font-semibold tabular-nums" style={{ color: owed > 0 ? undefined : GOOD }}>{money(owed)} owed</span>}>
-        <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-4">
-          {debts.map((l) => <DebtCard key={l.liabilityId} debt={l} name={name} money={money} />)}
-          {loans.map(({ personId, loan }) => <StudentLoanCard key={loan.loanId} loan={loan} owner={name(personId)} year={year.year} money={money} />)}
-          {!debts.some((l) => l.category === 'mortgage') && <ExampleMortgage />}
-          {loans.length === 0 && <ExampleStudentLoan />}
-          {!debts.some((l) => l.category === 'mortgage') && <ExampleInterestOnly />}
-          {!debts.some((l) => l.category === 'personal_loan' || l.category === 'car_finance') && <ExampleLoan />}
+      {cashAll.length > 0 && (
+        <Card title="Cash and savings">
+          <div className={grid3}>
+            {reserves.map((a) => <ReservePanel key={a.assetId} ctx={ctx} asset={a} />)}
+            {accounts.map((a) => <CashAccountPanel key={a.assetId} ctx={ctx} asset={a} />)}
+            {premium.map((a) => <PremiumBondsPanel key={a.assetId} ctx={ctx} asset={a} />)}
+            {isaOrFixed.length > 0 && <CashIsaPanel ctx={ctx} assets={isaOrFixed} />}
+          </div>
+        </Card>
+      )}
+
+      {property.length + other.length > 0 && (
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          {property.length > 0 && (
+            <Card title="Property">
+              <div className="space-y-2.5">
+                {homes.map((a) => <PropertyPanel key={a.assetId} ctx={ctx} asset={a} />)}
+                {lets.map((a) => <PropertyPanel key={a.assetId} ctx={ctx} asset={a} />)}
+              </div>
+            </Card>
+          )}
+          {other.length > 0 && (
+            <Card title="Other assets">
+              <div className="space-y-2.5">{other.map((a) => <OtherAssetPanel key={a.assetId} ctx={ctx} asset={a} />)}</div>
+            </Card>
+          )}
         </div>
-      </Card>
-    </div>
-  );
-}
+      )}
 
-/** A client's cash reserve: where the surplus is saved and a shortfall is drawn from. */
-function ReserveCard({ asset: a, name, money }: { asset: AssetYear; name: (id: string) => string; money: (v: number) => string }) {
-  return (
-    <Card title={assetName(a, name)}>
-      <Row label="Start of year" value={money(a.opening)} />
-      {/* FAT-109: the cash interest setting on the balance at 6 April, kept in the reserve */}
-      {a.growth !== 0 && <Row label="Interest" note="the cash interest setting, on the start of year" value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />}
-      {a.contributions > 0 && <Row label="Saved" note="surplus, sale proceeds and payouts" value={`+${money(a.contributions)}`} valueColor={GOOD} />}
-      {a.transfersIn > 0 && <Row label="Moved in" value={`+${money(a.transfersIn)}`} valueColor={GOOD} />}
-      {a.withdrawals > 0 && <Row label="Drawn" note="to cover a shortfall" value={`-${money(a.withdrawals)}`} valueColor={BAD} />}
-      {a.transfersOut > 0 && <Row label="Moved out" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
-      <Row label="End of year" kind="total" value={money(a.closing)} valueColor={NET_BLUE} />
-    </Card>
-  );
-}
-
-/** Each bond segment as a square: still held, or cashed in. */
-function Segments({ asset }: { asset: AssetYear }) {
-  const b = asset.bond!;
-  const bought = b.segmentsBought;
-  if (bought <= 0 || bought > SEGMENT_GRID_MAX) return null;
-  const held = b.surrendered ? 0 : b.segments;
-  const gone = bought - held;
-  return (
-    <div>
-      <p className="mb-2 text-[13px] font-medium">Segments</p>
-      <div role="img" aria-label={`${bought} segments: ${gone} cashed in, ${held} still invested`} className="grid grid-cols-10 gap-1">
-        {Array.from({ length: bought }, (_, i) => <span key={i} className="aspect-square rounded-[3px]" style={{ background: i < gone ? '#7C3AED' : '#00B894' }} />)}
-      </div>
-      <div className="mt-2 flex flex-wrap gap-4 text-xs" style={{ color: TX.sec }}>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[2px] bg-[#7C3AED]" />Cashed in: {gone}</span>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[2px] bg-[#00B894]" />Still invested: {held}</span>
-      </div>
-    </div>
-  );
-}
-
-/** What made up a person's ISA subscriptions this year: payments in, Bed and ISA and Lifetime ISA payments. */
-function isaParts(p: PersonYear, money: (v: number) => string): string {
-  const lisa = (p.lisaPayments ?? []).reduce((t, x) => t + x.paid, 0);
-  const parts = [
-    (p.isaPayments ?? 0) > 0 ? `${money(p.isaPayments!)} paid in` : '',
-    (p.isaSubscriptions ?? 0) > 0 ? `${money(p.isaSubscriptions!)} by Bed and ISA` : '',
-    lisa > 0 ? `${money(lisa)} into the Lifetime ISA` : '',
-  ].filter(Boolean);
-  return parts.length ? parts.join(', ') : 'Nothing paid in';
-}
-
-function IsaAllowance({ living, limit, money }: { living: { who: string; used: number; note: string }[]; limit: number; money: (v: number) => string }) {
-  return (
-    <div role="group" aria-label="ISA allowance this year" className="rounded-xl border border-line px-[18px] py-4">
-      <p className="mb-3 text-sm font-semibold">ISA allowance this year</p>
-      {living.map((x) => (
-        <div key={x.who} className="mb-3">
-          <div className="mb-1 flex justify-between text-[13px] tabular-nums"><span>{x.who}</span><span>{money(x.used)} of {money(limit)}</span></div>
-          <Bar share={limit ? x.used / limit : 0} fill={x.used > limit ? '#DC2626' : '#00B894'} />
-          <Hint className="mt-1">{x.note}</Hint>
-        </div>
-      ))}
-      <Hint>Payments in, Bed and ISA and Lifetime ISA payments all count. Unused allowance is lost at 5 April.</Hint>
+      {debts.length + loans.length + clearedMonthly.length > 0 && (
+        <Card title="Liabilities" action={<span className="text-[15px] font-semibold tabular-nums" style={{ color: owed > 0 ? undefined : GOOD }}>{money(owed)} owed</span>}>
+          <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-4">
+            {debts.map((l) => <DebtPanel key={l.liabilityId} ctx={ctx} debt={l} facts={ctx.liabilities?.find((x) => x.id === l.liabilityId)} />)}
+            {clearedMonthly.map((l) => <ClearedMonthlyPanel key={l.id} debt={l} />)}
+            {loans.map(({ personId, loan }) => <StudentLoanPanel key={loan.loanId} ctx={ctx} loan={loan} owner={name(personId)} />)}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }
@@ -297,20 +249,6 @@ function CardsView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] })
       </section>
     </div>
   );
-}
-
-/** The mortgages secured on a property this year (FAT-102). */
-function mortgagesOn(year: ProjectionYear, a: AssetYear): LiabilityYear[] {
-  return year.liabilities.filter((l) => l.category === 'mortgage' && l.securedOnAssetId === a.property?.propertyId);
-}
-
-/** The rate of its owners' Section 24 reduction this year, from the first owner who has one (FAT-102). */
-function section24Rate(year: ProjectionYear, a: AssetYear): number | null {
-  for (const o of a.property?.owners ?? []) {
-    const r = year.people.find((p) => p.personId === o.personId)?.taxDetail?.section24?.rate;
-    if (r != null) return r;
-  }
-  return null;
 }
 
 /** Who pays a debt this year: one name, or "Joint". */

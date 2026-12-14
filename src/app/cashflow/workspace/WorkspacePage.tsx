@@ -449,7 +449,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       const backToChart = (y: number) => `${scenarioPath(c.id, scenario.id)}?${new URLSearchParams({ ...(basis === 'real' ? { money: 'real' } : {}), year: String(y) })}`;
       return year ? (
         <YearDrillDown
-          year={year} people={living} incomes={data.incomes} dbPensions={data.dbPensions} annuities={data.annuities} properties={data.properties} years={years} scenarioName={scenario.name}
+          year={year} people={living} incomes={data.incomes} dbPensions={data.dbPensions} annuities={data.annuities} properties={data.properties} liabilities={data.liabilities} subscriptionLots={data.subscriptionLots} years={years} scenarioName={scenario.name}
           settings={resolveYearConfig(year.year, { overrides: data.overrides, caseId: c.id, scenarioId: scenario.id }).values}
           basis={basis} onBasisChange={setBasis} firstYear={c.startTaxYear} onBack={() => navigate(backToChart(year.year))}
           hasPrevious={years[0]?.year < year.year} hasNext={years[years.length - 1]?.year > year.year}

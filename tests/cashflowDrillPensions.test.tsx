@@ -3,13 +3,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { dcPensionAssetId, project, resolveYearConfig } from '@calc/core/cashflow';
 import {
-  makeAnnuity, makeCase, makeClient, makeDbPension, makeDcPension, makePerson, makeProfile, makeScenario, makeScenarioEvent, makeStatePension, type FakeData,
+  makeAnnuity, makeBond, makeCase, makeCashAccount, makeClient, makeDbPension, makeDcPension, makeInvestment, makeLiability, makeOtherAsset, makePerson, makeProfile, makeProperty,
+  makeScenario, makeScenarioEvent, makeStatePension, makeStudentLoan, makeSubscriptionLot, type FakeData,
 } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
 
 // FAT-110: the year drill-down's "Pensions and allowances" panel, as the DrillAssets board: each client's pension
 // wealth, the lump sum allowances, each pot, the State Pension and the annual allowance; DB pensions, annuities and
-// protected tax-free cash (or dashed examples); and the closing note. Every figure comes from the engine.
+// protected tax-free cash; and the closing note. Then the board's other sections, for the types they have. Every figure comes from the engine.
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
@@ -121,22 +122,20 @@ describe('the panel', () => {
     expect(bobBox.getByText('Annual allowance')).toBeTruthy();
   });
 
-  it('shows dashed examples for the types they don’t have, and the closing note', async () => {
+  it('shows no examples for the types they don’t have, and the closing note', async () => {
     const panel = await open();
-    expect(panel.getByText('Example · DB')).toBeTruthy();
-    expect(panel.getByText('Joint life 50% · 10-year guarantee')).toBeTruthy();
-    expect(panel.getByText('32% tax-free')).toBeTruthy();
+    expect(panel.queryByText(/Example/)).toBeNull();
+    expect(panel.queryByText('Defined benefit pension')).toBeNull();
     expect(panel.getByText(/^There’s no lifetime allowance to show/).textContent).toBe(
       `There’s no lifetime allowance to show: it was abolished on 6 April 2024. Its replacements are tracked instead. The lump sum allowance (${pounds(lsa)}) caps tax-free cash, and the lump sum and death benefit allowance (${pounds(lsdba)}) caps tax-free lump sums in life and on death. Anyone with a protection certificate gets a higher figure, set on the person’s record. Both are under 75, so if either died this year whoever inherits draws the pension free of income tax.`,
     );
   });
 
-  it('shows their own DB pension, annuity and protected tax-free cash in place of the examples', async () => {
+  it('shows their own DB pension, annuity and protected tax-free cash', async () => {
     const db = makeDbPension(model, bob.id, { schemeName: 'Railway pension', annualPension: 9_000, inPayment: true, increaseType: 'cpi', increaseCap: 0.05, survivorRate: 0.5 });
     const annuity = makeAnnuity(model, bob.id, { provider: 'Acme Life', annualAmount: 6_000, increaseType: 'rpi', jointLifePersonId: ann.id, jointLifeRate: 0.5, guaranteeYears: 10 });
     const old = makeDcPension(model, bob.id, { provider: 'Old plan', fundValue: 50_000, tfcRate: 0.32, hasGuaranteedAnnuityRate: true });
     const panel = await open({ dbPensions: [db], annuities: [annuity], dcPensions: [pot, old] });
-    expect(panel.queryByText('Example · DB')).toBeNull();
     const dbBox = within(panel.getByRole('group', { name: 'Railway pension, defined benefit' }));
     expect(dbBox.getByText('Bob · DB')).toBeTruthy();
     expect(dbBox.getByText('In payment')).toBeTruthy();
@@ -157,18 +156,99 @@ describe('the panel', () => {
 });
 
 describe('the other sections', () => {
-  it('show every type, with dashed examples for the ones they don’t have', async () => {
-    renderCashFlow(`${at}/years/2026`, data());
+  const bond = makeBond(model, ann.id, { name: 'Joint investment bond', premiums: [{ date: '2020-07-01', amount: 100_000, segments: 20 }], owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }] });
+  const isa = makeInvestment(model, ann.id, { name: 'Ann’s stocks and shares ISA', wrapper: 'isa', value: 30_000, riskLevel: 5, baseCost: null });
+  const gia = makeInvestment(model, bob.id, { name: 'Bob’s general account', value: 40_000, baseCost: 30_000 });
+  const vct = makeInvestment(model, bob.id, { name: 'Bob’s VCT', wrapper: 'vct', value: 20_000, baseCost: 20_000, riskLevel: 7 });
+  const lot = makeSubscriptionLot(model, { assetId: vct.id, subscriptionDate: '2023-05-01', amount: 20_000 });
+  const joint = makeCashAccount(model, ann.id, { name: 'Joint savings', balance: 30_000, interestRate: 0.02, owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }] });
+  const bonds = makeCashAccount(model, ann.id, { name: 'Premium Bonds', balance: 0, isPremiumBonds: true });
+  const cashIsa = makeCashAccount(model, ann.id, { name: 'Cash ISA', balance: 15_000, isCashIsa: true, interestRate: 0.032 });
+  const home = makeProperty(model, ann.id, { name: 'Family home', propertyUse: 'main_residence', value: 500_000, growthRate: 0.03, owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }] });
+  const flat = makeProperty(model, bob.id, { name: 'Flat in Leeds', value: 200_000, growthRate: 0.02, purchasePrice: 150_000, purchaseCosts: 5_000 });
+  const business = makeOtherAsset(model, bob.id, { kind: 'business', name: 'Smith Ltd shares', value: 100_000, projectValue: true, growthRate: 0.03, businessRelief: true });
+  const car = makeOtherAsset(model, bob.id, { kind: 'car', name: 'Classic car', value: 18_000 });
+  const mortgage = makeLiability(model, ann.id, { category: 'mortgage', name: 'Mortgage', balance: 100_000, interestRate: 0.04, repaymentType: 'repayment', termEnd: '2036-06-01', fixedUntil: '2028-06-01', monthlyPayment: null, securedOnAssetId: home.id });
+  const card = makeLiability(model, ann.id, { category: 'credit_card', name: 'Credit card', balance: 0, clearedMonthly: true, monthlyPayment: null });
+  const loan = makeStudentLoan(model, { personId: ann.id, plan: 'plan_2', balance: 30_000 });
+  const everything = {
+    bonds: [bond], investments: [isa, gia, vct], subscriptionLots: [lot], cashAccounts: [joint, bonds, cashIsa], properties: [home, flat],
+    otherAssets: [business, car], liabilities: [mortgage, card], studentLoans: [loan],
+  };
+  const tab = async (over: Partial<FakeData> = {}) => {
+    renderCashFlow(`${at}/years/2026`, data(over));
     fireEvent.click(await screen.findByRole('tab', { name: /Assets & liabilities/ }));
-    const tab = within(await screen.findByRole('tabpanel', { name: 'Assets & liabilities' }));
-    expect(within(tab.getByRole('region', { name: 'Investment bonds and the 5% allowance' })).getByText('Example · Onshore')).toBeTruthy();
-    expect(within(tab.getByRole('region', { name: 'ISAs and Lifetime ISAs' })).getByText('Lifetime ISA')).toBeTruthy();
-    expect(within(tab.getByRole('region', { name: 'General accounts and tax-advantaged shares' })).getByText('Example · 3 lots')).toBeTruthy();
-    expect(within(tab.getByRole('region', { name: 'Cash and savings' })).getByText('Cash ISA and fixed-term deposit')).toBeTruthy();
-    expect(within(tab.getByRole('region', { name: 'Property' })).getByText('Buy-to-let')).toBeTruthy();
-    expect(within(tab.getByRole('region', { name: 'Other assets' })).getByText('Business shares')).toBeTruthy();
-    const debts = within(tab.getByRole('region', { name: 'Liabilities' }));
-    expect(debts.getByText('£0 owed')).toBeTruthy();
-    expect(debts.getAllByText(/^Example/).length).toBe(4);
+    return within(await screen.findByRole('tabpanel', { name: 'Assets & liabilities' }));
+  };
+
+  it('show only the types they have, with no examples', async () => {
+    const t = await tab();
+    for (const name of ['Investment bonds and the 5% allowance', 'ISAs and Lifetime ISAs', 'General accounts and tax-advantaged shares', 'Property', 'Other assets', 'Liabilities']) {
+      expect(t.queryByRole('region', { name })).toBeNull();
+    }
+    expect(t.getByRole('region', { name: 'Cash and savings' })).toBeTruthy();
+    expect(t.queryByText(/Example/)).toBeNull();
+  });
+
+  it('show each holding as the board’s panels', async () => {
+    const t = await tab(everything);
+    expect(t.queryByText(/Example/)).toBeNull();
+    // the panel's row (the working folded under it may have one of the same name)
+    const line = (g: ReturnType<typeof within>, k: string) => g.getAllByText(k)[0].nextSibling!.textContent;
+    // the bond: joint, its segments and the 5% allowance
+    const b = within(t.getByRole('group', { name: 'Joint investment bond' }));
+    expect(b.getByText('A+B')).toBeTruthy();
+    expect(b.getByText('Joint, half each · taken out July 2020 · 20 segments')).toBeTruthy();
+    expect(b.getByText('Onshore')).toBeTruthy();
+    expect(b.getByText('Top-slicing relief applies')).toBeTruthy();
+    expect(b.getByText('Segments left').nextSibling!.textContent).toBe('20 of 20');
+    expect(b.getByText('Value of a segment').nextSibling!.textContent).toBe('£5,250');
+    expect(b.getByText('Gain per segment if cashed in').nextSibling!.textContent).toBe('£250');
+    expect(b.getByText('£0 used of £30,000 built up · 0%')).toBeTruthy();
+    expect(b.getByText('Next 5% added: July 2026')).toBeTruthy();
+    expect(b.getByText('Nothing taken this year.')).toBeTruthy();
+    expect(b.getByRole('img', { name: '20 segments: Still invested 20' })).toBeTruthy();
+    expect(b.getByText('Show the working')).toBeTruthy();
+    // the ISA, and each client's allowance
+    const i = within(t.getByRole('group', { name: 'Ann’s stocks and shares ISA' }));
+    expect(i.getByText('Risk 5 · tax-free growth and withdrawals')).toBeTruthy();
+    expect(line(i, 'Growth')).toBe('+£1,800');
+    const allowance = within(t.getByRole('group', { name: 'ISA allowance this year' }));
+    expect(allowance.getAllByText('£0 of £20,000').length).toBe(2);
+    // the general account and the VCT lot's holding period
+    const g = within(t.getByRole('group', { name: 'Bob’s general account' }));
+    expect(g.getByText('Risk 4 · dividends and gains taxed')).toBeTruthy();
+    expect(line(g, 'Base cost')).toBe('£30,000');
+    const v = within(t.getByRole('group', { name: 'VCT, EIS, SEIS and business relief shares' }));
+    expect(v.getByText('1 lot')).toBeTruthy();
+    expect(v.getByText('VCT, 2023 · £20,000').nextSibling!.textContent).toBe('3 of 5 years');
+    // cash: the joint account, the cash ISA
+    const c = within(t.getByRole('group', { name: 'Joint savings' }));
+    expect(c.getByText('Joint, half each · easy access')).toBeTruthy();
+    expect(line(c, 'Interest')).toBe('£600 at 2%, kept in the account: £300 each');
+    const ci = within(t.getByRole('group', { name: 'Cash ISA' }));
+    expect(ci.getByText('£15,480 · 3.2% tax-free')).toBeTruthy();
+    // property: the home with its mortgage, the let flat's gain if sold now
+    const h = within(t.getByRole('group', { name: 'Family home' }));
+    expect(h.getByText('Family home, joint')).toBeTruthy();
+    expect(h.getByText('Equity 82%')).toBeTruthy();
+    expect(line(h, 'Main residence')).toBe('Yes: no CGT on a sale');
+    const f = within(t.getByRole('group', { name: 'Flat in Leeds' }));
+    expect(f.getByText('Flat in Leeds · £204,000')).toBeTruthy();
+    const higher = Number(settings['cgt.higherRate']);
+    expect(line(f, 'Gain if sold now')).toBe(`£49,000 · CGT about ${pounds(49_000 * higher)}`);
+    // other assets
+    const biz = within(t.getByRole('group', { name: 'Smith Ltd shares' }));
+    expect(line(biz, 'Business relief')).toBe(`100% to ${pounds(Number(settings['iht.aprBprAllowance']))}, then ${Math.round(Number(settings['iht.aprBprReliefAboveAllowance']) * 100)}%`);
+    expect(line(biz, 'Drawn in a shortfall')).toBe('No: only a planned sale');
+    expect(within(t.getByRole('group', { name: 'Classic car' })).getByText('Bob’s. Held at £18,000; no CGT on a car.')).toBeTruthy();
+    // debts: the mortgage's fix and end, the card cleared monthly, the student loan
+    const m = within(t.getByRole('group', { name: 'Mortgage' }));
+    expect(m.getByText('fix ends 2028')).toBeTruthy();
+    expect(m.getByText('8% of £100,000 repaid · ends 2036')).toBeTruthy();
+    expect(within(t.getByRole('group', { name: 'Credit card' })).getByText('Not projected as a debt: spending covers it.')).toBeTruthy();
+    const sl = within(t.getByRole('group', { name: 'Ann’s student loan' }));
+    expect(sl.getByText('Plan 2')).toBeTruthy();
+    expect(line(sl, 'Threshold and rate')).toBe(`${pounds(Number(settings['studentLoans.plan2Threshold']))} · ${Math.round(Number(settings['studentLoans.repaymentRate']) * 100)}%`);
   });
 });

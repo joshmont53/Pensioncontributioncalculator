@@ -169,4 +169,13 @@ export interface DrillContext {
   /** The case's DB pensions and annuities, for the pensions panel (FAT-110). */
   dbPensions?: readonly import('@calc/core/cashflow').DbPension[];
   annuities?: readonly import('@calc/core/cashflow').Annuity[];
+  /** Every projected year, for an asset's history and what's planned (bond segments, when a debt is cleared). */
+  years?: readonly import('@calc/core/cashflow').ProjectionYear[];
+  /** The case's debts, VCT/EIS/SEIS subscriptions and properties, for what the engine doesn't report (FAT-110). */
+  liabilities?: readonly import('@calc/core/cashflow').Liability[];
+  subscriptionLots?: readonly import('@calc/core/cashflow').SubscriptionLot[];
+  properties?: readonly PropertyFacts[];
 }
+
+/** What the drill-down needs of a property: its name and, for the gain if sold, its base cost. */
+export type PropertyFacts = Pick<import('@calc/core/cashflow').Property, 'id' | 'name'> & Partial<Pick<import('@calc/core/cashflow').Property, 'purchasePrice' | 'purchaseCosts' | 'capitalImprovements'>>;

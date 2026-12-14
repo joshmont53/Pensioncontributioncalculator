@@ -126,9 +126,9 @@ The output contract these rules check is `Projection` in `packages/core/src/cash
   - the State Pension and annual allowance boxes;
   - the DB, annuity and protected tax-free cash panels, and their dashed examples;
   - the closing note.
-- **Other sections**: the dashed examples for the types the household doesn't have.
+- **Other sections**: only the types the household has, with no examples; a household with one of each shows the board's panel for its bond (segments and the 5% allowance), ISA and ISA allowance, general account, VCT lot, cash, home and let property, business, car, mortgage, credit card and student loan.
 
-The DC pension, withdrawal, transfer and Bed and SIPP drill-down tests now read the new pot card.
+The DC pension, withdrawal, transfer and Bed and SIPP drill-down tests now read the new pot card. The earlier tickets' asset card tests (bonds, cash, investments, LISA, VCT, property, sales, debts) still pass on the cards folded under each panel's *Show the working*.
 
 ## Live checks against dev
 

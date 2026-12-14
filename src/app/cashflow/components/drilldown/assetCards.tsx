@@ -9,7 +9,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../../components/ui/
 import { studentLoanRateExplanation } from '../../studentLoans';
 import { BAD, Card, GOOD, Row, TX } from './parts';
 
-// Each asset's card for the year (moved from YearDrillDown.tsx, FAT-190): every figure the engine gives for it.
+// Each asset's card for the year (moved from YearDrillDown.tsx, FAT-190): every figure the engine gives for it. Since
+// FAT-110 they're the working folded under the board's panels ("Show the working").
 
 /** A student loan for the year (FAT-88): interest, repayment, what's left and when it's written off. */
 export function StudentLoanCard({ loan: b, owner, year, money }: { loan: StudentLoanBalanceYear; owner: string; year: number; money: (v: number) => string }) {
@@ -381,7 +382,6 @@ function OtherAssetSaleRows({ sale: s, money }: { sale: NonNullable<NonNullable<
   );
 }
 
-/** A defined contribution pension for the year (FAT-67): the movement, its two parts and when it can be drawn on. */
 /** What a transfer out cost, for its row: "£1,200 exit charge and £600 adviser fee taken from it". */
 export function transferCostNote(t: Pick<DcTransferYear, 'exitCharge' | 'adviserFee' | 'feeFrom'> & { block?: boolean; lisaCharge?: number }, money: (v: number) => string): string | undefined {
   const taken = [
@@ -401,7 +401,7 @@ export function transferCostNote(t: Pick<DcTransferYear, 'exitCharge' | 'adviser
  * An investment or cash ISA transfer out (FAT-174), for its row: "Bed and ISA: £8,000 gain",
  * "sold and moved in cash: £1,500 gain", then what it cost.
  */
-function investmentTransferNote(t: InvestmentTransferYear, money: (v: number) => string): string | undefined {
+export function investmentTransferNote(t: InvestmentTransferYear, money: (v: number) => string): string | undefined {
   const gain = `${t.gain < 0 ? `${money(-t.gain)} loss` : `${money(t.gain)} gain`}`;
   const notes = [
     t.kind === 'bed_and_isa' ? `Bed and ISA: ${gain}` : t.kind === 'bed_and_sipp' ? `sold: ${gain}` : t.kind === 'gia_cash' ? `sold and moved in cash: ${gain}` : null,
@@ -428,37 +428,3 @@ function investmentTransferRows(moves: readonly InvestmentTransferYear[], money:
 }
 
 const grossOut = (moves: readonly InvestmentTransferYear[] | undefined) => (moves ?? []).filter((t) => t.direction === 'out').reduce((s, t) => s + t.gross + (t.soldForTax ?? 0), 0);
-
-export function DcPotCard({ asset: a, owner, money }: { asset: AssetYear; owner: string; money: (v: number) => string }) {
-  const d = a.dcPension!;
-  // transfers between pots (FAT-173) are their own rows; what's left of the asset's transfers is inheritance
-  const moves = d.transfers ?? [];
-  const inherited = a.transfersIn - moves.filter((t) => t.direction === 'in').reduce((s, t) => s + t.arrives, 0);
-  const passesOn = a.transfersOut - moves.filter((t) => t.direction === 'out').reduce((s, t) => s + t.gross, 0);
-  const access = d.inheritedFrom ? 'Inherited: can be drawn on at any age'
-    : d.accessibleFrom == null ? 'Can’t be drawn on within the projection'
-      : `Can be drawn on from ${longDate(d.accessibleFrom)}`;
-  return (
-    <Card title={`${owner}’s ${a.label}`}>
-      <Row label="Start of year" value={money(a.opening)} />
-      {inherited > 0.005 && <Row label="Inherited" value={`+${money(inherited)}`} valueColor={GOOD} />}
-      {moves.filter((t) => t.direction === 'in').map((t) => (
-        <Row key={`${t.eventId}:in`} label={`Transferred in from ${t.otherLabel}`} note={t.monthsOutOfMarket > 0 ? `${t.monthsOutOfMarket} month${t.monthsOutOfMarket === 1 ? '' : 's'} out of the market` : undefined}
-          value={`+${money(t.arrives)}`} valueColor={GOOD} />
-      ))}
-      {moves.filter((t) => t.direction === 'out').map((t) => (
-        <Row key={`${t.eventId}:out`} label={`Transferred out to ${t.otherLabel}`} note={transferCostNote(t, money)} value={`-${money(t.gross)}`} valueColor={BAD} />
-      ))}
-      {a.withdrawals > 0 && <Row label="Withdrawn" note="start of year" value={`-${money(a.withdrawals)}`} valueColor={BAD} />}
-      {a.contributions > 0 && <Row label="Contributions" note="end of year; see the pension contributions" value={`+${money(a.contributions)}`} valueColor={GOOD} />}
-      <Row label="Growth" note={`${formatRate(d.growthRate)}${d.growthSource === 'own' ? ' (its own rate)' : ` (risk ${d.riskLevel} setting)`}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
-      {a.charges > 0 && <Row label="Charges" note={`${formatRate(d.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
-      {passesOn > 0.005 && <Row label="Passes on at death" value={`-${money(passesOn)}`} valueColor={BAD} />}
-      <Row label="End of year" kind="total" value={money(a.closing)} />
-      <Row label="Uncrystallised" note="not yet taken" value={money(d.uncrystallised.closing)} dim />
-      <Row label="Crystallised" note="in drawdown" value={money(d.crystallised.closing)} dim />
-      {d.crystallisedInYear > 0 && <Row label="Moved into drawdown this year" value={money(d.crystallisedInYear)} dim />}
-      <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>{access}</p>
-    </Card>
-  );
-}

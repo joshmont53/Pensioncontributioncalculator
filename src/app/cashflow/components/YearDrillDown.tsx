@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
-import { taxYearLabel, type Annuity, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear } from '@calc/core/cashflow';
+import { taxYearLabel, type Annuity, type DbPension, type IncomeWithDetails, type Liability, type Person, type ProjectionYear, type SubscriptionLot } from '@calc/core/cashflow';
 import { agesText } from '../drilldown';
 import { yearStatus } from '../yearSummary';
 import { formatPounds } from '../../format';
@@ -11,7 +11,7 @@ import { AssetsTab } from './drilldown/AssetsTab';
 import { IncomeTab } from './drilldown/IncomeTab';
 import { OutflowTab } from './drilldown/OutflowTab';
 import { SummaryTab } from './drilldown/SummaryTab';
-import type { DrillContext } from './drilldown/parts';
+import type { DrillContext, PropertyFacts } from './drilldown/parts';
 
 // The year drill-down (FAT-60; restyled to the DrillTabs board in FAT-190): the year, its status and the tabs. Each tab
 // is its own file under drilldown/. Every figure comes from the engine's projection for the year.
@@ -38,7 +38,10 @@ interface Props {
   /** The annuities behind any annuity rows (FAT-65). */
   annuities?: Annuity[];
   /** The case's properties, to name a mortgage by what it's on (FAT-105). */
-  properties?: readonly { id: string; name: string }[];
+  properties?: readonly PropertyFacts[];
+  /** The case's debts and VCT/EIS/SEIS subscriptions, for the Assets & liabilities panels (FAT-110). */
+  liabilities?: readonly Liability[];
+  subscriptionLots?: readonly SubscriptionLot[];
   /** Every projected year, for the commitments ahead and the policies that have ended (FAT-105). */
   years?: readonly ProjectionYear[];
   /** The year's settings, resolved for this case and scenario: the allowances the engine doesn't report (FAT-190). */
@@ -54,7 +57,7 @@ interface Props {
   onStep?: (by: -1 | 1) => void;
 }
 
-export function YearDrillDown({ year, people, incomes, dbPensions = [], annuities = [], properties = [], years = [], settings = {}, scenarioName, basis, onBasisChange, firstYear, onBack, hasPrevious, hasNext, onStep }: Props) {
+export function YearDrillDown({ year, people, incomes, dbPensions = [], annuities = [], properties = [], liabilities = [], subscriptionLots = [], years = [], settings = {}, scenarioName, basis, onBasisChange, firstYear, onBack, hasPrevious, hasNext, onStep }: Props) {
   const [tab, setTab] = useState<Tab>('summary');
   const k = basis === 'real' ? year.cpiIndex : 1;
   const clients = people.filter((p) => p.isClient);
@@ -63,7 +66,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
     money: (v: number) => formatPounds(v / k),
     name: (id: string) => people.find((p) => p.id === id)?.firstName ?? 'Unknown',
     avatarIndex: (id: string) => Math.max(0, clients.findIndex((c) => c.id === id)),
-    dbPensions, annuities,
+    dbPensions, annuities, years, liabilities, subscriptionLots, properties,
   };
   const status = yearStatus(year);
   const later = TABS.find((t) => t.id === tab)!;

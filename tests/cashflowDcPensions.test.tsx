@@ -173,10 +173,12 @@ describe('in the year drill-down', () => {
     renderCashFlow(`${at}/years/2026`, data());
     fireEvent.click(await screen.findByRole('tab', { name: /Assets & liabilities/ }));
     const panel = within(await screen.findByRole('tabpanel', { name: 'Assets & liabilities' }));
-    // FAT-110: every section shows; types they don't have are dashed examples
-    expect(within(panel.getByRole('region', { name: 'Pensions and allowances' })).getByText('Example · DB')).toBeTruthy();
+    // FAT-110: the pensions panel always shows (allowances, State Pension); other sections only for what they have, no examples
+    const pensions = within(panel.getByRole('region', { name: 'Pensions and allowances' }));
+    expect(pensions.getByText('Lump sum allowance used')).toBeTruthy();
+    expect(pensions.queryByText(/Example/)).toBeNull();
     expect(panel.getByRole('region', { name: 'Cash and savings' })).toBeTruthy();
-    expect(within(panel.getByRole('region', { name: 'Liabilities' })).getByText('£0 owed')).toBeTruthy();
-    expect(panel.getByText('Example · Plan 2')).toBeTruthy();
+    expect(panel.queryByRole('region', { name: 'Liabilities' })).toBeNull();
+    expect(panel.queryByText(/Example/)).toBeNull();
   });
 });

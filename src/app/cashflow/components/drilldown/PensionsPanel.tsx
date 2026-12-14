@@ -8,7 +8,7 @@ import { transferCostNote } from './assetCards';
 
 // The Assets & liabilities tab's "Pensions and allowances" panel (FAT-110), as the DrillAssets board: for each living
 // client, their pensions' tiles, the lump sum allowances, each DC pot, the State Pension and the annual allowance; then
-// their DB pensions, annuities and protected tax-free cash (dashed examples when they have none); then the note.
+// their DB pensions, annuities and protected tax-free cash; then the note.
 
 const BLUE = '#257DE0';
 const ORANGE = '#F47230';
@@ -16,7 +16,6 @@ const GREY = '#9CA3AF';
 const GREEN = '#1D4E3A';
 
 export const subBox = 'rounded-[10px] border border-[#EEF0F2] px-3.5 py-3';
-export const exampleBox = 'rounded-[10px] border border-dashed border-[#C5C9CF] bg-[#FBFBFA] px-3.5 py-3';
 const kText = 'text-xs text-[#6B7280]';
 const vText = 'mt-[3px] text-[17px] font-semibold tabular-nums';
 
@@ -77,9 +76,8 @@ export function PensionsPanel({ ctx, pots }: { ctx: DrillContext; pots: AssetYea
         {living.map(({ c, p }) => <PersonPensions key={c.id} ctx={ctx} personId={c.id} py={p} pots={pots.filter((a) => a.personId === c.id)} deathAge={deathAge} />)}
       </div>
 
-      <div className="mt-4 grid gap-3 md:grid-cols-3">
-        {dbs.length > 0
-          ? dbs.map((d) => {
+      {dbs.length + annuities.length + protectedPots.length > 0 && <div className="mt-4 grid gap-3 md:grid-cols-3">
+        {dbs.map((d) => {
             const paid = paidThisYear('dbPensionId', d.id);
             return (
               <div key={d.id} className={subBox} role="group" aria-label={`${d.schemeName}, defined benefit`}>
@@ -93,19 +91,8 @@ export function PensionsPanel({ ctx, pots }: { ctx: DrillContext; pots: AssetYea
                 {paid === 0 && <p className={`${kText} mt-1.5`}>As at {longDate(d.pensionAsAt)}.</p>}
               </div>
             );
-          })
-          : (
-            <div className={exampleBox}>
-              <PanelHead title="Defined benefit pension" badge="Example · DB" />
-              <p className="mt-2 text-lg font-semibold tabular-nums">£9,400 a year</p>
-              <Line k="Starts" v="At 65, in payment" />
-              <Line k="Increases" v="CPI, capped at 5%" />
-              <Line k="Spouse’s pension" v="50%" />
-              <Line k="Tax-free cash taken" v="£42,000, counts against the LSA" last />
-            </div>
-          )}
-        {annuities.length > 0
-          ? annuities.map((a) => {
+          })}
+        {annuities.map((a) => {
             const paid = paidThisYear('annuityId', a.id);
             const death = [a.jointLifePersonId ? `Joint life ${pct(a.jointLifeRate ?? 1)}` : 'Single life', a.guaranteeYears ? `${a.guaranteeYears}-year guarantee` : ''].filter(Boolean).join(' · ');
             return (
@@ -117,18 +104,8 @@ export function PensionsPanel({ ctx, pots }: { ctx: DrillContext; pots: AssetYea
                 <Line k="On death" v={death} last />
               </div>
             );
-          })
-          : (
-            <div className={exampleBox}>
-              <PanelHead title="Annuity" badge="Example" />
-              <p className="mt-2 text-lg font-semibold tabular-nums">£6,200 a year</p>
-              <Line k="Bought" v="2041 with £110,000" />
-              <Line k="Increases" v="RPI" />
-              <Line k="On death" v="Joint life 50% · 10-year guarantee" last />
-            </div>
-          )}
-        {protectedPots.length > 0
-          ? protectedPots.map((a) => (
+          })}
+        {protectedPots.map((a) => (
             <div key={a.assetId} className={subBox} role="group" aria-label={`${a.label}, protected tax-free cash`}>
               <PanelHead title="Protected tax-free cash" badge={name(a.personId!)} tone="blue" />
               <p className="mt-2 text-lg font-semibold tabular-nums">{rate(a.dcPension!.tfcRate!)} tax-free</p>
@@ -136,17 +113,8 @@ export function PensionsPanel({ ctx, pots }: { ctx: DrillContext; pots: AssetYea
               <Line k="Lost on a transfer" v="Unless a block transfer" />
               <Line k="Guaranteed annuity rate" v={a.dcPension!.hasGuaranteedAnnuityRate ? 'Yes: lost on a transfer' : 'None'} last />
             </div>
-          ))
-          : (
-            <div className={exampleBox}>
-              <PanelHead title="Protected tax-free cash" badge="Example" />
-              <p className="mt-2 text-lg font-semibold tabular-nums">32% tax-free</p>
-              <Line k="Plan" v="Old personal pension" />
-              <Line k="Lost on a transfer" v="Unless a block transfer" />
-              <Line k="Guaranteed annuity rate" v="None" last />
-            </div>
-          )}
-      </div>
+          ))}
+      </div>}
 
       <p className="mt-3.5 rounded-lg bg-[#F9FAFB] px-3 py-2.5 text-xs leading-normal text-[#4B5563]">
         There’s no lifetime allowance to show: it was abolished on 6 April 2024. Its replacements are tracked instead. The lump sum allowance ({money(lsa)}) caps tax-free cash, and the lump sum and death benefit allowance ({money(lsdba)}) caps tax-free lump sums in life and on death. Anyone with a protection certificate gets a higher figure, set on the person’s record.

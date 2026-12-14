@@ -320,7 +320,9 @@ describe('the restyled tabs (FAT-190)', () => {
     const saved = y.household.assetContributions;
     expect(screen.getByRole('group', { name: 'Net worth, end of year' }).textContent).toBe(`Net worth, end of year${formatPounds(saved)}Up ${formatPounds(saved)} on the year`);
     expect(screen.getByRole('group', { name: 'Owed' }).textContent).toBe('Owed£0No debts recorded');
-    expect(card('Ann’s cash reserve')).toBeTruthy();
+    // the board's cash panel (FAT-110): saved into the reserve this year
+    const reserve = within(screen.getByRole('group', { name: 'Ann’s cash reserve' }));
+    expect(reserve.getByText(/^£[0-9,]+ saved this year$/)).toBeTruthy();
     fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Table' }));
     const table = within(screen.getByRole('table', { name: 'Asset breakdown' }));
     expect(within(table.getByText('Total').closest('tr')!).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Total', '£0', '–', `+${formatPounds(saved)}`, '–', formatPounds(saved), '']);
