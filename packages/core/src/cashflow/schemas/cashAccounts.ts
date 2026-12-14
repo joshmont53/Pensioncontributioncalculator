@@ -26,6 +26,8 @@ export const CashDetailsSchema = z.object({
   accountType: z.enum(CASH_ACCOUNT_TYPES),
   interestRate: z.number().nullable(),
   isCashIsa: z.boolean(),
+  /** Premium Bonds (FAT-107): the rate is the prize rate; prizes are tax-free. Absent on rows read before the column existed. */
+  isPremiumBonds: z.boolean().default(false),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -47,6 +49,8 @@ export const CashAccountSchema = z.object({
   /** Null: the cash interest setting (economic.cashReturn). */
   interestRate: z.number().nullable(),
   isCashIsa: z.boolean(),
+  /** Premium Bonds (FAT-107): tax-free prizes at the rate entered, in one name. */
+  isPremiumBonds: z.boolean().default(false),
   /** One owner with share 1, or joint owners whose shares total 1. */
   owners: z.array(CashOwnerSchema).min(1),
   /** The scenario that created it (FAT-172); null for the case's own. */
@@ -72,6 +76,7 @@ export const CashAccountSaveSchema = z
       .nullable()
       .default(null),
     isCashIsa: z.boolean().default(false),
+    isPremiumBonds: z.boolean().default(false),
     owners: z
       .array(z.object({ personId: id, share: z.number({ error: 'Enter the share' }).gt(0, 'Each share must be more than 0%').max(1, 'A share can’t be more than 100%') }))
       .min(1, 'Choose who owns it'),
@@ -83,6 +88,8 @@ export const CashAccountSaveSchema = z
     if (v.owners.length > 0 && Math.abs(total - 1) > SHARE_TOLERANCE) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'The shares must add up to 100%' });
     if (new Set(v.owners.map((o) => o.personId)).size !== v.owners.length) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'Each owner can only be listed once' });
     if (v.isCashIsa && v.owners.length !== 1) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'A cash ISA has one owner' });
+    if (v.isPremiumBonds && v.owners.length !== 1) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'Premium Bonds have one owner' });
+    if (v.isPremiumBonds && v.isCashIsa) ctx.addIssue({ code: 'custom', path: ['isPremiumBonds'], message: 'Premium Bonds aren’t a cash ISA' });
   });
 export type CashAccountSave = z.input<typeof CashAccountSaveSchema>;
 
@@ -90,7 +97,7 @@ export type CashAccountSave = z.input<typeof CashAccountSaveSchema>;
 export function cashAccountFromRows(a: Asset, owners: readonly Pick<AssetOwnership, 'personId' | 'share'>[], d: CashDetails): CashAccount {
   return {
     id: a.id, ownerId: a.ownerId, caseId: a.caseId, clientId: a.clientId, name: a.name, accountType: d.accountType, balance: a.currentValue,
-    valueAsAt: a.valueAsAt, interestRate: d.interestRate, isCashIsa: d.isCashIsa,
+    valueAsAt: a.valueAsAt, interestRate: d.interestRate, isCashIsa: d.isCashIsa, isPremiumBonds: d.isPremiumBonds,
     owners: [...owners].sort((x, y) => y.share - x.share || x.personId.localeCompare(y.personId)).map((o) => ({ personId: o.personId, share: o.share })),
     scenarioId: a.scenarioId, createdAt: a.createdAt, updatedAt: a.updatedAt,
   };

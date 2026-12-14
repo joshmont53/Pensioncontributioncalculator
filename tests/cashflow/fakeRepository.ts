@@ -28,6 +28,7 @@ import {
   InvestmentSaveSchema, type Investment, type InvestmentSave,
   BondSaveSchema, type Bond, type BondSave,
   ScenarioEventSaveSchema, type ScenarioEvent, type ScenarioEventSave,
+  OtherAssetSaveSchema, type OtherAsset, type OtherAssetSave,
 } from '@calc/core/cashflow';
 import { RepositoryError, toRepositoryError } from '../../src/app/cashflow/data/errors';
 import type { CashFlowRepository } from '../../src/app/cashflow/data/repository';
@@ -123,7 +124,7 @@ export function makeCashAccount(c: Pick<Case, 'id' | 'clientId'>, personId: stri
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, name: 'Easy saver', accountType: 'easy_access', balance: 20_000, valueAsAt: '2026-06-01',
-    interestRate: null, isCashIsa: false, owners: [{ personId, share: 1 }], scenarioId: null, createdAt: t, updatedAt: t, ...over,
+    interestRate: null, isCashIsa: false, isPremiumBonds: false, owners: [{ personId, share: 1 }], scenarioId: null, createdAt: t, updatedAt: t, ...over,
   };
 }
 
@@ -272,6 +273,7 @@ export interface FakeData {
   outgoings?: Outgoing[];
   liabilities?: Liability[];
   protectionPolicies?: ProtectionPolicy[];
+  otherAssets?: OtherAsset[];
   dcPensions?: DcPension[];
   cashAccounts?: CashAccount[];
   properties?: Property[];
@@ -346,6 +348,17 @@ export function makePolicy(c: { id: string; clientId: string }, personId: string
   };
 }
 
+/** A business, car, art or other asset (FAT-107): Ann's car, £20,000, held at today's value, unless overridden. */
+export function makeOtherAsset(c: { id: string; clientId: string }, personId: string, over: Partial<OtherAsset> = {}): OtherAsset {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, kind: 'car', name: 'Car', value: 20_000, valueAsAt: '2026-06-01', growthRate: null,
+    projectValue: false, baseCost: null, isWasting: false, businessRelief: false, owners: [{ personId, share: 1 }], notes: null, createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+const copyOtherAsset = (a: OtherAsset): OtherAsset => ({ ...a, owners: a.owners.map((o) => ({ ...o })) });
+
 const copyPolicy = (p: ProtectionPolicy): ProtectionPolicy => ({ ...p, lives: [...p.lives] });
 
 const copyOutgoing = (o: Outgoing): Outgoing => ({ ...o, steps: o.steps.map((st) => ({ ...st })), gift: o.gift && { ...o.gift } });
@@ -369,6 +382,7 @@ export function fakeRepository(initial: FakeData = {}) {
     outgoings: [...(initial.outgoings ?? [])],
     liabilities: [...(initial.liabilities ?? [])],
     protectionPolicies: [...(initial.protectionPolicies ?? [])],
+    otherAssets: [...(initial.otherAssets ?? [])],
     dcPensions: [...(initial.dcPensions ?? [])],
     cashAccounts: [...(initial.cashAccounts ?? [])],
     properties: [...(initial.properties ?? [])],
@@ -592,6 +606,12 @@ export function fakeRepository(initial: FakeData = {}) {
           db.protectionPolicies.push(copy);
           newPolicy.set(pol.id, copy.id);
         }
+        const newOther = new Map<string, string>();
+        for (const a of db.otherAssets.filter((x) => x.caseId === src.id)) {
+          const copy = makeOtherAsset(c, a.owners[0].personId, { ...copyOtherAsset(a), id: newId(), caseId: c.id });
+          db.otherAssets.push(copy);
+          newOther.set(a.id, copy.id);
+        }
         // scenario choices, withdrawal plans and sales, pointing at the copied scenarios, pensions and investments
         const to = (pensionId: string | null) => pensionId && newPension.get(pensionId)!;
         for (const e of db.scenarioEvents.filter((x) => x.caseId === src.id && newScenario.has(x.scenarioId))) {
@@ -603,6 +623,7 @@ export function fakeRepository(initial: FakeData = {}) {
             outgoingId: e.outgoingId && newOutgoing.get(e.outgoingId)!,
             liabilityId: e.liabilityId && newLiability.get(e.liabilityId)!,
             policyId: e.policyId && newPolicy.get(e.policyId)!,
+            ...(e.eventType === 'asset_sale' && { assetId: e.assetId && newOther.get(e.assetId)! }),
             caseId: c.id, scenarioId: newScenario.get(e.scenarioId)!,
           }));
         }
@@ -884,6 +905,26 @@ export function fakeRepository(initial: FakeData = {}) {
         for (const pol of db.protectionPolicies) if (pol.fallsWithLiabilityId === id) pol.fallsWithLiabilityId = null;
       }),
     },
+    otherAssets: {
+      listAll: vi.fn(async () => db.otherAssets.map(copyOtherAsset)),
+      listByCase: vi.fn(async (caseId: string) => db.otherAssets.filter((x) => x.caseId === caseId).map(copyOtherAsset)),
+      /** Like the real one: every field is replaced, with the owners. */
+      save: vi.fn(async (id: string | null, input: OtherAssetSave) => {
+        const v = check(OtherAssetSaveSchema, input);
+        const values = { ...v, owners: v.owners.map((o) => ({ ...o })) };
+        if (id) return copyOtherAsset(patch(db.otherAssets, id, values));
+        const row = makeOtherAsset({ id: v.caseId, clientId: v.clientId }, v.owners[0].personId, values);
+        db.otherAssets.push(row);
+        return copyOtherAsset(row);
+      }),
+      /** Its sales go with it (on delete cascade). */
+      delete: vi.fn(async (id: string) => {
+        const i = db.otherAssets.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.otherAssets.splice(i, 1);
+        db.scenarioEvents = db.scenarioEvents.filter((x) => !(x.eventType === 'asset_sale' && x.assetId === id));
+      }),
+    },
     protectionPolicies: {
       listAll: vi.fn(async () => db.protectionPolicies.map(copyPolicy)),
       listByCase: vi.fn(async (caseId: string) => db.protectionPolicies.filter((x) => x.caseId === caseId).map(copyPolicy)),
@@ -1018,7 +1059,11 @@ export function fakeRepository(initial: FakeData = {}) {
         if ('bondId' in v && !db.bonds.some((x) => x.id === v.bondId && x.caseId === v.caseId)) throw new RepositoryError('constraint', 'That bond isn’t in this case.');
         if ('propertyId' in v && !db.properties.some((x) => x.id === v.propertyId && x.caseId === v.caseId)) throw new RepositoryError('constraint', 'That property isn’t in this case.');
         if ('dcPensionId' in v && !db.dcPensions.some((x) => x.id === v.dcPensionId && x.caseId === v.caseId)) throw new RepositoryError('constraint', 'That pension isn’t in this case.');
+        if (v.eventType === 'asset_sale' && !db.otherAssets.some((x) => x.id === row.assetId && x.caseId === v.caseId)) throw new RepositoryError('constraint', 'Only a business, car, art or other asset can have a sale.');
         if (id) return patch(db.scenarioEvents, id, row);
+        if (v.eventType === 'asset_sale' && db.scenarioEvents.some((x) => x.scenarioId === row.scenarioId && x.eventType === 'asset_sale' && x.assetId === row.assetId)) {
+          throw new RepositoryError('conflict', 'This asset already has a sale in this scenario.');
+        }
         const clash = db.scenarioEvents.some((x) => x.scenarioId === row.scenarioId
           && ((row.statePensionId && x.statePensionId === row.statePensionId) || (row.dbPensionId && x.dbPensionId === row.dbPensionId)));
         if (clash) throw new RepositoryError('conflict', 'This scenario already has a choice for this pension.');

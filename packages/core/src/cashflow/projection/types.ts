@@ -1,4 +1,6 @@
 import type { BondTransferYear } from '../transfers/bondTransfers.js';
+import type { OtherAssetSaleResult } from '../other/assets.js';
+import type { OtherAssetKind } from '../schemas/otherAssets.js';
 import type { InvestmentTransferYear } from '../transfers/investmentTransfers.js';
 import type { StudentLoanBalanceYear } from '../studentLoans/balance.js';
 import type { LiabilityYearDetail } from '../liabilities/schedule.js';
@@ -149,6 +151,8 @@ export interface BondGainShare {
 
 export interface CapitalGainYear {
   investmentId?: string;
+  /** A business or art sold (FAT-107). */
+  otherAssetId?: string;
   propertyId?: string;
   assetId: string;
   saleId: string;
@@ -159,7 +163,7 @@ export interface CapitalGainYear {
   proceeds: number;
   cost: number;
   gain: number;
-  /** Property sales: their share of the gain before relief, and of the relief (FAT-90). */
+  /** Property sales: their share of the gain before relief, and of the relief (FAT-90); art: before the chattels rules (FAT-107). */
   gainBeforeRelief?: number;
   relief?: number;
   /** The base cost isn't known (no purchase price), so no gain is worked out: gain is 0. */
@@ -259,6 +263,21 @@ export interface AssetYear {
   investment?: InvestmentAssetDetail;
   /** An investment bond (FAT-93): its withdrawals (the transfers out, to the owners' cash reserves) and the 5% allowance. */
   bond?: BondAssetDetail;
+  /** A business, car, art or other asset (FAT-107): held at value or grown; a sale is the transfer out. Not liquid. */
+  otherAsset?: OtherAssetDetail;
+}
+
+export interface OtherAssetDetail {
+  otherAssetId: string;
+  kind: OtherAssetKind;
+  /** This year's growth rate and where it came from ('held': its value isn't projected). */
+  growthRate: number;
+  rateSource: 'own' | 'setting' | 'held';
+  businessRelief: boolean;
+  isWasting: boolean;
+  owners: { personId: string; share: number }[];
+  /** Sold at the start of this year: the price, costs, base cost, any exemption or chattels relief, and the gain. Its value is then nil. */
+  sale?: OtherAssetSaleResult & { saleId: string };
 }
 
 export interface BondAssetDetail {
@@ -348,6 +367,8 @@ export interface CashAccountAssetDetail {
   transfers?: InvestmentTransferYear[];
   accountType: CashAccountType;
   isCashIsa: boolean;
+  /** Premium Bonds (FAT-107): the interest is tax-free prizes. */
+  isPremiumBonds?: boolean;
   /** The interest rate used this year, and where it came from. */
   interestRate: number;
   rateSource: 'setting' | 'own';

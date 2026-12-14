@@ -9,10 +9,19 @@ import { JOINT, OwnershipFields } from './OwnershipFields';
 import { PanelInput, type BoxKind } from './panelFields';
 import { ScenarioPlanSwitch, type ScenarioPlanTarget } from './ScenarioPlanSwitch';
 
+type Tax = 'taxable' | 'isa' | 'pb';
+const TAX_PILLS: { value: Tax; label: string }[] = [{ value: 'taxable', label: 'Taxable' }, { value: 'isa', label: 'Cash ISA' }, { value: 'pb', label: 'Tax-free (Premium Bonds)' }];
+const TAX_HINT: Record<Tax, string> = {
+  taxable: 'Interest is taxed as savings income.',
+  isa: 'A cash ISA’s interest is tax-free.',
+  pb: 'Prizes are tax-free; enter the prize rate as the interest.',
+};
+
 type Fields = {
   name: string;
   accountType: CashAccountType;
-  tax: 'taxable' | 'isa';
+  /** Premium Bonds (FAT-107): tax-free prizes, the prize rate as interest; one owner. */
+  tax: Tax;
   balance: string;
   valueAsAt: string;
   interestRate: string;
@@ -34,7 +43,7 @@ function fromRecord(a: CashAccount | undefined, people: Person[], valuationDate:
   return {
     name: a?.name ?? '',
     accountType: a?.accountType ?? 'easy_access',
-    tax: a?.isCashIsa ? 'isa' : 'taxable',
+    tax: a?.isPremiumBonds ? 'pb' : a?.isCashIsa ? 'isa' : 'taxable',
     balance: a ? String(a.balance) : '',
     valueAsAt: a?.valueAsAt ?? valuationDate,
     interestRate: percentInput(a?.interestRate ?? null),
@@ -58,6 +67,7 @@ function toSave(f: Fields, people: Person[], caseId: string, clientId: string, s
     valueAsAt: f.valueAsAt,
     interestRate: parsePercent(f.interestRate) ?? null,
     isCashIsa: f.tax === 'isa',
+    isPremiumBonds: f.tax === 'pb',
     owners,
     scenarioId,
   };
@@ -104,7 +114,9 @@ export function CashAccountForm({ formId, caseId, clientId, valuationDate, peopl
     <PanelInput id={id} label={lab} kind={kind} value={fields[k] as string} onChange={(v) => set(k, v as never)} error={errors[k]} {...opts} />
   );
   const isa = fields.tax === 'isa';
-  const joint = fields.owner === JOINT && !isa;
+  const pb = fields.tax === 'pb';
+  const single = isa || pb;
+  const joint = fields.owner === JOINT && !single;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -118,6 +130,7 @@ export function CashAccountForm({ formId, caseId, clientId, valuationDate, peopl
     Object.assign(errs, parsed.success ? {} : fieldErrors<ErrorKey>(parsed.error.issues));
     if (!fields.owner) errs.owners = 'Choose who owns it';
     else if (isa && fields.owner === JOINT) errs.owners = 'A cash ISA has one owner';
+    else if (pb && fields.owner === JOINT) errs.owners = 'Premium Bonds have one owner';
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
     setError(null);
@@ -142,22 +155,22 @@ export function CashAccountForm({ formId, caseId, clientId, valuationDate, peopl
           </div>
           <div className="sm:col-span-2">
             <ChoiceField
-              id="cash-tax" label="Tax" options={[{ value: 'taxable', label: 'Taxable' }, { value: 'isa', label: 'Cash ISA' }]} value={fields.tax}
-              onChange={(v: 'taxable' | 'isa') => setFields((f) => ({ ...f, tax: v, owner: v === 'isa' && f.owner === JOINT ? '' : f.owner }))}
-              error={errors.isCashIsa} hint="A cash ISA’s interest is tax-free; other interest is taxed as savings income."
+              id="cash-tax" label="Tax" options={TAX_PILLS} value={fields.tax}
+              onChange={(v: Tax) => setFields((f) => ({ ...f, tax: v, owner: v !== 'taxable' && f.owner === JOINT ? '' : f.owner }))}
+              error={errors.isCashIsa ?? errors.isPremiumBonds} hint={TAX_HINT[fields.tax]}
             />
           </div>
           {!fields.scenarioPlan && input('cash-balance', 'balance', 'Balance', 'money', { hint: 'Used as the balance at the start of the first tax year.' })}
           {!fields.scenarioPlan && input('cash-as-at', 'valueAsAt', 'As at', 'date')}
-          {input('cash-rate', 'interestRate', 'Interest a year', 'pct', { optional: true, hint: 'Gross (AER). Blank: the cash interest setting.' })}
+          {input('cash-rate', 'interestRate', 'Interest a year', 'pct', { optional: true, hint: pb ? 'The prize rate. Blank: the cash interest setting.' : 'Gross (AER). Blank: the cash interest setting.' })}
         </div>
       </PanelSection>
 
       <PanelSection title="Ownership">
         <OwnershipFields
-          idPrefix="cash" people={people} owner={fields.owner} onOwner={(v) => set('owner', v)} allowJoint={!isa}
+          idPrefix="cash" people={people} owner={fields.owner} onOwner={(v) => set('owner', v)} allowJoint={!single}
           share={fields.firstShare} onShare={(v) => set('firstShare', v)} errors={errors}
-          hint={isa ? 'A cash ISA has one owner.' : 'The interest is split by the owners’ shares and taxed on each.'}
+          hint={isa ? 'A cash ISA has one owner.' : pb ? 'Premium Bonds have one owner.' : 'The interest is split by the owners’ shares and taxed on each.'}
         />
       </PanelSection>
 

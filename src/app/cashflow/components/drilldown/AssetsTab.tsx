@@ -5,7 +5,7 @@ import {
   type AssetGroup,
 } from '../../yearSummary';
 import { ViewSwitch } from '../../../kit';
-import { BondCard, CashAccountCard, DcPotCard, InvestmentCard, PropertyCard, StudentLoanCard } from './assetCards';
+import { BondCard, CashAccountCard, DcPotCard, InvestmentCard, OtherAssetCard, PropertyCard, StudentLoanCard } from './assetCards';
 import { Avatar, BAD, Bar, Card, GOOD, Hint, NET_BLUE, Row, Tile, Tiles, TX, type DrillContext } from './parts';
 import { GROUP_FILL } from './SummaryTab';
 
@@ -18,7 +18,7 @@ const SEGMENT_GRID_MAX = 200; // not-config: more segments than this aren't draw
 function ownerOf(a: AssetYear, name: (id: string) => string): string {
   if (isCashReserve(a)) return name(a.assetId.replace('cash-reserve:', ''));
   if (a.dcPension) return name(a.personId!);
-  const owners = a.cashAccount?.owners ?? a.investment?.owners ?? a.bond?.owners ?? a.property?.owners ?? [];
+  const owners = a.cashAccount?.owners ?? a.investment?.owners ?? a.bond?.owners ?? a.property?.owners ?? a.otherAsset?.owners ?? [];
   return owners.length === 1 ? name(owners[0].personId) : owners.length > 1 ? 'Joint' : '—';
 }
 
@@ -50,7 +50,7 @@ export function AssetsTab({ ctx }: { ctx: DrillContext }) {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-[760px] text-[13px]" style={{ color: TX.sec }}>
-          Every asset and debt at the end of {taxYearLabel(year.year)}, grouped by type: pensions, bonds, ISAs, general accounts, cash, property and liabilities.
+          Every asset and debt at the end of {taxYearLabel(year.year)}, grouped by type: pensions, bonds, ISAs, general accounts, cash, property, other assets and liabilities.
         </p>
         <ViewSwitch label="View" value={view} onChange={setView} views={['visual', 'cards', 'table']} />
       </div>
@@ -68,7 +68,8 @@ export function AssetsTab({ ctx }: { ctx: DrillContext }) {
         {groups.some((g) => g.key === 'general' || g.key === 'isas') && 'Investment sales come off at the start of the year, each taking its share of the base cost; then the rest grows at its total return, less charges. The yield is dividend income; reinvested, it adds to the base cost. '}
         {year.assets.some((a) => a.cashAccount) && 'Cash accounts earn interest on the balance at the start of the year, which stays in the account. '}
         {groups.some((g) => g.key === 'pensions') && 'Pension withdrawals come off at the start of the year; then each pot grows at its rate, less charges. '}
-        Other assets (FAT-107), the draw order (Phase 6) and each plan’s risk level (FAT-171) arrive later.
+        {groups.some((g) => g.key === 'other') && 'Other assets are held at their value unless projected, and aren’t drawn on in a shortfall; a planned sale is at the start of the year, and the price less sale costs goes to the owners’ cash. '}
+        The draw order (Phase 6) and each plan’s risk level (FAT-171) arrive later.
       </Hint>
     </div>
   );
@@ -85,6 +86,7 @@ function VisualView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] }
   const general = byKey('general');
   const cash = byKey('cash');
   const property = byKey('property');
+  const other = byKey('other');
   const loans = studentLoans(year);
   const debts = year.liabilities;
   const owed = loans.reduce((t, l) => t + l.loan.closing, 0) + debts.reduce((t, l) => t + l.closing, 0);
@@ -170,6 +172,12 @@ function VisualView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] }
           <div className="grid items-start gap-3 md:grid-cols-2">{property.assets.map((a) => (
             <PropertyCard key={a.assetId} asset={a} name={name} money={money} mortgages={mortgagesOn(year, a)} creditRate={section24Rate(year, a)} />
           ))}</div>
+        </Card>
+      )}
+
+      {other && (
+        <Card title={other.title}>
+          <div className="grid items-start gap-3 md:grid-cols-2">{other.assets.map((a) => <OtherAssetCard key={a.assetId} asset={a} name={name} money={money} />)}</div>
         </Card>
       )}
 

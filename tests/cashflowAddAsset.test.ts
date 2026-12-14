@@ -8,7 +8,7 @@ const household = makeClient({ name: 'Smith household' });
 const ann = makePerson(household.id, { firstName: 'Ann', lastName: 'Smith', isClient: true });
 const bob = makePerson(household.id, { firstName: 'Bob', lastName: 'Smith', isClient: true });
 const model = makeCase(household.id, { startTaxYear: 2026 });
-const terms: PreviewTerms = { investmentReturn: 0.05, cashReturn: 0.03, propertyGrowth: 0.03, allowanceRateText: '5%', startYear: 2026 };
+const terms: PreviewTerms = { investmentReturn: 0.05, cashReturn: 0.03, propertyGrowth: 0.03, businessGrowth: 0.04, allowanceRateText: '5%', startYear: 2026 };
 const gia = {
   caseId: model.id, clientId: household.id, name: 'Share portfolio', wrapper: 'gia' as const, value: 30_000, valueAsAt: '2026-04-01', baseCost: 22_000,
   growthRate: null, annualCharge: 0.004, yieldRate: 0.02, incomeTreatment: 'reinvest' as const,
@@ -20,9 +20,11 @@ const cash = {
 };
 
 describe('the products', () => {
-  it('are the board’s, with later tickets’ types marked', () => {
+  it('are the board’s, every one available (FAT-107 added the last five)', () => {
     expect(PRODUCTS.map((p) => p.id)).toEqual(['ssisa', 'lisa', 'gia', 'vct', 'eis', 'seis', 'cur', 'sav', 'fix', 'cisa', 'pb', 'onb', 'offb', 'home', 'second', 'btl', 'hol', 'comm', 'over', 'bus', 'car', 'art', 'oth']);
-    expect(PRODUCTS.filter((p) => p.later).map((p) => p.id)).toEqual(['pb', 'bus', 'car', 'art', 'oth']);
+    expect(PRODUCTS.filter((p) => p.later || p.kind == null)).toEqual([]);
+    expect(PRODUCTS.find((p) => p.id === 'pb')).toMatchObject({ kind: 'cash', preset: { tax: 'pb' } });
+    expect(PRODUCTS.filter((p) => p.group === 'Other assets').map((p) => [p.kind, (p.preset as { kind?: string }).kind])).toEqual([['other', 'business'], ['other', 'car'], ['other', 'art'], ['other', 'other_asset']]);
     expect(PRODUCTS.find((p) => p.id === 'comm')?.preset).toMatchObject({ propertyUse: 'commercial' });
   });
 });

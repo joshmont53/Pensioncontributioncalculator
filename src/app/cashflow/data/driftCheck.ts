@@ -5,7 +5,7 @@
 
 import type {
   AgeAtDeathSet, PensionAllowancesSet, EmploymentDetails, Income, IncomeSave, SelfEmploymentDetails, AssumptionOverride, AssumptionOverrideCreate, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, ClientOpen, ViewPreference, Person, PersonCreate,
-  Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave, DbPension, DbPensionSave, Annuity, AnnuitySave, Asset, AssetOwnership, DcPensionDetails, CashDetails, PropertyDetails, PropertyResidencePeriodRow, InvestmentDetails, RentalDetails, ScenarioEvent, ScenarioEventSave,
+  Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave, DbPension, DbPensionSave, Annuity, AnnuitySave, Asset, AssetOwnership, DcPensionDetails, CashDetails, OtherAssetDetails, PropertyDetails, PropertyResidencePeriodRow, InvestmentDetails, RentalDetails, ScenarioEvent, ScenarioEventSave,
   BondDetails, BondPremiumRow, OutgoingRow, OutgoingShare, GiftDetails, OutgoingStepRow, Liability, LiabilityOwnershipRow, ProtectionPolicy, PolicyLifeRow,
 } from '@calc/core/cashflow';
 import type { Database } from './database.types';
@@ -49,7 +49,9 @@ export const driftCheck: {
   asset_ownership: [MatchesRow<AssetOwnership, RowOf<'asset_ownership'>>, FitsInsert<Pick<AssetOwnership, 'assetId' | 'caseId' | 'clientId' | 'personId' | 'share'>, InsertOf<'asset_ownership'>>];
   dc_pension_details: [MatchesRow<DcPensionDetails, RowOf<'dc_pension_details'>>, FitsInsert<Pick<DcPensionDetails, 'assetId' | 'caseId' | 'pensionType' | 'crystallisedValue' | 'tfcRate' | 'protectedPensionAge'>, InsertOf<'dc_pension_details'>>];
   // cash_details is written through save_cash_account (FAT-73)
-  cash_details: [MatchesRow<CashDetails, RowOf<'cash_details'>>, FitsInsert<Pick<CashDetails, 'assetId' | 'caseId' | 'accountType' | 'interestRate' | 'isCashIsa'>, InsertOf<'cash_details'>>];
+  cash_details: [MatchesRow<CashDetails, RowOf<'cash_details'>>, FitsInsert<Pick<CashDetails, 'assetId' | 'caseId' | 'accountType' | 'interestRate' | 'isCashIsa' | 'isPremiumBonds'>, InsertOf<'cash_details'>>];
+  // other_asset_details is written through save_other_asset (FAT-107)
+  other_asset_details: [MatchesRow<OtherAssetDetails, RowOf<'other_asset_details'>>, FitsInsert<Pick<OtherAssetDetails, 'assetId' | 'caseId' | 'category' | 'projectValue' | 'baseCost' | 'isWasting' | 'businessRelief'>, InsertOf<'other_asset_details'>>];
   // property_details is written through save_property, rental_details through save_income (FAT-78)
   property_details: [MatchesRow<PropertyDetails, RowOf<'property_details'>>, FitsInsert<Pick<PropertyDetails, 'assetId' | 'caseId' | 'propertyUse' | 'purchasePrice' | 'purchaseDate' | 'purchaseCosts' | 'capitalImprovements' | 'jointTenancy'>, InsertOf<'property_details'>>];
   // property_residence_periods is written through save_property (FAT-90)
@@ -95,6 +97,7 @@ export const driftCheck: {
   asset_ownership: [true, true],
   dc_pension_details: [true, true],
   cash_details: [true, true],
+  other_asset_details: [true, true],
   property_details: [true, true],
   property_residence_periods: [true, true],
   investment_details: [true, true],

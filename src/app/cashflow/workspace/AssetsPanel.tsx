@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type {
-  AssumptionOverride, Bond, BondSave, CashAccount, CashAccountSave, Contribution, DcPension, IncomeWithDetails, Investment, InvestmentSave, Liability, Person, Property, PropertySave,
+  AssumptionOverride, Bond, BondSave, CashAccount, CashAccountSave, Contribution, DcPension, IncomeWithDetails, Investment, InvestmentSave, Liability, OtherAsset, OtherAssetSave, Person, Property, PropertySave,
   Scenario, ScenarioEvent, ScenarioEventSave, SubscriptionLot, SubscriptionLotSave,
 } from '@calc/core/cashflow';
 import { Link } from 'react-router';
@@ -12,6 +12,7 @@ import { AssetPlans } from '../components/AssetPlans';
 import { BondForm } from '../components/BondForm';
 import { CashAccountForm } from '../components/CashAccountForm';
 import { InvestmentForm } from '../components/InvestmentForm';
+import { OtherAssetForm } from '../components/OtherAssetForm';
 import { PropertyForm } from '../components/PropertyForm';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
@@ -33,6 +34,8 @@ interface Props {
   /** VCT, EIS and SEIS holdings' existing subscriptions (FAT-98). */
   subscriptionLots?: SubscriptionLot[];
   bonds?: Bond[];
+  /** Businesses, cars, art and other assets (FAT-107). */
+  otherAssets?: OtherAsset[];
   /** DC pensions the open scenario sees, the targets of a Bed and SIPP (FAT-177). */
   dcPensions?: DcPension[];
   /** Every scenario's plans, for transfers in a scenario other than the open one. */
@@ -76,18 +79,19 @@ const BLOCK: Record<AssetGroup, { bg: string; ink: string }> = {
   Property: { bg: '#257DE0', ink: '#FFFFFF' },
   'Investments and bonds': { bg: '#00B894', ink: '#14171C' },
   Cash: { bg: '#F2A600', ink: '#14171C' },
+  Other: { bg: '#6B7280', ink: '#FFFFFF' },
 };
 /** A block names itself when it's at least this share of the total. */
 const LABEL_SHARE = 0.1;
 
 /**
  * The Assets page (FAT-73 to FAT-98; as the FactAssets and Assets boards from FAT-188): cash accounts, investments,
- * bonds and property, in Cards, Table or Visual views. A record opens in the panel beside the list, with what hangs off
+ * bonds, property and other assets (FAT-107), in Cards, Table or Visual views. A record opens in the panel beside the list, with what hangs off
  * it (sales, withdrawals, subscriptions, payments in, transfers) in sub-cards under its form. Adding is on its own page.
  * Pensions are on Pensions.
  */
 export function AssetsPanel({
-  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], investments = [], subscriptionLots = [], bonds = [], dcPensions = [],
+  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], investments = [], subscriptionLots = [], bonds = [], otherAssets = [], dcPensions = [],
   everyInvestment = investments, everyCashAccount = cashAccounts, everyBond = bonds, everyDcPension = dcPensions, overrides = [], scenario = null, events = [],
   caseStartTaxYear = Number(valuationDate.slice(0, 4)), scenarios = [], contributions = [], onOpenContribution, onOpenIncome, liabilities = [], onOpenLiability, initialOpen = null, notice = null, addPath, reload,
 }: Props) {
@@ -103,6 +107,7 @@ export function AssetsPanel({
     ...investments.map((record) => ({ kind: 'inv' as const, record })),
     ...bonds.map((record) => ({ kind: 'bond' as const, record })),
     ...cashAccounts.map((record) => ({ kind: 'cash' as const, record })),
+    ...otherAssets.map((record) => ({ kind: 'other' as const, record })),
   ];
   const rows = assetRows(recs, { people, scenario, events, contributions, incomes, dcPensions });
   const groups = assetGroups(rows);
@@ -139,6 +144,7 @@ export function AssetsPanel({
   const saveInvestment = async (id: string, v: InvestmentSave) => { await repo.investments.save(id, v); };
   const saveBond = async (id: string, v: BondSave) => { await repo.bonds.save(id, v); };
   const saveProperty = async (id: string, v: PropertySave) => { await repo.properties.save(id, v); };
+  const saveOther = async (id: string, v: OtherAssetSave) => { await repo.otherAssets.save(id, v); };
 
   async function remove(d: AssetRec) {
     setActionError(null);
@@ -146,6 +152,7 @@ export function AssetsPanel({
       if (d.kind === 'cash') await repo.cashAccounts.delete(d.record.id);
       else if (d.kind === 'inv') await repo.investments.delete(d.record.id);
       else if (d.kind === 'bond') await repo.bonds.delete(d.record.id);
+      else if (d.kind === 'other') await repo.otherAssets.delete(d.record.id);
       else await repo.properties.delete(d.record.id);
       close();
       reload();
@@ -169,7 +176,9 @@ export function AssetsPanel({
         ? <InvestmentForm key={k} {...common} record={r.record} scenario={scenario} venture={venture} onSave={(v) => saveInvestment(r.record.id, v)} />
         : r.kind === 'bond'
           ? <BondForm key={k} {...common} record={r.record} scenario={scenario} allowance={allowance(scenario?.id)} onSave={(v) => saveBond(r.record.id, v)} />
-          : <PropertyForm key={k} {...common} record={r.record} onSave={(v) => saveProperty(r.record.id, v)} />;
+          : r.kind === 'other'
+            ? <OtherAssetForm key={k} {...common} record={r.record} onSave={(v) => saveOther(r.record.id, v)} />
+            : <PropertyForm key={k} {...common} record={r.record} onSave={(v) => saveProperty(r.record.id, v)} />;
     return (
       <>
         {form}
@@ -192,10 +201,11 @@ export function AssetsPanel({
         : `It is removed from this case and every scenario in it${events.some((e) => e.propertyId === id) ? ', with its sales' : ''}. Clones of the case keep their own copy.`;
     }
     if (d.kind === 'inv') return `It is removed from this case and every scenario in it${events.some((e) => e.investmentId === id) ? ', with its sales in every scenario' : ''}. Clones of the case keep their own copy.`;
+    if (d.kind === 'other') return `It is removed from this case and every scenario in it${events.some((e) => e.assetId === id && e.eventType === 'asset_sale') ? ', with its sales in every scenario' : ''}. Clones of the case keep their own copy.`;
     if (d.kind === 'bond') return `It is removed from this case and every scenario in it${events.some((e) => e.bondId === id) ? ', with its withdrawals in every scenario' : ''}. Clones of the case keep their own copy.`;
     return 'It is removed from this case and every scenario in it. Clones of the case keep their own copy.';
   };
-  const DELETE_LABEL: Record<AssetRec['kind'], string> = { cash: 'Delete account', inv: 'Delete investment account', bond: 'Delete investment bond', prop: 'Delete property' };
+  const DELETE_LABEL: Record<AssetRec['kind'], string> = { cash: 'Delete account', inv: 'Delete investment account', bond: 'Delete investment bond', prop: 'Delete property', other: 'Delete asset' };
   const ordered = groups.flatMap((g) => g.rows);
 
   return (
@@ -220,7 +230,7 @@ export function AssetsPanel({
       {recs.length === 0 && (
         <p className="mb-4 text-sm text-ink-muted">
           {clients.length
-            ? 'No assets added yet. Add each current account, savings account and cash ISA; each property; each investment account, ISA and Lifetime ISA; and each investment bond, with its premiums.'
+            ? 'No assets added yet. Add each current account, savings account, cash ISA and Premium Bonds; each property; each investment account, ISA and Lifetime ISA; each investment bond, with its premiums; and any business, car, art or other asset.'
             : 'Add the clients under People first; assets are owned by clients.'}
         </p>
       )}

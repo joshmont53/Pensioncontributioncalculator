@@ -22,6 +22,7 @@ import {
   AssetOwnershipSchema, AssetSchema, DcPensionDetailsSchema, DcPensionSaveSchema, dcPensionFromRows, type DcPension, type DcPensionSave,
   CashAccountSaveSchema, CashDetailsSchema, cashAccountFromRows, type CashAccount, type CashAccountSave,
   PropertyDetailsSchema, PropertyResidencePeriodRowSchema, PropertySaveSchema, propertyFromRows, type Property, type PropertySave,
+  OTHER_ASSET_CATEGORY, OtherAssetDetailsSchema, OtherAssetSaveSchema, otherAssetFromRows, type OtherAsset, type OtherAssetSave,
   InvestmentDetailsSchema, InvestmentSaveSchema, investmentFromRows, type Investment, type InvestmentSave,
   BondDetailsSchema, BondPremiumRowSchema, BondSaveSchema, bondFromRows, type Bond, type BondSave,
   ScenarioEventSaveSchema, ScenarioEventSchema, type ScenarioEvent, type ScenarioEventSave,
@@ -151,6 +152,20 @@ function toCashAccount(row: Record<string, unknown>): CashAccount {
   const ownerRows = list(owners);
   if (!d || ownerRows.length === 0) throw new RepositoryError('validation', 'A cash account record is incomplete.');
   return cashAccountFromRows(AssetSchema.parse(camelize(asset)), ownerRows.map((o) => AssetOwnershipSchema.parse(camelize(o))), CashDetailsSchema.parse(camelize(d)));
+}
+
+const OTHER_ASSET_SELECT =
+  '*, asset_ownership!asset_ownership_asset_id_owner_id_fkey(*), other_asset_details!other_asset_details_asset_id_owner_id_fkey(*)';
+const OTHER_CATEGORIES = ['business', 'tangible', 'other'];
+
+/** A business, car, art or other asset row with its embedded owners and details, as the combined record (FAT-107). */
+function toOtherAsset(row: Record<string, unknown>): OtherAsset {
+  const { asset_ownership: owners, other_asset_details: details, ...asset } = row;
+  const list = (v: unknown) => (Array.isArray(v) ? v : v ? [v] : []) as object[];
+  const [d] = list(details);
+  const ownerRows = list(owners);
+  if (!d || ownerRows.length === 0) throw new RepositoryError('validation', 'An asset record is incomplete.');
+  return otherAssetFromRows(AssetSchema.parse(camelize(asset)), ownerRows.map((o) => AssetOwnershipSchema.parse(camelize(o))), OtherAssetDetailsSchema.parse(camelize(d)));
 }
 
 const PROPERTY_SELECT =
@@ -891,7 +906,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
             p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
             p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.balance, valueAsAt: v.valueAsAt, scenarioId: v.scenarioId }) as never,
             p_owners: v.owners.map((o) => snakeize(o)) as never,
-            p_details: snakeize({ accountType: v.accountType, interestRate: v.interestRate, isCashIsa: v.isCashIsa }) as never,
+            p_details: snakeize({ accountType: v.accountType, interestRate: v.interestRate, isCashIsa: v.isCashIsa, isPremiumBonds: v.isPremiumBonds }) as never,
           }));
           const { data, error } = await db.from('assets').select(CASH_ACCOUNT_SELECT).eq('id', saved.id).single();
           if (error) throw fromDatabaseError(error);
@@ -944,6 +959,51 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
         run(async () => {
           const { data, error } = await db.from('assets').delete().eq('id', id).eq('category', 'property').select('id');
           if (error?.code === '23503') throw new RepositoryError('invalid_reference', 'This property has rental income. Delete the rent (under Income) first.', [], error);
+          if (error) throw fromDatabaseError(error);
+          if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
+        }),
+    },
+
+    /**
+     * A business, car, art and collectables or something else (FAT-107): several per case, owned by one person or
+     * jointly. Each is an asset (category business, tangible or other) with its owners and details, read and written
+     * together. A sale in a scenario is an asset_sale event.
+     */
+    otherAssets: {
+      /** Every case's other assets, for Home's projections; read-only, ordered as listByCase. */
+      listAll: (): Promise<OtherAsset[]> =>
+        run(async () => {
+          const { data, error } = await db.from('assets').select(OTHER_ASSET_SELECT).in('category', OTHER_CATEGORIES).order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toOtherAsset(r as Record<string, unknown>));
+        }),
+      listByCase: (caseId: string): Promise<OtherAsset[]> =>
+        run(async () => {
+          const { data, error } = await db.from('assets').select(OTHER_ASSET_SELECT).eq('case_id', caseId).in('category', OTHER_CATEGORIES).order('created_at').order('id');
+          if (error) throw fromDatabaseError(error);
+          return (data ?? []).map((r) => toOtherAsset(r as Record<string, unknown>));
+        }),
+      /** Creates (id null) or replaces the asset, its owners and its details (every field is saved), in one transaction; its sales are kept. */
+      save: (id: string | null, input: OtherAssetSave): Promise<OtherAsset> =>
+        run(async () => {
+          const v = validate(OtherAssetSaveSchema, input);
+          const saved = one(AssetSchema, await db.rpc('save_other_asset', {
+            p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
+            p_asset: snakeize({
+              caseId: v.caseId, clientId: v.clientId, category: OTHER_ASSET_CATEGORY[v.kind], assetType: v.kind, name: v.name, currentValue: v.value,
+              valueAsAt: v.valueAsAt, growthRate: v.growthRate, notes: v.notes,
+            }) as never,
+            p_owners: v.owners.map((o) => snakeize(o)) as never,
+            p_details: snakeize({ projectValue: v.projectValue, baseCost: v.baseCost, isWasting: v.isWasting, businessRelief: v.businessRelief }) as never,
+          }));
+          const { data, error } = await db.from('assets').select(OTHER_ASSET_SELECT).eq('id', saved.id).single();
+          if (error) throw fromDatabaseError(error);
+          return toOtherAsset(data as Record<string, unknown>);
+        }),
+      /** Deletes the asset; its owners, details and sales go with it. */
+      delete: (id: string) =>
+        run(async () => {
+          const { data, error } = await db.from('assets').delete().eq('id', id).in('category', OTHER_CATEGORIES).select('id');
           if (error) throw fromDatabaseError(error);
           if (!data?.length) throw new RepositoryError('not_found', 'Record not found.');
         }),

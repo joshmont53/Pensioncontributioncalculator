@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type {
-  AssumptionOverride, Bond, BondSave, CashAccount, CashAccountSave, DcPension, IncomeWithDetails, Investment, InvestmentSave, Person, PropertySave,
+  AssumptionOverride, Bond, BondSave, CashAccount, CashAccountSave, DcPension, IncomeWithDetails, Investment, InvestmentSave, OtherAssetSave, Person, PropertySave,
   Scenario, ScenarioEvent, ScenarioEventSave, SubscriptionLot, SubscriptionLotSave,
 } from '@calc/core/cashflow';
 import { Link } from 'react-router';
@@ -13,6 +13,7 @@ import { AssetPlans } from '../components/AssetPlans';
 import { BondForm, type BondPreset } from '../components/BondForm';
 import { CashAccountForm, type CashAccountPreset } from '../components/CashAccountForm';
 import { InvestmentForm, type InvestmentPreset } from '../components/InvestmentForm';
+import { OtherAssetForm, type OtherAssetPreset } from '../components/OtherAssetForm';
 import { PropertyForm, type PropertyPreset } from '../components/PropertyForm';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
@@ -149,7 +150,8 @@ export function AddAssetPage(props: AddAssetPageProps) {
       const saved = kind === 'cash' ? await repo.cashAccounts.save(null, values as CashAccountSave)
         : kind === 'inv' ? await repo.investments.save(null, values as InvestmentSave)
           : kind === 'bond' ? await repo.bonds.save(null, values as BondSave)
-            : await repo.properties.save(null, values as PropertySave);
+            : kind === 'other' ? await repo.otherAssets.save(null, values as OtherAssetSave)
+              : await repo.properties.save(null, values as PropertySave);
       id = saved.id;
     } catch (e) {
       setError(toRepositoryError(e).message);
@@ -174,18 +176,19 @@ export function AddAssetPage(props: AddAssetPageProps) {
     else props.onSaved(id, null);
   }
 
-  // a plan for a transfer starts new in the scenario, at nil; not property or a VCT, EIS or SEIS holding, which
+  // a plan for a transfer starts new in the scenario, at nil; not property, an other asset or a VCT, EIS or SEIS holding, which
   // nothing is transferred into
   const productPreset = (product?.preset ?? {}) as { wrapper?: string };
   const ventureProduct = productPreset.wrapper === 'vct' || productPreset.wrapper === 'eis' || productPreset.wrapper === 'seis';
-  const preset = { ...productPreset, ...(props.forTransfer && kind !== 'prop' && !ventureProduct ? { scenarioPlan: true } : {}) };
+  const preset = { ...productPreset, ...(props.forTransfer && kind !== 'prop' && kind !== 'other' && !ventureProduct ? { scenarioPlan: true } : {}) };
   const common = { formId: FORM_ID, caseId, clientId, valuationDate, people: clients, label: product ? `Add ${product.label}` : 'Add asset', onDone: () => setStep(after.current) };
   const capture = async (v: AssetValues) => { setValues(v); };
   const form = product && kind && (
     kind === 'cash' ? <CashAccountForm key={round} {...common} scenario={scenario} preset={preset as CashAccountPreset} onSave={capture} onChange={setLive} />
       : kind === 'inv' ? <InvestmentForm key={round} {...common} scenario={scenario} venture={ventureTerms(caseStartTaxYear, overrides, caseId, scenario.id)} preset={preset as InvestmentPreset} onSave={capture} onChange={setLive} />
         : kind === 'bond' ? <BondForm key={round} {...common} scenario={scenario} allowance={allowance} preset={preset as BondPreset} onSave={capture} onChange={setLive} />
-          : <PropertyForm key={round} {...common} preset={preset as PropertyPreset} onSave={capture} onChange={setLive} />
+          : kind === 'other' ? <OtherAssetForm key={round} {...common} preset={preset as OtherAssetPreset} onSave={capture} onChange={setLive} />
+            : <PropertyForm key={round} {...common} preset={preset as PropertyPreset} onSave={capture} onChange={setLive} />
   );
 
   const shown = values ?? live;

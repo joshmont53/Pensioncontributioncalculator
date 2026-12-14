@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Info } from 'lucide-react';
-import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type StudentLoanBalanceYear, type AssetYear, type LiabilityYear, type BondTransferYear, type DcTransferYear, type InvestmentTransferYear, type BondChargeableEvent, INVESTMENT_WRAPPER_LABELS, isTaxFreeWrapper, isVentureWrapper } from '@calc/core/cashflow';
+import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type StudentLoanBalanceYear, type AssetYear, type LiabilityYear, type BondTransferYear, type DcTransferYear, type InvestmentTransferYear, type BondChargeableEvent, INVESTMENT_WRAPPER_LABELS, OTHER_ASSET_KIND_LABELS, isTaxFreeWrapper, isVentureWrapper } from '@calc/core/cashflow';
 import { BOND_WRAPPER_LABELS, bondAllowanceTracker, bondEncashmentRows } from '../../bonds';
 import { PROPERTY_USE_LABELS } from '../../properties';
 import { formatRate } from '../../../format';
@@ -59,15 +59,15 @@ export function CashAccountCard({ asset: a, name, money }: { asset: AssetYear; n
   const c = a.cashAccount!;
   const owners = c.owners.length === 1 ? name(c.owners[0].personId) : `Joint: ${c.owners.map((o) => `${name(o.personId)} ${formatRate(Number(o.share.toFixed(6)))}`).join(', ')}`;
   return (
-    <Card title={`${a.label} (${c.isCashIsa ? 'cash ISA' : 'cash'})`}>
+    <Card title={`${a.label} (${c.isPremiumBonds ? 'Premium Bonds' : c.isCashIsa ? 'cash ISA' : 'cash'})`}>
       <Row label="Start of year" value={money(a.opening)} />
       {investmentTransferRows(c.transfers ?? [], money)}
-      <Row label="Interest" note={`${formatRate(c.interestRate)}${c.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`+${money(a.growth)}`} valueColor={GOOD} />
+      <Row label={c.isPremiumBonds ? 'Prizes' : 'Interest'} note={`${formatRate(c.interestRate)}${c.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`+${money(a.growth)}`} valueColor={GOOD} />
       {a.transfersOut - grossOut(c.transfers) > 0.005 && <Row label="Passes on at death" value={`-${money(a.transfersOut - grossOut(c.transfers))}`} valueColor={BAD} />}
       <Row label="End of year" kind="total" value={money(a.closing)} />
       <Row label="Owner" value={owners} dim />
       <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
-        {c.isCashIsa ? 'The interest is tax-free.' : 'Each owner’s share of the interest is their savings income, taxed after their other income.'}
+        {c.isPremiumBonds ? 'The prizes are tax-free; the prize rate is taken as interest.' : c.isCashIsa ? 'The interest is tax-free.' : 'Each owner’s share of the interest is their savings income, taxed after their other income.'}
       </p>
     </Card>
   );
@@ -325,6 +325,58 @@ function PropertySaleRows({ sale: s, money }: { sale: NonNullable<NonNullable<As
             <Row label={(s.gain ?? 0) >= 0 ? 'Chargeable gain' : 'Allowable loss'} kind="total" value={money(Math.abs(s.gain ?? 0))} />
           </>
         )}
+    </>
+  );
+}
+
+/** A business, car, art or other asset for the year (FAT-107, board DrillAssets "Other assets"): its value, any sale and how it's taxed. */
+export function OtherAssetCard({ asset: a, name, money }: { asset: AssetYear; name: (id: string) => string; money: (v: number) => string }) {
+  const o = a.otherAsset!;
+  const owners = o.owners.length === 1 ? name(o.owners[0].personId) : `Joint: ${o.owners.map((x) => `${name(x.personId)} ${formatRate(Number(x.share.toFixed(6)))}`).join(', ')}`;
+  const s = o.sale;
+  return (
+    <Card title={`${a.label} (${OTHER_ASSET_KIND_LABELS[o.kind].toLowerCase()})`}>
+      <Row label="Start of year" value={money(a.opening)} />
+      {s ? <OtherAssetSaleRows sale={s} money={money} /> : o.rateSource === 'held'
+        ? <Row label="Growth" note="held at its value" value={money(0)} dim />
+        : <Row label="Growth" note={`${formatRate(o.growthRate)}${o.rateSource === 'own' ? ' (its own rate)' : ' (business growth setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />}
+      {a.transfersOut > 0 && !s && <Row label="Passes on at death" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
+      <Row label="End of year" kind="total" value={money(a.closing)} />
+      {o.kind === 'business' && <Row label="Business relief" value={o.businessRelief ? 'Applies' : 'Doesn’t apply'} dim />}
+      <Row label="Drawn in a shortfall" value="No: only a planned sale" dim />
+      <Row label="Owner" value={owners} dim />
+      {!s && (
+        <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
+          {o.kind === 'car' ? 'On a sale: no capital gains tax on a car.'
+            : o.isWasting ? 'On a sale: no capital gains tax on a wasting asset.'
+              : o.kind === 'art' ? 'On a sale: chattels rules for capital gains tax.'
+                : 'On a sale: capital gains tax on the gain over the base cost.'}
+        </p>
+      )}
+    </Card>
+  );
+}
+
+/** An other asset sold at the start of the year (FAT-107): price, costs, any exemption, the chattels relief and the gain. */
+function OtherAssetSaleRows({ sale: s, money }: { sale: NonNullable<NonNullable<AssetYear['otherAsset']>['sale']>; money: (v: number) => string }) {
+  const exempt = s.exempt === 'car' ? 'a car' : s.exempt === 'wasting' ? 'a wasting asset' : s.exempt === 'chattel' ? 'a chattel at or below the exemption' : null;
+  return (
+    <>
+      <Row label="Sold" note={s.priceEntered ? 'at the price entered' : 'at its value then'} value={money(s.price)} />
+      {s.saleCosts > 0 && <Row label="Sale costs" note={formatRate(s.costsRate)} value={`-${money(s.saleCosts)}`} valueColor={BAD} />}
+      <Row label="To the owners’ cash" value={`-${money(s.netProceeds)}`} valueColor={BAD} />
+      {exempt
+        ? <Row label="Capital gains tax" note={`exempt: ${exempt}`} value="None" dim />
+        : s.cost == null
+          ? <Row label="Base cost" note="none entered, so the gain isn’t known" value="—" dim />
+          : (
+            <>
+              <Row label="Base cost" value={money(s.cost)} dim />
+              <Row label={(s.gainBeforeRelief ?? 0) >= 0 ? 'Gain' : 'Loss'} value={money(Math.abs(s.gainBeforeRelief ?? 0))} dim />
+              {s.relief !== 0 && <Row label="Chattels relief" note={(s.gainBeforeRelief ?? 0) >= 0 ? 'the gain is capped at 5/3 of the price over the exemption' : 'the loss is as if sold for the exemption'} value={`-${money(Math.abs(s.relief))}`} dim />}
+              <Row label={(s.gain ?? 0) >= 0 ? 'Chargeable gain' : 'Allowable loss'} kind="total" value={money(Math.abs(s.gain ?? 0))} />
+            </>
+          )}
     </>
   );
 }

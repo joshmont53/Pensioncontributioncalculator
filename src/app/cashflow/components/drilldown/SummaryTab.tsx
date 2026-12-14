@@ -21,7 +21,7 @@ const FLOW_FILL: Record<string, { bg: string; ink: string }> = {
   saved: { bg: color.seriesCapital, ink: color.ink },
 };
 /** Each asset group's colour in the balance sheet, as on the board. */
-export const GROUP_FILL: Record<AssetGroupKey, string> = { property: '#257DE0', pensions: '#F47230', bonds: '#EE7FAC', isas: '#00B894', general: '#7C3AED', cash: '#F2A600' };
+export const GROUP_FILL: Record<AssetGroupKey, string> = { property: '#257DE0', pensions: '#F47230', bonds: '#EE7FAC', isas: '#00B894', general: '#7C3AED', cash: '#F2A600', other: '#6B7280' };
 
 export function SummaryTab({ ctx }: { ctx: DrillContext }) {
   const { year, money } = ctx;

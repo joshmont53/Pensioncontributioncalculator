@@ -14,6 +14,7 @@ import { InvestmentSales } from './InvestmentSales';
 import { PaidIn } from './PaidIn';
 import { paymentsIntoText } from '../accountPayments';
 import { PlanTransfers } from './PlanTransfers';
+import { OtherAssetSale } from './OtherAssetSale';
 import { PropertySale } from './PropertySale';
 import { SubscriptionLots } from './SubscriptionLots';
 
@@ -56,13 +57,13 @@ export interface AssetPlansProps {
 }
 
 /**
- * What hangs off an asset (FAT-188, boards FactAssets and AddAsset): sales, withdrawals, a property's sale,
+ * What hangs off an asset (FAT-188, boards FactAssets and AddAsset): sales, withdrawals, a property's or other asset's sale (FAT-107),
  * subscriptions, payments in, transfers and linked records, each in a sub-card with a pill for each scenario. A plan
  * new in a scenario has only that scenario's pill. The record panel and step 3 of the Add asset page share it.
  */
 export function AssetPlans(p: AssetPlansProps) {
   const { rec: r, caseId, caseStartTaxYear, people, overrides, scenarios, openScenarioId: openId, events, onSaveEvent, onDeleteEvent } = p;
-  const own = r.kind === 'prop' ? null : r.record.scenarioId;
+  const own = r.kind === 'prop' || r.kind === 'other' ? null : r.record.scenarioId;
   const where = own ? scenarios.filter((s) => s.id === own) : scenarios;
   const inScenario = <T extends { scenarioId: string | null }>(list: readonly T[], id: string) => list.filter((x) => x.scenarioId == null || x.scenarioId === id);
   const venture = ventureTerms(caseStartTaxYear, overrides, caseId, openId || null);
@@ -165,6 +166,12 @@ export function AssetPlans(p: AssetPlansProps) {
         {where.length > 0 && payingIn(b.id)}
         {transfers(b)}
       </>
+    );
+  }
+
+  if (r.kind === 'other') {
+    return where.length > 0 && (
+      <OtherAssetSale key={`s${r.record.id}`} scenarios={where} scenarioId={openId} asset={r.record} caseStartTaxYear={caseStartTaxYear} people={people} events={events} onSave={onSaveEvent} onDelete={onDeleteEvent} />
     );
   }
 

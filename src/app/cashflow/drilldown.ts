@@ -85,15 +85,17 @@ function lineRows(
     .filter((l) => l.category === 'income' && wanted(l.id) && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId || l.dcPensionId || l.cashAccountId || l.investmentId) && l.personId)
     .map((l): IncomeSourceRow => {
       if (l.cashAccountId) {
-        // the engine names the account in the line: "Savings interest: Nationwide", "Cash ISA interest: Marcus"
+        // the engine names the account in the line: "Savings interest: Nationwide", "Cash ISA interest: Marcus",
+        // "Premium Bonds prizes: NS&I" (FAT-107)
         const isa = l.id.includes(':cash-isa-interest:');
-        const kind = isa ? 'cash_isa_interest' : 'savings_interest';
+        const pb = l.id.includes(':premium-bonds-prizes:');
+        const kind = isa ? 'cash_isa_interest' : pb ? 'premium_bonds_prizes' : 'savings_interest';
         const acct = year.assets.find((a) => a.cashAccount?.cashAccountId === l.cashAccountId)?.cashAccount;
         const share = acct && acct.owners.length > 1 ? acct.owners.find((o) => o.personId === l.personId)?.share : undefined;
         return {
-          lineId: l.id, personId: l.personId!, incomeType: kind, category: isa ? 'Cash ISA interest' : 'Savings interest',
+          lineId: l.id, personId: l.personId!, incomeType: kind, category: isa ? 'Cash ISA interest' : pb ? 'Premium Bonds prizes' : 'Savings interest',
           description: `${l.label.replace(/^[^:]*: /, '')}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`, amount: l.amount,
-          treatment: TAX_TREATMENT[kind], escalation: acct ? `Interest ${formatRate(acct.interestRate)}, stays in the account` : 'Stays in the account', cashAccountId: l.cashAccountId,
+          treatment: TAX_TREATMENT[kind], escalation: acct ? `${pb ? 'Prize rate' : 'Interest'} ${formatRate(acct.interestRate)}, stays in the account` : 'Stays in the account', cashAccountId: l.cashAccountId,
         };
       }
       if (l.investmentId) {
@@ -613,6 +615,7 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
     ...mine.filter((r) => r.treatment.tone === 'free').map((r) => ({
       label: r.incomeType === 'db_tax_free_cash' || r.incomeType === 'dc_tax_free_cash' ? `Tax-free cash, ${r.description}`
         : r.incomeType === 'cash_isa_interest' ? `Cash ISA interest, ${r.description}`
+          : r.incomeType === 'premium_bonds_prizes' ? `Premium Bonds prizes, ${r.description}`
           : r.description !== '—' ? r.description : r.category,
       amount: r.amount,
     })),

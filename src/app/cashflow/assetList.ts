@@ -1,13 +1,16 @@
-// The Assets page's rows (FAT-188, boards FactAssets and Assets): cash accounts, investments, bonds and property, with the
+// The Assets page's rows (FAT-188, boards FactAssets and Assets): cash accounts, investments, bonds, property and other
+// assets (FAT-107), with the
 // short description, owner, value and what happens to each in the open scenario. No components here, so Vite can hot-reload.
 
+import { OTHER_ASSET_KIND_LABELS } from '@calc/core/cashflow';
 import type {
-  Bond, CashAccount, CashAccountType, Contribution, IncomeTreatment, DcPension, IncomeWithDetails, Investment, InvestmentWrapper, Person, Property, PropertyUse, Scenario, ScenarioEvent,
+  Bond, CashAccount, CashAccountType, Contribution, IncomeTreatment, DcPension, IncomeWithDetails, Investment, InvestmentWrapper, OtherAsset, Person, Property, PropertyUse, Scenario, ScenarioEvent,
 } from '@calc/core/cashflow';
 import { formatMoney } from '../format';
 import { withdrawalSummary, withdrawalsFor } from './bonds';
 import { contributionYearly } from './contributions';
 import { saleSummary, salesFor } from './investments';
+import { assetSaleFor, assetSaleSummary, otherAssetSub } from './otherAssets';
 import { propertySaleFor, propertySaleSummary } from './properties';
 import { newInText } from './scenarios';
 import { transferSummary, transfersFor, type SummaryPlan } from './transfers';
@@ -15,10 +18,11 @@ import { planWrapper } from './transfers';
 
 const pct = (r: number) => `${Number((r * 100).toFixed(2))}%`; // not-config: as a percentage, to 2 decimal places
 
-export type AssetKind = 'cash' | 'inv' | 'bond' | 'prop';
+export type AssetKind = 'cash' | 'inv' | 'bond' | 'prop' | 'other';
 export type AssetRec =
-  | { kind: 'cash'; record: CashAccount } | { kind: 'inv'; record: Investment } | { kind: 'bond'; record: Bond } | { kind: 'prop'; record: Property };
-export type AssetGroup = 'Property' | 'Investments and bonds' | 'Cash';
+  | { kind: 'cash'; record: CashAccount } | { kind: 'inv'; record: Investment } | { kind: 'bond'; record: Bond } | { kind: 'prop'; record: Property }
+  | { kind: 'other'; record: OtherAsset };
+export type AssetGroup = 'Property' | 'Investments and bonds' | 'Cash' | 'Other';
 
 export interface AssetRow {
   id: string;
@@ -40,7 +44,7 @@ export interface AssetRow {
 }
 
 /** The record panel's type names, as the FactAssets board's tiles. */
-export const ASSET_TYPE_LABELS: Record<AssetKind, string> = { cash: 'Cash account', inv: 'Investment account', bond: 'Investment bond', prop: 'Property' };
+export const ASSET_TYPE_LABELS: Record<AssetKind, string> = { cash: 'Cash account', inv: 'Investment account', bond: 'Investment bond', prop: 'Property', other: 'Other asset' };
 
 /** The pills' words, as the boards. */
 export const CASH_TYPE_PILLS: Record<CashAccountType, string> = { current: 'Current', easy_access: 'Easy access', notice: 'Notice', fixed_term: 'Fixed term' };
@@ -51,8 +55,8 @@ export const USE_PILLS: Record<PropertyUse, string> = {
 export const INCOME_PILLS: Record<IncomeTreatment, string> = { reinvest: 'Reinvested', distribute: 'Paid out to cash' };
 export const BOND_PILLS: Record<Bond['wrapper'], string> = { onshore_bond: 'Onshore', offshore_bond: 'Offshore' };
 
-const GROUP_OF: Record<AssetKind, AssetGroup> = { prop: 'Property', inv: 'Investments and bonds', bond: 'Investments and bonds', cash: 'Cash' };
-const GROUP_ORDER: AssetGroup[] = ['Property', 'Investments and bonds', 'Cash'];
+const GROUP_OF: Record<AssetKind, AssetGroup> = { prop: 'Property', inv: 'Investments and bonds', bond: 'Investments and bonds', cash: 'Cash', other: 'Other' };
+const GROUP_ORDER: AssetGroup[] = ['Property', 'Investments and bonds', 'Cash', 'Other'];
 
 const monthYear = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -76,6 +80,9 @@ function describe(r: AssetRec): { sub: string; typeLabel: string; value: number 
   if (r.kind === 'cash') {
     const a = r.record;
     const type = CASH_TYPE_PILLS[a.accountType];
+    if (a.isPremiumBonds) {
+      return { sub: ['Premium Bonds', a.interestRate == null ? 'cash setting' : `${pct(a.interestRate)} prize rate`].join(' · '), typeLabel: 'Premium Bonds', value: a.balance };
+    }
     return {
       sub: [a.isCashIsa ? 'Cash ISA' : '', type, a.interestRate == null ? 'cash setting' : pct(a.interestRate)].filter(Boolean).join(' · '),
       typeLabel: a.isCashIsa ? 'Cash ISA' : type,
@@ -99,6 +106,10 @@ function describe(r: AssetRec): { sub: string; typeLabel: string; value: number 
       typeLabel: `${BOND_PILLS[b.wrapper]} bond`,
       value: b.value,
     };
+  }
+  if (r.kind === 'other') {
+    const o = r.record;
+    return { sub: otherAssetSub(o), typeLabel: OTHER_ASSET_KIND_LABELS[o.kind], value: o.value };
   }
   const p = r.record;
   const held = p.owners.length > 1 ? (p.jointTenancy ? 'joint tenants' : 'tenants in common') : '';
@@ -126,7 +137,8 @@ export function assetRows(recs: readonly AssetRec[], ctx: AssetContext): AssetRo
       ...(r.kind === 'inv' ? salesFor(events, s.id, id).map(saleSummary) : []),
       ...(r.kind === 'bond' ? withdrawalsFor(events, s.id, id).map(withdrawalSummary) : []),
       ...(r.kind === 'prop' ? [propertySaleFor(events, s.id, id)].filter((e) => e != null).map(propertySaleSummary) : []),
-      ...(r.kind !== 'prop' ? transfersFor(events, s.id, id).map((e) => transferSummary(e, plans)) : []),
+      ...(r.kind === 'other' ? [assetSaleFor(events, s.id, id)].filter((e) => e != null).map(assetSaleSummary) : []),
+      ...(r.kind !== 'prop' && r.kind !== 'other' ? transfersFor(events, s.id, id).map((e) => transferSummary(e, plans)) : []),
     ].map((t) => `${s.name}: ${t}`);
     const payments = r.kind === 'inv'
       ? ctx.contributions.filter((c) => c.assetId === id).map((c) => contributionYearly(c, ctx.incomes)).filter((v) => v != null)
@@ -143,7 +155,7 @@ export function assetRows(recs: readonly AssetRec[], ctx: AssetContext): AssetRo
   });
 }
 
-/** The rows grouped as the FactAssets board (Property, Investments and bonds, Cash), with each group's total; empty groups dropped. */
+/** The rows grouped as the FactAssets board (Property, Investments and bonds, Cash, Other), with each group's total; empty groups dropped. */
 export function assetGroups(rows: readonly AssetRow[]): { name: AssetGroup; total: number; rows: AssetRow[] }[] {
   return GROUP_ORDER
     .map((name) => {

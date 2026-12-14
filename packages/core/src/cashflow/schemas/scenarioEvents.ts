@@ -40,6 +40,9 @@ import { id, timestamp } from './common.js';
 //
 // FAT-104 adds changes to a protection policy (protection_change): each names the policy (policyId) and, from the start
 // of a tax year (triggerKind 'tax_year'), stops paying it or takes it out. The base scenario can have them too.
+//
+// FAT-107 adds sales of a business, car, art or other asset (asset_sale): each names the asset (assetId) and sells all
+// of it at the start of a tax year (triggerKind 'tax_year'), at most one per asset per scenario.
 
 export const PENSION_CHOICE_TYPES = ['defer_state_pension', 'take_db_pension'] as const;
 export const DC_WITHDRAWAL_TYPES = ['dc_drawdown', 'dc_ufpls', 'dc_tfc_only', 'dc_small_pot'] as const;
@@ -62,7 +65,9 @@ export const ACCOUNT_PAYMENT_TYPES = ['account_payment'] as const;
 export const BOND_TOP_UP_TYPES = ['bond_top_up'] as const;
 /** Stop paying a protection policy, or take it out, from a tax year (FAT-104). */
 export const PROTECTION_CHANGE_TYPES = ['protection_change'] as const;
-export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES, ...TRANSFER_TYPES, ...SPENDING_CHANGE_TYPES, ...LIABILITY_CHANGE_TYPES, ...ACCOUNT_PAYMENT_TYPES, ...BOND_TOP_UP_TYPES, ...PROTECTION_CHANGE_TYPES] as const;
+/** Sell a business, car, art or other asset (FAT-107). */
+export const ASSET_SALE_TYPES = ['asset_sale'] as const;
+export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES, ...TRANSFER_TYPES, ...SPENDING_CHANGE_TYPES, ...LIABILITY_CHANGE_TYPES, ...ACCOUNT_PAYMENT_TYPES, ...BOND_TOP_UP_TYPES, ...PROTECTION_CHANGE_TYPES, ...ASSET_SALE_TYPES] as const;
 export type PensionChoiceType = (typeof PENSION_CHOICE_TYPES)[number];
 export type DcWithdrawalType = (typeof DC_WITHDRAWAL_TYPES)[number];
 export const EVENT_TRIGGER_KINDS = ['age', 'tax_year'] as const;
@@ -253,6 +258,20 @@ export const PropertySaleParamsSchema = z.strictObject({
     .nullable(),
 });
 export type PropertySaleParams = z.infer<typeof PropertySaleParamsSchema>;
+
+/**
+ * Sell a business, car, art or other asset (FAT-107), all of it, at the start of the tax year: at its value then (price
+ * null) or at a price in that year's money, less sale costs as a share of the price (null: none).
+ */
+export const AssetSaleParamsSchema = z.strictObject({
+  price: planMoney('the price').min(0, 'The price can’t be negative').nullable(),
+  saleCostsRate: z
+    .number({ error: 'Enter the sale costs' })
+    .min(0, 'Sale costs can’t be negative')
+    .max(SALE_COSTS_MAX, `Sale costs must be ${SALE_COSTS_MAX * 100}% or less`)
+    .nullable(),
+});
+export type AssetSaleParams = z.infer<typeof AssetSaleParamsSchema>;
 
 /**
  * What a bond withdrawal takes each year: an amount, or a share of the premiums paid (5% = the yearly allowance); or
@@ -483,7 +502,7 @@ export const ScenarioEventSchema = z.object({
   propertyId: id.nullable(),
   /** The bond a withdrawal is from (FAT-93). */
   bondId: id.nullable(),
-  /** A transfer's source plan and receiving plan (FAT-173). */
+  /** A transfer's source plan and receiving plan (FAT-173); the asset an asset_sale sells (FAT-107). */
   assetId: id.nullable(),
   targetAssetId: id.nullable(),
   /** The item of spending a change is to (FAT-100); absent on rows read before the column existed. */
@@ -533,6 +552,8 @@ const liabilityChange = { ...base, liabilityId: id, triggerKind: z.literal('tax_
 
 const protectionChange = { ...base, policyId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('tax year') };
 
+const assetSale = { ...base, assetId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('tax year') };
+
 const payment = { ...base, targetAssetId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('first year') };
 
 /** Create or replace a scenario's pension choice, DC withdrawal plan, investment sale, property sale or bond withdrawal (every field is saved). */
@@ -553,6 +574,7 @@ export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...payment, eventType: z.literal('account_payment'), params: AccountPaymentParamsSchema }).superRefine(lastAfterFirst),
   z.object({ ...payment, eventType: z.literal('bond_top_up'), params: BondTopUpParamsSchema }).superRefine(lastAfterFirst),
   z.object({ ...protectionChange, eventType: z.literal('protection_change'), params: ProtectionChangeParamsSchema }),
+  z.object({ ...assetSale, eventType: z.literal('asset_sale'), params: AssetSaleParamsSchema }),
 ]);
 export type ScenarioEventSave = z.input<typeof ScenarioEventSaveSchema>;
 
@@ -573,7 +595,8 @@ export type EventParams =
   | { ok: true; eventType: 'liability_change'; params: LiabilityChangeParams }
   | { ok: true; eventType: 'account_payment'; params: AccountPaymentParams }
   | { ok: true; eventType: 'bond_top_up'; params: BondTopUpParams }
-  | { ok: true; eventType: 'protection_change'; params: ProtectionChangeParams };
+  | { ok: true; eventType: 'protection_change'; params: ProtectionChangeParams }
+  | { ok: true; eventType: 'asset_sale'; params: AssetSaleParams };
 
 const PARAMS_SCHEMAS = {
   defer_state_pension: DeferStatePensionParamsSchema,
@@ -592,6 +615,7 @@ const PARAMS_SCHEMAS = {
   account_payment: AccountPaymentParamsSchema,
   bond_top_up: BondTopUpParamsSchema,
   protection_change: ProtectionChangeParamsSchema,
+  asset_sale: AssetSaleParamsSchema,
 } as const satisfies Record<ScenarioEventType, z.ZodType>;
 
 /** A stored event's params, checked for its type; null (with the reason) if they don't fit. */
@@ -613,3 +637,4 @@ export const isLiabilityChange = (t: ScenarioEventType): t is (typeof LIABILITY_
 export const isAccountPayment = (t: ScenarioEventType): t is (typeof ACCOUNT_PAYMENT_TYPES)[number] => (ACCOUNT_PAYMENT_TYPES as readonly string[]).includes(t);
 export const isBondTopUp = (t: ScenarioEventType): t is (typeof BOND_TOP_UP_TYPES)[number] => (BOND_TOP_UP_TYPES as readonly string[]).includes(t);
 export const isProtectionChange = (t: ScenarioEventType): t is (typeof PROTECTION_CHANGE_TYPES)[number] => (PROTECTION_CHANGE_TYPES as readonly string[]).includes(t);
+export const isAssetSale = (t: ScenarioEventType): t is (typeof ASSET_SALE_TYPES)[number] => (ASSET_SALE_TYPES as readonly string[]).includes(t);

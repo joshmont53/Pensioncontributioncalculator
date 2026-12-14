@@ -48,7 +48,7 @@ export function moneyFlows(year: ProjectionYear): { in: FlowPart[]; out: FlowPar
 
 // ------------------------------------------------------------------ asset groups
 
-export type AssetGroupKey = 'pensions' | 'bonds' | 'isas' | 'general' | 'cash' | 'property';
+export type AssetGroupKey = 'pensions' | 'bonds' | 'isas' | 'general' | 'cash' | 'property' | 'other';
 
 export const ASSET_GROUPS: { key: AssetGroupKey; label: string; title: string }[] = [
   { key: 'pensions', label: 'Pensions', title: 'Pensions and allowances' },
@@ -57,6 +57,7 @@ export const ASSET_GROUPS: { key: AssetGroupKey; label: string; title: string }[
   { key: 'general', label: 'General accounts', title: 'General accounts and tax-advantaged shares' },
   { key: 'cash', label: 'Cash and savings', title: 'Cash and savings' },
   { key: 'property', label: 'Property', title: 'Property' },
+  { key: 'other', label: 'Other assets', title: 'Other assets' },
 ];
 
 export const isCashReserve = (a: AssetYear) => a.assetId.startsWith('cash-reserve:');
@@ -68,6 +69,7 @@ export function assetGroup(a: AssetYear): AssetGroupKey | null {
   if (a.investment) return isTaxFreeWrapper(a.investment.wrapper) ? 'isas' : 'general';
   if (a.cashAccount) return a.cashAccount.isCashIsa ? 'isas' : 'cash';
   if (a.property) return 'property';
+  if (a.otherAsset) return 'other';
   if (isCashReserve(a)) return 'cash';
   return null;
 }

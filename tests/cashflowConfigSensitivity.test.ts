@@ -9,7 +9,7 @@ import {
   propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, lisaContributionsYear, lisaSettings, lisaWithdrawalCharge, ventureSettings, reliefForYear, sellFromLots, type VentureLot, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
   capitalGainsTax, cgtSettings, bondGainsTax, mainRatesAsPropertyRates,
-  investmentTransfersForYear, liabilityYear, startLiability, type LiabilityFacts, yearlyPremium, project, cashReserveId,
+  investmentTransfersForYear, liabilityYear, startLiability, type LiabilityFacts, yearlyPremium, project, cashReserveId, otherAssetGrowth, otherAssetSale,
 } from '@calc/core/cashflow';
 
 // FAT-53: no hard-coded values. Every setting, changed at every level, must
@@ -361,6 +361,15 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
       incomes: [{ id: 'pay', personId: 'p', incomeType: 'employment', description: null, amount: 30_000, frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'none', escalationRate: null, employment: { bonusAmount: 0 }, selfEmployment: null }],
     }, { id: SCEN, caseId: CASE }, { overrides });
     return p.years.filter((y) => y.year <= LAST).map((y) => y.assets.find((a) => a.assetId === cashReserveId('p'))?.growth ?? 0);
+  },
+  // a business with no rate of its own, every year, and the gain on art sold for £9,000 at a cost of £1,000 (FAT-107)
+  otherAsset: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    return years.map((y) => [
+      otherAssetGrowth({ kind: 'business', growthRate: null, projectValue: true }, y.year, rates).rate,
+      otherAssetSale({ kind: 'art', isWasting: false, value: 9_000, cost: 1_000, params: { price: null, saleCostsRate: null }, chattelsExemption: settingNumber(y, 'cgt.chattelsExemption') }).gain,
+    ]);
   },
   // the growth rate of a property with no rate of its own, every year
   property: (overrides) => {

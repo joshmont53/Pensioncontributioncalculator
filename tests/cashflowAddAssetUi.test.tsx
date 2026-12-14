@@ -46,15 +46,14 @@ async function isaDetails() {
 }
 
 describe('the Add asset page', () => {
-  it('has the board’s header, steps and products; later tickets’ products are disabled', async () => {
+  it('has the board’s header, steps and products, all available', async () => {
     renderCashFlow(`${at}/assets/new`, data());
     expect(await screen.findByRole('heading', { level: 1, name: 'Add an asset' })).toBeTruthy();
     expect(screen.getByText('Smith household · Model 2026. Facts are the same in every scenario; step 3 is what happens to it in each one.')).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['1What it is', '2Details', '3In each scenario', '4Check and save']);
     for (const name of [/^Premium Bonds/, /^Business/, /^Car/, /^Art and collectables/, /^Something else/]) {
-      expect((tile(name) as HTMLButtonElement).disabled).toBe(true);
+      expect((tile(name) as HTMLButtonElement).disabled).toBe(false);
     }
-    expect(tile(/^Business/).getAttribute('title')).toBe('Arrives in FAT-107');
     expect(screen.getByRole('link', { name: /^A pension ↗/ }).getAttribute('href')).toBe(`${at}/pensions`);
     expect(screen.getByRole('link', { name: /^A mortgage, loan or card ↗/ }).getAttribute('href')).toBe(`${at}/liabilities`);
     // the sidebar keeps Assets current

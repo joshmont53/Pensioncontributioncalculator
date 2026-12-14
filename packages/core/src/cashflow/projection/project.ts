@@ -83,7 +83,7 @@ import { dcStepsForYear, isOccupationalPot, scheduleDcPlan, smallPotBlock, withd
 import {
   DC_PCLS_FRACTION, NON_OCCUPATIONAL_SMALL_POTS, SMALL_POT_TAX_FREE_FRACTION, UFPLS_TAX_FREE_FRACTION,
 } from '../dcPension/rules.js';
-import { eventParams, isAccountPayment, isBondTopUp, isBondWithdrawal, isDcWithdrawal, isInvestmentSale, isInvestmentSubscription, isPropertySale, isTransfer, type BondWithdrawalParams, type TransferParams, type InvestmentSaleParams, type InvestmentSubscriptionParams, type PropertySaleParams, type AccountPaymentParams, type BondTopUpParams } from '../schemas/scenarioEvents.js';
+import { eventParams, isAccountPayment, isAssetSale, isBondTopUp, isBondWithdrawal, isDcWithdrawal, isInvestmentSale, isInvestmentSubscription, isPropertySale, isTransfer, type BondWithdrawalParams, type TransferParams, type InvestmentSaleParams, type InvestmentSubscriptionParams, type PropertySaleParams, type AccountPaymentParams, type BondTopUpParams, type AssetSaleParams } from '../schemas/scenarioEvents.js';
 import { disposalDate, privateResidenceRelief, propertyBaseCost, propertySale, type PropertySaleFacts } from '../property/sale.js';
 import { applyScenarioChoices, type ScenarioChoice } from './choices.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
@@ -99,6 +99,8 @@ import { cashInterest, cashInterestRate, passShare, type CashAccountFacts } from
 import { propertyBusinessYear, propertyGrowthRate, rentalInYear, type PropertyFacts } from '../property/rental.js';
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
 import { section24Relief, type Section24Result } from '../property/section24.js';
+import { otherAssetGrowth, otherAssetSale, type OtherAssetFacts } from '../other/assets.js';
+import { OTHER_ASSET_KIND_LABELS } from '../schemas/otherAssets.js';
 import type { CashOwner } from '../schemas/cashAccounts.js';
 import { investmentGrowthRate, investmentYear, rebaseOnDeath, salesDue, type InvestmentFacts, type InvestmentSaleFacts } from '../investments/gia.js';
 import { isTaxFreeWrapper, isVentureWrapper, type InvestmentOwner } from '../schemas/investments.js';
@@ -170,6 +172,8 @@ export interface CaseFacts {
   liabilities?: readonly LiabilityInput[];
   /** Protection policies (FAT-104); none if left out. What a scenario changes is a scenario event. */
   protectionPolicies?: readonly PolicyFacts[];
+  /** A business, car, art and collectables or something else (FAT-107); none if left out. A sale is a scenario event. */
+  otherAssets?: readonly OtherAssetFacts[];
 }
 
 /**
@@ -193,6 +197,8 @@ export const cashAccountAssetId = (cashAccountId: string) => `cash-account:${cas
 export const propertyAssetId = (propertyId: string) => `property:${propertyId}`;
 /** The id of an investment in the projection's assets (FAT-89). */
 export const investmentAssetId = (investmentId: string) => `investment:${investmentId}`;
+/** The id of a business, car, art or other asset in the projection's assets (FAT-107). */
+export const otherAssetId = (id: string) => `other-asset:${id}`;
 /** The id of an investment bond in the projection's assets (FAT-93). */
 export const bondAssetId = (bondId: string) => `bond:${bondId}`;
 
@@ -278,6 +284,18 @@ interface PropertyState {
   cost: number | null;
   /** This scenario's sale of it, if any (FAT-90); once sold, it's gone from later years. */
   sale: PropertySaleFacts | null;
+  sold: boolean;
+}
+
+/** A business, car, art or other asset as the projection runs: its value, owners and base cost at the end of last year, and its sale (FAT-107). */
+interface OtherAssetState {
+  facts: OtherAssetFacts;
+  assetId: string;
+  value: number;
+  owners: { personId: string; share: number }[];
+  /** The base cost for capital gains tax (null: none entered), rebased on a death. */
+  cost: number | null;
+  sale: { id: string; year: number; params: AssetSaleParams } | null;
   sold: boolean;
 }
 
@@ -1517,6 +1535,48 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
     }
     return { facts: f, assetId: propertyAssetId(f.id), value: f.value, owners: f.owners.map((o) => ({ ...o })), rentals: [], cost, sale, sold: false };
   });
+  // sales of other assets (FAT-107): at most one per asset
+  const assetSales = new Map<string, { id: string; year: number; params: AssetSaleParams }>();
+  for (const e of scenario.events ?? []) {
+    if (!isAssetSale(e.eventType)) continue;
+    const r = eventParams(e);
+    if (!r.ok || !e.assetId || e.triggerValue == null) {
+      warnings.push(`A sale of an asset couldn’t be read (${r.ok ? 'it has no asset or tax year' : r.reason}), so it isn’t used.`);
+      continue;
+    }
+    if (assetSales.has(e.assetId)) {
+      warnings.push('An asset has more than one sale in this scenario; only the first is used.');
+      continue;
+    }
+    assetSales.set(e.assetId, { id: e.id, year: e.triggerValue, params: r.params as AssetSaleParams });
+  }
+  // businesses, cars, art and other assets (FAT-107): value and owners at the end of last year
+  const others: OtherAssetState[] = (choices.facts.otherAssets ?? []).map((f) => {
+    let nonClient = false;
+    for (const o of f.owners) {
+      const owner = plans.find((p) => p.person.id === o.personId);
+      if (!owner || !owner.person.isClient) {
+        nonClient = true;
+        warnings.push(`${owner ? `${fullName(owner.person)}, who isn’t a client,` : 'Someone who has died or been archived'} owns ${percent(o.share)} of ${f.name}.`);
+      }
+    }
+    let sale = assetSales.get(f.id) ?? null;
+    if (sale && nonClient) {
+      warnings.push(`The sale of ${f.name} isn’t used: someone who isn’t a client owns part of it, and the projection only pays proceeds to clients.`);
+      sale = null;
+    } else if (sale && (sale.year < base || sale.year > end)) {
+      warnings.push(`The sale of ${f.name} in ${taxYearLabel(sale.year)} is outside the projection (${taxYearLabel(base)} to ${taxYearLabel(end)}), so it isn’t used.`);
+      sale = null;
+    }
+    if (taxYearOf(f.valueAsAt) !== base) {
+      warnings.push(`The value of ${f.name} is at ${longDate(f.valueAsAt)}, outside ${taxYearLabel(base)}; it’s used as the value on 6 April ${base}, so update it if it has changed.`);
+    }
+    const exempt = f.kind === 'car' || f.isWasting;
+    if (sale && f.baseCost == null && !exempt) {
+      warnings.push(`${f.name} is sold in ${taxYearLabel(sale.year)} but has no base cost, so its gain isn’t worked out. Add the base cost to the asset.`);
+    }
+    return { facts: f, assetId: otherAssetId(f.id), value: f.value, owners: f.owners.map((o) => ({ ...o })), cost: f.baseCost, sale, sold: false };
+  });
   // only one home can have private residence relief at a time for a person, or a married couple living together (TCGA 1992 s222(6))
   const homes = properties.filter((x) => x.facts.propertyUse === 'main_residence' && x.owners.some((o) => clientsById.has(o.personId)));
   if (homes.length > 1) {
@@ -2157,14 +2217,16 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
         if (!owner || !isAlive(owner, year) || sh.amount <= 0) continue;
         const inc = savingsIncome.get(sh.personId) ?? { taxable: 0, taxFree: 0, lines: [] };
         savingsIncome.set(sh.personId, inc);
-        if (f.isCashIsa) inc.taxFree += sh.amount;
+        // Premium Bonds' prizes are tax-free (ITTOIA 2005 s693), at the prize rate entered (FAT-107)
+        const pb = Boolean(f.isPremiumBonds);
+        if (f.isCashIsa || pb) inc.taxFree += sh.amount;
         else inc.taxable += sh.amount;
         const share = acct.owners.find((o) => o.personId === sh.personId)!.share;
         inc.lines.push({
-          id: `${year}:income:${f.isCashIsa ? 'cash-isa-interest' : 'savings-interest'}:${f.id}:${sh.personId}`, category: 'income', personId: sh.personId,
-          cashAccountId: f.id, assetId: acct.assetId, amount: sh.amount, label: `${f.isCashIsa ? 'Cash ISA interest' : 'Savings interest'}: ${f.name}`,
-          explanation: `${percent(rate)} (${source}) on ${formatMoney(acct.balance)}, the balance on 6 April${joint ? `: ${fullName(owner.person)}’s ${percent(share)} share of ${formatMoney(interest)}` : ''}. `
-            + `It stays in the account. ${f.isCashIsa ? 'Tax-free (cash ISA).' : 'Taxed as savings income.'}`,
+          id: `${year}:income:${f.isCashIsa ? 'cash-isa-interest' : pb ? 'premium-bonds-prizes' : 'savings-interest'}:${f.id}:${sh.personId}`, category: 'income', personId: sh.personId,
+          cashAccountId: f.id, assetId: acct.assetId, amount: sh.amount, label: `${f.isCashIsa ? 'Cash ISA interest' : pb ? 'Premium Bonds prizes' : 'Savings interest'}: ${f.name}`,
+          explanation: `${percent(rate)} (${pb ? 'the prize rate entered' : source}) on ${formatMoney(acct.balance)}, the balance on 6 April${joint ? `: ${fullName(owner.person)}’s ${percent(share)} share of ${formatMoney(interest)}` : ''}. `
+            + `It stays in the account. ${f.isCashIsa ? 'Tax-free (cash ISA).' : pb ? 'Tax-free (Premium Bonds prizes).' : 'Taxed as savings income.'}`,
         });
       }
       const label = f.name;
@@ -2172,7 +2234,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
         assetId: acct.assetId, liquid: true, opening, growth: interest, charges: 0, contributions: 0, withdrawals: 0, transfersIn: tf?.inValue ?? 0, transfersOut: tf?.outValue ?? 0,
         closing: acct.balance + interest, personId: joint ? undefined : acct.owners[0]?.personId, label,
         cashAccount: {
-          cashAccountId: f.id, accountType: f.accountType, isCashIsa: f.isCashIsa, interestRate: rate, rateSource: f.interestRate == null ? 'setting' : 'own', owners: acct.owners.map((o) => ({ ...o })),
+          cashAccountId: f.id, accountType: f.accountType, isCashIsa: f.isCashIsa, ...(f.isPremiumBonds ? { isPremiumBonds: true } : {}), interestRate: rate, rateSource: f.interestRate == null ? 'setting' : 'own', owners: acct.owners.map((o) => ({ ...o })),
           ...(invMoves.entries.has(f.id) ? { transfers: invMoves.entries.get(f.id) } : {}),
         },
       });
@@ -2813,6 +2875,81 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       if (r.ended) {
         bd.ended = true;
         bd.value = 0;
+      }
+    }
+
+    // businesses, cars, art and other assets (FAT-107): held at value, or growth on the value at 6 April; a sale at the
+    // start of its year, the proceeds to the owners' cash reserves, the gain (if not exempt) recorded for capital gains tax
+    const otherYears: AssetYear[] = [];
+    for (const oa of others) {
+      if (oa.sold) continue;
+      const f = oa.facts;
+      const joint = oa.owners.length > 1;
+      const what = OTHER_ASSET_KIND_LABELS[f.kind];
+      const detailBase = { otherAssetId: f.id, kind: f.kind, businessRelief: f.businessRelief, isWasting: f.isWasting, owners: oa.owners.map((o) => ({ ...o })) };
+      if (year === base) {
+        lines.push({
+          id: `${year}:note:other-asset-value:${f.id}`, category: 'note', assetId: oa.assetId, amount: 0, label: `${what}: ${f.name}`,
+          explanation: `The value of ${formatMoney(f.value)} (${longDate(f.valueAsAt)}) is taken as the value on 6 April ${base}.`
+            + `${f.projectValue ? '' : ' Its value isn’t projected: it’s held at this value.'}`,
+        });
+      }
+      if (oa.sale?.year === year) {
+        const sale = oa.sale;
+        const r = otherAssetSale({ kind: f.kind, isWasting: f.isWasting, value: oa.value, cost: oa.cost, params: sale.params, chattelsExemption: settingNumber(cfg, 'cgt.chattelsExemption') });
+        oa.sold = true;
+        otherYears.push({
+          assetId: oa.assetId, liquid: false, opening: oa.value, growth: r.price - oa.value, charges: r.saleCosts, contributions: 0, withdrawals: 0,
+          transfersIn: 0, transfersOut: r.netProceeds, closing: 0, personId: joint ? undefined : oa.owners[0]?.personId, label: f.name,
+          otherAsset: { ...detailBase, growthRate: 0, rateSource: 'held', sale: { ...r, saleId: sale.id } },
+        });
+        const ownerNames = oa.owners.map((o) => fullName(clientsById.get(o.personId)?.person ?? { firstName: 'Someone', lastName: null } as ProjectPerson));
+        const cgtText = r.exempt === 'car' ? 'A car is exempt from capital gains tax (TCGA 1992 s263).'
+          : r.exempt === 'wasting' ? 'It’s a wasting asset, so it’s exempt from capital gains tax (TCGA 1992 s45).'
+            : r.cost == null ? 'There’s no base cost, so the gain isn’t worked out.'
+              : r.exempt === 'chattel' ? `It sold for ${formatMoney(r.price)}, no more than the ${formatMoney(settingNumber(cfg, 'cgt.chattelsExemption'))} chattels exemption, so there’s no gain (TCGA 1992 s262).`
+                : f.kind === 'art' && r.relief !== 0
+                  ? (r.gain! >= 0
+                    ? `The base cost is ${formatMoney(r.cost)}, so the gain would be ${formatMoney(r.gainBeforeRelief!)}; as a chattel it’s limited to 5/3 of the ${formatMoney(r.price - settingNumber(cfg, 'cgt.chattelsExemption'))} over the exemption: ${formatMoney(r.gain!)} (TCGA 1992 s262(2)).`
+                    : `The base cost is ${formatMoney(r.cost)}; as a chattel sold for less than the exemption, the loss is worked out as if it sold for the exemption: ${formatMoney(Math.abs(r.gain!))} (TCGA 1992 s262(3)).`)
+                  : `The base cost is ${formatMoney(r.cost)}, so the ${r.gain! >= 0 ? 'gain' : 'loss'} is ${formatMoney(Math.abs(r.gain!))}.${f.kind === 'business' ? ' Business Asset Disposal Relief isn’t modelled yet.' : ''}`;
+        lines.push({
+          id: `${year}:asset:${oa.assetId}:sale:${sale.id}`, category: 'asset', assetId: oa.assetId, amount: r.price, label: `Sale: ${f.name}`,
+          explanation: `Sold at the start of the year for ${formatMoney(r.price)} (${r.priceEntered ? 'the price entered' : 'its value on 6 April'})`
+            + `${r.saleCosts > 0 ? `, less ${formatMoney(r.saleCosts)} of sale costs (${percent(r.costsRate)})` : ''}, leaving ${formatMoney(r.netProceeds)} for `
+            + `${joint ? `the owners’ cash reserves by their shares (${oa.owners.map((o, k) => `${ownerNames[k]} ${percent(o.share)}`).join(', ')})` : `${ownerNames[0]}’s cash reserve`}. ${cgtText}`,
+        });
+        for (const [k, o] of oa.owners.entries()) {
+          const share = (v: number) => v * o.share;
+          saleProceeds.set(o.personId, (saleProceeds.get(o.personId) ?? 0) + share(r.netProceeds));
+          if (r.exempt === 'car' || r.exempt === 'wasting') continue;
+          const g: CapitalGainYear = {
+            otherAssetId: f.id, assetId: oa.assetId, saleId: sale.id, proceeds: share(r.netProceeds), cost: share(r.cost ?? 0), gain: share(r.gain ?? 0),
+            ...(r.relief !== 0 ? { gainBeforeRelief: share(r.gainBeforeRelief ?? 0), relief: share(r.relief) } : {}), ...(r.cost == null ? { costUnknown: true } : {}),
+          };
+          capitalGains.set(o.personId, [...(capitalGains.get(o.personId) ?? []), g]);
+          lines.push({
+            id: `${year}:note:${o.personId}:capital-gain:${sale.id}`, category: 'note', personId: o.personId, assetId: oa.assetId, amount: g.gain,
+            label: `Capital ${g.gain >= 0 ? 'gain' : 'loss'}: ${f.name}`,
+            explanation: r.cost == null
+              ? `${joint ? `${ownerNames[k]}’s ${percent(o.share)} share: ` : ''}proceeds of ${formatMoney(g.proceeds)}; the gain isn’t worked out without a base cost.`
+              : `${joint ? `${ownerNames[k]}’s ${percent(o.share)} share: ` : ''}proceeds of ${formatMoney(g.proceeds)} less ${formatMoney(g.cost)} of base cost${r.relief !== 0 ? `, after the chattels rules (${formatMoney(Math.abs(share(r.relief)))})` : ''}.`,
+          });
+        }
+        continue;
+      }
+      const { rate, source } = otherAssetGrowth(f, year, rates);
+      const growth = oa.value * rate;
+      otherYears.push({
+        assetId: oa.assetId, liquid: false, opening: oa.value, growth, charges: 0, contributions: 0, withdrawals: 0, transfersIn: 0, transfersOut: 0,
+        closing: oa.value + growth, personId: joint ? undefined : oa.owners[0]?.personId, label: f.name,
+        otherAsset: { ...detailBase, growthRate: rate, rateSource: source },
+      });
+      if (source !== 'held') {
+        lines.push({
+          id: `${year}:asset:${oa.assetId}:growth`, category: 'asset', assetId: oa.assetId, amount: growth, label: `Growth: ${f.name}`,
+          explanation: `${percent(rate)} (${source === 'own' ? 'its own rate' : 'the business growth setting'}) on ${formatMoney(oa.value)}, the value on 6 April.`,
+        });
       }
     }
 
@@ -3477,7 +3614,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       }
     }
 
-    assets.push(...cashYears, ...investmentYears, ...bondYears, ...propertyYears);
+    assets.push(...cashYears, ...investmentYears, ...bondYears, ...propertyYears, ...otherYears);
 
     // a client's final year: their DC pensions pass to the surviving client as inherited pots
     const passed: PotState[] = [];
@@ -3657,6 +3794,30 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
     for (const prop of properties) {
       const y = propertyYears.find((a) => a.assetId === prop.assetId);
       if (y) prop.value = y.closing;
+    }
+    // a client's final year: their share of each other asset passes to the other owners still living, or else the
+    // surviving client, taken on at its value then (TCGA 1992 s62) (FAT-107; wills and inheritance tax come in Phase 8)
+    for (const oa of others) {
+      if (oa.sold) continue;
+      const value = otherYears.find((a) => a.assetId === oa.assetId)?.closing ?? oa.value;
+      for (const o of [...oa.owners]) {
+        const p = clientsById.get(o.personId);
+        if (!p || timeline.finalYear[p.person.id] !== year || year === end) continue;
+        const survivor = clients.find((x) => x !== p && isAlive(x, year + 1)) ?? null;
+        const next = passShare(oa.owners, p.person.id, (id) => { const q = clientsById.get(id); return !!q && isAlive(q, year + 1); }, survivor?.person.id ?? null);
+        if (!next) continue;
+        const to = next.filter((x) => (oa.owners.find((y) => y.personId === x.personId)?.share ?? 0) < x.share).map((x) => fullName(clientsById.get(x.personId)!.person));
+        oa.owners = next;
+        const costBefore = oa.cost;
+        if (oa.cost != null) oa.cost = rebaseOnDeath(oa.cost, value, o.share);
+        lines.push({
+          id: `${year}:asset:${oa.assetId}:share-passes:${p.person.id}`, category: 'asset', personId: p.person.id, assetId: oa.assetId, amount: value * o.share,
+          label: `${fullName(p.person)}’s share of ${oa.facts.name} passes to ${to.join(' and ')}`,
+          explanation: `On death their ${percent(o.share)} share passes to ${to.join(' and ')}. There’s no capital gains tax on death, and the share is taken on at its value then, ${formatMoney(value * o.share)} (TCGA 1992 s62)`
+            + `${costBefore != null ? `: the base cost goes from ${formatMoney(costBefore)} to ${formatMoney(oa.cost!)}` : ''}. Wills${oa.facts.businessRelief ? ', business relief' : ''} and inheritance tax come in Phase 8.`,
+        });
+      }
+      oa.value = value;
     }
 
     for (const a of assets) reserves.set(a.assetId, a.closing);

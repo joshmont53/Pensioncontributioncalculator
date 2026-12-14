@@ -173,7 +173,7 @@ export type Database = {
           category: string
           code: string
           default_funding_priority: number | null
-          default_growth_key: string
+          default_growth_key: string | null
           label: string
           sort_order: number
         }
@@ -183,7 +183,7 @@ export type Database = {
           category: string
           code: string
           default_funding_priority?: number | null
-          default_growth_key: string
+          default_growth_key?: string | null
           label: string
           sort_order?: number
         }
@@ -192,7 +192,7 @@ export type Database = {
           category?: string
           code?: string
           default_funding_priority?: number | null
-          default_growth_key?: string
+          default_growth_key?: string | null
           label?: string
           sort_order?: number
         }
@@ -625,6 +625,7 @@ export type Database = {
           created_at: string
           interest_rate: number | null
           is_cash_isa: boolean
+          is_premium_bonds: boolean
           owner_id: string
           updated_at: string
         }
@@ -637,6 +638,7 @@ export type Database = {
           created_at?: string
           interest_rate?: number | null
           is_cash_isa?: boolean
+          is_premium_bonds?: boolean
           owner_id?: string
           updated_at?: string
         }
@@ -648,6 +650,7 @@ export type Database = {
           created_at?: string
           interest_rate?: number | null
           is_cash_isa?: boolean
+          is_premium_bonds?: boolean
           owner_id?: string
           updated_at?: string
         }
@@ -1434,6 +1437,68 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "people"
             referencedColumns: ["id", "client_id"]
+          },
+        ]
+      }
+      other_asset_details: {
+        Row: {
+          asset_id: string
+          base_cost: number | null
+          business_relief: boolean
+          case_id: string
+          category: string
+          created_at: string
+          is_wasting: boolean
+          owner_id: string
+          project_value: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          base_cost?: number | null
+          business_relief?: boolean
+          case_id: string
+          category: string
+          created_at?: string
+          is_wasting?: boolean
+          owner_id?: string
+          project_value?: boolean
+          updated_at?: string
+        }
+        Update: {
+          asset_id?: string
+          base_cost?: number | null
+          business_relief?: boolean
+          case_id?: string
+          category?: string
+          created_at?: string
+          is_wasting?: boolean
+          owner_id?: string
+          project_value?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "other_asset_details_asset_id_case_id_fkey"
+            columns: ["asset_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "other_asset_details_asset_id_category_fkey"
+            columns: ["asset_id", "category"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "category"]
+          },
+          {
+            foreignKeyName: "other_asset_details_asset_id_owner_id_fkey"
+            columns: ["asset_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "owner_id"]
           },
         ]
       }
@@ -2973,6 +3038,32 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "liabilities"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_other_asset: {
+        Args: { p_asset: Json; p_details: Json; p_id: string; p_owners: Json }
+        Returns: {
+          annual_charge: number | null
+          asset_type: string
+          case_id: string
+          category: string
+          client_id: string
+          created_at: string
+          current_value: number
+          growth_rate: number | null
+          id: string
+          name: string
+          notes: string | null
+          owner_id: string
+          scenario_id: string | null
+          updated_at: string
+          value_as_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "assets"
           isOneToOne: true
           isSetofReturn: false
         }

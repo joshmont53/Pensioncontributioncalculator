@@ -135,6 +135,14 @@ const calls = (r: CashFlowRepository): Calls => ({
     }),
     delete: () => r.liabilities.delete(ID),
   },
+  otherAssets: {
+    listAll: () => r.otherAssets.listAll(),
+    listByCase: () => r.otherAssets.listByCase(ID),
+    save: () => r.otherAssets.save(null, {
+      caseId: ID, clientId: ID, kind: 'car', name: 'Live check', value: 1, valueAsAt: '2026-11-01', owners: [{ personId: ID2, share: 1 }],
+    }),
+    delete: () => r.otherAssets.delete(ID),
+  },
   protectionPolicies: {
     listAll: () => r.protectionPolicies.listAll(),
     listByCase: () => r.protectionPolicies.listByCase(ID),
@@ -250,6 +258,19 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
     })],
     ['scenarioEvents.save (a change to a liability, FAT-101)', () => repo.scenarioEvents.save(null, {
       caseId: ID, scenarioId: ID, eventType: 'liability_change', liabilityId: ID2, triggerValue: 2030, params: { change: 'overpay', amount: 1, paidFrom: 'cash' },
+    })],
+    ['otherAssets.save (a joint business, projected, with a base cost and business relief, FAT-107)', () => repo.otherAssets.save(ID, {
+      caseId: ID, clientId: ID, kind: 'business', name: 'Live check', value: 1, valueAsAt: '2026-11-01', growthRate: 0.03, projectValue: true, baseCost: 1,
+      businessRelief: true, owners: [{ personId: ID, share: 0.5 }, { personId: ID2, share: 0.5 }],
+    })],
+    ['otherAssets.save (art, a wasting asset, FAT-107)', () => repo.otherAssets.save(ID, {
+      caseId: ID, clientId: ID, kind: 'art', name: 'Live check', value: 1, valueAsAt: '2026-11-01', isWasting: true, owners: [{ personId: ID2, share: 1 }],
+    })],
+    ['cashAccounts.save (Premium Bonds, FAT-107)', () => repo.cashAccounts.save(ID, {
+      caseId: ID, clientId: ID, name: 'Live check', balance: 1, valueAsAt: '2026-11-01', interestRate: 0.036, isPremiumBonds: true, owners: [{ personId: ID2, share: 1 }],
+    })],
+    ['scenarioEvents.save (a sale of an other asset, FAT-107)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'asset_sale', assetId: ID2, triggerKind: 'tax_year', triggerValue: 2030, params: { price: 1, saleCostsRate: 0.05 },
     })],
     ['protectionPolicies.save (joint decreasing life cover falling with a mortgage, FAT-104)', () => repo.protectionPolicies.save(ID, {
       caseId: ID, clientId: ID, policyType: 'life', lifeKind: 'decreasing_term', basis: 'joint_first', coverAmount: 1, coverFallsWith: 'mortgage',
