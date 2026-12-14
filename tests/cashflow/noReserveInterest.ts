@@ -8,3 +8,9 @@ export const NO_RESERVE_INTEREST: OverrideRow = {
   id: 'no-reserve-interest', scope: 'global', caseId: null, scenarioId: null, key: 'economic.cashReturn', value: 0,
   fromTaxYear: null, toTaxYear: null, note: null, uprateBy: null,
 };
+
+/** Cash isn't used below what it keeps (FAT-113 §8): with an account's "Keep at least" at its balance, it's never drawn on. */
+export const NO_CASH_BELOW_FLOORS: OverrideRow = {
+  id: 'no-cash-below-floors', scope: 'global', caseId: null, scenarioId: null, key: 'funding.useCashBelowFloors', value: 0,
+  fromTaxYear: null, toTaxYear: null, note: null, uprateBy: null,
+};

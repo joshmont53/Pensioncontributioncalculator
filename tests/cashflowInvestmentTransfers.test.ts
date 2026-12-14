@@ -299,7 +299,8 @@ describe('investment transfers in the projection', () => {
       [xfer('a', 'b', 2026, { amount: 'all', adviserFee: { basis: 'amount', value: 1_000 }, feeFrom: 'cash' })]);
     expect(who(p, 2026, 'p1').adviserFeesFromCash).toBe(500);
     expect(who(p, 2026, 'p2').adviserFeesFromCash).toBe(500);
-    expect(asset(p, 2026, 'b').closing).toBeCloseTo(50_000, 6);
+    // all of it moves; with no other money, the fee is then paid by selling some of it (FAT-115)
+    expect(asset(p, 2026, 'b').transfersIn).toBeCloseTo(50_000, 6);
   });
 
   it('a plan part-owned by someone who isn’t a client isn’t transferred', () => {

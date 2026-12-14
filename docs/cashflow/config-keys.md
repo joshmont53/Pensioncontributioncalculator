@@ -30,14 +30,14 @@ Every value below can be overridden as an adviser default, for a case, or for a 
 | `economic.rentalVoidMonths` | Rental void months | 0 months from 2026/27 | Adviser assumption (agreed 2026-12-08): no void unless the adviser enters one | 0 months to 12 months | Rental income |
 | `economic.propertySaleCosts` | Property sale costs | 2% from 2026/27 | Adviser assumption (agreed 2026-12-09) | 0% to 20% | Property sales |
 | `economic.baseRate` | Bank of England base rate | 3.75% from 2026/27 | Adviser assumption (FAT-101, 2026-12-12): about the Bank Rate in 2026; review against the Bank of England | 0% to 20% | Mortgages and loans |
-| `funding.strategy` | Shortfall funding strategy | 0 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14): Tax Efficient | 0 to 6, whole | Phase 6: shortfall funding (FAT-33) |
-| `funding.reserveFloor` | Cash reserve floor | £0 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | £0 to £100,000,000 | Phase 6: shortfall funding (FAT-33) |
-| `funding.reserveFloorMonths` | Cash reserve floor: months of essential spending | 6 months from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 months to 120 months | Phase 6: shortfall funding (FAT-33) |
-| `funding.useCashBelowFloors` | Use cash below its floors before leaving spending unpaid | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Phase 6: shortfall funding (FAT-33) |
-| `funding.holdBackVentureCapital` | Hold back VCT, EIS and SEIS in their holding period | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Phase 6: shortfall funding (FAT-33) |
-| `funding.holdBackLisa` | Hold back Lifetime ISAs before the charge-free age | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Phase 6: shortfall funding (FAT-33) |
-| `funding.holdBackFixedTerm` | Hold back fixed-term accounts until they end | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Phase 6: shortfall funding (FAT-33) |
-| `funding.holdBackBondSurrender` | Hold back a bond with a surrender planned | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Phase 6: shortfall funding (FAT-33) |
+| `funding.strategy` | Shortfall funding strategy | 0 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14): Tax Efficient | 0 to 6, whole | Shortfall funding |
+| `funding.reserveFloor` | Cash reserve floor | £0 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | £0 to £100,000,000 | Shortfall funding |
+| `funding.reserveFloorMonths` | Cash reserve floor: months of essential spending | 6 months from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 months to 120 months | Shortfall funding |
+| `funding.useCashBelowFloors` | Use cash below its floors before leaving spending unpaid | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Shortfall funding |
+| `funding.holdBackVentureCapital` | Hold back VCT, EIS and SEIS in their holding period | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Shortfall funding |
+| `funding.holdBackLisa` | Hold back Lifetime ISAs before the charge-free age | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Shortfall funding |
+| `funding.holdBackFixedTerm` | Hold back fixed-term accounts until they end | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Shortfall funding |
+| `funding.holdBackBondSurrender` | Hold back a bond with a surrender planned | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Shortfall funding |
 
 ## Tax figures
 

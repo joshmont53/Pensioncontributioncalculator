@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import { checkInvariants, formatViolations, type OverrideRow, type Projection, type ScenarioDecisions } from '@calc/core/cashflow';
+import { fundingSummary, projectFunding, richHousehold, smallHousehold } from './cashflow/fundingHousehold';
+
+// The shortfall funding in the engine (FAT-114, FAT-115, FAT-195), to the signed-off rules in
+// docs/cashflow/shortfall-rules.md. Ann's household (tests/cashflow/fundingHousehold.ts) has £60,000 a year of
+// spending, no income, and plans of every kind; Bob has only cash he keeps.
+
+const setting = (key: OverrideRow['key'], value: number): OverrideRow => ({
+  id: key, scope: 'global', caseId: null, scenarioId: null, key, value, fromTaxYear: null, toTaxYear: null, note: null, uprateBy: null,
+});
+const run = (h = richHousehold(), overrides: OverrideRow[] = [], funding?: ScenarioDecisions['funding']): Projection => {
+  const p = projectFunding(h, overrides, funding);
+  const v = checkInvariants(p);
+  if (v.length) throw new Error(formatViolations(v));
+  return p;
+};
+const year = (p: Projection, y: number) => fundingSummary(p, 20).find((x) => x.year === y)!;
+const reserve = (p: Projection, y: number) => p.years.find((x) => x.year === y)!.assets.find((a) => a.assetId.startsWith('cash-reserve:'))!;
+
+describe('Tax Efficient, the default (§2)', () => {
+  const p = run();
+
+  it('2026: pension up to the allowance, the general account up to the exempt amount, the ISA, then the rest of the general account', () => {
+    // £16,760 of pension: a quarter tax-free, £12,570 taxable, all in the allowance. £9,000 of the general account has a
+    // £3,000 gain, the exempt amount; then the £30,000 ISA; then £4,511 more, whose £1,504 gain pays £271 of CGT.
+    expect(year(p, 2026).draws).toEqual(['sipp:16760', 'isa:30000', 'gia:13511']);
+    const ann = p.years[0].people[0];
+    expect(ann.tax).toBeCloseTo(0, 2);
+    expect(ann.capitalGainsTax).toBeCloseTo(270.64, 1);
+  });
+
+  it('pays the spending and no more: nothing unpaid, and the reserve isn’t filled up to its floor by the draws', () => {
+    for (const y of [2026, 2027, 2028, 2029, 2030]) {
+      expect(year(p, y).unpaid).toEqual([0, 0]);
+      expect(reserve(p, y).closing).toBeCloseTo(0, 2);
+    }
+    // the floor is six months of the £45,000 of essential spending
+    expect(year(p, 2026).floors).toEqual([22_500]);
+  });
+
+  it('within the basic rate band once the general account and ISA are gone', () => {
+    expect(year(p, 2028).draws).toEqual(['sipp:66379', 'gia:1064']);
+  });
+
+  it('runs out in 2031/32: the cash she keeps, then discretionary spending unpaid before essential (§8, FAT-195)', () => {
+    expect(year(p, 2031)).toMatchObject({ draws: ['sipp:47193', 'easy:5000'], givenUp: true, unpaid: [12_320, 0] });
+    expect(year(p, 2032).unpaid).toEqual([15_000, 45_000]);
+    expect(p.years.find((y) => y.year === 2032)!.household.unfundedShortfall).toBeCloseTo(60_000, 0);
+  });
+
+  it('settles without a warning', () => {
+    expect(p.warnings.filter((w) => /settle/.test(w))).toEqual([]);
+  });
+});
+
+describe('the other strategies (§2)', () => {
+  it('ISA First: the ISA and the general account before the pension', () => {
+    const p = run(richHousehold(), [setting('funding.strategy', 1)]);
+    expect(year(p, 2026).draws).toEqual(['isa:30000', 'gia:31340']);
+  });
+
+  it('Pension First: the pension pays the year on its own', () => {
+    const p = run(richHousehold(), [setting('funding.strategy', 2)]);
+    expect(year(p, 2026).draws).toEqual(['sipp:67760']);
+  });
+
+  it('Custom: the scenario’s own order, then only the cash kept (§8)', () => {
+    const p = run(richHousehold(), [setting('funding.strategy', 6)], { custom: [{ planId: 'gia', limit: 'all' }] });
+    // all £60,000 of the general account, less £3,060 of CGT, then that much of the £5,000 she keeps
+    expect(year(p, 2026).draws).toEqual(['easy:3060', 'gia:60000']);
+    expect(year(p, 2027)).toMatchObject({ draws: ['easy:1940'], unpaid: [15_000, 43_060] });
+  });
+});
+
+describe('plans held back, and the scenario’s choices (§7)', () => {
+  it('a VCT in its holding period, until January 2029; then drawn', () => {
+    const p = run();
+    expect(year(p, 2026).draws.some((d) => d.startsWith('vct:'))).toBe(false);
+    expect(year(p, 2029).draws).toContain('vct:13240');
+    expect(year(run(richHousehold(), [setting('funding.holdBackVentureCapital', 0)]), 2026).draws).toContain('vct:20000');
+  });
+
+  it('a Lifetime ISA until she’s 60, a fixed term until it ends, a bond until its surrender', () => {
+    const p = run();
+    const drawnBefore = (planId: string, y: number) => fundingSummary(p, 20).filter((x) => x.year < y).some((x) => x.draws.some((d) => d.startsWith(`${planId}:`)));
+    expect(drawnBefore('lisa', 2029)).toBe(false);
+    expect(drawnBefore('fixed', 2029)).toBe(false);
+    expect(drawnBefore('bond', 2035)).toBe(false);
+    expect(year(p, 2029).draws).toContain('fixed:30000');
+    expect(year(p, 2030).draws).toContain('lisa:20000');
+  });
+
+  it('a held-back plan the scenario puts back is drawn', () => {
+    const p = run(richHousehold(), [], { plans: [{ planId: 'fixed', putBack: true }] });
+    expect(year(p, 2026).draws).toContain('fixed:30000');
+  });
+
+  it('a plan the scenario leaves out is never drawn', () => {
+    const p = run(richHousehold(), [], { plans: [{ planId: 'isa', excluded: true }] });
+    expect(fundingSummary(p, 20).some((x) => x.draws.some((d) => d.startsWith('isa:')))).toBe(false);
+  });
+
+  it('a cash account’s floor changed by the scenario', () => {
+    const p = run(richHousehold(), [], { plans: [{ planId: 'easy', keepAtLeast: 0 }] });
+    // cash comes first, so the £5,000 she no longer keeps is drawn before anything else
+    expect(year(p, 2026).draws).toEqual(['sipp:16760', 'easy:5000', 'isa:29240', 'gia:9000']);
+  });
+});
+
+describe('the cash a household keeps (§7, §8)', () => {
+  it('Bob’s kept cash pays his spending when nothing else can, then it’s left unpaid', () => {
+    const p = run(smallHousehold());
+    expect(year(p, 2026)).toMatchObject({ draws: ['kept:15000'], unpaid: [0, 0] });
+    expect(year(p, 2027)).toMatchObject({ draws: ['kept:5000'], unpaid: [10_000, 0] });
+  });
+
+  it('with "Use cash below its floors" off, it’s left unpaid and the cash kept', () => {
+    const p = run(smallHousehold(), [setting('funding.useCashBelowFloors', 0)]);
+    expect(year(p, 2026)).toMatchObject({ draws: [], unpaid: [15_000, 0] });
+  });
+
+  it('the reserve floor is the higher of the amount and the months of essential spending', () => {
+    expect(year(run(smallHousehold(), [setting('funding.reserveFloor', 3_000)]), 2026).floors).toEqual([3_000]);
+    expect(year(run(richHousehold(), [setting('funding.reserveFloorMonths', 3)]), 2026).floors).toEqual([11_250]);
+    expect(year(run(richHousehold(), [setting('funding.reserveFloor', 30_000)]), 2026).floors).toEqual([30_000]);
+  });
+});

@@ -15,8 +15,11 @@ export function moneyEqual(a: number, b: number): boolean {
   return Math.abs(a - b) < MONEY_TOLERANCE;
 }
 
+// one formatter for every amount: toLocaleString with options builds a new one each time, which is slow
+const POUNDS = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 export function formatMoney(amount: number): string {
   const r = roundPence(amount);
-  const s = Math.abs(r).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const s = POUNDS.format(Math.abs(r));
   return `${r < 0 ? '-' : ''}£${s}`;
 }

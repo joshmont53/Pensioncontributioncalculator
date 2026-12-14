@@ -88,3 +88,5 @@ export * from './lumpSumAllowance/rules.js';
 export * from './funding/strategies.js';
 export * from './funding/settings.js';
 export * from './funding/allocate.js';
+export * from './funding/bands.js';
+export * from './funding/types.js';

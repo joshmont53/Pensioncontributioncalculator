@@ -3,7 +3,7 @@ import {
   cashAccountAssetId, cashReserveId, checkInvariants, formatViolations, passShare, project,
   type CaseFacts, type CashAccountFacts, type OverrideRow, type ProjectIncome, type ProjectPerson, type Projection,
 } from '@calc/core/cashflow';
-import { NO_RESERVE_INTEREST } from './cashflow/noReserveInterest';
+import { NO_CASH_BELOW_FLOORS, NO_RESERVE_INTEREST } from './cashflow/noReserveInterest';
 
 // FAT-73: cash accounts. Interest on the balance at 6 April, at the account's
 // own rate or the cash interest setting (3% from 2026/27), stays in the
@@ -93,7 +93,8 @@ describe('tax on the interest', () => {
 
   it('no other income: the personal allowance, the starting rate and the allowance', () => {
     // £400,000 at 5% = £20,000: £12,570 personal allowance, £5,000 at 0%, £1,000 allowance, £1,430 at 20% = £286
-    const p = run(facts([account('a', 400_000, { interestRate: 0.05 })]));
+    // the account keeps all of it, so the tax isn't drawn from it on 6 April (FAT-113): left unpaid, as there's no other money
+    const p = run(facts([account('a', 400_000, { interestRate: 0.05, keepAtLeast: 400_000 })]), [NO_CASH_BELOW_FLOORS]);
     expect(savingsTax(p, 2026)).toMatchObject({ personalAllowanceUsed: 12_570, startingRate: { amount: 5_000 }, personalSavingsAllowance: { amount: 1_000 } });
     expect(savingsTax(p, 2026)!.tax).toBeCloseTo(286, 9);
     expect(who(p, 2026).tax).toBeCloseTo(286, 9);

@@ -32,6 +32,9 @@ export interface IncomeTaxSettings {
   additionalRate: number;
 }
 
+/** The allowance goes down by £1 for every £2 of adjusted net income above the limit (ITA 2007 s35(2)). */
+export const PA_TAPER_DIVISOR = 2; // not-config(not a tax figure): the statute's £1 for every £2, not a rate or threshold
+
 /** A year's income tax settings, from the resolved config (adviser, case and scenario overrides included). */
 export function incomeTaxSettings(year: Pick<YearConfig, 'year' | 'values'>): IncomeTaxSettings {
   return {
@@ -141,7 +144,7 @@ export function incomeTax(input: IncomeTaxInput, s: IncomeTaxSettings): IncomeTa
   if (!(income >= 0) || !Number.isFinite(income)) throw new Error('Income must be zero or more');
   if (!Number.isFinite(ani)) throw new Error('Adjusted net income must be a number');
 
-  const lost = Math.min(s.personalAllowance, Math.max(0, ani - s.personalAllowanceIncomeLimit) / 2);
+  const lost = Math.min(s.personalAllowance, Math.max(0, ani - s.personalAllowanceIncomeLimit) / PA_TAPER_DIVISOR);
   const allowance = s.personalAllowance - lost;
   const toUse = input.personalAllowanceToUse ?? allowance;
   if (!(toUse >= 0) || !Number.isFinite(toUse)) throw new Error('The allowance to use must be zero or more');

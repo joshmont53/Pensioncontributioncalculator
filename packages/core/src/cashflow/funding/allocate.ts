@@ -112,6 +112,11 @@ export function allocate(
   };
   const byPerson = new Map(people.map((p) => [p.personId, p]));
   const drawn = new Map<string, PersonDrawn>(people.map((p) => [p.personId, { taxable: 0, gains: 0 }]));
+  const drawnBy = (personId: string) => {
+    let pd = drawn.get(personId);
+    if (!pd) drawn.set(personId, (pd = { taxable: 0, gains: 0 }));
+    return pd;
+  };
   let left = need;
 
   /** A pension's taxable and gross for its next £1 of gross: crystallised first. */
@@ -152,7 +157,7 @@ export function allocate(
   const pensionLine = (line: FundingLine, wanted: number) => {
     const c = line.candidate;
     const p = byPerson.get(c.owners[0].personId);
-    const pd = drawn.get(c.owners[0].personId)!;
+    const pd = drawnBy(c.owners[0].personId);
     const d = drawOf(c);
     const top = !p ? Number.POSITIVE_INFINITY : line.limit === 'personalAllowance' ? p.personalAllowance : line.limit === 'basicRate' ? p.basicRateTop : Number.POSITIVE_INFINITY;
     const room = Math.max(0, top - (p?.otherTaxable ?? 0) - pd.taxable);
