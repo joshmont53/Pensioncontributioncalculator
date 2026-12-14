@@ -1,0 +1,94 @@
+{
+  "id": "projection-098",
+  "title": "Jointly owned savings, 60/40 (FAT-112): £80,000 at 4% for two years, the interest kept in the account; in 2027/28 Ann's share is taxed at the higher savings rate and Bob's at the basic",
+  "phase": "5",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "startTaxYear": 2026,
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1970-03-12"
+      },
+      {
+        "key": "bob",
+        "dateOfBirth": "1968-08-25"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 55000
+      },
+      {
+        "person": "bob",
+        "type": "employment",
+        "amount": 18000
+      }
+    ],
+    "cashAccounts": [
+      {
+        "id": "joint",
+        "owners": [
+          {
+            "person": "ann",
+            "share": 0.6
+          },
+          {
+            "person": "bob",
+            "share": 0.4
+          }
+        ],
+        "balance": 80000,
+        "interestRate": 0.04
+      }
+    ]
+  },
+  "expected": {
+    "joint.opening": 83200,
+    "joint.interest": 3328,
+    "joint.closing": 86528,
+    "ann.savingsInterest": 1996.8,
+    "ann.personalSavingsAllowance": 500,
+    "ann.personalSavingsAllowanceUsed": 500,
+    "ann.savingsBasicRateTax": 0,
+    "ann.savingsHigherRateTax": 658.592,
+    "ann.savingsTax": 658.592,
+    "ann.incomeTax": 9432,
+    "ann.class1": 3110.6,
+    "ann.totalTax": 13201.192,
+    "ann.netIncome": 43795.608,
+    "ann.cashReserve": 83688.208,
+    "bob.savingsInterest": 1331.2,
+    "bob.startingRateAvailable": 0,
+    "bob.personalSavingsAllowance": 1000,
+    "bob.personalSavingsAllowanceUsed": 1000,
+    "bob.savingsBasicRateTax": 79.488,
+    "bob.savingsTax": 79.488,
+    "bob.incomeTax": 1086,
+    "bob.class1": 434.4,
+    "bob.totalTax": 1599.888,
+    "bob.netIncome": 17731.312,
+    "bob.cashReserve": 32823.712,
+    "household.assets": 203039.92,
+    "household.owed": 0,
+    "household.netWorth": 203039.92
+  },
+  "workings": [
+    "Ann (56) and Bob (57) own an easy access account 60/40: £80,000 on 1 June 2026, used as its balance on 6 April 2026, at its own rate of 4%. The interest stays in the account and each owner's share of it is their savings income. Their cash reserves earn nothing in this case (cash interest setting 0%) and nothing is spent, so each saves all their take-home pay to their own reserve.",
+    "Salaries, every year: Ann's £55,000 costs income tax £37,700 × 20% + (£55,000 − £50,270) × 40% = £7,540 + £1,892 = £9,432 and Class 1 £37,700 × 8% + £4,730 × 2% = £3,110.60. Bob's £18,000 costs income tax £5,430 × 20% = £1,086 and Class 1 £5,430 × 8% = £434.40.",
+    "2026/27: £80,000 × 4% = £3,200: Ann £1,920, Bob £1,280. Ann is a higher rate taxpayer (£42,430 of salary over the allowance already passes £37,700): allowance £500, and £1,420 at 40% = £568. Bob: his £5,430 of non-savings taxable income uses up the £5,000 starting rate band; allowance £1,000, and £280 at 20% = £56. The account closes at £83,200. Ann saves £55,000 − £9,432 − £3,110.60 − £568 = £41,889.40, Bob £18,000 − £1,086 − £434.40 − £56 = £16,423.60.",
+    "2027/28: £83,200 × 4% = £3,328: Ann's 60% is £1,996.80, Bob's 40% £1,331.20. The account closes at £86,528.",
+    "Ann: taxable income £42,430 + £1,996.80 = £44,426.80, over £37,700, so her allowance is £500. All her savings sit above the basic rate band: £1,496.80 at the 2027/28 higher savings rate of 44% = £658.592. Total tax £9,432 + £658.592 + £3,110.60 = £13,201.192; net £56,996.80 − £13,201.192 = £43,795.608.",
+    "Bob: no starting rate (£5,430 of non-savings taxable income); allowance £1,000, and £331.20 at the basic savings rate of 24% = £79.488. Total tax £1,086 + £79.488 + £434.40 = £1,599.888; net £19,331.20 − £1,599.888 = £17,731.312.",
+    "Saved, net of the interest kept in the account: Ann £43,795.608 − £1,996.80 = £41,798.808, so her reserve closes at £41,889.40 + £41,798.808 = £83,688.208; Bob £17,731.312 − £1,331.20 = £16,400.112, closing £16,423.60 + £16,400.112 = £32,823.712.",
+    "Their balance sheet at 5 April 2028: the account £86,528 and the reserves £83,688.208 and £32,823.712, £203,039.92 in all, nothing owed. The joint account counts once, at its whole value: each owner's share of it is only for their tax."
+  ],
+  "source": "Cash accounts (FAT-73): interest on the balance on 6 April at the account's own rate, kept in the account, each owner's share by the shares recorded (income from jointly held property is split by beneficial interest; ITA 2007 ss836, 837 for a married couple's declared unequal shares). Savings income is taxed after non-savings income (ITA 2007 s16): starting rate band £5,000 reduced by non-savings taxable income (ss7, 12), personal savings allowance £1,000 / £500 / £0 by the highest band reached (ss12A, 12B), then the savings rates (2026/27: 20%, 40%, 45%; 2027/28 onwards: 24%, 44%, 49%, Budget 2026; docs/cashflow/tax-tables.md). Income tax: personal allowance £12,570, basic rate band £37,700, frozen to 2030/31 (ITA 2007 ss10, 35). Class 1: primary threshold £12,570, 8% to £50,270, 2% above (SSCBA 1992 s8).",
+  "signedOff": null
+}

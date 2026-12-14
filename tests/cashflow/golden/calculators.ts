@@ -5,8 +5,8 @@
 import { z } from 'zod';
 import { computeTax, DEFAULT_CONFIG } from '@calc/core';
 import {
-  bondAssetId, bondGainsTax, BOND_WRAPPERS, INVESTMENT_WRAPPERS, isOneOwnerWrapper, isVentureWrapper, mainRatesAsPropertyRates, stackedIncomeTax, CASH_ACCOUNT_TYPES, cashAccountAssetId, investmentAssetId, propertyAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, project, resolveYearConfig, SEXES, STUDENT_LOAN_PLANS,
-  REPAYMENT_TYPES, TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, taxYearLabel, type ScenarioChoice,
+  bondAssetId, bondGainsTax, BOND_WRAPPERS, INVESTMENT_WRAPPERS, isOneOwnerWrapper, isVentureWrapper, mainRatesAsPropertyRates, stackedIncomeTax, CASH_ACCOUNT_TYPES, cashAccountAssetId, investmentAssetId, propertyAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, OTHER_ASSET_KINDS, otherAssetId, project, resolveYearConfig, SEXES, STUDENT_LOAN_PLANS,
+  REPAYMENT_TYPES, TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, taxYearLabel, type Outgoing, type ScenarioChoice,
 } from '@calc/core/cashflow';
 import type { GoldenCalculator } from './harness';
 
@@ -269,6 +269,29 @@ const ProjectionYearInput = z.object({
     reversionRate: z.number().nullable().default(null),
     borrowers: z.array(z.object({ person: z.string(), share: z.number().gt(0).max(1) })).min(1),
   })).default([]),
+  /**
+   * Spending (FAT-100, FAT-112): regular household spending from now on, £ a year in the first year's money, paid from
+   * the clients' cash; level unless it rises with CPI.
+   */
+  outgoings: z.array(z.object({
+    amount: z.number().gt(0),
+    escalation: z.enum(['none', 'cpi']).default('none'),
+  })).default([]),
+  /**
+   * A business, car, art or other asset (FAT-107, FAT-112); `id` names it in output lines ("<id>.closing"). Held at its
+   * value unless `projectValue`: then it grows at `growthRate` (negative for things that lose value).
+   */
+  otherAssets: z.array(z.object({
+    id: z.string().regex(/^[a-z]+$/),
+    kind: z.enum(OTHER_ASSET_KINDS),
+    value: z.number().min(0),
+    valueAsAt: z.iso.date().nullable().default(null),
+    projectValue: z.boolean().default(true),
+    growthRate: z.number().nullable().default(null),
+    baseCost: z.number().min(0).nullable().default(null),
+    isWasting: z.boolean().default(false),
+    owners: z.array(z.object({ person: z.string(), share: z.number().gt(0).max(1) })).min(1),
+  })).default([]),
   /** The scenario's pension choices (FAT-159, FAT-68, FAT-160); with any, the scenario isn't the base. */
   /** Also run the case with no scenario choices (the base) and report every figure again as `base.<key>` (FAT-176). */
   compareBase: z.boolean().default(false),
@@ -452,6 +475,16 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
       owners: m.borrowers.map((o) => ({ personId: known(`Mortgage ${m.id}`, o.person), share: o.share })),
     };
   });
+  const outgoings: Outgoing[] = v.outgoings.map((o, n) => ({
+    id: `outgoing-${n + 1}`, ownerId: 'golden', caseId: 'case', clientId: 'case', kind: 'regular', description: `Spending ${n + 1}`, category: 'living_costs',
+    isEssential: true, personId: null, amount: o.amount, frequency: 'annual', everyYears: null, startKind: 'now', startTaxYear: null, startAge: null,
+    startAgePersonId: null, endKind: 'never', endTaxYear: null, endAge: null, endAgePersonId: null, escalationType: o.escalation, escalationRate: null,
+    survivorShare: null, gift: null, steps: [], createdAt: `${start}-04-06T00:00:00Z`, updatedAt: `${start}-04-06T00:00:00Z`,
+  }));
+  const otherAssets = v.otherAssets.map(({ owners, ...o }) => ({
+    ...o, name: o.id, valueAsAt: o.valueAsAt ?? `${start}-06-01`, businessRelief: false,
+    owners: owners.map((x) => ({ personId: known(`Asset ${o.id}`, x.person), share: x.share })),
+  }));
   const studentLoans = v.studentLoans.map(({ person, ...l }) => ({ ...l, personId: known(`Student loan ${l.id}`, person), balanceAsAt: `${start}-04-05` }));
   const subscriptionLots = v.subscriptionLots.map((l, n) => {
     if (!investments.some((i) => i.id === l.investment && isVentureWrapper(i.wrapper))) throw new Error(`Subscription ${n + 1}: no VCT, EIS or SEIS holding "${l.investment}"`);
@@ -504,6 +537,7 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
         section24FinanceCostsBf: p.section24FinanceCostsBf, capitalLossesBf: p.capitalLossesBf, unusedAa1: p.unusedAa1, unusedAa2: p.unusedAa2, unusedAa3: p.unusedAa3,
       })), incomes,
       statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, liabilities,
+      outgoings, otherAssets,
     },
     // the base has none of the scenario's choices, and none of the plans it creates (theirs is 'scenario')
     asBase ? { id: 'base', caseId: 'case', isBase: true, events: [] } : { id: 'scenario', caseId: 'case', isBase: events.length === 0, events },
@@ -814,6 +848,16 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
       [`${m.id}.monthlyPayment`]: l?.detail?.payment ?? 0,
     });
   }
+  for (const o of otherAssets) {
+    const a = y.assets.find((x) => x.assetId === otherAssetId(o.id));
+    Object.assign(out, { [`${o.id}.opening`]: a?.opening ?? 0, [`${o.id}.growth`]: a?.growth ?? 0, [`${o.id}.closing`]: a?.closing ?? 0 });
+  }
+  // the balance sheet at the end of the year (FAT-112): everything owned, everything owed (debts and student loans), and net worth
+  const owned = y.assets.reduce((t, a) => t + a.closing, 0);
+  const owed = y.liabilities.reduce((t, l) => t + l.closing, 0) + y.people.flatMap((p) => p.studentLoans ?? []).reduce((t, l) => t + l.closing, 0);
+  out['household.assets'] = owned;
+  out['household.owed'] = owed;
+  out['household.netWorth'] = owned - owed;
   out['household.capitalGainsTax'] = y.household.capitalGainsTax;
   out['household.unfundedShortfall'] = y.household.unfundedShortfall;
   out['household.lisaWithdrawalCharge'] = y.household.lisaWithdrawalCharge;

@@ -1,0 +1,79 @@
+{
+  "id": "projection-096",
+  "title": "A general investment account paying out its yield (FAT-112): £150,000 GIA growing 5% with a 4% yield paid to Ann, on a £45,000 salary; in 2027/28 the dividends cross into the higher rate",
+  "phase": "5",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "startTaxYear": 2026,
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1972-02-20"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 45000
+      }
+    ],
+    "investments": [
+      {
+        "id": "gia",
+        "wrapper": "gia",
+        "value": 150000,
+        "baseCost": 100000,
+        "growthRate": 0.05,
+        "annualCharge": 0,
+        "yieldRate": 0.04,
+        "incomeTreatment": "distribute",
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "gia.opening": 151500,
+    "gia.growth": 7575,
+    "gia.closing": 153015,
+    "gia.baseCost": 100000,
+    "gia.sold": 0,
+    "ann.dividends": 6060,
+    "ann.dividendAllowanceUsed": 500,
+    "ann.dividendOrdinaryRateTax": 512.775,
+    "ann.dividendUpperRateTax": 282.425,
+    "ann.dividendTax": 795.2,
+    "ann.incomeTax": 6486,
+    "ann.class1": 2594.4,
+    "ann.totalTax": 9875.6,
+    "ann.grossIncome": 51060,
+    "ann.netIncome": 41184.4,
+    "ann.capitalGainsTax": 0,
+    "ann.cashReserveOpening": 41145.85,
+    "ann.cashReserve": 82330.25,
+    "household.assets": 235345.25,
+    "household.owed": 0,
+    "household.netWorth": 235345.25
+  },
+  "workings": [
+    "Ann born 20 February 1972: under State Pension age, so Class 1 is due. The cash interest setting is 0% in this case, so her cash reserve earns nothing and the dividends are her only income other than the salary. Nothing is spent: all her take-home income is saved to the reserve.",
+    "The growth rate is a total return (the yield is part of it), on the value on 6 April; the yield is paid out, so it leaves the account. Nothing is sold, so the base cost stays at £100,000: a yield paid out doesn't buy new shares.",
+    "2026/27: £150,000 grows 5%, £7,500; the 4% yield, £6,000, is paid to Ann. Closing £150,000 + £7,500 − £6,000 = £151,500.",
+    "2026/27 tax: salary income tax (£45,000 − £12,570) × 20% = £6,486; Class 1 £32,430 × 8% = £2,594.40. £37,700 − £32,430 = £5,270 of the basic rate band is left. The £500 dividend allowance takes £500 of it, £4,770 at the ordinary rate 10.75% = £512.775, and the other £730 at the upper rate 35.75% = £260.975: dividend tax £773.75. Saved: £45,000 + £6,000 − £6,486 − £2,594.40 − £773.75 = £41,145.85.",
+    "2027/28: £151,500 grows 5%, £7,575; the yield is £6,060, paid out. Closing £151,500 + £7,575 − £6,060 = £153,015.",
+    "2027/28 tax: the salary's tax is as before. Dividends £6,060: the allowance takes £500 of the £5,270 left in the basic rate band (it still uses the band, ITA 2007 s13A), £4,770 at 10.75% = £512.775, and the other £790 at 35.75% = £282.425. Dividend tax £795.20.",
+    "Total tax £6,486 + £795.20 + £2,594.40 = £9,875.60. Gross £45,000 + £6,060 = £51,060, net £41,184.40, all saved: the reserve closes at £41,145.85 + £41,184.40 = £82,330.25.",
+    "No capital gains tax: nothing is sold. Her balance sheet at 5 April 2028: the GIA £153,015 and the reserve £82,330.25, £235,345.25 in all, nothing owed."
+  ],
+  "source": "General investment accounts (FAT-89): the growth rate is a total return on the value on 6 April, the yield is part of it; paid out, it leaves the account and is the owners' dividend income (ITTOIA 2005 s383); the section 104 pool's cost only changes on sales and reinvested income (TCGA 1992 s104; HMRC CG57707). Dividends are taxed last (ITA 2007 s16): the £500 dividend allowance (s13A, still counting towards the bands), then the ordinary rate 10.75% and upper rate 35.75% (s8; Budget 2025, from 2026/27). Income tax: personal allowance £12,570, basic rate band £37,700, frozen to 2030/31 (ITA 2007 ss10, 35). Class 1: primary threshold £12,570, 8% to £50,270, 2% above (SSCBA 1992 s8).",
+  "signedOff": null
+}
