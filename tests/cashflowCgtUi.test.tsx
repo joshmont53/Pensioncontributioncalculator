@@ -57,7 +57,8 @@ describe('the chart and the year panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show figures as a table' }));
     const table = within(screen.getByRole('table', { name: 'Cash flow figures' }));
     expect(table.getByRole('columnheader', { name: 'Capital gains tax' })).toBeTruthy();
-    expect(table.getByText('£14,778')).toBeTruthy();
+    const cgtColumn = table.getAllByRole('columnheader').findIndex((h) => h.textContent === 'Capital gains tax');
+    expect(table.getAllByRole('row').some((r) => r.children[cgtColumn]?.textContent === '£14,778')).toBe(true);
   });
 });
 

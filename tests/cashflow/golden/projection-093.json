@@ -1,0 +1,44 @@
+{
+  "id": "projection-093",
+  "title": "The cash reserve earns interest (FAT-109): a £50,000 salary saved in 2026/27 earns 3% in 2027/28, taxed at the higher savings rate",
+  "phase": "5",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [{ "key": "ann", "dateOfBirth": "1980-06-15" }],
+    "incomes": [{ "person": "ann", "type": "employment", "amount": 50000 }]
+  },
+  "expected": {
+    "ann.cashReserveOpening": 39519.6,
+    "ann.savingsInterest": 1185.588,
+    "ann.grossIncome": 51185.588,
+    "ann.incomeTax": 7486,
+    "ann.startingRateAvailable": 0,
+    "ann.personalSavingsAllowance": 500,
+    "ann.personalSavingsAllowanceUsed": 500,
+    "ann.savingsBasicRateTax": 0,
+    "ann.savingsHigherRateTax": 301.65872,
+    "ann.savingsTax": 301.65872,
+    "ann.class1": 2994.4,
+    "ann.totalTax": 10782.05872,
+    "ann.netIncome": 40403.52928,
+    "ann.cashReserve": 79923.12928
+  },
+  "workings": [
+    "Ann born 15 June 1980, under State Pension age. The salary is level (no escalation) and nothing is spent, so all of her take-home pay is surplus, saved to her cash reserve.",
+    "2026/27: income tax (£50,000 − £12,570) × 20% = £7,486; Class 1 £37,430 × 8% = £2,994.40; take-home £39,519.60. The reserve starts empty, so it earns nothing this year, and closes at £39,519.60.",
+    "2027/28: the reserve on 6 April is £39,519.60. The cash interest setting is 3%: £39,519.60 × 3% = £1,185.588. It stays in the reserve and is Ann's savings income.",
+    "Salary as before: taxable £37,430, income tax £7,486, Class 1 £2,994.40. That leaves £270 of the £37,700 basic rate band.",
+    "Starting rate for savings: £5,000 less £37,430 of non-savings taxable income: none.",
+    "Taxable income £37,430 + £1,185.588 = £38,615.588, over the basic rate band, so the personal savings allowance is £500 (ITA 2007 s12B). The £500 at 0% takes the last £270 of the basic rate band and £230 of the higher rate band (s12A: it still counts towards the bands).",
+    "The other £685.588 is in the higher rate band, at the 2027/28 higher savings rate of 44%: £301.65872.",
+    "Total tax £7,486 + £301.65872 + £2,994.40 = £10,782.05872. Gross £51,185.588, net £40,403.52928.",
+    "Saved to the reserve: net £40,403.52928 less the £1,185.588 of interest already in it = £39,217.94128. Closing £39,519.60 + £1,185.588 + £39,217.94128 = £79,923.12928."
+  ],
+  "source": "Cash interest setting 3% a year (economic.cashReturn, adviser assumption), on the reserve's balance on 6 April, kept in the reserve (FAT-109, ruled 13 December 2026). Savings income is taxed after non-savings income (ITA 2007 s16): starting rate band £5,000 reduced by non-savings taxable income (ss7, 12), personal savings allowance £1,000 / £500 / £0 by the highest band reached (ss12A, 12B), then the savings rates (2027/28: 24%, 44%, 49%, Budget 2026; docs/cashflow/tax-tables.md). Income tax: personal allowance £12,570, basic rate band £37,700 (ITA 2007 ss10, 35). Class 1: primary threshold £12,570, 8% to £50,270 (SSCBA 1992 s8).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-13"
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "id": "projection-095",
+  "title": "A surplus builds the cash reserve over 5 years (FAT-112): £42,000 salary, £20,000 a year spent; the reserve's interest passes the £1,000 savings allowance in year 4 and is taxed",
+  "phase": "5",
+  "calculator": "projection.year",
+  "taxYear": 2030,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1975-09-10"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 42000
+      }
+    ],
+    "outgoings": [
+      {
+        "amount": 20000
+      }
+    ]
+  },
+  "expected": {
+    "ann.cashReserveOpening": 57498.821326192,
+    "ann.savingsInterest": 1724.96463978576,
+    "ann.personalSavingsAllowance": 1000,
+    "ann.personalSavingsAllowanceUsed": 1000,
+    "ann.startingRateAvailable": 0,
+    "ann.savingsBasicRateTax": 173.9915135485824,
+    "ann.savingsTax": 173.9915135485824,
+    "ann.incomeTax": 5886,
+    "ann.class1": 2354.4,
+    "ann.totalTax": 8414.391513548582,
+    "ann.netIncome": 35310.57312623718,
+    "household.outgoings": 20000,
+    "ann.cashReserve": 72809.39445242917,
+    "household.assets": 72809.39445242917,
+    "household.owed": 0,
+    "household.netWorth": 72809.39445242917
+  },
+  "workings": [
+    "Ann born 10 September 1975, 50 at the start: under State Pension age, so Class 1 is due every year. The salary is level (no escalation) and so is the £20,000 of spending, paid from her cash. What's left is surplus, saved to her cash reserve, which earns the 3% cash interest setting on its balance on 6 April.",
+    "Every year the salary costs income tax (£42,000 − £12,570) × 20% = £5,886 and Class 1 £29,430 × 8% = £2,354.40: take-home £33,759.60, less £20,000 spent = £13,759.60 of surplus before any tax on the interest.",
+    "Ann's taxable income stays under £37,700 every year (at most £29,430 + £1,724.96), so she is a basic rate taxpayer with the £1,000 personal savings allowance. Her £29,430 of non-savings taxable income uses up the £5,000 starting rate band.",
+    "2026/27: the reserve starts empty and earns nothing; it closes at £13,759.60.",
+    "2027/28: £13,759.60 × 3% = £412.788, inside the allowance. Closing £13,759.60 + £412.788 + £13,759.60 = £27,931.988.",
+    "2028/29: £27,931.988 × 3% = £837.95964, inside the allowance. Closing £27,931.988 + £837.95964 + £13,759.60 = £42,529.54764.",
+    "2029/30: £42,529.54764 × 3% = £1,275.8864292. £275.8864292 over the allowance at the basic savings rate of 24% = £66.212743008, paid from the surplus. Closing £42,529.54764 + £1,275.8864292 + £13,759.60 − £66.212743008 = £57,498.821326192.",
+    "2030/31: £57,498.821326192 × 3% = £1,724.96463978576. £724.96463978576 over the allowance at 24% = £173.9915135485824.",
+    "Total tax £5,886 + £173.9915135485824 + £2,354.40 = £8,414.3915135485824. Gross £43,724.96463978576, net £35,310.57312623718.",
+    "Saved: net £35,310.57312623718 less the £20,000 spent and the £1,724.96463978576 of interest already in the reserve = £13,585.60848645142. Closing £57,498.821326192 + £1,724.96463978576 + £13,585.60848645142 = £72,809.39445242917.",
+    "Her balance sheet at 5 April 2031: the reserve is all she owns and she owes nothing, so net worth is £72,809.39445242917."
+  ],
+  "source": "Cash interest setting 3% a year (economic.cashReturn, adviser assumption), on the reserve's balance on 6 April, kept in the reserve (FAT-109, ruled 13 December 2026); the surplus of take-home pay over spending is saved to the cash reserve (FAT-109). Savings income is taxed after non-savings income (ITA 2007 s16): starting rate band £5,000 reduced by non-savings taxable income (ss7, 12), personal savings allowance £1,000 / £500 / £0 by the highest band reached (ss12A, 12B), then the savings rates (2026/27: 20%, 40%, 45%; 2027/28 onwards: 24%, 44%, 49%, Budget 2026; docs/cashflow/tax-tables.md). Income tax: personal allowance £12,570, basic rate band £37,700, frozen to 2030/31 (ITA 2007 ss10, 35). Class 1: primary threshold £12,570, 8% to £50,270, 2% above (SSCBA 1992 s8).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-14"
+  }
+}

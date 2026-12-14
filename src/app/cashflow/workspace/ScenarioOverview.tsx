@@ -26,25 +26,26 @@ export function ScenarioKpis({ years, clients, basis }: { years: ProjectionYear[
   return (
     <section aria-label="Key figures" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
       <Tile>
-        <KeyFigure
+        <KeyFigure valueClassName="mt-1 text-[21px] leading-[26px]"
           label="Shortfall starts"
           value={short1 ? <span className="text-danger">{taxYearLabel(short1.year)}</span> : 'Never'}
           detail={short1 ? `${who ? `${who.c.firstName} aged ${who.age}, ` : ''}when liquid savings run out` : 'Spending covered every year'}
         />
       </Tile>
-      <Tile><KeyFigure label="Net worth today" value={formatPounds(h.netWorthToday)} detail="Including the home, after the mortgage" /></Tile>
+      <Tile><KeyFigure valueClassName="mt-1 text-[21px] leading-[26px]" label="Net worth today" value={formatPounds(h.netWorthToday)} detail="Including the home, after the mortgage" /></Tile>
       <Tile>
-        <KeyFigure
+        <KeyFigure valueClassName="mt-1 text-[21px] leading-[26px]"
           label="Peak liquid savings" value={short(h.peakSavings?.amount ?? 0)} detail="Pensions, investments and cash"
         />
       </Tile>
-      <Tile muted><KeyFigure label="IHT at second death" value={<span className="text-ink-muted">Not yet</span>} detail="Estates and inheritance tax arrive in Phase 8" /></Tile>
+      <Tile muted><KeyFigure valueClassName="mt-1 text-[21px] leading-[26px]" label="IHT at second death" value={<span className="text-ink-muted">Not yet</span>} detail="Estates and inheritance tax arrive in Phase 8" /></Tile>
     </section>
   );
 }
 
 function Tile({ children, muted }: { children: ReactNode; muted?: boolean }) {
-  return <div className={`${cardClass} px-4 py-3 ${muted ? 'bg-surface-muted' : ''}`}>{children}</div>;
+  // the CashFlow board's key figure card: 12px corners, 13px by 16px
+  return <div className={`${cardClass} rounded-[12px] px-4 py-[13px] ${muted ? 'bg-surface-muted' : ''}`}>{children}</div>;
 }
 
 /** 0.2384 → "23.8%" (display only). */
@@ -103,7 +104,7 @@ export function YearPanel({ year: y, hasPrevious, hasNext, onStep, onOpen }: Yea
       <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Figure label="Money in" value={formatPounds(y.gross)} detail={moneyInText(y)} />
         <Figure label="Tax and NI" value={formatPounds(y.tax)} detail={[y.taxRate != null ? `${percent(y.taxRate)} of income` : 'No income', y.cgt > 0 ? `plus ${formatPounds(y.cgt)} capital gains tax` : '', y.lisaCharge > 0 ? `plus ${formatPounds(y.lisaCharge)} Lifetime ISA withdrawal charge` : ''].filter(Boolean).join('; ')} />
-        <Figure label="Money out" value={<span className="text-ink-muted">Not yet</span>} detail="Spending from Phase 4" />
+        <Figure label="Money out" value={formatPounds(y.outgoings)} detail={y.outgoings <= 0 ? 'No spending this year' : y.spending >= y.outgoings - 0.005 ? 'Spending' : y.spending > 0 ? `${formatPounds(y.spending)} of it spending; the rest Gift Aid and fees` : 'Gift Aid donations and fees'} />
         <Figure label="Cash reserves at year end" value={formatPounds(y.reserves)} detail={y.saved > 0 ? `${formatPounds(y.saved)} saved this year` : y.drawn > 0 ? `${formatPounds(y.drawn)} drawn this year` : undefined} />
       </dl>
     </section>

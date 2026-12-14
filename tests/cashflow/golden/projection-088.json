@@ -1,0 +1,73 @@
+{
+  "id": "projection-088",
+  "title": "A £150,000 interest-only mortgage at 5% whose term ends in September 2027: six months' interest and the balance repaid in one sum",
+  "phase": "4",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1975-04-06"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 60000
+      }
+    ],
+    "properties": [
+      {
+        "id": "home",
+        "use": "main_residence",
+        "value": 400000,
+        "growthRate": 0,
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ]
+      }
+    ],
+    "mortgages": [
+      {
+        "id": "loan",
+        "property": "home",
+        "balance": 150000,
+        "interestRate": 0.05,
+        "repaymentType": "interest_only",
+        "termEnd": "2027-09-30",
+        "borrowers": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "loan.opening": 150000,
+    "loan.interest": 3750,
+    "loan.monthlyPayments": 3750,
+    "loan.finalPayment": 150000,
+    "loan.repayments": 153750,
+    "loan.closing": 0,
+    "loan.monthlyPayment": 625,
+    "household.outgoings": 153750
+  },
+  "workings": [
+    "Interest only: each month pays just the interest, £150,000 × 5% ÷ 12 = £625, so the balance stays at £150,000. 2026/27 pays 12 × £625 = £7,500, and 2027/28 opens at £150,000.",
+    "The term ends in September 2027: April to September is 6 payments of £625, £3,750 of interest, and the £150,000 balance is repaid in one sum (the balloon) with September's payment.",
+    "The year: £3,750 + £150,000 = £153,750 paid, the year's outgoings; it closes at nil."
+  ],
+  "source": "Hand calculation: an interest-only mortgage pays the interest monthly and repays the capital at the end of the term.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-13"
+  }
+}

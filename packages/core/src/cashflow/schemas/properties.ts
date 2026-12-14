@@ -37,8 +37,6 @@ export const PropertyDetailsSchema = z.object({
   purchaseCosts: z.number().nullable(),
   capitalImprovements: z.number().nullable(),
   jointTenancy: z.boolean(),
-  /** INTERIM until Phase 4's mortgages (FAT-101 removes it): finance costs a year, for Section 24 (FAT-80). */
-  annualFinanceCosts: z.number(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -85,11 +83,6 @@ export const PropertySchema = z.object({
   residencePeriods: z.array(ResidencePeriodSchema),
   /** Joint tenants: on death a share passes to the other owners, whatever the will says (Phase 8). */
   jointTenancy: z.boolean(),
-  /**
-   * Mortgage interest and other finance costs a year, £, flat (FAT-80). INTERIM: Phase 4's mortgages (FAT-101)
-   * replace it. On a residential let they give Section 24 relief; on commercial property or land they're an expense.
-   */
-  annualFinanceCosts: z.number(),
   /** One owner with share 1, or joint owners whose shares total 1. */
   owners: z.array(PropertyOwnerSchema).min(1),
   notes: z.string().nullable(),
@@ -127,7 +120,6 @@ export const PropertySaveSchema = z
     capitalImprovements: optionalMoney('the capital improvements'),
     residencePeriods: z.array(z.object({ fromDate: isoDate, toDate: isoDate.nullable().default(null) })).default([]),
     jointTenancy: z.boolean().default(false),
-    annualFinanceCosts: z.number({ error: 'Enter the mortgage interest' }).min(0, 'The mortgage interest can’t be negative').max(MAX_MONEY, 'The mortgage interest is too large').default(0),
     owners: z
       .array(z.object({ personId: id, share: z.number({ error: 'Enter the share' }).gt(0, 'Each share must be more than 0%').max(1, 'A share can’t be more than 100%') }))
       .min(1, 'Choose who owns it'),
@@ -165,7 +157,7 @@ export function propertyFromRows(
     valueAsAt: a.valueAsAt, growthRate: a.growthRate, purchasePrice: d.purchasePrice, purchaseDate: d.purchaseDate, purchaseCosts: d.purchaseCosts,
     capitalImprovements: d.capitalImprovements,
     residencePeriods: [...periods].sort((x, y) => x.fromDate.localeCompare(y.fromDate)).map((r) => ({ fromDate: r.fromDate, toDate: r.toDate })),
-    jointTenancy: d.jointTenancy, annualFinanceCosts: d.annualFinanceCosts,
+    jointTenancy: d.jointTenancy,
     owners: [...owners].sort((x, y) => y.share - x.share || x.personId.localeCompare(y.personId)).map((o) => ({ personId: o.personId, share: o.share })),
     notes: a.notes, createdAt: a.createdAt, updatedAt: a.updatedAt,
   };

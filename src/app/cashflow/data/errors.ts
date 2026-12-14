@@ -60,6 +60,13 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   // FAT-82 pension contributions (20261208130000_contributions.sql)
   contributions_employment_link:
     'This employment has pension contributions paid through it. Remove them, or link them to another employment, first.',
+  // FAT-104 protection policies (20261227000000_protection.sql)
+  protection_policies_multiple: 'Life cover is worked out as a multiple of this job’s salary. Change the cover first.',
+  policy_lives_count: 'A single-life policy covers one person, a joint policy two.',
+  protection_policies_life: 'Life cover needs its type, cover, trust and where the payout goes; a term policy needs when it ends.',
+  protection_policies_fib: 'Family income benefit needs the benefit, how it increases, when it’s paid until and whether it’s in trust.',
+  protection_policies_ci: 'Critical illness needs the cover, level or decreasing, and when it ends.',
+  protection_policies_ip: 'Income protection needs the benefit, the waiting period, when it stops and the age.',
   contributions_pot_owner: 'Contributions go into the contributor’s own pension.',
   contributions_employment_owner: 'Choose one of the contributor’s own employments.',
   contributions_needs_employment: 'Choose the employment it’s paid through.',

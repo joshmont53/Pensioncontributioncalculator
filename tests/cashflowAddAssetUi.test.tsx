@@ -46,15 +46,14 @@ async function isaDetails() {
 }
 
 describe('the Add asset page', () => {
-  it('has the board’s header, steps and products; later tickets’ products are disabled', async () => {
+  it('has the board’s header, steps and products, all available', async () => {
     renderCashFlow(`${at}/assets/new`, data());
     expect(await screen.findByRole('heading', { level: 1, name: 'Add an asset' })).toBeTruthy();
     expect(screen.getByText('Smith household · Model 2026. Facts are the same in every scenario; step 3 is what happens to it in each one.')).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['1What it is', '2Details', '3In each scenario', '4Check and save']);
     for (const name of [/^Premium Bonds/, /^Business/, /^Car/, /^Art and collectables/, /^Something else/]) {
-      expect((tile(name) as HTMLButtonElement).disabled).toBe(true);
+      expect((tile(name) as HTMLButtonElement).disabled).toBe(false);
     }
-    expect(tile(/^Business/).getAttribute('title')).toBe('Arrives in FAT-107');
     expect(screen.getByRole('link', { name: /^A pension ↗/ }).getAttribute('href')).toBe(`${at}/pensions`);
     expect(screen.getByRole('link', { name: /^A mortgage, loan or card ↗/ }).getAttribute('href')).toBe(`${at}/liabilities`);
     // the sidebar keeps Assets current
@@ -91,8 +90,8 @@ describe('the Add asset page', () => {
     await isaDetails();
     button('Continue');
     expect(await screen.findByText('What happens to it in each scenario. You can skip this and add plans later from the record.')).toBeTruthy();
-    // payments into an ISA arrive with FAT-103
-    expect(screen.queryByRole('region', { name: 'Paying in, in each scenario' })).toBeNull();
+    // payments into an ISA are added on Contributions once it's saved (FAT-103)
+    expect(screen.getByRole('region', { name: 'Paying in, in each scenario' }).textContent).toContain('Once it’s saved, add payments on Contributions.');
     pick('Scenario', 'Retire early');
     fireEvent.click(card('Sales in each scenario').getByRole('button', { name: 'Add sale' }));
     set('Amount a year', '3000');
@@ -150,7 +149,8 @@ describe('the Add asset page', () => {
     pick('Held as', 'Joint tenants');
     button('Continue');
     await screen.findByRole('region', { name: 'Linked records' });
-    expect(card('Linked records').getByText('Once it’s saved, add its rent on Income (Rental), linked to this property.')).toBeTruthy();
+    expect(card('Linked records').getByText('Rent from it: add on Income (Rental), linked to this property')).toBeTruthy();
+    expect(card('Linked records').getByText('A mortgage on it: add on Liabilities, linked to this property')).toBeTruthy();
     button('Check and save');
     expect(screen.getByText('No plans in scenarios yet: add them now or later from the record.')).toBeTruthy();
     button('Save and add another');

@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { DC_PENSION_TYPES, DcPensionSaveSchema, type DcPension, type DcPensionSave, type DcPensionType, type Person } from '@calc/core/cashflow';
+import { DEFAULT_RISK_LEVEL, DC_PENSION_TYPES, DcPensionSaveSchema, type DcPension, type DcPensionSave, type DcPensionType, type Person } from '@calc/core/cashflow';
 import { ChoiceField, Field, Label, NativeSelect, PanelSection, Switch } from '../../kit';
 import { PanelInput, type BoxKind } from './panelFields';
 import { DC_PENSION_TYPE_LABELS } from '../dcPensions';
 import { toRepositoryError } from '../data/errors';
 import { fieldErrors } from '../formHelpers';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
+import { aboveAttitudeNote, RISK_PILLS, riskHint, riskPlaceholder, type RiskTerms } from '../riskLevels';
 import { ScenarioPlanSwitch, type ScenarioPlanTarget } from './ScenarioPlanSwitch';
 
 type Fields = {
@@ -15,6 +16,8 @@ type Fields = {
   fundValue: string;
   valueAsAt: string;
   crystallisedValue: string;
+  /** 1 to 7 (FAT-171). */
+  riskLevel: string;
   growthRate: string;
   annualCharge: string;
   tfcRate: string;
@@ -38,6 +41,7 @@ function fromRecord(p: DcPension | undefined, personId: string, valuationDate: s
     fundValue: num(p?.fundValue),
     valueAsAt: p?.valueAsAt ?? valuationDate,
     crystallisedValue: p && p.crystallisedValue > 0 ? String(p.crystallisedValue) : '',
+    riskLevel: String(p?.riskLevel ?? DEFAULT_RISK_LEVEL),
     growthRate: percentInput(p?.growthRate ?? null),
     annualCharge: percentInput(p?.annualCharge ?? null),
     tfcRate: percentInput(p?.tfcRate ?? null),
@@ -60,6 +64,7 @@ function toSave(f: Fields, caseId: string, clientId: string, scenarioId: string 
     fundValue: nil ? 0 : (parseMoney(f.fundValue) as number),
     valueAsAt: f.valueAsAt,
     crystallisedValue: nil ? 0 : (parseMoney(f.crystallisedValue) ?? 0),
+    riskLevel: Number(f.riskLevel),
     growthRate: parsePercent(f.growthRate) ?? null,
     annualCharge: parsePercent(f.annualCharge) ?? null,
     tfcRate: parsePercent(f.tfcRate) ?? null,
@@ -84,6 +89,8 @@ interface Props {
   label: string;
   /** The open scenario: a plan added can be new in it. */
   scenario?: ScenarioPlanTarget | null;
+  /** Each risk level's rate and each client's attitude to risk (FAT-171). */
+  risk?: RiskTerms;
   /** Starting values when adding, e.g. new in the scenario (from the Transfers page). */
   preset?: Partial<Fields>;
 }
@@ -92,7 +99,7 @@ interface Props {
  * Add or edit a defined contribution pension, in the Pensions record panel (FAT-67; as the FactPensions board from
  * FAT-187). Same rules as the asset tables.
  */
-export function DcPensionForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, scenario = null, preset }: Props) {
+export function DcPensionForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, scenario = null, risk, preset }: Props) {
   const [fields, setFields] = useState<Fields>(() => ({ ...fromRecord(record, record?.personId ?? (people.length === 1 ? people[0].id : ''), valuationDate), ...(record ? {} : preset) }));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
@@ -128,6 +135,7 @@ export function DcPensionForm({ formId, caseId, clientId, valuationDate, people,
 
   // editing: whose pension it is can't change, so only they are offered
   const whose = record ? people.filter((p) => p.id === record.personId) : people;
+  const aboveNote = fields.personId ? aboveAttitudeNote(Number(fields.riskLevel), [fields.personId], risk, people) : null;
   const moreErrors = Boolean(errors.tfcRate || errors.protectedPensionAge);
   return (
     <form id={formId} aria-label={label} noValidate onSubmit={submit}>
@@ -154,8 +162,12 @@ export function DcPensionForm({ formId, caseId, clientId, valuationDate, people,
 
       <PanelSection title="Growth, charges and risk">
         <div className="grid gap-3.5 sm:grid-cols-2">
-          {input('dc-growth', 'growthRate', 'Growth a year', 'pct', { optional: true, placeholder: 'The pension fund return setting' })}
+          <div className="sm:col-span-2">
+            <ChoiceField id="dc-risk" label="Risk level" options={RISK_PILLS} value={fields.riskLevel} onChange={(v) => set('riskLevel', v)} error={errors.riskLevel} hint={riskHint(Number(fields.riskLevel), risk, fields.growthRate.trim() !== '')} />
+          </div>
+          {input('dc-growth', 'growthRate', 'Growth a year', 'pct', { optional: true, placeholder: riskPlaceholder(Number(fields.riskLevel), risk, true) })}
           {input('dc-charge', 'annualCharge', 'Annual charge', 'pct')}
+          {aboveNote && <p className="rounded-lg bg-surface-muted px-2.5 py-2 text-[12.5px] leading-snug text-ink-2 sm:col-span-2">{aboveNote}</p>}
         </div>
       </PanelSection>
 

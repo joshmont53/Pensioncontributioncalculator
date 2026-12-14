@@ -1,0 +1,74 @@
+{
+  "id": "projection-089",
+  "title": "The annual allowance tapered: £300,000 of pay with a £30,000 employer contribution leaves a £25,000 allowance and a £2,250 charge",
+  "phase": "4",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1975-04-06"
+      }
+    ],
+    "incomes": [
+      {
+        "id": "job",
+        "person": "ann",
+        "type": "employment",
+        "amount": 300000
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "pot",
+        "person": "ann",
+        "fundValue": 100000,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "contributions": [
+      {
+        "person": "ann",
+        "method": "employer_only",
+        "pot": "pot",
+        "employment": "job",
+        "employerBasis": "amount",
+        "employerValue": 30000
+      }
+    ]
+  },
+  "expected": {
+    "ann.pensionInput": 30000,
+    "ann.thresholdIncome": 300000,
+    "ann.aaAdjustedIncome": 330000,
+    "ann.annualAllowance": 25000,
+    "ann.taperReduction": 35000,
+    "ann.carryForwardUsed": 0,
+    "ann.annualAllowanceExcess": 5000,
+    "ann.annualAllowanceCharge": 2250,
+    "ann.annualAllowanceWarning": 1,
+    "ann.personalAllowance": 0,
+    "ann.incomeTax": 121203,
+    "ann.nationalInsurance": 8010.6,
+    "ann.totalTax": 131463.6,
+    "ann.netIncome": 168536.4,
+    "pot.contributions": 30000
+  },
+  "workings": [
+    "Pension input: the employer's £30,000 (no contributions by Ann).",
+    "Threshold income is net income, £300,000 (no personal contributions to take off): over £200,000, so the taper can apply. Adjusted income adds the employer contribution: £330,000.",
+    "The allowance falls £1 for every £2 of adjusted income over £260,000: (£330,000 − £260,000) ÷ 2 = £35,000 off £60,000, leaving £25,000 (above the £10,000 minimum).",
+    "No unused allowance from earlier years, so £30,000 − £25,000 = £5,000 is excess.",
+    "Income tax on £300,000: no personal allowance (income over £125,140). £37,700 at 20% = £7,540; £87,440 (to £125,140) at 40% = £34,976; £174,860 at 45% = £78,687; total £121,203.",
+    "The charge treats the £5,000 as the top slice of taxable income: all above £125,140, so 45%: £2,250.",
+    "NI: (£50,270 − £12,570) × 8% = £3,016; (£300,000 − £50,270) × 2% = £4,994.60; total £8,010.60.",
+    "Total tax £121,203 + £8,010.60 + £2,250 = £131,463.60; net income £168,536.40. The projection warns that the charge applies."
+  ],
+  "source": "Hand calculation. The taper (FA 2004 s228ZA): £200,000 threshold income, £260,000 adjusted income, £10,000 minimum, from 2023/24; the annual allowance £60,000 (s228); the charge as the top slice of income at the income tax rates (s227(4)); 2026/27 income tax and NI rates.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-13"
+  }
+}

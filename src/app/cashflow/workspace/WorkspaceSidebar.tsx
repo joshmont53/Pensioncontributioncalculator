@@ -45,6 +45,9 @@ interface Props {
   contributionCount?: number;
   /** Student loans so far (FAT-86). */
   liabilityCount?: number;
+  spendingCount?: number;
+  /** Protection policies in the case (FAT-104). */
+  protectionCount?: number;
   /** The open scenario's transfers (FAT-189), shown as "Base · 2". */
   transferCount?: number;
   /** The section whose page is open, marked in the sidebar. */
@@ -67,22 +70,22 @@ export interface SettingsLevels {
   onPick: (level: OverrideLevel) => void;
 }
 
-const heading = 'mb-1.5 text-[11px] font-semibold tracking-wide text-ink-muted uppercase';
+const heading = 'mb-1.5 text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase';
 
 /** The workspace's left sidebar (FAT-153): household, case switcher, scenarios, fact sections and Settings. Collapsible. */
 export function WorkspaceSidebar(p: Props) {
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const living = p.people.filter((x) => !x.archivedAt);
-  const notes: Partial<Record<SectionKey, string>> = { people: String(living.length), income: p.caseRecord ? String(p.incomeCount) : '', pensions: p.caseRecord ? String(p.pensionCount) : '', contributions: p.caseRecord ? String(p.contributionCount ?? 0) : '', assets: p.caseRecord ? String(p.assetCount ?? 0) : '', liabilities: p.caseRecord ? String(p.liabilityCount ?? 0) : '' };
+  const notes: Partial<Record<SectionKey, string>> = { people: String(living.length), income: p.caseRecord ? String(p.incomeCount) : '', pensions: p.caseRecord ? String(p.pensionCount) : '', contributions: p.caseRecord ? String(p.contributionCount ?? 0) : '', assets: p.caseRecord ? String(p.assetCount ?? 0) : '', liabilities: p.caseRecord ? String(p.liabilityCount ?? 0) : '', spending: p.caseRecord ? String(p.spendingCount ?? 0) : '', protection: p.caseRecord ? String(p.protectionCount ?? 0) : '' };
   const open = p.scenarios.find((s) => s.id === p.scenarioId);
   if (p.caseRecord && open) notes.transfers = `${open.name} · ${p.transferCount ?? 0}`;
 
   return (
     <aside
       aria-label="Client"
-      className={`flex-none border-b border-line bg-surface-sunken lg:min-h-full lg:border-r lg:border-b-0 ${collapsed ? 'lg:w-16' : 'lg:w-66'}`}
+      className={`flex-none border-b border-line bg-surface lg:min-h-full lg:border-r lg:border-b-0 ${collapsed ? 'lg:w-16' : 'lg:w-62'}`}
     >
-      <div className="space-y-5 px-4 py-5">
+      <div className="space-y-[18px] px-3.5 py-[18px]">
         <div className="flex items-start gap-2">
           {!collapsed && <div className="min-w-0 flex-1"><HouseholdHeader client={p.client} people={p.people} reload={p.reload} /></div>}
           <button
@@ -120,7 +123,7 @@ export function WorkspaceSidebar(p: Props) {
                 <Link
                   to={p.settingsHref}
                   aria-current={p.settingsCurrent ? 'page' : undefined}
-                  className={`block rounded-lg px-2.5 py-2 text-sm ${p.settingsCurrent ? 'bg-brand-soft font-medium text-brand' : 'text-ink-2 hover:bg-surface-muted'}`}
+                  className={`block rounded-[7px] px-2.5 py-[7px] text-sm ${p.settingsCurrent ? 'bg-brand-nav font-medium text-brand' : 'text-ink-2 hover:bg-surface-muted'}`}
                 >
                   Settings and assumptions
                 </Link>
@@ -140,7 +143,7 @@ function SectionNav({ title, sections, current, href, note }: {
   return (
     <nav aria-label={title}>
       <h2 className={heading}>{title}</h2>
-      <ul className="space-y-0.5">
+      <ul>
         {sections.map((s) => {
           const to = href(s.key);
           const on = s.key === current;
@@ -150,11 +153,11 @@ function SectionNav({ title, sections, current, href, note }: {
               <span className="text-xs text-ink-muted tabular-nums">{note(s)}</span>
             </>
           );
-          const row = 'flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm';
+          const row = 'flex items-center justify-between gap-2 rounded-[7px] px-2.5 py-[7px] text-sm';
           return (
             <li key={s.key}>
               {to ? (
-                <Link to={to} aria-current={on ? 'page' : undefined} className={`${row} ${on ? 'bg-brand-soft font-medium text-brand' : 'text-ink-2 hover:bg-surface-muted'}`}>{body}</Link>
+                <Link to={to} aria-current={on ? 'page' : undefined} className={`${row} ${on ? 'bg-brand-nav font-medium text-brand' : 'text-ink-2 hover:bg-surface-muted'}`}>{body}</Link>
               ) : (
                 <span aria-disabled="true" className={`${row} text-ink-muted`}>{body}</span>
               )}

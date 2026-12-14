@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Info } from 'lucide-react';
-import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type StudentLoanBalanceYear, type AssetYear, type BondTransferYear, type DcTransferYear, type InvestmentTransferYear, type BondChargeableEvent, INVESTMENT_WRAPPER_LABELS, isTaxFreeWrapper, isVentureWrapper } from '@calc/core/cashflow';
+import { longDate, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type StudentLoanBalanceYear, type AssetYear, type LiabilityYear, type BondTransferYear, type DcTransferYear, type InvestmentTransferYear, type BondChargeableEvent, INVESTMENT_WRAPPER_LABELS, OTHER_ASSET_KIND_LABELS, isTaxFreeWrapper, isVentureWrapper } from '@calc/core/cashflow';
 import { BOND_WRAPPER_LABELS, bondAllowanceTracker, bondEncashmentRows } from '../../bonds';
 import { PROPERTY_USE_LABELS } from '../../properties';
 import { formatRate } from '../../../format';
@@ -9,7 +9,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../../components/ui/
 import { studentLoanRateExplanation } from '../../studentLoans';
 import { BAD, Card, GOOD, Row, TX } from './parts';
 
-// Each asset's card for the year (moved from YearDrillDown.tsx, FAT-190): every figure the engine gives for it.
+// Each asset's card for the year (moved from YearDrillDown.tsx, FAT-190): every figure the engine gives for it. Since
+// FAT-110 they're the working folded under the board's panels ("Show the working").
 
 /** A student loan for the year (FAT-88): interest, repayment, what's left and when it's written off. */
 export function StudentLoanCard({ loan: b, owner, year, money }: { loan: StudentLoanBalanceYear; owner: string; year: number; money: (v: number) => string }) {
@@ -59,15 +60,15 @@ export function CashAccountCard({ asset: a, name, money }: { asset: AssetYear; n
   const c = a.cashAccount!;
   const owners = c.owners.length === 1 ? name(c.owners[0].personId) : `Joint: ${c.owners.map((o) => `${name(o.personId)} ${formatRate(Number(o.share.toFixed(6)))}`).join(', ')}`;
   return (
-    <Card title={`${a.label} (${c.isCashIsa ? 'cash ISA' : 'cash'})`}>
+    <Card title={`${a.label} (${c.isPremiumBonds ? 'Premium Bonds' : c.isCashIsa ? 'cash ISA' : 'cash'})`}>
       <Row label="Start of year" value={money(a.opening)} />
       {investmentTransferRows(c.transfers ?? [], money)}
-      <Row label="Interest" note={`${formatRate(c.interestRate)}${c.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`+${money(a.growth)}`} valueColor={GOOD} />
+      <Row label={c.isPremiumBonds ? 'Prizes' : 'Interest'} note={`${formatRate(c.interestRate)}${c.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`+${money(a.growth)}`} valueColor={GOOD} />
       {a.transfersOut - grossOut(c.transfers) > 0.005 && <Row label="Passes on at death" value={`-${money(a.transfersOut - grossOut(c.transfers))}`} valueColor={BAD} />}
       <Row label="End of year" kind="total" value={money(a.closing)} />
       <Row label="Owner" value={owners} dim />
       <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
-        {c.isCashIsa ? 'The interest is tax-free.' : 'Each owner’s share of the interest is their savings income, taxed after their other income.'}
+        {c.isPremiumBonds ? 'The prizes are tax-free; the prize rate is taken as interest.' : c.isCashIsa ? 'The interest is tax-free.' : 'Each owner’s share of the interest is their savings income, taxed after their other income.'}
       </p>
     </Card>
   );
@@ -104,7 +105,7 @@ export function InvestmentCard({ asset: a, name, money }: { asset: AssetYear; na
       ))}
       {investmentTransferRows(v.transfers ?? [], money)}
       {(v.subscribed ?? 0) > 0 && <Row label="Subscribed" note={`start of year${sold.length > 0 ? ', after the sales' : ''}, from ${owners}’s income`} value={`+${money(v.subscribed!)}`} valueColor={GOOD} />}
-      <Row label="Growth" note={`${formatRate(v.growthRate)}${v.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}, the ${formatRate(v.yieldRate)} yield included`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
+      <Row label="Growth" note={`${formatRate(v.growthRate)}${v.rateSource === 'own' ? ' (its own rate)' : ` (risk ${v.riskLevel} setting)`}, the ${formatRate(v.yieldRate)} yield included`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
       {a.charges > 0 && <Row label="Charges" note={`${formatRate(v.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
       {v.paidOut > 0 && <Row label="Income paid out" note={isa ? 'tax-free' : 'dividends'} value={`-${money(v.paidOut)}`} valueColor={BAD} />}
       {deathOut > 0.005 && <Row label="Passes on at death" value={`-${money(deathOut)}`} valueColor={BAD} />}
@@ -268,16 +269,38 @@ function bondEventNote(e: BondChargeableEvent, money: (v: number) => string): st
   return `${what}: ${money(e.proceeds)} + ${money(e.withdrawalsBefore)} withdrawn before − ${money(e.premiums)} premiums − ${money(e.gainsBefore)} earlier gains${e.deficiency > 0 ? `; a deficiency of ${money(e.deficiency)}` : ''}`;
 }
 
-/** A property for the year (FAT-78): its growth and who owns it. */
-export function PropertyCard({ asset: a, name, money }: { asset: AssetYear; name: (id: string) => string; money: (v: number) => string }) {
+/**
+ * A property for the year (FAT-78): its growth and who owns it; with the mortgages on it (FAT-102), what's owed, the
+ * equity and, when it's let, the interest and how it's relieved (as the DrillAssets board's buy-to-let).
+ */
+export function PropertyCard({ asset: a, name, money, mortgages = [], creditRate = null }: {
+  asset: AssetYear; name: (id: string) => string; money: (v: number) => string;
+  /** The mortgages secured on it this year. */
+  mortgages?: readonly Pick<LiabilityYear, 'liabilityId' | 'name' | 'closing'>[];
+  /** The Section 24 rate its owners' reduction is at this year, if known. */
+  creditRate?: number | null;
+}) {
   const p = a.property!;
   const owners = p.owners.length === 1 ? name(p.owners[0].personId) : `Joint: ${p.owners.map((o) => `${name(o.personId)} ${formatRate(Number(o.share.toFixed(6)))}`).join(', ')}`;
+  const owed = mortgages.reduce((t, m) => t + m.closing, 0);
+  const equity = a.closing > 0 ? Math.max(0, Math.round(((a.closing - owed) / a.closing) * 100)) : null; // not-config: a percentage
   return (
     <Card title={`${a.label} (${PROPERTY_USE_LABELS[p.propertyUse].toLowerCase()})`}>
       <Row label="Start of year" value={money(a.opening)} />
       {p.sale ? <PropertySaleRows sale={p.sale} money={money} /> : <Row label="Growth" note={`${formatRate(p.growthRate)}${p.rateSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />}
       {a.transfersOut > 0 && !p.sale && <Row label="Passes on at death" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
       <Row label="End of year" kind="total" value={money(a.closing)} />
+      {!p.sale && (owed > 0
+        ? <Row label="Mortgage" note={mortgages.map((m) => m.name ?? 'Mortgage').join(', ')} value={`-${money(owed)}`} valueColor={BAD} />
+        : <Row label="Mortgage" value="No mortgage" dim />)}
+      {!p.sale && equity != null && <Row label="Equity" note="its value less the mortgage" value={`${equity}%`} dim />}
+      {p.financeCosts && (p.mortgageInterest ?? 0) > 0 && (
+        <Row
+          label="Mortgage interest"
+          note={p.financeCosts === 'section24' ? `${creditRate != null ? `${formatRate(creditRate)} credit` : 'a tax credit'} (Section 24), not off the rent` : 'an expense against the rent'}
+          value={money(p.mortgageInterest!)}
+        />
+      )}
       <Row label="Owner" value={owners} dim />
     </Card>
   );
@@ -307,9 +330,60 @@ function PropertySaleRows({ sale: s, money }: { sale: NonNullable<NonNullable<As
   );
 }
 
-/** A defined contribution pension for the year (FAT-67): the movement, its two parts and when it can be drawn on. */
+/** A business, car, art or other asset for the year (FAT-107, board DrillAssets "Other assets"): its value, any sale and how it's taxed. */
+export function OtherAssetCard({ asset: a, name, money }: { asset: AssetYear; name: (id: string) => string; money: (v: number) => string }) {
+  const o = a.otherAsset!;
+  const owners = o.owners.length === 1 ? name(o.owners[0].personId) : `Joint: ${o.owners.map((x) => `${name(x.personId)} ${formatRate(Number(x.share.toFixed(6)))}`).join(', ')}`;
+  const s = o.sale;
+  return (
+    <Card title={`${a.label} (${OTHER_ASSET_KIND_LABELS[o.kind].toLowerCase()})`}>
+      <Row label="Start of year" value={money(a.opening)} />
+      {s ? <OtherAssetSaleRows sale={s} money={money} /> : o.rateSource === 'held'
+        ? <Row label="Growth" note="held at its value" value={money(0)} dim />
+        : <Row label="Growth" note={`${formatRate(o.growthRate)}${o.rateSource === 'own' ? ' (its own rate)' : ' (business growth setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />}
+      {a.transfersOut > 0 && !s && <Row label="Passes on at death" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
+      <Row label="End of year" kind="total" value={money(a.closing)} />
+      {o.kind === 'business' && <Row label="Business relief" value={o.businessRelief ? 'Applies' : 'Doesn’t apply'} dim />}
+      <Row label="Drawn in a shortfall" value="No: only a planned sale" dim />
+      <Row label="Owner" value={owners} dim />
+      {!s && (
+        <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>
+          {o.kind === 'car' ? 'On a sale: no capital gains tax on a car.'
+            : o.isWasting ? 'On a sale: no capital gains tax on a wasting asset.'
+              : o.kind === 'art' ? 'On a sale: chattels rules for capital gains tax.'
+                : 'On a sale: capital gains tax on the gain over the base cost.'}
+        </p>
+      )}
+    </Card>
+  );
+}
+
+/** An other asset sold at the start of the year (FAT-107): price, costs, any exemption, the chattels relief and the gain. */
+function OtherAssetSaleRows({ sale: s, money }: { sale: NonNullable<NonNullable<AssetYear['otherAsset']>['sale']>; money: (v: number) => string }) {
+  const exempt = s.exempt === 'car' ? 'a car' : s.exempt === 'wasting' ? 'a wasting asset' : s.exempt === 'chattel' ? 'a chattel at or below the exemption' : null;
+  return (
+    <>
+      <Row label="Sold" note={s.priceEntered ? 'at the price entered' : 'at its value then'} value={money(s.price)} />
+      {s.saleCosts > 0 && <Row label="Sale costs" note={formatRate(s.costsRate)} value={`-${money(s.saleCosts)}`} valueColor={BAD} />}
+      <Row label="To the owners’ cash" value={`-${money(s.netProceeds)}`} valueColor={BAD} />
+      {exempt
+        ? <Row label="Capital gains tax" note={`exempt: ${exempt}`} value="None" dim />
+        : s.cost == null
+          ? <Row label="Base cost" note="none entered, so the gain isn’t known" value="—" dim />
+          : (
+            <>
+              <Row label="Base cost" value={money(s.cost)} dim />
+              <Row label={(s.gainBeforeRelief ?? 0) >= 0 ? 'Gain' : 'Loss'} value={money(Math.abs(s.gainBeforeRelief ?? 0))} dim />
+              {s.relief !== 0 && <Row label="Chattels relief" note={(s.gainBeforeRelief ?? 0) >= 0 ? 'the gain is capped at 5/3 of the price over the exemption' : 'the loss is as if sold for the exemption'} value={`-${money(Math.abs(s.relief))}`} dim />}
+              <Row label={(s.gain ?? 0) >= 0 ? 'Chargeable gain' : 'Allowable loss'} kind="total" value={money(Math.abs(s.gain ?? 0))} />
+            </>
+          )}
+    </>
+  );
+}
+
 /** What a transfer out cost, for its row: "£1,200 exit charge and £600 adviser fee taken from it". */
-function transferCostNote(t: Pick<DcTransferYear, 'exitCharge' | 'adviserFee' | 'feeFrom'> & { block?: boolean; lisaCharge?: number }, money: (v: number) => string): string | undefined {
+export function transferCostNote(t: Pick<DcTransferYear, 'exitCharge' | 'adviserFee' | 'feeFrom'> & { block?: boolean; lisaCharge?: number }, money: (v: number) => string): string | undefined {
   const taken = [
     t.exitCharge > 0 ? `${money(t.exitCharge)} exit charge` : null,
     t.adviserFee > 0 && t.feeFrom === 'transfer' ? `${money(t.adviserFee)} adviser fee` : null,
@@ -327,7 +401,7 @@ function transferCostNote(t: Pick<DcTransferYear, 'exitCharge' | 'adviserFee' | 
  * An investment or cash ISA transfer out (FAT-174), for its row: "Bed and ISA: £8,000 gain",
  * "sold and moved in cash: £1,500 gain", then what it cost.
  */
-function investmentTransferNote(t: InvestmentTransferYear, money: (v: number) => string): string | undefined {
+export function investmentTransferNote(t: InvestmentTransferYear, money: (v: number) => string): string | undefined {
   const gain = `${t.gain < 0 ? `${money(-t.gain)} loss` : `${money(t.gain)} gain`}`;
   const notes = [
     t.kind === 'bed_and_isa' ? `Bed and ISA: ${gain}` : t.kind === 'bed_and_sipp' ? `sold: ${gain}` : t.kind === 'gia_cash' ? `sold and moved in cash: ${gain}` : null,
@@ -354,37 +428,3 @@ function investmentTransferRows(moves: readonly InvestmentTransferYear[], money:
 }
 
 const grossOut = (moves: readonly InvestmentTransferYear[] | undefined) => (moves ?? []).filter((t) => t.direction === 'out').reduce((s, t) => s + t.gross + (t.soldForTax ?? 0), 0);
-
-export function DcPotCard({ asset: a, owner, money }: { asset: AssetYear; owner: string; money: (v: number) => string }) {
-  const d = a.dcPension!;
-  // transfers between pots (FAT-173) are their own rows; what's left of the asset's transfers is inheritance
-  const moves = d.transfers ?? [];
-  const inherited = a.transfersIn - moves.filter((t) => t.direction === 'in').reduce((s, t) => s + t.arrives, 0);
-  const passesOn = a.transfersOut - moves.filter((t) => t.direction === 'out').reduce((s, t) => s + t.gross, 0);
-  const access = d.inheritedFrom ? 'Inherited: can be drawn on at any age'
-    : d.accessibleFrom == null ? 'Can’t be drawn on within the projection'
-      : `Can be drawn on from ${longDate(d.accessibleFrom)}`;
-  return (
-    <Card title={`${owner}’s ${a.label}`}>
-      <Row label="Start of year" value={money(a.opening)} />
-      {inherited > 0.005 && <Row label="Inherited" value={`+${money(inherited)}`} valueColor={GOOD} />}
-      {moves.filter((t) => t.direction === 'in').map((t) => (
-        <Row key={`${t.eventId}:in`} label={`Transferred in from ${t.otherLabel}`} note={t.monthsOutOfMarket > 0 ? `${t.monthsOutOfMarket} month${t.monthsOutOfMarket === 1 ? '' : 's'} out of the market` : undefined}
-          value={`+${money(t.arrives)}`} valueColor={GOOD} />
-      ))}
-      {moves.filter((t) => t.direction === 'out').map((t) => (
-        <Row key={`${t.eventId}:out`} label={`Transferred out to ${t.otherLabel}`} note={transferCostNote(t, money)} value={`-${money(t.gross)}`} valueColor={BAD} />
-      ))}
-      {a.withdrawals > 0 && <Row label="Withdrawn" note="start of year" value={`-${money(a.withdrawals)}`} valueColor={BAD} />}
-      {a.contributions > 0 && <Row label="Contributions" note="end of year; see the pension contributions" value={`+${money(a.contributions)}`} valueColor={GOOD} />}
-      <Row label="Growth" note={`${formatRate(d.growthRate)}${d.growthSource === 'own' ? ' (its own rate)' : ' (setting)'}`} value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />
-      {a.charges > 0 && <Row label="Charges" note={`${formatRate(d.chargeRate)} a year`} value={`-${money(a.charges)}`} valueColor={BAD} />}
-      {passesOn > 0.005 && <Row label="Passes on at death" value={`-${money(passesOn)}`} valueColor={BAD} />}
-      <Row label="End of year" kind="total" value={money(a.closing)} />
-      <Row label="Uncrystallised" note="not yet taken" value={money(d.uncrystallised.closing)} dim />
-      <Row label="Crystallised" note="in drawdown" value={money(d.crystallised.closing)} dim />
-      {d.crystallisedInYear > 0 && <Row label="Moved into drawdown this year" value={money(d.crystallisedInYear)} dim />}
-      <p className="mt-2 text-[11px]" style={{ color: TX.hint }}>{access}</p>
-    </Card>
-  );
-}

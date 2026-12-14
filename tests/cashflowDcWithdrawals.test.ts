@@ -3,6 +3,7 @@ import {
   checkInvariants, dcPensionAssetId, dcStepsForYear, formatViolations, project, scheduleDcPlan, withdrawFromPot,
   type AssetYear, type CaseFacts, type DcPensionFacts, type DcPlanFacts, type ProjectPerson, type Projection, type ScenarioChoice,
 } from '@calc/core/cashflow';
+import { NO_RESERVE_INTEREST } from './cashflow/noReserveInterest';
 
 // FAT-68: drawdown, UFPLS and tax-free cash withdrawals from DC pensions.
 
@@ -32,7 +33,7 @@ const ufpls = (age: number, p: Record<string, unknown>) => event('dc_ufpls', age
 const tfcOnly = (age: number, p: Record<string, unknown> = {}) => event('dc_tfc_only', age, { crystallise: 'all', crystalliseAmount: null, ...p });
 
 const run = (f: CaseFacts, events: ScenarioChoice[]): Projection => {
-  const p = project(f, { ...BASE, events }, { overrides: [] });
+  const p = project(f, { ...BASE, events }, { overrides: [NO_RESERVE_INTEREST] });
   const v = checkInvariants(p);
   if (v.length) throw new Error(formatViolations(v));
   return p;
@@ -86,7 +87,7 @@ describe('flexi-access drawdown', () => {
     expect(asset(p, 2026).growth).toBeCloseTo(6_500, 9);
     expect(line(p, 2026, 'income:dc-pension:dc1')).toMatchObject({ amount: 20_000, label: 'DC pension: Acme SIPP' });
     expect(line(p, 2026, 'income:dc-pension:dc1')!.explanation).toBe('Drawdown income of £20,000.00. Taxed as pension income, with no National Insurance.');
-    expect(line(p, 2026, 'asset:dc-pension:dc1:growth')!.explanation).toBe('5% (the pension fund return setting) on £130,000.00, the fund after £70,000.00 taken at the start of the year.');
+    expect(line(p, 2026, 'asset:dc-pension:dc1:growth')!.explanation).toBe('5% (the risk 4 setting) on £130,000.00, the fund after £70,000.00 taken at the start of the year.');
     // taxed as income, no NI: (20,000 − 12,570) × 20% = 1,486
     expect(person(p, 2026).tax).toBeCloseTo(1_486, 9);
     expect(y(p, 2026).lines.some((l) => l.id.includes('ni-'))).toBe(false);

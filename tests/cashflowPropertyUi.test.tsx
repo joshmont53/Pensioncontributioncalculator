@@ -5,7 +5,7 @@ import { project } from '@calc/core/cashflow';
 import { incomeSourceRows, nonSavingsText, taxBandPicture } from '../src/app/cashflow/drilldown';
 import { rentalText } from '../src/app/cashflow/incomes';
 import { propertySummary } from '../src/app/cashflow/properties';
-import { fakeRepository, makeCase, makeClient, makeIncome, makePerson, makeProfile, makeProperty, makeScenario, type FakeData } from './cashflow/fakeRepository';
+import { fakeRepository, makeCase, makeClient, makeIncome, makeLiability, makePerson, makeProfile, makeProperty, makeScenario, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
 import { card, dialog, moreDetail, openAsset, pick, pressed, renderAssetForm, saveChanges, set } from './cashflow/assetPanel';
 import { PropertyForm } from '../src/app/cashflow/components/PropertyForm';
@@ -84,20 +84,16 @@ describe('property in the Assets section', () => {
     });
   });
 
-  it('takes mortgage interest for Section 24, but not for the home (FAT-80)', async () => {
+  it('has no mortgage interest of its own: it comes from the mortgage on Liabilities (FAT-102)', async () => {
     const f = renderAssetForm((p) => <PropertyForm {...asset} {...p} />);
     set('Name', 'Flat 9');
     set('Value', '200000');
     pick('Owner', 'Ann');
     moreDetail();
-    expect(screen.getByText(/On a let home it isn’t taken off the rent: it gives a basic rate tax reduction \(Section 24\)/)).toBeTruthy();
-    set(/^Mortgage interest a year/, '6,000');
-    pick('Use', 'Main home');
-    expect(screen.queryByLabelText(/^Mortgage interest a year/)).toBeNull();
-    pick('Use', 'Buy-to-let');
+    expect(screen.queryByLabelText(/Mortgage interest/)).toBeNull();
     f.save();
     await waitFor(() => expect(f.onSave).toHaveBeenCalled());
-    expect(f.saved<{ annualFinanceCosts: number }>().annualFinanceCosts).toBe(6_000);
+    expect(f.saved()).not.toHaveProperty('annualFinanceCosts');
   });
 
   it('a preset fills the fields (the Add asset page’s product)', () => {
@@ -351,9 +347,14 @@ describe('in the year drill-down', () => {
   });
 
   it('shows the Section 24 reduction on the tax card (FAT-80)', async () => {
-    // Ann: £30,000 salary, £6,300 of property income; 70% of £5,000 interest = £3,500 × 20% = £700 off
+    // Ann: £30,000 salary, £6,300 of property income; 70% of £5,000 interest = £3,500 × 20% = £700 off. The interest is
+    // on an interest-only mortgage on it, £100,000 at 5% (FAT-102)
     const salary = makeIncome(model, ann.id, { amount: 30_000, escalationType: 'none' });
-    renderCashFlow(`${at}/years/2026`, data({ properties: [{ ...house, annualFinanceCosts: 5_000 }], incomes: [salary, rent] }));
+    const mortgage = makeLiability(model, ann.id, {
+      category: 'mortgage', name: 'Mill Lane mortgage', balance: 100_000, balanceAsAt: '2026-06-01', interestRate: 0.05, securedOnAssetId: house.id,
+      repaymentType: 'interest_only', termEnd: '2045-03-01', monthlyPayment: null, owners: house.owners,
+    });
+    renderCashFlow(`${at}/years/2026`, data({ properties: [house], incomes: [salary, rent], liabilities: [mortgage] }));
     fireEvent.click(await screen.findByRole('tab', { name: /Income detail/ }));
     const card = await findTaxWorking();
     expect(card.getAllByText('Finance cost relief (Section 24, 20%)')).toHaveLength(2);

@@ -65,10 +65,20 @@ export const SOURCES = {
     url: 'https://www.legislation.gov.uk/ukpga/2005/5/section/507',
     checked: '2026-12-10',
   },
+  chattels: {
+    title: 'Chattels and capital gains tax (HMRC CG76550, TCGA 1992 s262): no gain on a chattel sold for \u00a36,000 or less; above that the gain is at most 5/3 of the excess',
+    url: 'https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg76550',
+    checked: '2026-12-13',
+  },
   prrFinalPeriod: {
     title: 'Private residence relief (HS283): final period exemption of 9 months from 6 April 2020 (TCGA 1992 s223)',
     url: 'https://www.gov.uk/government/publications/private-residence-relief-hs283-self-assessment-helpsheet',
     checked: '2026-12-09',
+  },
+  pensionDeathBenefits: {
+    title: 'Pension death benefits: tax-free if the member dies before 75, taxed as the beneficiary’s income from 75 (HMRC Pensions Tax Manual PTM073000)',
+    url: 'https://www.gov.uk/hmrc-internal-manuals/pensions-tax-manual/ptm073000',
+    checked: '2026-12-14',
   },
   minimumPensionAge: {
     title: 'Increasing normal minimum pension age (55 to 57 from 6 April 2028, Finance Act 2022)',

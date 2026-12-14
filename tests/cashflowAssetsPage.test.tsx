@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import {
-  fakeRepository, makeCase, makeCashAccount, makeClient, makeInvestment, makePerson, makeProfile, makeProperty, makeScenario, type FakeData,
+  fakeRepository, makeCase, makeCashAccount, makeClient, makeDcPension, makeInvestment, makeLiability, makePerson, makeProfile, makeProperty, makeScenario, makeStudentLoan, type FakeData,
 } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
 import { card, dialog, openAsset, pick, set } from './cashflow/assetPanel';
@@ -45,7 +45,8 @@ describe('the Assets page', () => {
   it('has the board’s header, and Cards groups the records with their totals', async () => {
     renderCashFlow(`${at}/assets`, data());
     expect(await screen.findByRole('heading', { level: 1, name: 'Assets' })).toBeTruthy();
-    expect(screen.getByText('Property, investments, bonds, cash and other assets. Pensions are on their own page.')).toBeTruthy();
+    // the Assets board's header line (FAT-111): net worth, assets and owed, today
+    expect(screen.getByText('Net worth £550,000 · assets £550,000 · owed £0')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Import from a fact-find' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole('link', { name: 'Add asset' }).getAttribute('href')).toBe(`${at}/assets/new`);
     const page = within(screen.getByRole('region', { name: 'Assets' }));
@@ -61,7 +62,7 @@ describe('the Assets page', () => {
     await screen.findByRole('heading', { level: 1, name: 'Assets' });
     view('Table');
     const table = within(screen.getByRole('table', { name: 'Assets' }));
-    expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Name', 'Type', 'Owner', 'Value', 'Money in or out']);
+    expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Name', 'Type', 'Owner', 'Value', 'Risk level', 'Money in or out']);
     await waitFor(() => expect(fake.repo.viewPreferences.set).toHaveBeenCalledWith('facts.assets', 'table'));
 
     view('Visual');
@@ -72,6 +73,20 @@ describe('the Assets page', () => {
     expect(owners.getByText('£225,000')).toBeTruthy();
     expect(owners.getByText('£450,000')).toBeTruthy();
     await waitFor(() => expect(fake.repo.viewPreferences.set).toHaveBeenCalledWith('facts.assets', 'visual'));
+  });
+
+  it('Visual: what they own, pensions included, against what they owe, to the same scale (FAT-111)', async () => {
+    const pot = makeDcPension(model, ann.id, { provider: 'Acme SIPP', fundValue: 150_000 });
+    const mortgage = makeLiability(model, ann.id, { category: 'mortgage', name: 'Mortgage', balance: 140_000, repaymentType: 'repayment', termEnd: '2040-06-01', monthlyPayment: null });
+    const loan = makeStudentLoan(model, { personId: bob.id, plan: 'plan_2', balance: 10_000 });
+    renderCashFlow(`${at}/assets`, data({ dcPensions: [pot], liabilities: [mortgage], studentLoans: [loan] }));
+    expect(await screen.findByText('Net worth £550,000 · assets £700,000 · owed £150,000')).toBeTruthy();
+    view('Visual');
+    const own = within(screen.getByRole('region', { name: 'What they own' }));
+    expect(own.getByRole('img', { name: 'Pensions £150,000, on Pensions' })).toBeTruthy();
+    // £150,000 owed of £700,000 owned: the bar is that share of the width
+    expect((own.getByRole('img', { name: 'Owed £150,000, to the same scale' }) as HTMLElement).style.width).toBe(`${(150_000 / 700_000) * 100}%`);
+    expect(own.getByText('Mortgage £140,000 and Bob’s student loan £10,000, drawn to the same scale')).toBeTruthy();
   });
 
   it('opens the saved view', async () => {
@@ -107,9 +122,9 @@ describe('the Assets page', () => {
     expect(fake.db.scenarioEvents[0]).toMatchObject({ eventType: 'investment_sale', scenarioId: retire.id, investmentId: shares.id });
   });
 
-  it('a GIA has no "Paying in" card: payments into it arrive with FAT-103', async () => {
+  it('a GIA has a "Paying in" card, with payments added on Contributions (FAT-103)', async () => {
     renderCashFlow(`${at}/assets`, data());
     await openAsset('Open Share portfolio, Ann');
-    expect(screen.queryByRole('region', { name: 'Paying in, in each scenario' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Paying in, in each scenario' })).toBeTruthy();
   });
 });

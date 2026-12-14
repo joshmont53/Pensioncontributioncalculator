@@ -9,11 +9,11 @@ import { vi } from 'vitest';
 import {
   AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideUpdateSchema, checkOverrideValue,
   type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
-  AgeAtDeathSetSchema, PensionAllowancesSetSchema, Section24BroughtForwardSetSchema, CapitalLossesBroughtForwardSetSchema, type AgeAtDeathSet, type Section24BroughtForwardSet, type CapitalLossesBroughtForwardSet, type CasePersonProfile, type PensionAllowancesSet,
+  AgeAtDeathSetSchema, PensionAllowancesSetSchema, Section24BroughtForwardSetSchema, CapitalLossesBroughtForwardSetSchema, UnusedAnnualAllowanceSetSchema, type UnusedAnnualAllowanceSet, AttitudeToRiskSetSchema, type AttitudeToRiskSet, type AgeAtDeathSet, type Section24BroughtForwardSet, type CapitalLossesBroughtForwardSet, type CasePersonProfile, type PensionAllowancesSet,
   CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioUpdateSchema,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientOpen, type ViewMode, type ViewPreference, ViewKeySchema, ViewModeSchema, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
-  type Relationship, type RelationshipCreate, type RelationshipUpdate, type Scenario,
+  type Relationship, type RelationshipCreate, type RelationshipUpdate, type Scenario, type Outgoing, type OutgoingSave, OutgoingSaveSchema, type Liability, type LiabilitySave, LiabilitySaveSchema, type ProtectionPolicy, type ProtectionPolicySave, ProtectionPolicySaveSchema,
   type ScenarioCreate, type ScenarioDuplicate, type ScenarioUpdate,
   IncomeSaveSchema, type IncomeSave, type IncomeWithDetails,
   StatePensionSaveSchema, type StatePension, type StatePensionSave,
@@ -28,6 +28,7 @@ import {
   InvestmentSaveSchema, type Investment, type InvestmentSave,
   BondSaveSchema, type Bond, type BondSave,
   ScenarioEventSaveSchema, type ScenarioEvent, type ScenarioEventSave,
+  OtherAssetSaveSchema, type OtherAsset, type OtherAssetSave,
 } from '@calc/core/cashflow';
 import { RepositoryError, toRepositoryError } from '../../src/app/cashflow/data/errors';
 import type { CashFlowRepository } from '../../src/app/cashflow/data/repository';
@@ -79,6 +80,7 @@ export function makeProfile(c: Pick<Case, 'id' | 'clientId'>, personId: string, 
   const t = tick();
   return { id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, ageAtDeath: null,
     lsaUsed: 0, lsdbaUsed: 0, pensionProtection: 'none', protectedAmount: null, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: null, smallPotsTaken: 0, section24FinanceCostsBf: 0, capitalLossesBf: 0,
+    unusedAa1: null, unusedAa2: null, unusedAa3: null, attitudeToRisk: null,
     createdAt: t, updatedAt: t, ...over };
 }
 
@@ -114,7 +116,7 @@ export function makeDcPension(c: Pick<Case, 'id' | 'clientId'>, personId: string
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, provider: 'Acme SIPP', pensionType: 'personal', fundValue: 200_000, valueAsAt: '2026-06-01',
-    crystallisedValue: 0, growthRate: null, annualCharge: null, tfcRate: null, protectedPensionAge: null, hasGuaranteedAnnuityRate: false, scenarioId: null, createdAt: t, updatedAt: t, ...over,
+    crystallisedValue: 0, growthRate: null, annualCharge: null, riskLevel: 4, tfcRate: null, protectedPensionAge: null, hasGuaranteedAnnuityRate: false, scenarioId: null, createdAt: t, updatedAt: t, ...over,
   };
 }
 
@@ -122,7 +124,7 @@ export function makeCashAccount(c: Pick<Case, 'id' | 'clientId'>, personId: stri
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, name: 'Easy saver', accountType: 'easy_access', balance: 20_000, valueAsAt: '2026-06-01',
-    interestRate: null, isCashIsa: false, owners: [{ personId, share: 1 }], scenarioId: null, createdAt: t, updatedAt: t, ...over,
+    interestRate: null, isCashIsa: false, isPremiumBonds: false, owners: [{ personId, share: 1 }], scenarioId: null, createdAt: t, updatedAt: t, ...over,
   };
 }
 
@@ -130,7 +132,7 @@ export function makeScenarioEvent(s: Pick<Scenario, 'id' | 'caseId'>, over: Part
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: s.caseId, scenarioId: s.id, personId: null, statePensionId: null, dbPensionId: null, dcPensionId: null, investmentId: null, propertyId: null, bondId: null,
-    assetId: null, targetAssetId: null,
+    assetId: null, targetAssetId: null, outgoingId: null, liabilityId: null, policyId: null,
     triggerKind: null, triggerValue: null, sortOrder: 0, createdAt: t, updatedAt: t, ...over,
   };
 }
@@ -176,7 +178,7 @@ export function makeProperty(c: Pick<Case, 'id' | 'clientId'>, personId: string,
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, name: 'Flat 2', propertyUse: 'buy_to_let', value: 250_000, valueAsAt: '2026-06-01',
-    growthRate: null, purchasePrice: null, purchaseDate: null, purchaseCosts: null, capitalImprovements: null, residencePeriods: [], jointTenancy: false, annualFinanceCosts: 0, owners: [{ personId, share: 1 }], notes: null,
+    growthRate: null, purchasePrice: null, purchaseDate: null, purchaseCosts: null, capitalImprovements: null, residencePeriods: [], jointTenancy: false, owners: [{ personId, share: 1 }], notes: null,
     createdAt: t, updatedAt: t, ...over,
   };
 }
@@ -185,7 +187,7 @@ export function makeInvestment(c: Pick<Case, 'id' | 'clientId'>, personId: strin
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, name: 'Share portfolio', wrapper: 'gia', value: 100_000, valueAsAt: '2026-06-01',
-    growthRate: null, annualCharge: null, baseCost: 80_000, yieldRate: 0, incomeTreatment: 'reinvest', owners: [{ personId, share: 1 }], notes: null,
+    growthRate: null, annualCharge: null, riskLevel: 4, baseCost: 80_000, yieldRate: 0, incomeTreatment: 'reinvest', owners: [{ personId, share: 1 }], notes: null,
     scenarioId: null, createdAt: t, updatedAt: t, ...over,
   };
 }
@@ -268,6 +270,10 @@ export interface FakeData {
   contributions?: Contribution[];
   subscriptionLots?: SubscriptionLot[];
   studentLoans?: StudentLoan[];
+  outgoings?: Outgoing[];
+  liabilities?: Liability[];
+  protectionPolicies?: ProtectionPolicy[];
+  otherAssets?: OtherAsset[];
   dcPensions?: DcPension[];
   cashAccounts?: CashAccount[];
   properties?: Property[];
@@ -306,6 +312,57 @@ export function makeStudentLoan(c: { id: string; clientId: string }, over: Parti
   };
 }
 
+/** An item of spending (FAT-100): joint, £12,000 a year of living costs from now, rising with CPI, unless changed. */
+export function makeOutgoing(c: { id: string; clientId: string }, over: Partial<Outgoing> = {}): Outgoing {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, kind: 'regular', description: 'Household bills', category: 'living_costs', isEssential: true,
+    personId: null, amount: 12_000, frequency: 'annual', everyYears: null,
+    startKind: 'now', startTaxYear: null, startAge: null, startAgePersonId: null,
+    endKind: 'never', endTaxYear: null, endAge: null, endAgePersonId: null,
+    escalationType: 'cpi', escalationRate: null, survivorShare: null, gift: null, steps: [], createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+export function makeLiability(c: { id: string; clientId: string }, personId: string, over: Partial<Liability> = {}): Liability {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, category: 'personal_loan', name: 'Loan', balance: 10_000, balanceAsAt: '2026-06-01',
+    interestRate: 0.07, securedOnAssetId: null, repaymentType: null, interestOnlyPart: null, termEnd: null, fixedUntil: null, reversion: null,
+    reversionMargin: null, reversionRate: null, monthlyPayment: 300, overpayYearly: null, ercRate: null, offsetAssetId: null, clearedMonthly: false,
+    owners: [{ personId, share: 1 }], createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+const copyLiability = (l: Liability): Liability => ({ ...l, owners: l.owners.map((o) => ({ ...o })) });
+
+/** A protection policy (FAT-104): Ann's level term life cover, £30 a month, unless overridden. */
+export function makePolicy(c: { id: string; clientId: string }, personId: string, over: Partial<ProtectionPolicy> = {}): ProtectionPolicy {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, policyType: 'life', lifeKind: 'level_term', basis: 'single', coverAmount: 200_000,
+    salaryMultiple: null, coverFallsWith: null, fallsWithLiabilityId: null, coverFallRate: null, coverShape: null, startDate: null, endDate: '2046-04-01',
+    endAge: null, benefitAmount: null, benefitIncrease: null, benefitIncreaseRate: null, waitingWeeks: null, benefitPeriod: null, ownOccupation: null,
+    childrenCover: null, premiumAmount: 30, premiumFrequency: 'monthly', premiumBasis: 'guaranteed', inTrust: true, payoutTo: 'survivor_cash',
+    employmentIncomeId: null, lives: [personId], createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+/** A business, car, art or other asset (FAT-107): Ann's car, £20,000, held at today's value, unless overridden. */
+export function makeOtherAsset(c: { id: string; clientId: string }, personId: string, over: Partial<OtherAsset> = {}): OtherAsset {
+  const t = tick();
+  return {
+    id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, kind: 'car', name: 'Car', value: 20_000, valueAsAt: '2026-06-01', growthRate: null,
+    projectValue: false, baseCost: null, isWasting: false, businessRelief: false, owners: [{ personId, share: 1 }], notes: null, createdAt: t, updatedAt: t, ...over,
+  };
+}
+
+const copyOtherAsset = (a: OtherAsset): OtherAsset => ({ ...a, owners: a.owners.map((o) => ({ ...o })) });
+
+const copyPolicy = (p: ProtectionPolicy): ProtectionPolicy => ({ ...p, lives: [...p.lives] });
+
+const copyOutgoing = (o: Outgoing): Outgoing => ({ ...o, steps: o.steps.map((st) => ({ ...st })), gift: o.gift && { ...o.gift } });
+
 export function fakeRepository(initial: FakeData = {}) {
   const db = {
     clients: [...(initial.clients ?? [])],
@@ -322,6 +379,10 @@ export function fakeRepository(initial: FakeData = {}) {
     contributions: [...(initial.contributions ?? [])],
     subscriptionLots: [...(initial.subscriptionLots ?? [])],
     studentLoans: [...(initial.studentLoans ?? [])],
+    outgoings: [...(initial.outgoings ?? [])],
+    liabilities: [...(initial.liabilities ?? [])],
+    protectionPolicies: [...(initial.protectionPolicies ?? [])],
+    otherAssets: [...(initial.otherAssets ?? [])],
     dcPensions: [...(initial.dcPensions ?? [])],
     cashAccounts: [...(initial.cashAccounts ?? [])],
     properties: [...(initial.properties ?? [])],
@@ -519,6 +580,38 @@ export function fakeRepository(initial: FakeData = {}) {
           db.bonds.push(copy);
           newBond.set(a.id, copy.id);
         }
+        const newOutgoing = new Map<string, string>();
+        for (const o of db.outgoings.filter((x) => x.caseId === src.id)) {
+          const copy = makeOutgoing(c, { ...o, id: newId(), caseId: c.id, steps: o.steps.map((st) => ({ ...st })), gift: o.gift && { ...o.gift } });
+          db.outgoings.push(copy);
+          newOutgoing.set(o.id, copy.id);
+        }
+        const newLiability = new Map<string, string>();
+        for (const l of db.liabilities.filter((x) => x.caseId === src.id)) {
+          const copy = makeLiability(c, l.owners[0].personId, {
+            ...copyLiability(l), id: newId(), caseId: c.id,
+            securedOnAssetId: l.securedOnAssetId && (newProperty.get(l.securedOnAssetId) ?? null),
+            offsetAssetId: null, // the fake doesn't map cash accounts; the SQL test covers it
+          });
+          db.liabilities.push(copy);
+          newLiability.set(l.id, copy.id);
+        }
+        const newPolicy = new Map<string, string>();
+        for (const pol of db.protectionPolicies.filter((x) => x.caseId === src.id)) {
+          const copy = makePolicy(c, pol.lives[0], {
+            ...copyPolicy(pol), id: newId(), caseId: c.id,
+            fallsWithLiabilityId: pol.fallsWithLiabilityId && (newLiability.get(pol.fallsWithLiabilityId) ?? null),
+            employmentIncomeId: null, // the fake doesn't map incomes here; the SQL test covers it
+          });
+          db.protectionPolicies.push(copy);
+          newPolicy.set(pol.id, copy.id);
+        }
+        const newOther = new Map<string, string>();
+        for (const a of db.otherAssets.filter((x) => x.caseId === src.id)) {
+          const copy = makeOtherAsset(c, a.owners[0].personId, { ...copyOtherAsset(a), id: newId(), caseId: c.id });
+          db.otherAssets.push(copy);
+          newOther.set(a.id, copy.id);
+        }
         // scenario choices, withdrawal plans and sales, pointing at the copied scenarios, pensions and investments
         const to = (pensionId: string | null) => pensionId && newPension.get(pensionId)!;
         for (const e of db.scenarioEvents.filter((x) => x.caseId === src.id && newScenario.has(x.scenarioId))) {
@@ -527,6 +620,10 @@ export function fakeRepository(initial: FakeData = {}) {
             investmentId: e.investmentId && newInvestment.get(e.investmentId)!,
             propertyId: e.propertyId && newProperty.get(e.propertyId)!,
             bondId: e.bondId && newBond.get(e.bondId)!,
+            outgoingId: e.outgoingId && newOutgoing.get(e.outgoingId)!,
+            liabilityId: e.liabilityId && newLiability.get(e.liabilityId)!,
+            policyId: e.policyId && newPolicy.get(e.policyId)!,
+            ...(e.eventType === 'asset_sale' && { assetId: e.assetId && newOther.get(e.assetId)! }),
             caseId: c.id, scenarioId: newScenario.get(e.scenarioId)!,
           }));
         }
@@ -634,6 +731,22 @@ export function fakeRepository(initial: FakeData = {}) {
         db.profiles.push(p);
         return { ...p };
       }),
+      setAttitudeToRisk: vi.fn(async (input: AttitudeToRiskSet) => {
+        const { caseId, clientId, personId, ...v } = check(AttitudeToRiskSetSchema, input);
+        const existing = db.profiles.find((p) => p.caseId === caseId && p.personId === personId);
+        if (existing) return patch(db.profiles, existing.id, v);
+        const p = makeProfile({ id: caseId, clientId }, personId, v);
+        db.profiles.push(p);
+        return { ...p };
+      }),
+      setUnusedAnnualAllowance: vi.fn(async (input: UnusedAnnualAllowanceSet) => {
+        const { caseId, clientId, personId, ...v } = check(UnusedAnnualAllowanceSetSchema, input);
+        const existing = db.profiles.find((p) => p.caseId === caseId && p.personId === personId);
+        if (existing) return patch(db.profiles, existing.id, v);
+        const p = makeProfile({ id: caseId, clientId }, personId, v);
+        db.profiles.push(p);
+        return { ...p };
+      }),
     },
     incomes: {
       listAll: vi.fn(async () => db.incomes.map((i) => structuredClone(i))),
@@ -660,7 +773,12 @@ export function fakeRepository(initial: FakeData = {}) {
         if (db.contributions.some((x) => x.employmentIncomeId === id)) {
           throw new RepositoryError('invalid_reference', 'This employment has pension contributions paid through it. Remove them, or link them to another employment, first.');
         }
+        // like the database's protection_policies_multiple: life cover worked out from the job's salary
+        if (db.protectionPolicies.some((x) => x.employmentIncomeId === id && x.salaryMultiple != null)) {
+          throw new RepositoryError('constraint', 'Life cover is worked out as a multiple of this job’s salary. Change the cover first.');
+        }
         db.incomes.splice(i, 1);
+        for (const pol of db.protectionPolicies) if (pol.employmentIncomeId === id) pol.employmentIncomeId = null;
       }),
     },
     dbPensions: {
@@ -774,6 +892,87 @@ export function fakeRepository(initial: FakeData = {}) {
         db.studentLoans.splice(i, 1);
       }),
     },
+    liabilities: {
+      listAll: vi.fn(async () => db.liabilities.map(copyLiability)),
+      listByCase: vi.fn(async (caseId: string) => db.liabilities.filter((x) => x.caseId === caseId).map(copyLiability)),
+      /** Like the real one: every field is replaced, with the borrowers. */
+      save: vi.fn(async (id: string | null, input: LiabilitySave) => {
+        const v = check(LiabilitySaveSchema, input);
+        const values = { ...v, owners: v.owners.map((o) => ({ ...o })) };
+        if (id) return copyLiability(patch(db.liabilities, id, values));
+        const row = makeLiability({ id: v.caseId, clientId: v.clientId }, v.owners[0].personId, values);
+        db.liabilities.push(row);
+        return copyLiability(row);
+      }),
+      /** Its borrowers and scenario changes go with it (on delete cascade). */
+      delete: vi.fn(async (id: string) => {
+        const i = db.liabilities.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.liabilities.splice(i, 1);
+        db.scenarioEvents = db.scenarioEvents.filter((x) => x.liabilityId !== id);
+        for (const pol of db.protectionPolicies) if (pol.fallsWithLiabilityId === id) pol.fallsWithLiabilityId = null;
+      }),
+    },
+    otherAssets: {
+      listAll: vi.fn(async () => db.otherAssets.map(copyOtherAsset)),
+      listByCase: vi.fn(async (caseId: string) => db.otherAssets.filter((x) => x.caseId === caseId).map(copyOtherAsset)),
+      /** Like the real one: every field is replaced, with the owners. */
+      save: vi.fn(async (id: string | null, input: OtherAssetSave) => {
+        const v = check(OtherAssetSaveSchema, input);
+        const values = { ...v, owners: v.owners.map((o) => ({ ...o })) };
+        if (id) return copyOtherAsset(patch(db.otherAssets, id, values));
+        const row = makeOtherAsset({ id: v.caseId, clientId: v.clientId }, v.owners[0].personId, values);
+        db.otherAssets.push(row);
+        return copyOtherAsset(row);
+      }),
+      /** Its sales go with it (on delete cascade). */
+      delete: vi.fn(async (id: string) => {
+        const i = db.otherAssets.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.otherAssets.splice(i, 1);
+        db.scenarioEvents = db.scenarioEvents.filter((x) => !(x.eventType === 'asset_sale' && x.assetId === id));
+      }),
+    },
+    protectionPolicies: {
+      listAll: vi.fn(async () => db.protectionPolicies.map(copyPolicy)),
+      listByCase: vi.fn(async (caseId: string) => db.protectionPolicies.filter((x) => x.caseId === caseId).map(copyPolicy)),
+      /** Like the real one: every field is replaced, with the lives. */
+      save: vi.fn(async (id: string | null, input: ProtectionPolicySave) => {
+        const v = check(ProtectionPolicySaveSchema, input);
+        const values = { ...v, lives: [...v.lives] };
+        if (id) return copyPolicy(patch(db.protectionPolicies, id, values));
+        const row = makePolicy({ id: v.caseId, clientId: v.clientId }, v.lives[0], values);
+        db.protectionPolicies.push(row);
+        return copyPolicy(row);
+      }),
+      /** Its lives and scenario changes go with it (on delete cascade). */
+      delete: vi.fn(async (id: string) => {
+        const i = db.protectionPolicies.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.protectionPolicies.splice(i, 1);
+        db.scenarioEvents = db.scenarioEvents.filter((x) => x.policyId !== id);
+      }),
+    },
+    outgoings: {
+      listAll: vi.fn(async () => db.outgoings.map(copyOutgoing)),
+      listByCase: vi.fn(async (caseId: string) => db.outgoings.filter((x) => x.caseId === caseId).map(copyOutgoing)),
+      /** Like the real one: every field is replaced, with who pays it, the gift details and the steps. */
+      save: vi.fn(async (id: string | null, input: OutgoingSave) => {
+        const v = check(OutgoingSaveSchema, input);
+        const values = { ...v, steps: v.steps.map((st) => ({ ...st })), gift: v.gift && { ...v.gift } };
+        if (id) return copyOutgoing(patch(db.outgoings, id, values));
+        const row = makeOutgoing({ id: v.caseId, clientId: v.clientId }, values);
+        db.outgoings.push(row);
+        return copyOutgoing(row);
+      }),
+      /** Its scenario changes go with it (on delete cascade). */
+      delete: vi.fn(async (id: string) => {
+        const i = db.outgoings.findIndex((x) => x.id === id);
+        if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
+        db.outgoings.splice(i, 1);
+        db.scenarioEvents = db.scenarioEvents.filter((x) => x.outgoingId !== id);
+      }),
+    },
     cashAccounts: {
       listAll: vi.fn(async () => db.cashAccounts.map((x) => ({ ...x, owners: x.owners.map((o) => ({ ...o })) }))),
       listByCase: vi.fn(async (caseId: string) => db.cashAccounts.filter((x) => x.caseId === caseId).map((x) => ({ ...x, owners: x.owners.map((o) => ({ ...o })) }))),
@@ -789,6 +988,8 @@ export function fakeRepository(initial: FakeData = {}) {
         const i = db.cashAccounts.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.cashAccounts.splice(i, 1);
+        // on delete set null: a mortgage offset against it no longer is (FAT-101)
+        for (const l of db.liabilities) if (l.offsetAssetId === id) l.offsetAssetId = null;
       }),
     },
     properties: {
@@ -809,6 +1010,8 @@ export function fakeRepository(initial: FakeData = {}) {
         if (db.incomes.some((x) => x.rental?.propertyAssetId === id)) throw new RepositoryError('invalid_reference', 'This property has rental income. Delete the rent (under Income) first.');
         db.properties.splice(i, 1);
         db.scenarioEvents = db.scenarioEvents.filter((x) => x.propertyId !== id);
+        // on delete set null: a mortgage on it is left unsecured (FAT-101)
+        for (const l of db.liabilities) if (l.securedOnAssetId === id) l.securedOnAssetId = null;
       }),
     },
     investments: {
@@ -864,7 +1067,11 @@ export function fakeRepository(initial: FakeData = {}) {
         if ('bondId' in v && !db.bonds.some((x) => x.id === v.bondId && x.caseId === v.caseId)) throw new RepositoryError('constraint', 'That bond isn’t in this case.');
         if ('propertyId' in v && !db.properties.some((x) => x.id === v.propertyId && x.caseId === v.caseId)) throw new RepositoryError('constraint', 'That property isn’t in this case.');
         if ('dcPensionId' in v && !db.dcPensions.some((x) => x.id === v.dcPensionId && x.caseId === v.caseId)) throw new RepositoryError('constraint', 'That pension isn’t in this case.');
+        if (v.eventType === 'asset_sale' && !db.otherAssets.some((x) => x.id === row.assetId && x.caseId === v.caseId)) throw new RepositoryError('constraint', 'Only a business, car, art or other asset can have a sale.');
         if (id) return patch(db.scenarioEvents, id, row);
+        if (v.eventType === 'asset_sale' && db.scenarioEvents.some((x) => x.scenarioId === row.scenarioId && x.eventType === 'asset_sale' && x.assetId === row.assetId)) {
+          throw new RepositoryError('conflict', 'This asset already has a sale in this scenario.');
+        }
         const clash = db.scenarioEvents.some((x) => x.scenarioId === row.scenarioId
           && ((row.statePensionId && x.statePensionId === row.statePensionId) || (row.dbPensionId && x.dbPensionId === row.dbPensionId)));
         if (clash) throw new RepositoryError('conflict', 'This scenario already has a choice for this pension.');

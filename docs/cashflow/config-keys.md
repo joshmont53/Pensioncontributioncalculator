@@ -4,25 +4,32 @@
 
 Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
 
-136 settings.
+145 settings.
 
 ## Economic assumptions
 
 | Key | Setting | Default | Basis | Allowed | Used by |
 |---|---|---|---|---|---|
 | `economic.cpi` | CPI inflation | 2% from 2026/27 | Bank of England inflation target | -20% to 20% | Tax table projection; Income escalation; Real terms; Defined benefit pensions; Annuities in payment; Defined contribution pensions |
-| `economic.rpi` | RPI inflation | 3% from 2026/27; same as CPI inflation from 2030/31 | About CPI + 1% until RPI’s method is aligned with CPIH from February 2030; the same as CPI from 2030/31 | -20% to 20% | Tax table projection; Income escalation; Defined benefit pensions; Annuities in payment |
+| `economic.rpi` | RPI inflation | 3% from 2026/27; same as CPI inflation from 2030/31 | About CPI + 1% until RPI’s method is aligned with CPIH from February 2030; the same as CPI from 2030/31 | -20% to 20% | Tax table projection; Income escalation; Defined benefit pensions; Annuities in payment; Protection premiums |
 | `economic.earnings` | Average earnings growth | 3.5% from 2026/27 | Long-run earnings growth assumption | -20% to 20% | Tax table projection; Income escalation |
 | `economic.salaryGrowth` | Salary growth | 3.5% from 2026/27 | In line with average earnings growth | -20% to 20% | Income escalation |
-| `economic.investmentReturn` | Investment return (ISA, GIA) | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Investments; Investment bonds; planned: Phase 5: ISAs and other investments |
-| `economic.pensionReturn` | Pension fund return | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Defined contribution pensions |
-| `economic.cashReturn` | Cash interest | 3% from 2026/27 | Adviser assumption | -20% to 20% | Cash accounts |
+| `economic.investmentReturn` | Investment bond return | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Investment bonds |
+| `economic.riskReturn1` | Risk level 1: Very cautious | 2% from 2026/27 | Adviser assumption (FAT-171, 2026-12-14): 1% a step from Balanced’s 5% | -20% to 20% | Investments; Defined contribution pensions; planned: Phase 8c: Monte Carlo and the market shock (FAT-181) |
+| `economic.riskReturn2` | Risk level 2: Cautious | 3% from 2026/27 | Adviser assumption (FAT-171, 2026-12-14): 1% a step from Balanced’s 5% | -20% to 20% | Investments; Defined contribution pensions; planned: Phase 8c: Monte Carlo and the market shock (FAT-181) |
+| `economic.riskReturn3` | Risk level 3: Moderately cautious | 4% from 2026/27 | Adviser assumption (FAT-171, 2026-12-14): 1% a step from Balanced’s 5% | -20% to 20% | Investments; Defined contribution pensions; planned: Phase 8c: Monte Carlo and the market shock (FAT-181) |
+| `economic.riskReturn4` | Risk level 4: Balanced | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2); the other levels 1% a step (adviser assumption, 2026-12-14) | -20% to 20% | Investments; Defined contribution pensions; planned: Phase 8c: Monte Carlo and the market shock (FAT-181) |
+| `economic.riskReturn5` | Risk level 5: Moderately adventurous | 6% from 2026/27 | Adviser assumption (FAT-171, 2026-12-14): 1% a step from Balanced’s 5% | -20% to 20% | Investments; Defined contribution pensions; planned: Phase 8c: Monte Carlo and the market shock (FAT-181) |
+| `economic.riskReturn6` | Risk level 6: Adventurous | 7% from 2026/27 | Adviser assumption (FAT-171, 2026-12-14): 1% a step from Balanced’s 5% | -20% to 20% | Investments; Defined contribution pensions; planned: Phase 8c: Monte Carlo and the market shock (FAT-181) |
+| `economic.riskReturn7` | Risk level 7: Very adventurous | 8% from 2026/27 | Adviser assumption (FAT-171, 2026-12-14): 1% a step from Balanced’s 5% | -20% to 20% | Investments; Defined contribution pensions; planned: Phase 8c: Monte Carlo and the market shock (FAT-181) |
+| `economic.cashReturn` | Cash interest | 3% from 2026/27 | Adviser assumption | -20% to 20% | Cash accounts; Cash reserves |
 | `economic.propertyGrowth` | Property growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Property |
 | `economic.rentalGrowth` | Rental growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Income escalation; Rental income |
-| `economic.businessGrowth` | Business value growth | 2% from 2026/27 | Adviser assumption | -20% to 20% | Phase 5: asset growth |
+| `economic.businessGrowth` | Business value growth | 2% from 2026/27 | Adviser assumption | -20% to 20% | Other assets |
 | `economic.tripleLockMinimum` | Triple lock minimum increase | 2.5% from 2026/27 | Triple lock policy | -20% to 20% | Tax table projection |
 | `economic.rentalVoidMonths` | Rental void months | 0 months from 2026/27 | Adviser assumption (agreed 2026-12-08): no void unless the adviser enters one | 0 months to 12 months | Rental income |
 | `economic.propertySaleCosts` | Property sale costs | 2% from 2026/27 | Adviser assumption (agreed 2026-12-09) | 0% to 20% | Property sales |
+| `economic.baseRate` | Bank of England base rate | 3.75% from 2026/27 | Adviser assumption (FAT-101, 2026-12-12): about the Bank Rate in 2026; review against the Bank of England | 0% to 20% | Mortgages and loans |
 
 ## Tax figures
 
@@ -115,6 +122,7 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 | `cgt.investorsReliefLifetimeLimit` | Investors' relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 5: business assets, reliefs on their disposal |
 | `cgt.foundersReliefRate` | Founders' relief rate | rate | 0% to 100% |  | Phase 5: business assets, reliefs on their disposal |
 | `cgt.prrFinalPeriodMonths` | Private residence relief: final period of ownership | months | 0 months to 120 months, whole |  | Property sales |
+| `cgt.chattelsExemption` | Chattels exemption | £ a year | £0 to £100,000,000 | yes | Other assets |
 | `cgt.foundersReliefLifetimeLimit` | Founders' relief lifetime limit | £ a year | £0 to £100,000,000 | yes | Phase 5: business assets, reliefs on their disposal |
 
 ### Inheritance tax
@@ -138,16 +146,17 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `pensions.annualAllowance` | Annual allowance | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
-| `pensions.moneyPurchaseAnnualAllowance` | Money purchase annual allowance | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks (FAT-70 finds when it applies) |
-| `pensions.taperThresholdIncome` | Tapered AA: threshold income | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
-| `pensions.taperAdjustedIncome` | Tapered AA: adjusted income | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
-| `pensions.taperMinimumAllowance` | Tapered AA: minimum | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+| `pensions.annualAllowance` | Annual allowance | £ a year | £0 to £100,000,000 | yes | The pension annual allowance |
+| `pensions.moneyPurchaseAnnualAllowance` | Money purchase annual allowance | £ a year | £0 to £100,000,000 | yes | The pension annual allowance |
+| `pensions.taperThresholdIncome` | Tapered AA: threshold income | £ a year | £0 to £100,000,000 | yes | The pension annual allowance |
+| `pensions.taperAdjustedIncome` | Tapered AA: adjusted income | £ a year | £0 to £100,000,000 | yes | The pension annual allowance |
+| `pensions.taperMinimumAllowance` | Tapered AA: minimum | £ a year | £0 to £100,000,000 | yes | The pension annual allowance |
 | `pensions.lumpSumAllowance` | Lump sum allowance (max tax-free cash) | £ a year | £0 to £100,000,000 | yes | Defined benefit pensions; Defined contribution pensions |
 | `pensions.lumpSumDeathBenefitAllowance` | Lump sum and death benefit allowance | £ a year | £0 to £100,000,000 | yes | Defined benefit pensions; Defined contribution pensions; planned: Phase 8: lump sum death benefits |
 | `pensions.smallPotLimit` | Small pot lump sum: most a pot can be | £ a year | £0 to £100,000,000 | yes | Defined contribution pensions |
 | `pensions.reliefBasicAmount` | Gross contributions relievable with no earnings | £ a year | £0 to £100,000,000 | yes | Pension contributions |
 | `pensions.normalMinimumPensionAge` | Normal minimum pension age | age | 16 to 100, whole |  | Defined benefit pensions; Defined contribution pensions |
+| `pensions.deathBenefitTaxFreeAge` | Age at death before which inherited pensions are paid free of income tax | age | 16 to 100, whole |  | Phase 8: income tax on pensions inherited on a death at 75 or over (shown on the drill-down’s pension cards from FAT-110) |
 | `pensions.pensionTaxAllowanceThreshold` | Pension Tax Allowance: income up to which the full credit applies | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 | `pensions.pensionTaxAllowanceTaperEnd` | Pension Tax Allowance: income at which the credit is fully withdrawn | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
 
@@ -163,10 +172,10 @@ Defaults are the shipped tax tables (see [tax-tables.md](tax-tables.md) for valu
 
 | Key | Setting | Unit | Allowed | Rule | Used by |
 |---|---|---|---|---|---|
-| `isa.annualLimit` | ISA subscription limit | £ a year | £0 to £100,000,000 | yes | The ISA allowance; planned: Phase 4: contribution checks |
-| `isa.cashLimitUnder65` | Cash ISA limit (under 65) | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
+| `isa.annualLimit` | ISA subscription limit | £ a year | £0 to £100,000,000 | yes | The ISA allowance; Payments into ISAs and cash ISAs |
+| `isa.cashLimitUnder65` | Cash ISA limit (under 65) | £ a year | £0 to £100,000,000 | yes | Payments into ISAs and cash ISAs |
 | `isa.juniorLimit` | Junior ISA limit | £ a year | £0 to £100,000,000 | yes | Phase 4: contribution checks |
-| `isa.lifetimeLimit` | Lifetime ISA limit (part of the ISA limit) | £ a year | £0 to £100,000,000 | yes | Lifetime ISAs; planned: Phase 4: contribution checks |
+| `isa.lifetimeLimit` | Lifetime ISA limit (part of the ISA limit) | £ a year | £0 to £100,000,000 | yes | Lifetime ISAs |
 | `isa.lifetimeBonusRate` | Lifetime ISA government bonus | rate | 0% to 100% |  | Lifetime ISAs |
 | `isa.lifetimeWithdrawalCharge` | Lifetime ISA withdrawal charge (unauthorised) | rate | 0% to 100% |  | Lifetime ISAs |
 | `isa.lifetimeMinContributionAge` | Lifetime ISA: youngest age to pay in | age | 16 to 100, whole |  | Lifetime ISAs |

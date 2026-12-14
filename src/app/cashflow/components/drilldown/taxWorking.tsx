@@ -1,7 +1,7 @@
 import { STUDENT_LOAN_PLAN_LABELS, taxYearLabel, taxYearOf, type Person, type PersonTaxDetail, type PersonYear, type ProjectionYear, type CgtResult, type BondGainsTaxResult, VENTURE_SCHEMES } from '@calc/core/cashflow';
 import { nonSavingsText, yearCash, type IncomeSourceRow } from '../../drilldown';
 import { formatRate } from '../../../format';
-import { Avatar, GOOD, Row, SectionLabel, TX } from './parts';
+import { Avatar, BAD, GOOD, Row, SectionLabel, TX } from './parts';
 
 // The tax working (moved from YearDrillDown.tsx, FAT-190): each person's bands, allowances and reliefs, step by step,
 // and the pension contributions and Gift Aid behind the relief.
@@ -27,6 +27,33 @@ export function PensionContributionRows({ year, name, money }: { year: Projectio
         return (
           <Row key={p.personId} label={`${name(p.personId)}’s effective relief`} note={parts.join('; ')} valueColor={GOOD}
             value={`${money(total)}${own > 0 ? ` (${formatRate(Number((total / own).toFixed(3)))})` : ''}`} />
+        );
+      })}
+    </>
+  );
+}
+
+/** Each person's annual allowance test (FAT-103): the allowance or MPAA, the contributions tested, carry forward and the charge. */
+export function AnnualAllowanceRows({ year, name, money }: { year: ProjectionYear; name: (id: string) => string; money: (v: number) => string }) {
+  const people = year.people.filter((p) => p.alive && p.annualAllowance);
+  if (people.length === 0) return <p className="py-2.5 text-[11.5px]" style={{ color: TX.hint }}>No pension contributions to test this year.</p>;
+  return (
+    <>
+      {people.map((p) => {
+        const aa = p.annualAllowance!;
+        const mpaa = aa.limitedBy === 'mpaa';
+        const who = people.length > 1 || year.people.length > 1 ? `${name(p.personId)}: ` : '';
+        return (
+          <div key={p.personId} role="group" aria-label={`${name(p.personId)}’s annual allowance test`}>
+            {mpaa
+              ? <Row label={`${who}Money purchase annual allowance`} value={money(aa.limit)} note={p.mpaa ? (p.mpaa.how === 'before the projection' ? 'triggered before the projection' : `since ${p.mpaa.how.replace(/^the first /, '')} in ${taxYearLabel(taxYearOf(p.mpaa.triggeredOn))}`) : undefined} />
+              : <Row label={`${who}Annual allowance`} value={money(aa.allowance)} note={aa.taperReduction > 0 ? `tapered by ${money(aa.taperReduction)}: threshold income ${money(aa.thresholdIncome)}, adjusted income ${money(aa.adjustedIncome)}` : undefined} />}
+            <Row label="Contributions tested" value={money(aa.input)} note={aa.dbNote ? 'defined benefit build-up isn’t counted: it isn’t modelled' : undefined} />
+            <Row label="Carry forward" value={mpaa ? 'Not available' : money(aa.carryForwardUsed)}
+              note={mpaa ? 'not allowed under the MPAA' : `${money(aa.carryForwardAvailable)} available from the 3 years before`} />
+            <Row label="Annual allowance charge" kind="total" value={money(aa.charge)}
+              note={aa.charge > 0 ? `on ${money(aa.excess)} over, at your rates: in the tax, paid from cash` : undefined} valueColor={aa.charge > 0 ? BAD : undefined} />
+          </div>
         );
       })}
     </>

@@ -1,0 +1,55 @@
+{
+  "id": "projection-097",
+  "title": "A depreciating car (FAT-112): a £24,000 car losing 15% a year, in its third year; net worth falls with it",
+  "phase": "5",
+  "calculator": "projection.year",
+  "taxYear": 2028,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1956-11-03"
+      }
+    ],
+    "incomes": [],
+    "otherAssets": [
+      {
+        "id": "car",
+        "kind": "car",
+        "value": 24000,
+        "growthRate": -0.15,
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "car.opening": 17340,
+    "car.growth": -2601,
+    "car.closing": 14739,
+    "ann.grossIncome": 0,
+    "ann.totalTax": 0,
+    "ann.capitalGainsTax": 0,
+    "ann.cashReserve": 0,
+    "household.assets": 14739,
+    "household.owed": 0,
+    "household.netWorth": 14739
+  },
+  "workings": [
+    "Ann born 3 November 1956, with no income and no other assets, so nothing is taxed and her cash reserve stays at nil. Her car is worth £24,000 on 1 June 2026, used as its value on 6 April 2026, and its value is projected at its own rate of −15% a year, on its value on 6 April.",
+    "2026/27: £24,000 × −15% = −£3,600; closing £20,400.",
+    "2027/28: £20,400 × −15% = −£3,060; closing £17,340.",
+    "2028/29: £17,340 × −15% = −£2,601; closing £14,739.",
+    "The car is never sold, so there is no gain; a car is exempt from capital gains tax anyway (TCGA 1992 s263). Losing value isn't a loss for tax, and it costs no cash: it only lowers net worth, to £14,739 at 5 April 2029."
+  ],
+  "source": "Other assets (FAT-107, rulings 13 December 2026): held at value unless its value is projected; then it grows at its own rate (negative for things that lose value) on its value on 6 April. Never drawn on to fund a shortfall (not liquid). A car is exempt from capital gains tax (TCGA 1992 s263).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-14"
+  }
+}

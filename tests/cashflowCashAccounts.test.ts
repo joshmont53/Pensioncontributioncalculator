@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   cashAccountAssetId, cashReserveId, checkInvariants, formatViolations, passShare, project,
-  type CaseFacts, type CashAccountFacts, type ProjectIncome, type ProjectPerson, type Projection,
+  type CaseFacts, type CashAccountFacts, type OverrideRow, type ProjectIncome, type ProjectPerson, type Projection,
 } from '@calc/core/cashflow';
+import { NO_RESERVE_INTEREST } from './cashflow/noReserveInterest';
 
 // FAT-73: cash accounts. Interest on the balance at 6 April, at the account's
 // own rate or the cash interest setting (3% from 2026/27), stays in the
@@ -31,8 +32,8 @@ const facts = (cashAccounts: CashAccountFacts[], incomes: ProjectIncome[] = [], 
   caseRecord: { id: CASE, startTaxYear: 2026, valuationDate: '2026-06-01' }, people: [ann],
   profiles: [{ personId: 'p1', ageAtDeath: 90 }, { personId: 'p2', ageAtDeath: 90 }], incomes, cashAccounts, ...over,
 });
-const run = (f: CaseFacts): Projection => {
-  const p = project(f, BASE, { overrides: [] });
+const run = (f: CaseFacts, overrides: OverrideRow[] = []): Projection => {
+  const p = project(f, BASE, { overrides });
   const v = checkInvariants(p);
   if (v.length) throw new Error(formatViolations(v));
   return p;
@@ -107,8 +108,9 @@ describe('tax on the interest', () => {
 
   it('2027/28: the savings rates rise to 24%, 44% and 49%', () => {
     // salary £30,000 (£17,430 taxable). 2026/27: £5,000 interest, £1,000 allowance, £4,000 at 20% = £800.
-    // 2027/28: £5,250 on £105,000, £1,000 allowance, £4,250 at 24% = £1,020
-    const p = run(facts([account('a', 100_000, { interestRate: 0.05 })], [salary('p1', 30_000)]));
+    // 2027/28: £5,250 on £105,000, £1,000 allowance, £4,250 at 24% = £1,020. The cash interest setting at 0%, so the
+    // 2026/27 surplus in the cash reserve earns nothing (FAT-109) and the account's interest is the only savings income.
+    const p = run(facts([account('a', 100_000, { interestRate: 0.05 })], [salary('p1', 30_000)]), [NO_RESERVE_INTEREST]);
     expect(savingsTax(p, 2026)!.tax).toBeCloseTo(800, 9);
     expect(savingsTax(p, 2027)!.tax).toBeCloseTo(1_020, 9);
   });

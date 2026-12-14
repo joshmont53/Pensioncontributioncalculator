@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { NON_OCCUPATIONAL_SMALL_POTS } from '../dcPension/rules.js';
-import { id, isoDate, timestamp } from './common.js';
+import { attitudeToRiskInput, id, isoDate, timestamp } from './common.js';
 
 export const MIN_AGE_AT_DEATH = 1;
 export const MAX_AGE_AT_DEATH = 125; // not-config: input limit
@@ -40,6 +40,12 @@ export const CasePersonProfileSchema = z.object({
   section24FinanceCostsBf: z.number(),
   /** Allowable capital losses not yet used before the case, carried forward (FAT-91). */
   capitalLossesBf: z.number(),
+  /** Unused pension annual allowance 1, 2 and 3 tax years before the case (FAT-103); null: not a member then, or none. */
+  unusedAa1: z.number().nullable().default(null),
+  unusedAa2: z.number().nullable().default(null),
+  unusedAa3: z.number().nullable().default(null),
+  /** Attitude to risk, 1 (very cautious) to 7 (very adventurous) (FAT-171); null: not recorded. Plans above it are flagged. */
+  attitudeToRisk: z.number().int().nullable().default(null),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -123,3 +129,28 @@ export const CapitalLossesBroughtForwardSetSchema = z.object({
     .max(MAX_MONEY, 'The losses brought forward are too large'),
 });
 export type CapitalLossesBroughtForwardSet = z.input<typeof CapitalLossesBroughtForwardSetSchema>;
+
+const unusedAa = z.number({ error: 'Enter the unused allowance, or leave it blank' }).min(0, 'The unused allowance can’t be negative').max(MAX_MONEY, 'The unused allowance is too large').nullable();
+
+/**
+ * Sets a person's unused pension annual allowance for the 3 tax years before the case (FAT-103), to carry forward.
+ * Blank (null) means they weren't a member of a registered pension scheme then, or there's none. Only these columns are written.
+ */
+export const UnusedAnnualAllowanceSetSchema = z.object({
+  caseId: id,
+  clientId: id,
+  personId: id,
+  unusedAa1: unusedAa,
+  unusedAa2: unusedAa,
+  unusedAa3: unusedAa,
+});
+export type UnusedAnnualAllowanceSet = z.input<typeof UnusedAnnualAllowanceSetSchema>;
+
+/** Sets a client's attitude to risk (FAT-171); null clears it. Only that column is written. */
+export const AttitudeToRiskSetSchema = z.object({
+  caseId: id,
+  clientId: id,
+  personId: id,
+  attitudeToRisk: attitudeToRiskInput,
+});
+export type AttitudeToRiskSet = z.input<typeof AttitudeToRiskSetSchema>;

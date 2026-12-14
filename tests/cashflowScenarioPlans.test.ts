@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bondAssetId, BondSaveSchema, CashAccountSaveSchema, dcPensionAssetId, DcPensionSaveSchema, InvestmentSaveSchema, scenarioFacts } from '@calc/core/cashflow';
 import { scenarioProjection } from '../src/app/cashflow/projection';
-import { fakeRepository, makeBond, makeCase, makeClient, makeContribution, makeDcPension, makePerson, makeProfile, makeScenario, makeScenarioEvent } from './cashflow/fakeRepository';
+import { fakeRepository, makeBond, makeCase, makeClient, makeContribution, makeDcPension, makeIncome, makePerson, makeProfile, makeScenario, makeScenarioEvent } from './cashflow/fakeRepository';
 
 // FAT-172: a scenario can create plans (a pension, cash account, ISA, GIA or bond). They start at nil: their money comes
 // from transfers (FAT-173 onwards). Design: docs/superpowers/specs/2026-12-10-transfers-design.md, section 1.
@@ -86,7 +86,9 @@ describe('a scenario’s own plans in its projection', () => {
   const draw = makeScenarioEvent(consolidate, { eventType: 'dc_drawdown', personId: ann.id, dcPensionId: sipp.id, triggerKind: 'age', triggerValue: 60,
     params: { crystallise: 'all', crystalliseAmount: null, annualIncome: 1_000, endAge: null, increase: 'none', increaseRate: null } });
   const run = (scenario: typeof base) => scenarioProjection({
-    caseRecord: model, scenario, people: [ann], profiles: [makeProfile(model, ann.id, { ageAtDeath: 85 })], incomes: [], statePensions: [], dbPensions: [],
+    caseRecord: model, scenario, people: [ann], profiles: [makeProfile(model, ann.id, { ageAtDeath: 85 })], statePensions: [], dbPensions: [],
+    // pay to make the contributions from: one nothing can pay for is cut back (FAT-105)
+    incomes: [makeIncome(model, ann.id, { amount: 30_000, employment: {} })],
     dcPensions: [old, sipp], bonds: [bond], contributions: [paid], events: [draw], overrides: [],
   });
   const asset = (p: ReturnType<typeof run>, year: number, id: string) => p.years.find((y) => y.year === year)!.assets.find((a) => a.assetId === id);

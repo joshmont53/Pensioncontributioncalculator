@@ -3,8 +3,9 @@
 
 import {
   cashReserveId, deathTaxYear, project, scenarioFacts, statePensionAge, taxYearLabel, taxYearOf,
-  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan,
+  type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type OtherAsset, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan, type Outgoing, type Liability, type ProtectionPolicy,
 } from '@calc/core/cashflow';
+import { assetGroup, balanceSheet } from './yearSummary';
 
 export interface ProjectionInputs {
   caseRecord: Case;
@@ -28,6 +29,14 @@ export interface ProjectionInputs {
   contributions?: Contribution[];
   /** Student loans (FAT-86). */
   studentLoans?: StudentLoan[];
+  /** Spending (FAT-100); a scenario's changes to it are events. */
+  outgoings?: Outgoing[];
+  /** Mortgages, loans and credit (FAT-101); a scenario's changes to them are events. */
+  liabilities?: Liability[];
+  /** Protection policies (FAT-104); a scenario's changes to them are events. */
+  protectionPolicies?: ProtectionPolicy[];
+  /** A business, car, art or other asset (FAT-107); a sale is a scenario event. */
+  otherAssets?: OtherAsset[];
   /** The case's scenario decisions; the scenario's own are used (never the base's: FAT-159). */
   events?: ScenarioEvent[];
   overrides: AssumptionOverride[];
@@ -37,7 +46,7 @@ export interface ProjectionInputs {
 export function scenarioProjection(d: ProjectionInputs): Projection {
   // the case's plans and this scenario's own, never another scenario's (FAT-172)
   return project(
-    scenarioFacts({ caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions, dbPensions: d.dbPensions, annuities: d.annuities ?? [], dcPensions: d.dcPensions ?? [], cashAccounts: d.cashAccounts ?? [], properties: d.properties ?? [], investments: d.investments ?? [], subscriptionLots: d.subscriptionLots ?? [], bonds: d.bonds ?? [], contributions: d.contributions ?? [], studentLoans: d.studentLoans ?? [] }, d.scenario.id),
+    scenarioFacts({ caseRecord: d.caseRecord, people: d.people, profiles: d.profiles, incomes: d.incomes, statePensions: d.statePensions, dbPensions: d.dbPensions, annuities: d.annuities ?? [], dcPensions: d.dcPensions ?? [], cashAccounts: d.cashAccounts ?? [], properties: d.properties ?? [], investments: d.investments ?? [], subscriptionLots: d.subscriptionLots ?? [], bonds: d.bonds ?? [], contributions: d.contributions ?? [], studentLoans: d.studentLoans ?? [], outgoings: d.outgoings ?? [], liabilities: d.liabilities ?? [], protectionPolicies: d.protectionPolicies ?? [], otherAssets: d.otherAssets ?? [] }, d.scenario.id),
     { id: d.scenario.id, caseId: d.scenario.caseId, isBase: d.scenario.isBase, events: (d.events ?? []).filter((e) => e.scenarioId === d.scenario.id) },
     { overrides: d.overrides },
   );
@@ -69,9 +78,46 @@ export interface ChartRow {
   lisaCharge: number;
   /** Gifts, inheritances and protection payouts received (FAT-99): capital, not income, so outside gross and net. */
   inflows: number;
-  /** For the bars: the proceeds less the CGT and LISA charges, and tax and NI with them, so a bar is still income plus proceeds. */
+  /**
+   * Money that goes straight into plans and never reaches the bank (FAT-105): net pay pension contributions and the
+   * interest and investment income left in their accounts. Part of net income, but not on the bar.
+   */
+  intoPlans: number;
+  /**
+   * For the bars: take-home income, net income less `intoPlans`, never below nil. Tax can be more than income, e.g. on a
+   * bond's gain when it ends on a death; what's over is paid from the proceeds, so it comes off `salesAfterCgt` instead
+   * (then the gifts and payouts, then what was drawn) and no bar goes below £0.
+   */
+  netBar: number;
+  /** For the bars: the proceeds less the CGT and LISA charges (and anything over take-home income), and tax and NI with them. */
   salesAfterCgt: number;
   taxWithCgt: number;
+  /** Outgoings (FAT-105): spending, debt repayments, premiums, Gift Aid and adviser fees paid from cash. */
+  outgoings: number;
+  /** The line over the bars (FAT-105): outgoings plus tax, NI, CGT and Lifetime ISA charges. */
+  spendingAndTax: number;
+  /**
+   * How far the cash reserves fell over the year (FAT-105), stacked on the bar: what was drawn, less what went in (sale
+   * proceeds, a surplus), so money that passes through them isn't counted twice.
+   */
+  drawn: number;
+  /** The shortfall nothing could fund (FAT-105), stacked on the bar in red. */
+  unfunded: number;
+  /** For the bars: `inflows` and `drawn`, less anything over take-home income the proceeds couldn't cover (see `netBar`). */
+  inflowsBar: number;
+  drawnBar: number;
+  /**
+   * The Net assets chart (FAT-111): what they own at the end of the year by type, as the CashFlow board (investments are
+   * ISAs, general accounts and bonds), what they owe, and net assets. The same totals as the year's balance sheet.
+   */
+  property: number;
+  pensions: number;
+  investments: number;
+  cash: number;
+  otherAssets: number;
+  assetsEnd: number;
+  owedEnd: number;
+  netWorth: number;
 }
 
 /** One row per projected year, straight from the engine (divided by the year's CPI index for today's money). */
@@ -84,7 +130,9 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
       .map((c) => ({ c, age: y.people.find((py) => py.personId === c.id && py.alive)?.age ?? null }))
       .filter((a) => a.age != null);
     const tax = sum((py) => py.tax);
-    const withdrawals = sum((py) => (py.bondWithdrawals ?? []).reduce((t, w) => t + w.amount, 0));
+    // a bond that ends on its last owner's death is paid out to the surviving client: on that year's bar, as a withdrawal
+    const paidOutOnDeath = y.assets.reduce((t, a) => t + (a.bond?.paidOutOnDeath ?? 0), 0) / k;
+    const withdrawals = sum((py) => (py.bondWithdrawals ?? []).reduce((t, w) => t + w.amount, 0)) + paidOutOnDeath;
     // stocks and shares ISA (FAT-167) and Lifetime ISA (FAT-97) sales make no gain, so aren't in capitalGains
     const isaSales = sum((py) => (py.isaSales ?? []).reduce((t, x) => t + x.amount, 0));
     // a VCT, EIS or SEIS sale (FAT-98) counts in full once: its capital gain covers only the chargeable part, if any
@@ -94,6 +142,15 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
     const cgt = sum((py) => py.capitalGainsTax ?? 0);
     // the Lifetime ISA withdrawal charge (FAT-97) is paid from the proceeds, as CGT is, so it's stacked with it
     const lisaCharge = sum((py) => py.lisaWithdrawalCharge ?? 0);
+    const net = sum((py) => py.netIncome);
+    const intoPlans = (y.household.intoPlans ?? 0) / k;
+    const inflows = y.household.capitalInflows / k;
+    const drawn = Math.max(0, y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.opening - a.closing, 0)) / k;
+    // anything over take-home income (tax beyond income, or more into plans than net income) is paid from the year's
+    // other money: the proceeds, then gifts and payouts, then what was drawn, so the bar never goes below £0
+    let over = Math.max(0, intoPlans - net);
+    const takeOff = (v: number) => { const t = Math.min(v, over); over -= t; return v - t; };
+    const salesAfterCgt = takeOff(Math.max(0, sales - cgt - lisaCharge));
     return {
       year: y.year,
       label: taxYearLabel(y.year),
@@ -101,16 +158,49 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
       agesShort: ages.map((a) => a.age).join(' / '),
       gross: sum((py) => py.grossIncome),
       tax,
-      net: sum((py) => py.netIncome),
+      net,
+      intoPlans,
+      netBar: Math.max(0, net - intoPlans),
       sales,
       withdrawals,
       cgt,
       lisaCharge,
-      inflows: y.household.capitalInflows / k,
-      salesAfterCgt: Math.max(0, sales - cgt - lisaCharge),
+      inflows,
+      salesAfterCgt,
+      inflowsBar: takeOff(inflows),
       taxWithCgt: tax + cgt + lisaCharge,
+      outgoings: y.household.outgoings / k,
+      spendingAndTax: y.household.outgoings / k + tax + cgt + lisaCharge,
+      drawn,
+      drawnBar: takeOff(drawn),
+      unfunded: y.household.unfundedShortfall / k,
+      ...netAssets(y, k),
     };
   });
+}
+
+/** The year's balance sheet at the end of the year, by the Net assets chart's types (FAT-111); cash ISAs are cash. */
+function netAssets(y: ProjectionYear, k: number) {
+  const b = balanceSheet(y);
+  const by = { property: 0, pensions: 0, investments: 0, cash: 0, otherAssets: 0 };
+  for (const a of y.assets) {
+    const g = assetGroup(a);
+    if (!g) continue;
+    const type = g === 'property' ? 'property' : g === 'pensions' ? 'pensions' : g === 'other' ? 'otherAssets' : g === 'cash' || a.cashAccount ? 'cash' : 'investments';
+    by[type] += a.closing / k;
+  }
+  return { ...by, assetsEnd: b.assetsEnd / k, owedEnd: b.owedEnd / k, netWorth: b.netEnd / k };
+}
+
+/**
+ * One bar of the main chart (FAT-105), for the chart and its tests. Money in is everything that paid for the year, as the hover card lists it:
+ * net income, tax and NI with CGT, sales and withdrawals, gifts, inheritances and payouts, and what was drawn from the
+ * cash reserves. CGT is paid from the sales, so it is counted once: the sales part is after it. Detailed draws those
+ * parts; Simple draws `moneyIn`, their total, so both bars are the same height. Only the shortfall nothing could fund is
+ * red, on top in both, so a bar with a gap reaches the spending and tax line.
+ */
+export function barRow(r: ChartRow) {
+  return { ...r, moneyIn: r.netBar + r.salesAfterCgt + r.inflowsBar + r.drawnBar + r.taxWithCgt, shortfall: r.unfunded };
 }
 
 /** One year's headline figures, for the key figures and the year panel under the chart (FAT-154). */
@@ -142,6 +232,10 @@ export interface YearSummary {
   unfunded: number;
   /** The clients' cash reserves at the end of the year. */
   reserves: number;
+  /** Paid out of income: spending (FAT-100), Gift Aid donations and adviser fees. */
+  outgoings: number;
+  /** The part of it that is spending. */
+  spending: number;
 }
 
 /** A year's figures from the engine; today's money divides by the year's CPI index, as the chart does. */
@@ -167,6 +261,8 @@ export function yearSummary(y: ProjectionYear, people: Pick<Person, 'id' | 'firs
     drawn: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.withdrawals, 0) / k,
     unfunded: h.unfundedShortfall / k,
     reserves: y.assets.filter((a) => reserveIds.has(a.assetId)).reduce((t, a) => t + a.closing, 0) / k,
+    outgoings: h.outgoings / k,
+    spending: (h.spending ?? 0) / k,
   };
 }
 

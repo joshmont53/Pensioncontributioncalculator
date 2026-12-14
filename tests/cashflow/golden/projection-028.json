@@ -6,6 +6,9 @@
   "taxYear": 2028,
   "input": {
     "startTaxYear": 2026,
+    "settings": {
+      "economic.cashReturn": 0
+    },
     "people": [
       {
         "key": "ann",
@@ -54,11 +57,12 @@
     "Beta Assurance, RPI capped at 2.5%: £2,000 × 1.025 × 1.025 = £2,101.25.",
     "Annuities £8,466.65; gross = £45,000 + £8,466.65 = £53,466.65. Taxable £53,466.65 − £12,570 = £40,896.65.",
     "Basic rate £37,700 × 20% = £7,540; higher rate £3,196.65 × 40% = £1,278.66. Income tax £8,818.66. No NI on annuities or this income.",
-    "Net = £53,466.65 − £8,818.66 = £44,647.99."
+    "Net = £53,466.65 − £8,818.66 = £44,647.99.",
+    "The cash interest setting is 0% here (economic.cashReturn), so the cash reserve earns nothing and the figures are this case’s own (the reserve’s interest, FAT-109, has its own cases)."
   ],
   "source": "Annuity increases: RPI 3% a year 2026/27 to 2029/30 (docs/cashflow/tax-tables.md), capped where the annuity says, applied each tax year. Purchased pension annuities are taxed as pension income (ITEPA 2003 s579A, s683). Income tax: personal allowance £12,570 (frozen to 2030/31), basic rate band £37,700 at 20%, higher rate 40% (docs/cashflow/tax-tables.md; ITA 2007 ss6, 10, 35). No Class 1 or Class 4 NI after State Pension age (SSCBA 1992 s6(1)(c) and s11/15(3)(b)).",
   "signedOff": {
     "by": "adviser",
-    "date": "2026-12-07"
+    "date": "2026-12-13"
   }
 }

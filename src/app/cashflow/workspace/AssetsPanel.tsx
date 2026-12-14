@@ -1,22 +1,24 @@
 import { useState, type ReactNode } from 'react';
 import type {
-  AssumptionOverride, Bond, BondSave, CashAccount, CashAccountSave, Contribution, DcPension, IncomeWithDetails, Investment, InvestmentSave, Person, Property, PropertySave,
-  Scenario, ScenarioEvent, ScenarioEventSave, SubscriptionLot, SubscriptionLotSave,
+  AssumptionOverride, Bond, BondSave, CasePersonProfile, CashAccount, CashAccountSave, Contribution, DcPension, IncomeWithDetails, Investment, InvestmentSave, Liability, OtherAsset, OtherAssetSave, Person, Property, PropertySave,
+  Scenario, ScenarioEvent, ScenarioEventSave, StudentLoan, SubscriptionLot, SubscriptionLotSave,
 } from '@calc/core/cashflow';
 import { Link } from 'react-router';
 import { Button, buttonStyles, ConfirmDialog, DataTable, InlineError, PageHeader, panelSpace, RecordGroup, RecordPanel, RecordRow, Td, Th, Tr, ViewSwitch } from '../../kit';
-import { formatMoney } from '../../format';
-import { ASSET_TYPE_LABELS, assetGroups, assetRows, ownerTotals, type AssetGroup, type AssetRec } from '../assetList';
+import { formatMoney, formatPoundsShort } from '../../format';
+import { ASSET_TYPE_LABELS, assetGroups, assetRows, ownerTotals, riskSpread, type AssetGroup, type AssetRec } from '../assetList';
 import { bondAllowanceTerms } from '../bonds';
 import { AssetPlans } from '../components/AssetPlans';
 import { BondForm } from '../components/BondForm';
 import { CashAccountForm } from '../components/CashAccountForm';
 import { InvestmentForm } from '../components/InvestmentForm';
+import { OtherAssetForm } from '../components/OtherAssetForm';
 import { PropertyForm } from '../components/PropertyForm';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { useViewPreference } from '../hooks/useViewPreference';
 import { ventureTerms } from '../investments';
+import { attitudeLine, riskTerms } from '../riskLevels';
 
 interface Props {
   caseId: string;
@@ -33,6 +35,8 @@ interface Props {
   /** VCT, EIS and SEIS holdings' existing subscriptions (FAT-98). */
   subscriptionLots?: SubscriptionLot[];
   bonds?: Bond[];
+  /** Businesses, cars, art and other assets (FAT-107). */
+  otherAssets?: OtherAsset[];
   /** DC pensions the open scenario sees, the targets of a Bed and SIPP (FAT-177). */
   dcPensions?: DcPension[];
   /** Every scenario's plans, for transfers in a scenario other than the open one. */
@@ -42,6 +46,8 @@ interface Props {
   everyDcPension?: DcPension[];
   /** The settings' overrides, for the bond allowance's and the schemes' terms. */
   overrides?: AssumptionOverride[];
+  /** The clients' profiles: each one's attitude to risk (FAT-171). */
+  profiles?: CasePersonProfile[];
   scenario?: Scenario | null;
   /** Every scenario's events. */
   events?: ScenarioEvent[];
@@ -55,6 +61,12 @@ interface Props {
   onOpenContribution?: (to: { id: string } | { assetId: string }) => void;
   /** Opens the Income page, where a property's rent is. */
   onOpenIncome?: () => void;
+  /** The case's mortgages, loans and credit: a property lists the mortgages on it (FAT-102). */
+  liabilities?: Liability[];
+  /** The clients' student loans: owed, beside the assets in the Visual (FAT-111). */
+  studentLoans?: StudentLoan[];
+  /** Opens a mortgage on the Liabilities page. */
+  onOpenLiability?: (id: string) => void;
   /** Opens this record's panel straight away (`?asset=`, e.g. after the Add asset page saves). */
   initialOpen?: string | null;
   /** Shown at the top, e.g. a plan the Add asset page couldn't save. */
@@ -68,24 +80,32 @@ const FORM_ID = 'asset-form';
 const TITLE_ID = 'assets-title';
 
 /** The Visual's block colours, as the Assets board. */
-const BLOCK: Record<AssetGroup, { bg: string; ink: string }> = {
+const BLOCK: Record<string, { bg: string; ink: string }> = {
   Property: { bg: '#257DE0', ink: '#FFFFFF' },
+  Pensions: { bg: '#F47230', ink: '#14171C' },
   'Investments and bonds': { bg: '#00B894', ink: '#14171C' },
   Cash: { bg: '#F2A600', ink: '#14171C' },
+  Other: { bg: '#6B7280', ink: '#FFFFFF' },
 };
+/** What they owe, as the Assets board: red hatching. */
+const OWED_HATCH = 'repeating-linear-gradient(135deg,#A32D2D 0 2px,#FCEBEB 2px 6px)';
+/** "A, B and C". */
+const sentenceList = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 /** A block names itself when it's at least this share of the total. */
 const LABEL_SHARE = 0.1;
+/** The tallest risk bar's height, % of the chart (room above for its value). */
+const BAR_MAX = 80; // not-config: the board's chart
 
 /**
  * The Assets page (FAT-73 to FAT-98; as the FactAssets and Assets boards from FAT-188): cash accounts, investments,
- * bonds and property, in Cards, Table or Visual views. A record opens in the panel beside the list, with what hangs off
+ * bonds, property and other assets (FAT-107), in Cards, Table or Visual views. A record opens in the panel beside the list, with what hangs off
  * it (sales, withdrawals, subscriptions, payments in, transfers) in sub-cards under its form. Adding is on its own page.
  * Pensions are on Pensions.
  */
 export function AssetsPanel({
-  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], investments = [], subscriptionLots = [], bonds = [], dcPensions = [],
-  everyInvestment = investments, everyCashAccount = cashAccounts, everyBond = bonds, everyDcPension = dcPensions, overrides = [], scenario = null, events = [],
-  caseStartTaxYear = Number(valuationDate.slice(0, 4)), scenarios = [], contributions = [], onOpenContribution, onOpenIncome, initialOpen = null, notice = null, addPath, reload,
+  caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], investments = [], subscriptionLots = [], bonds = [], otherAssets = [], dcPensions = [],
+  everyInvestment = investments, everyCashAccount = cashAccounts, everyBond = bonds, everyDcPension = dcPensions, overrides = [], profiles = [], scenario = null, events = [],
+  caseStartTaxYear = Number(valuationDate.slice(0, 4)), scenarios = [], contributions = [], onOpenContribution, onOpenIncome, liabilities = [], studentLoans = [], onOpenLiability, initialOpen = null, notice = null, addPath, reload,
 }: Props) {
   const repo = useRepository();
   const [view, setView] = useViewPreference('facts.assets', ['cards', 'table', 'visual'], 'cards');
@@ -99,10 +119,19 @@ export function AssetsPanel({
     ...investments.map((record) => ({ kind: 'inv' as const, record })),
     ...bonds.map((record) => ({ kind: 'bond' as const, record })),
     ...cashAccounts.map((record) => ({ kind: 'cash' as const, record })),
+    ...otherAssets.map((record) => ({ kind: 'other' as const, record })),
   ];
-  const rows = assetRows(recs, { people, scenario, events, contributions, incomes, dcPensions });
+  const risk = riskTerms(caseStartTaxYear, overrides, caseId, scenario?.id ?? null, profiles);
+  const rows = assetRows(recs, { people, scenario, events, contributions, incomes, dcPensions, attitudes: risk.attitudes });
   const groups = assetGroups(rows);
-  const total = rows.reduce((t, r) => t + r.value, 0);
+  // the Visual's owned against owed (FAT-111, the Assets board): today's values, pensions included, debts as entered
+  const pensionsToday = dcPensions.filter((p) => p.scenarioId == null).reduce((t, p) => t + p.fundValue, 0);
+  const debts = [
+    ...liabilities.map((l) => ({ id: l.id, name: l.name, value: l.balance })),
+    ...studentLoans.map((l) => ({ id: l.id, name: `${people.find((p) => p.id === l.personId)?.firstName ?? 'Someone'}’s student loan`, value: l.balance })),
+  ].filter((d) => d.value > 0);
+  const owed = debts.reduce((t, d) => t + d.value, 0);
+  const total = rows.reduce((t, r) => t + r.value, 0) + pensionsToday;
   const current = open ? recs.find((r) => r.record.id === open) ?? null : null;
   const panelOpen = current !== null;
 
@@ -135,6 +164,7 @@ export function AssetsPanel({
   const saveInvestment = async (id: string, v: InvestmentSave) => { await repo.investments.save(id, v); };
   const saveBond = async (id: string, v: BondSave) => { await repo.bonds.save(id, v); };
   const saveProperty = async (id: string, v: PropertySave) => { await repo.properties.save(id, v); };
+  const saveOther = async (id: string, v: OtherAssetSave) => { await repo.otherAssets.save(id, v); };
 
   async function remove(d: AssetRec) {
     setActionError(null);
@@ -142,6 +172,7 @@ export function AssetsPanel({
       if (d.kind === 'cash') await repo.cashAccounts.delete(d.record.id);
       else if (d.kind === 'inv') await repo.investments.delete(d.record.id);
       else if (d.kind === 'bond') await repo.bonds.delete(d.record.id);
+      else if (d.kind === 'other') await repo.otherAssets.delete(d.record.id);
       else await repo.properties.delete(d.record.id);
       close();
       reload();
@@ -162,10 +193,12 @@ export function AssetsPanel({
     const form = r.kind === 'cash'
       ? <CashAccountForm key={k} {...common} record={r.record} scenario={scenario} onSave={(v) => saveCash(r.record.id, v)} />
       : r.kind === 'inv'
-        ? <InvestmentForm key={k} {...common} record={r.record} scenario={scenario} venture={venture} onSave={(v) => saveInvestment(r.record.id, v)} />
+        ? <InvestmentForm key={k} {...common} record={r.record} scenario={scenario} venture={venture} risk={risk} onSave={(v) => saveInvestment(r.record.id, v)} />
         : r.kind === 'bond'
           ? <BondForm key={k} {...common} record={r.record} scenario={scenario} allowance={allowance(scenario?.id)} onSave={(v) => saveBond(r.record.id, v)} />
-          : <PropertyForm key={k} {...common} record={r.record} onSave={(v) => saveProperty(r.record.id, v)} />;
+          : r.kind === 'other'
+            ? <OtherAssetForm key={k} {...common} record={r.record} onSave={(v) => saveOther(r.record.id, v)} />
+            : <PropertyForm key={k} {...common} record={r.record} onSave={(v) => saveProperty(r.record.id, v)} />;
     return (
       <>
         {form}
@@ -174,7 +207,7 @@ export function AssetsPanel({
           openScenarioId={scenario?.id ?? ''} events={events} subscriptionLots={subscriptionLots}
           everyInvestment={everyInvestment} everyCashAccount={everyCashAccount} everyBond={everyBond} everyDcPension={everyDcPension}
           contributions={contributions} incomes={incomes} onSaveEvent={saveEvent} onDeleteEvent={deleteEvent} onSaveLot={saveLot} onDeleteLot={deleteLot}
-          onOpenContribution={onOpenContribution} onOpenIncome={onOpenIncome}
+          onOpenContribution={onOpenContribution} onOpenIncome={onOpenIncome} liabilities={liabilities} onOpenLiability={onOpenLiability}
         />
       </>
     );
@@ -188,10 +221,11 @@ export function AssetsPanel({
         : `It is removed from this case and every scenario in it${events.some((e) => e.propertyId === id) ? ', with its sales' : ''}. Clones of the case keep their own copy.`;
     }
     if (d.kind === 'inv') return `It is removed from this case and every scenario in it${events.some((e) => e.investmentId === id) ? ', with its sales in every scenario' : ''}. Clones of the case keep their own copy.`;
+    if (d.kind === 'other') return `It is removed from this case and every scenario in it${events.some((e) => e.assetId === id && e.eventType === 'asset_sale') ? ', with its sales in every scenario' : ''}. Clones of the case keep their own copy.`;
     if (d.kind === 'bond') return `It is removed from this case and every scenario in it${events.some((e) => e.bondId === id) ? ', with its withdrawals in every scenario' : ''}. Clones of the case keep their own copy.`;
     return 'It is removed from this case and every scenario in it. Clones of the case keep their own copy.';
   };
-  const DELETE_LABEL: Record<AssetRec['kind'], string> = { cash: 'Delete account', inv: 'Delete investment account', bond: 'Delete investment bond', prop: 'Delete property' };
+  const DELETE_LABEL: Record<AssetRec['kind'], string> = { cash: 'Delete account', inv: 'Delete investment account', bond: 'Delete investment bond', prop: 'Delete property', other: 'Delete asset' };
   const ordered = groups.flatMap((g) => g.rows);
 
   return (
@@ -199,7 +233,9 @@ export function AssetsPanel({
       <PageHeader
         id={TITLE_ID}
         title="Assets"
-        description="Property, investments, bonds, cash and other assets. Pensions are on their own page."
+        description={recs.length > 0 || pensionsToday > 0
+          ? `Net worth ${formatMoney(total - owed)} · assets ${formatMoney(total)} · owed ${formatMoney(owed)}`
+          : 'Property, investments, bonds, cash and other assets. Pensions are on their own page.'}
         actions={(
           <>
             <Button variant="secondary" disabled title="Arrives in Phase 12">Import from a fact-find</Button>
@@ -216,7 +252,7 @@ export function AssetsPanel({
       {recs.length === 0 && (
         <p className="mb-4 text-sm text-ink-muted">
           {clients.length
-            ? 'No assets added yet. Add each current account, savings account and cash ISA; each property; each investment account, ISA and Lifetime ISA; and each investment bond, with its premiums.'
+            ? 'No assets added yet. Add each current account, savings account, cash ISA and Premium Bonds; each property; each investment account, ISA and Lifetime ISA; each investment bond, with its premiums; and any business, car, art or other asset.'
             : 'Add the clients under People first; assets are owned by clients.'}
         </p>
       )}
@@ -235,7 +271,7 @@ export function AssetsPanel({
       {view === 'table' && ordered.length > 0 && (
         <DataTable aria-label="Assets" className="min-w-[720px]">
           <thead>
-            <tr><Th>Name</Th><Th>Type</Th><Th>Owner</Th><Th num>Value</Th><Th>Money in or out</Th></tr>
+            <tr><Th>Name</Th><Th>Type</Th><Th>Owner</Th><Th num>Value</Th><Th>Risk level</Th><Th>Money in or out</Th></tr>
           </thead>
           <tbody>
             {ordered.map((row) => (
@@ -246,6 +282,7 @@ export function AssetsPanel({
                 <Td>{row.typeLabel}</Td>
                 <Td>{row.owner}</Td>
                 <Td num>{formatMoney(row.value)}</Td>
+                <Td>{row.risk}{row.above && <span className="block text-xs text-danger">{row.above}</span>}</Td>
                 <Td className="text-ink-muted">{row.flow}</Td>
               </Tr>
             ))}
@@ -257,30 +294,48 @@ export function AssetsPanel({
         <>
           <section aria-label="What they own" className="rounded-2xl border border-line px-5 py-4">
             <h2 className="mb-3 text-[15px] font-semibold text-ink">What they own, and what they owe</h2>
-            <div className="flex h-[150px] gap-[3px]">
-              {groups.filter((g) => g.total > 0).map((g) => {
-                const b = BLOCK[g.name];
-                const wide = total > 0 && g.total / total >= LABEL_SHARE;
-                return (
-                  <button
-                    key={g.name} type="button" aria-label={`${g.name} ${formatMoney(g.total)}`} onClick={() => select(g.rows[0].id)}
-                    style={{ flex: `${g.total} 1 0`, background: b.bg, color: b.ink }} className="min-w-0 overflow-hidden rounded-md p-2.5 text-left"
-                  >
-                    {wide && <><span className="block truncate text-[13px] font-semibold">{g.name}</span><span className="block truncate text-[13px] tabular-nums">{formatMoney(g.total)}</span></>}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-3 flex flex-wrap gap-[18px] text-[13px] text-ink-2">
-              {groups.map((g) => (
-                <span key={g.name} className="flex items-center gap-1.5 tabular-nums">
-                  <span aria-hidden="true" className="size-2.5 rounded-sm" style={{ background: BLOCK[g.name].bg }} />{g.name} {formatMoney(g.total)}
-                </span>
-              ))}
-            </div>
-            <p className="mt-2 text-xs text-ink-muted">Debts are drawn to the same scale once mortgages and loans arrive (Phase 4).</p>
+            {(() => {
+              // the board's order: property, then pensions, then investments, cash and other assets
+              const blocks = [
+                ...groups.filter((g) => g.name === 'Property').map((g) => ({ name: g.name as string, total: g.total, id: g.rows[0].id as string | null })),
+                ...(pensionsToday > 0 ? [{ name: 'Pensions', total: pensionsToday, id: null }] : []),
+                ...groups.filter((g) => g.name !== 'Property').map((g) => ({ name: g.name as string, total: g.total, id: g.rows[0].id as string | null })),
+              ];
+              const owedShare = total > 0 ? Math.min(1, owed / total) : 0;
+              return (
+                <>
+                  <div className="flex h-[150px] gap-[3px]">
+                    {blocks.filter((g) => g.total > 0).map((g) => {
+                      const b = BLOCK[g.name];
+                      const wide = total > 0 && g.total / total >= LABEL_SHARE;
+                      const inner = wide && <><span className="block truncate text-[13px] font-semibold">{g.name}</span><span className="block truncate text-[13px] tabular-nums">{formatMoney(g.total)}</span></>;
+                      const style = { flex: `${g.total} 1 0`, background: b.bg, color: b.ink };
+                      return g.id
+                        ? <button key={g.name} type="button" aria-label={`${g.name} ${formatMoney(g.total)}`} onClick={() => select(g.id)} style={style} className="min-w-0 overflow-hidden rounded-md p-2.5 text-left">{inner}</button>
+                        : <div key={g.name} role="img" aria-label={`${g.name} ${formatMoney(g.total)}, on Pensions`} style={style} className="min-w-0 overflow-hidden rounded-md p-2.5">{inner}</div>;
+                    })}
+                  </div>
+                  {owed > 0 && (
+                    <div role="img" aria-label={`Owed ${formatMoney(owed)}, to the same scale`} className="mt-1.5 flex h-11 gap-[3px]" style={{ width: `${owedShare * 100}%` }}>
+                      <div className="flex-1 rounded-md" style={{ background: OWED_HATCH }} />
+                    </div>
+                  )}
+                  <p className="mt-1.5 text-[13px] tabular-nums text-danger">
+                    {owed > 0 ? `${sentenceList(debts.map((d) => `${d.name} ${formatMoney(d.value)}`))}, drawn to the same scale` : 'Nothing owed'}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-[18px] text-[13px] text-ink-2">
+                    {blocks.map((g) => (
+                      <span key={g.name} className="flex items-center gap-1.5 tabular-nums">
+                        <span aria-hidden="true" className="size-2.5 rounded-sm" style={{ background: BLOCK[g.name].bg }} />{g.name} {formatMoney(g.total)}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              );
+            })()}
           </section>
-          <section aria-label="Who owns what" className="mt-4 rounded-2xl border border-line px-5 py-4">
+          <div className="mt-4 flex flex-wrap gap-4">
+          <section aria-label="Who owns what" className="min-w-0 flex-[1_1_420px] rounded-2xl border border-line px-5 py-4">
             <h2 className="mb-3 text-[15px] font-semibold text-ink">Who owns what</h2>
             {(() => {
               const owners = ownerTotals(ordered, people);
@@ -295,6 +350,30 @@ export function AssetsPanel({
             })()}
             <p className="mt-2 text-xs text-ink-muted">Joint plans count half each unless split unevenly.</p>
           </section>
+          <section aria-label="Risk spread" className="min-w-0 flex-[1_1_420px] rounded-2xl border border-line px-5 py-4">
+            <h2 className="mb-3 text-[15px] font-semibold text-ink">Investments and pensions by risk level</h2>
+            {(() => {
+              const spread = riskSpread(ordered, dcPensions);
+              const max = Math.max(1, ...spread.map((s) => s.value));
+              return (
+                <>
+                  <div className="grid h-[120px] grid-cols-7 items-end gap-1.5">
+                    {spread.map((s) => (
+                      <div key={s.level} className="flex h-full flex-col justify-end text-center" aria-label={`Risk ${s.level}: ${formatMoney(s.value)}`}>
+                        <span className="text-[11px] tabular-nums text-ink-2">{s.value > 0 ? formatPoundsShort(s.value) : ''}</span>
+                        <span className="mt-[3px] rounded-t-[3px] bg-ink" style={{ height: `${(s.value / max) * BAR_MAX}%` }} />
+                      </div>
+                    ))}
+                  </div>
+                  <div aria-hidden="true" className="mt-1.5 grid grid-cols-7 gap-1.5 text-center text-[11px] text-ink-muted">
+                    {spread.map((s) => <span key={s.level}>{s.level}</span>)}
+                  </div>
+                </>
+              );
+            })()}
+            <p className="mt-2 text-xs text-ink-muted">{attitudeLine(clients, risk.attitudes)}</p>
+          </section>
+          </div>
         </>
       )}
 

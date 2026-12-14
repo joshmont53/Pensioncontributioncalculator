@@ -13,7 +13,8 @@
 import type { RateLookup } from '../escalation.js';
 import type { CashAccount, CashOwner } from '../schemas/cashAccounts.js';
 
-export type CashAccountFacts = Pick<CashAccount, 'id' | 'name' | 'accountType' | 'balance' | 'valueAsAt' | 'interestRate' | 'isCashIsa' | 'owners'>;
+/** Premium Bonds (FAT-107) are a cash account whose interest is tax-free prizes at the rate entered (ITTOIA 2005 s693). */
+export type CashAccountFacts = Pick<CashAccount, 'id' | 'name' | 'accountType' | 'balance' | 'valueAsAt' | 'interestRate' | 'isCashIsa' | 'owners'> & Partial<Pick<CashAccount, 'isPremiumBonds'>>;
 
 /** The interest rate for a year: the account's own, or the cash interest setting. */
 export function cashInterestRate(facts: Pick<CashAccountFacts, 'interestRate'>, year: number, rates: RateLookup): number {

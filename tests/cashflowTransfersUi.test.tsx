@@ -152,15 +152,14 @@ describe('in the year drill-down', () => {
   it('shows what left the old pot and what arrived in the new one', async () => {
     renderCashFlow(`${at(consolidate)}/years/2026`, moved());
     fireEvent.click(await screen.findByRole('tab', { name: /Assets & liabilities/ }));
-    const from = within(await screen.findByRole('region', { name: 'Ann’s Old plan' }));
+    const from = within(await screen.findByRole('group', { name: 'Ann’s Old plan' }));
     expect(from.getByText('Transferred out to New SIPP')).toBeTruthy();
-    expect(from.getByText('-£100,000')).toBeTruthy();
+    expect(from.getByText('−£100,000')).toBeTruthy();
     expect(from.getByText('£1,000 adviser fee taken from it')).toBeTruthy();
-    expect(from.queryByText('Passes on at death')).toBeNull();
-    const into = within(screen.getByRole('region', { name: 'Ann’s New SIPP' }));
+    const into = within(screen.getByRole('group', { name: 'Ann’s New SIPP' }));
     expect(into.getByText('Transferred in from Old plan')).toBeTruthy();
     expect(into.getByText('+£99,000')).toBeTruthy();
-    expect(into.queryByText('Inherited')).toBeNull();
+    expect(into.queryByText('Inherited pension')).toBeNull();
   });
 
   it('puts an adviser fee paid from cash in the outflows', async () => {
@@ -169,6 +168,6 @@ describe('in the year drill-down', () => {
     expect(outflows.getByText('Adviser fees')).toBeTruthy();
     expect(outflows.getByText('£1,500')).toBeTruthy();
     expect(outflows.queryByText('Gift Aid donations')).toBeNull();
-    expect(screen.getAllByText('Adviser fees; spending from Phase 4').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Adviser fees').length).toBeGreaterThan(0);
   });
 });

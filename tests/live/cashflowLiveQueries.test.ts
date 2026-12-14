@@ -93,6 +93,8 @@ const calls = (r: CashFlowRepository): Calls => ({
     }),
     setSection24BroughtForward: () => r.profiles.setSection24BroughtForward({ caseId: ID, clientId: ID, personId: ID2, section24FinanceCostsBf: 1 }),
     setCapitalLossesBroughtForward: () => r.profiles.setCapitalLossesBroughtForward({ caseId: ID, clientId: ID, personId: ID2, capitalLossesBf: 1 }),
+    setUnusedAnnualAllowance: () => r.profiles.setUnusedAnnualAllowance({ caseId: ID, clientId: ID, personId: ID2, unusedAa1: 1, unusedAa2: null, unusedAa3: null }),
+    setAttitudeToRisk: () => r.profiles.setAttitudeToRisk({ caseId: ID, clientId: ID, personId: ID2, attitudeToRisk: 4 }),
   },
   incomes: {
     listAll: () => r.incomes.listAll(),
@@ -115,6 +117,41 @@ const calls = (r: CashFlowRepository): Calls => ({
     listByCase: () => r.contributions.listByCase(ID),
     save: () => r.contributions.save(null, { caseId: ID, clientId: ID, personId: ID2, assetId: ID, method: 'relief_at_source', employeeBasis: 'amount', employeeValue: 1 }),
     delete: () => r.contributions.delete(ID),
+  },
+  outgoings: {
+    listAll: () => r.outgoings.listAll(),
+    listByCase: () => r.outgoings.listByCase(ID),
+    save: () => r.outgoings.save(null, {
+      caseId: ID, clientId: ID, kind: 'regular', description: 'Live check', category: 'living_costs', isEssential: true, amount: 1, frequency: 'annual',
+      startKind: 'now', endKind: 'never', escalationType: 'cpi',
+    }),
+    delete: () => r.outgoings.delete(ID),
+  },
+  liabilities: {
+    listAll: () => r.liabilities.listAll(),
+    listByCase: () => r.liabilities.listByCase(ID),
+    save: () => r.liabilities.save(null, {
+      caseId: ID, clientId: ID, category: 'personal_loan', name: 'Live check', balance: 1, balanceAsAt: '2026-11-01', interestRate: 0.05, monthlyPayment: 1,
+      owners: [{ personId: ID2, share: 1 }],
+    }),
+    delete: () => r.liabilities.delete(ID),
+  },
+  otherAssets: {
+    listAll: () => r.otherAssets.listAll(),
+    listByCase: () => r.otherAssets.listByCase(ID),
+    save: () => r.otherAssets.save(null, {
+      caseId: ID, clientId: ID, kind: 'car', name: 'Live check', value: 1, valueAsAt: '2026-11-01', owners: [{ personId: ID2, share: 1 }],
+    }),
+    delete: () => r.otherAssets.delete(ID),
+  },
+  protectionPolicies: {
+    listAll: () => r.protectionPolicies.listAll(),
+    listByCase: () => r.protectionPolicies.listByCase(ID),
+    save: () => r.protectionPolicies.save(null, {
+      caseId: ID, clientId: ID, policyType: 'critical_illness', basis: 'single', coverAmount: 1, coverShape: 'level', endDate: '2041-03-01',
+      premiumAmount: 1, premiumFrequency: 'monthly', premiumBasis: 'guaranteed', lives: [ID2],
+    }),
+    delete: () => r.protectionPolicies.delete(ID),
   },
   studentLoans: {
     listAll: () => r.studentLoans.listAll(),
@@ -204,6 +241,51 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
 
   // extra calls for request shapes a method sends besides the one above
   const extra = [
+    ['outgoings.save (a gift with steps, one person\'s, FAT-100)', () => repo.outgoings.save(ID, {
+      caseId: ID, clientId: ID, kind: 'gift', description: 'Live check', category: 'gifts_support', isEssential: false, amount: 1, frequency: 'annual',
+      personId: ID2, startKind: 'now', endKind: 'first_death', escalationType: 'none', gift: { recipientPersonId: null, recipientName: 'Live check', treatment: 'pet' },
+    })],
+    ['outgoings.save (a regular item with steps, FAT-100)', () => repo.outgoings.save(ID, {
+      caseId: ID, clientId: ID, kind: 'regular', description: 'Live check', category: 'living_costs', isEssential: true, amount: 1, frequency: 'monthly',
+      startKind: 'now', endKind: 'never', escalationType: 'cpi', steps: [{ fromKind: 'retirement', amount: 1 }],
+    })],
+    ['scenarioEvents.save (a spending change, FAT-100)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'spending_change', outgoingId: ID2, triggerKind: 'tax_year', triggerValue: 2030, params: { change: 'amount', amount: 1 },
+    })],
+    ['liabilities.save (a joint mortgage, fixed then the base rate, offset, FAT-101)', () => repo.liabilities.save(ID, {
+      caseId: ID, clientId: ID, category: 'mortgage', name: 'Live check', balance: 1, balanceAsAt: '2026-11-01', interestRate: 0.039, securedOnAssetId: ID2,
+      repaymentType: 'part_and_part', interestOnlyPart: 1, termEnd: '2036-03-01', fixedUntil: '2028-06-01', reversion: 'base', reversionMargin: 0.015,
+      overpayYearly: 1, ercRate: 0.03, offsetAssetId: ID2, owners: [{ personId: ID, share: 0.5 }, { personId: ID2, share: 0.5 }],
+    })],
+    ['scenarioEvents.save (a change to a liability, FAT-101)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'liability_change', liabilityId: ID2, triggerValue: 2030, params: { change: 'overpay', amount: 1, paidFrom: 'cash' },
+    })],
+    ['otherAssets.save (a joint business, projected, with a base cost and business relief, FAT-107)', () => repo.otherAssets.save(ID, {
+      caseId: ID, clientId: ID, kind: 'business', name: 'Live check', value: 1, valueAsAt: '2026-11-01', growthRate: 0.03, projectValue: true, baseCost: 1,
+      businessRelief: true, owners: [{ personId: ID, share: 0.5 }, { personId: ID2, share: 0.5 }],
+    })],
+    ['otherAssets.save (art, a wasting asset, FAT-107)', () => repo.otherAssets.save(ID, {
+      caseId: ID, clientId: ID, kind: 'art', name: 'Live check', value: 1, valueAsAt: '2026-11-01', isWasting: true, owners: [{ personId: ID2, share: 1 }],
+    })],
+    ['cashAccounts.save (Premium Bonds, FAT-107)', () => repo.cashAccounts.save(ID, {
+      caseId: ID, clientId: ID, name: 'Live check', balance: 1, valueAsAt: '2026-11-01', interestRate: 0.036, isPremiumBonds: true, owners: [{ personId: ID2, share: 1 }],
+    })],
+    ['scenarioEvents.save (a sale of an other asset, FAT-107)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'asset_sale', assetId: ID2, triggerKind: 'tax_year', triggerValue: 2030, params: { price: 1, saleCostsRate: 0.05 },
+    })],
+    ['protectionPolicies.save (joint decreasing life cover falling with a mortgage, FAT-104)', () => repo.protectionPolicies.save(ID, {
+      caseId: ID, clientId: ID, policyType: 'life', lifeKind: 'decreasing_term', basis: 'joint_first', coverAmount: 1, coverFallsWith: 'mortgage',
+      fallsWithLiabilityId: ID2, endDate: '2036-03-01', premiumAmount: 1, premiumFrequency: 'monthly', premiumBasis: 'indexed', inTrust: true,
+      payoutTo: 'clear_mortgage', lives: [ID, ID2],
+    })],
+    ['protectionPolicies.save (income protection through a job, FAT-104)', () => repo.protectionPolicies.save(ID, {
+      caseId: ID, clientId: ID, policyType: 'income_protection', basis: 'single', benefitAmount: 1, waitingWeeks: 13, benefitPeriod: 'to_age', endAge: 60,
+      benefitIncrease: 'rate', benefitIncreaseRate: 0.03, ownOccupation: true, premiumAmount: 1, premiumFrequency: 'annual', premiumBasis: 'reviewable',
+      employmentIncomeId: ID2, lives: [ID],
+    })],
+    ['scenarioEvents.save (a change to a protection policy, FAT-104)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'protection_change', policyId: ID2, triggerValue: 2030, params: { change: 'stop_paying' },
+    })],
     ['scenarioEvents.save (a DC withdrawal plan, FAT-68)', () => repo.scenarioEvents.save(null, {
       caseId: ID, scenarioId: ID, eventType: 'dc_ufpls', personId: ID2, dcPensionId: ID2, triggerValue: 60,
       params: { annualAmount: 10_000, endAge: null, increase: 'none', increaseRate: null },
@@ -213,7 +295,7 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
     })],
     ['properties.save (joint tenants, with purchase details, FAT-78)', () => repo.properties.save(ID, {
       caseId: ID, clientId: ID, name: 'Live check', propertyUse: 'main_residence', value: 1, valueAsAt: '2026-11-01', growthRate: 0.02,
-      purchasePrice: 1, purchaseDate: '2010-01-01', purchaseCosts: 1, jointTenancy: true, annualFinanceCosts: 1, owners: [{ personId: ID, share: 0.5 }, { personId: ID2, share: 0.5 }],
+      purchasePrice: 1, purchaseDate: '2010-01-01', purchaseCosts: 1, jointTenancy: true, owners: [{ personId: ID, share: 0.5 }, { personId: ID2, share: 0.5 }],
     })],
     ['investments.save (joint, paid out, FAT-89)', () => repo.investments.save(ID, {
       caseId: ID, clientId: ID, name: 'Live check', value: 1, valueAsAt: '2026-11-01', baseCost: 1, growthRate: 0.05, annualCharge: 0.005, yieldRate: 0.02,

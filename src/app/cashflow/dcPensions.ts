@@ -21,7 +21,7 @@ export function dcPensionSummary(
   return [
     DC_PENSION_TYPE_LABELS[p.pensionType],
     `${formatMoney(p.fundValue)} (${longDate(p.valueAsAt)})${p.crystallisedValue > 0 ? `, ${formatMoney(p.crystallisedValue)} crystallised` : ''}`,
-    p.growthRate == null ? 'grows at the pension fund return setting' : `grows ${pct(p.growthRate)} a year`,
+    p.growthRate == null ? `grows at the risk ${p.riskLevel} setting` : `grows ${pct(p.growthRate)} a year`,
     p.annualCharge ? `charges ${pct(p.annualCharge)} a year` : null,
     p.tfcRate != null ? `protected tax-free cash ${pct(p.tfcRate)}` : null,
     p.protectedPensionAge != null ? `protected pension age ${p.protectedPensionAge}` : null,

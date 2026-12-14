@@ -27,8 +27,8 @@ describe('asset rows', () => {
   });
 
   it('describes an investment', () => {
-    expect(one({ kind: 'inv', record: makeInvestment(model, ann.id, { wrapper: 'isa', baseCost: null }) }).sub).toBe('Stocks and shares ISA · income reinvested');
-    expect(one({ kind: 'inv', record: makeInvestment(model, ann.id, { baseCost: 22_000, incomeTreatment: 'distribute' }) }).sub).toBe('General account · income paid out · base cost £22,000');
+    expect(one({ kind: 'inv', record: makeInvestment(model, ann.id, { wrapper: 'isa', baseCost: null }) }).sub).toBe('Risk 4 · Stocks and shares ISA · income reinvested');
+    expect(one({ kind: 'inv', record: makeInvestment(model, ann.id, { baseCost: 22_000, incomeTreatment: 'distribute' }) }).sub).toBe('Risk 4 · General account · income paid out · base cost £22,000');
   });
 
   it('describes a bond: its segments and when it started', () => {

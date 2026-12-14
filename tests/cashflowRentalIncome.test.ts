@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkInvariants, formatViolations, project, propertyAssetId, propertyBusinessYear, rentalInYear, ratesFromConfig, resolveConfig,
-  type CaseFacts, type OverrideRow, type ProjectIncome, type ProjectPerson, type Projection, type PropertyFacts,
+  type CaseFacts, type LiabilityInput, type OverrideRow, type ProjectIncome, type ProjectPerson, type Projection, type PropertyFacts,
 } from '@calc/core/cashflow';
+import { NO_RESERVE_INTEREST } from './cashflow/noReserveInterest';
 
 // FAT-78: properties and rental income in the projection. Figures worked by
 // hand from the 2026/27 settings: allowance £12,570, basic rate band £37,700
@@ -39,7 +40,8 @@ const facts = (people: ProjectPerson[], incomes: ProjectIncome[], properties: Pr
   people, profiles: people.map((p) => ({ personId: p.id, ageAtDeath })), incomes, properties,
 });
 const run = (f: CaseFacts, overrides: OverrideRow[] = []): Projection => {
-  const p = project(f, scenario, { overrides });
+  // the reserves earn nothing here, so the income is what each test sets up; reserve interest is FAT-109's tests
+  const p = project(f, scenario, { overrides: [NO_RESERVE_INTEREST, ...overrides] });
   const v = checkInvariants(p);
   if (v.length) throw new Error(formatViolations(v));
   return p;
@@ -298,17 +300,31 @@ describe('rent as a gross yield on the property’s value (FAT-163)', () => {
   });
 });
 
-describe('Section 24: finance costs on residential lets (FAT-80)', () => {
+/** An interest-only mortgage on a property (FAT-102): `interest` a year, at 5%. */
+const mortgage = (propertyId: string, interest: number, owners: LiabilityInput['owners']): LiabilityInput => ({
+  id: `m${++n}`, category: 'mortgage', name: `Mortgage on ${propertyId}`, balance: interest / 0.05, balanceAsAt: '2026-04-06', interestRate: 0.05,
+  securedOnAssetId: propertyId, repaymentType: 'interest_only', interestOnlyPart: null, termEnd: '2050-03-01', fixedUntil: null, reversion: null,
+  reversionMargin: null, reversionRate: null, monthlyPayment: null, overpayYearly: null, ercRate: null, offsetAssetId: null, clearedMonthly: false, owners,
+});
+
+describe('Section 24: finance costs on residential lets (FAT-80), from the mortgage interest (FAT-102)', () => {
   // 2026/27: allowance £12,570, basic rate 20%; 2027/28: property basic rate 24%. Rent and expenses with no increase.
-  const flat = (financeCosts: number, over: Partial<PropertyFacts> = {}) => property('f', [{ personId: alex.id, share: 1 }], { annualFinanceCosts: financeCosts, ...over });
+  // The finance costs are the interest on an interest-only mortgage on the flat.
+  const alone = [{ personId: alex.id, share: 1 }];
+  const lets = (people: ProjectPerson[], incomes: ProjectIncome[], interest: number, over: Partial<PropertyFacts> = {}): CaseFacts => ({
+    ...facts(people, incomes, [property('f', alone, over)]), liabilities: [mortgage('f', interest, alone)],
+  });
   const annualRent = (amount: number, expenses: number) => rent('f', amount, { frequency: 'annual', escalationType: 'none', expenses });
   const taxLine = (p: Projection, y: number, id: string) => year(p, y).lines.find((l) => l.id === `${y}:tax:${id}:finance-cost-relief`);
 
   it('£30,000 salary, £18,000 rent, £2,000 expenses, £8,000 interest: £16,000 taxed, £8,000 × 20% = £1,600 off', () => {
-    const p = run(facts([alex], [salary(alex.id, 30_000), annualRent(18_000, 2_000)], [flat(8_000)]));
+    const p = run(lets([alex], [salary(alex.id, 30_000), annualRent(18_000, 2_000)], 8_000));
     const d = personIn(p, 2026, alex.id).taxDetail!;
     expect(d.propertyTax!.propertyIncome).toBeCloseTo(16_000, 9);
-    expect(d.section24).toMatchObject({ financeCosts: 8_000, relieved: 8_000, limitedBy: 'costs', carriedForward: 0, rate: 0.2 });
+    // monthly interest summed: to the penny, not exactly
+    expect(d.section24).toMatchObject({ limitedBy: 'costs', carriedForward: 0, rate: 0.2 });
+    expect(d.section24!.financeCosts).toBeCloseTo(8_000, 6);
+    expect(d.section24!.relieved).toBeCloseTo(8_000, 6);
     expect(d.section24!.applied).toBeCloseTo(1_600, 9);
     // 17,430 × 20% + 16,000 × 20% − 1,600
     expect(personIn(p, 2026, alex.id).tax - d.nationalInsurance.total).toBeCloseTo(3_486 + 3_200 - 1_600, 8);
@@ -318,7 +334,7 @@ describe('Section 24: finance costs on residential lets (FAT-80)', () => {
 
   it('HMRC’s Example 4 in the projection: limited by the profits, the rest carried forward; the property basic rate from 2027/28', () => {
     // £36,000 salary, £20,000 rent, £7,000 expenses, £15,000 interest: profits £13,000, so £13,000 × 20% = £2,600 and £2,000 carried forward
-    const p = run(facts([alex], [salary(alex.id, 36_000), annualRent(20_000, 7_000)], [flat(15_000)]));
+    const p = run(lets([alex], [salary(alex.id, 36_000), annualRent(20_000, 7_000)], 15_000));
     const y1 = personIn(p, 2026, alex.id).taxDetail!.section24!;
     expect(y1).toMatchObject({ relievable: 15_000, relieved: 13_000, limitedBy: 'profits', carriedForward: 2_000 });
     expect(y1.applied).toBeCloseTo(2_600, 9);
@@ -329,21 +345,24 @@ describe('Section 24: finance costs on residential lets (FAT-80)', () => {
   });
 
   it('uses finance costs brought forward from before the case', () => {
-    const f = facts([alex], [salary(alex.id, 30_000), annualRent(18_000, 2_000)], [flat(8_000)]);
+    const f = lets([alex], [salary(alex.id, 30_000), annualRent(18_000, 2_000)], 8_000);
     const p = run({ ...f, profiles: [{ personId: alex.id, ageAtDeath: 90, section24FinanceCostsBf: 3_000 }] });
     expect(personIn(p, 2026, alex.id).taxDetail!.section24).toMatchObject({ broughtForward: 3_000, relievable: 11_000, relieved: 11_000 });
     expect(personIn(p, 2026, alex.id).taxDetail!.section24!.applied).toBeCloseTo(2_200, 9);
   });
 
   it('splits a joint property’s finance costs by the owners’ shares', () => {
-    const house = property('f', [{ personId: alex.id, share: 0.6 }, { personId: jo.id, share: 0.4 }], { annualFinanceCosts: 10_000 });
-    const p = run(facts([alex, jo], [salary(alex.id, 30_000), salary(jo.id, 30_000), annualRent(30_000, 0)], [house]));
+    const owners = [{ personId: alex.id, share: 0.6 }, { personId: jo.id, share: 0.4 }];
+    const p = run({
+      ...facts([alex, jo], [salary(alex.id, 30_000), salary(jo.id, 30_000), annualRent(30_000, 0)], [property('f', owners)]),
+      liabilities: [mortgage('f', 10_000, owners)],
+    });
     expect(personIn(p, 2026, alex.id).taxDetail!.section24!.financeCosts).toBeCloseTo(6_000, 9);
     expect(personIn(p, 2026, jo.id).taxDetail!.section24!.financeCosts).toBeCloseTo(4_000, 9);
   });
 
   it('commercial property: the interest is an ordinary expense, no reduction', () => {
-    const p = run(facts([alex], [salary(alex.id, 30_000), annualRent(18_000, 2_000)], [flat(8_000, { propertyUse: 'commercial' })]));
+    const p = run(lets([alex], [salary(alex.id, 30_000), annualRent(18_000, 2_000)], 8_000, { propertyUse: 'commercial' }));
     const d = personIn(p, 2026, alex.id).taxDetail!;
     expect(d.propertyTax!.propertyIncome).toBeCloseTo(8_000, 9);
     expect(d.section24).toBeUndefined();
@@ -352,7 +371,7 @@ describe('Section 24: finance costs on residential lets (FAT-80)', () => {
   it('the property allowance or expenses with the reduction: whichever gives less tax', () => {
     // £1,200 rent, no expenses. Allowance: £200 taxed, £40, no reduction. Expenses: £1,200 taxed, £240, less 20% of the finance costs
     const tax = (fc: number) => {
-      const p = run(facts([alex], [salary(alex.id, 30_000), annualRent(1_200, 0)], [flat(fc)]));
+      const p = run(lets([alex], [salary(alex.id, 30_000), annualRent(1_200, 0)], fc));
       return { p, d: personIn(p, 2026, alex.id).taxDetail! };
     };
     // £900: expenses would be £240 − £180 = £60, more than £40: the allowance, and the costs are lost
@@ -369,15 +388,14 @@ describe('Section 24: finance costs on residential lets (FAT-80)', () => {
     expect(tax(1_000).d.section24!.applied).toBeCloseTo(200, 9);
   });
 
-  it('a main residence’s mortgage interest isn’t counted (with a warning)', () => {
-    const home = property('f', [{ personId: alex.id, share: 1 }], { propertyUse: 'main_residence', annualFinanceCosts: 9_000 });
-    const p = run(facts([alex], [salary(alex.id, 30_000), rent('f', 600, { rentARoom: true })], [home]));
+  it('a main residence’s mortgage interest isn’t counted: a lodger’s room is rent-a-room', () => {
+    const p = run(lets([alex], [salary(alex.id, 30_000), rent('f', 600, { rentARoom: true })], 9_000, { propertyUse: 'main_residence' }));
     expect(personIn(p, 2026, alex.id).taxDetail!.section24).toBeUndefined();
-    expect(p.warnings.join(' ')).toContain('is a main residence, so its mortgage interest isn’t a cost of letting');
+    expect(year(p, 2026).assets.find((a) => a.assetId === propertyAssetId('f'))!.property).toMatchObject({ mortgageInterest: 9_000, financeCosts: null });
   });
 
   it('only in years it’s let', () => {
-    const p = run(facts([alex], [salary(alex.id, 30_000), { ...annualRent(18_000, 0), endTaxYear: 2026 }], [flat(8_000)]));
+    const p = run(lets([alex], [salary(alex.id, 30_000), { ...annualRent(18_000, 0), endTaxYear: 2026 }], 8_000));
     expect(personIn(p, 2026, alex.id).taxDetail!.section24).toBeDefined();
     expect(personIn(p, 2027, alex.id).taxDetail!.section24).toBeUndefined();
   });

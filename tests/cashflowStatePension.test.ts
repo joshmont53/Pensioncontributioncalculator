@@ -4,6 +4,7 @@ import {
   statePensionScheme, weeksPaidIn, wholeWeeksBetween, cpiDeflator,
   type CaseFacts, type ProjectIncome, type ProjectPerson, type Projection, type StatePensionFacts,
 } from '@calc/core/cashflow';
+import { NO_RESERVE_INTEREST } from './cashflow/noReserveInterest';
 
 // FAT-63: State Pension. Hand-worked from the published rates: new State
 // Pension £241.30 a week in 2026/27 and £250.70 in 2027/28; basic State
@@ -179,7 +180,7 @@ const run = (people: ProjectPerson[], statePensions: StatePensionFacts[], income
     caseRecord: { id: CASE, startTaxYear: 2026, valuationDate: '2026-06-01' },
     people, profiles: people.map((p) => ({ personId: p.id, ageAtDeath: 80 })), incomes, statePensions,
   };
-  const p = project(f, scenario, { overrides: [] });
+  const p = project(f, scenario, { overrides: [NO_RESERVE_INTEREST] });
   const v = checkInvariants(p);
   if (v.length) throw new Error(formatViolations(v));
   return p;
@@ -244,7 +245,7 @@ describe('in the projection', () => {
     const p = project({
       caseRecord: { id: CASE, startTaxYear: 2027, valuationDate: '2027-06-01' }, people: [ann], profiles: [{ personId: ann.id, ageAtDeath: 80 }], incomes: [],
       statePensions: [sp({ personId: ann.id, forecastWeekly: 241.3, weeklyAsAt: '2026-11-01' })],
-    }, scenario, { overrides: [] });
+    }, scenario, { overrides: [NO_RESERVE_INTEREST] });
     expect(year(p, 2029).people[0].grossIncome).toBeCloseTo(full(2029) * 52, 9);
   });
 

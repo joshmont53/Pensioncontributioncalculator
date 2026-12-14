@@ -1,0 +1,79 @@
+{
+  "id": "projection-087",
+  "title": "A 25-year £200,000 repayment mortgage, fixed at 4.5% until October 2028, then the base rate plus 1.5%: the year it switches",
+  "phase": "4",
+  "calculator": "projection.year",
+  "taxYear": 2028,
+  "input": {
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1975-04-06"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "ann",
+        "type": "employment",
+        "amount": 60000
+      }
+    ],
+    "properties": [
+      {
+        "id": "home",
+        "use": "main_residence",
+        "value": 400000,
+        "growthRate": 0,
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ]
+      }
+    ],
+    "mortgages": [
+      {
+        "id": "loan",
+        "property": "home",
+        "balance": 200000,
+        "interestRate": 0.045,
+        "repaymentType": "repayment",
+        "termEnd": "2051-03-31",
+        "fixedUntil": "2028-10-01",
+        "reversion": "base",
+        "reversionMargin": 0.015,
+        "borrowers": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "loan.opening": 190935.22,
+    "loan.interest": 9198.62,
+    "loan.monthlyPayments": 13818.7,
+    "loan.repayments": 13818.7,
+    "loan.closing": 186315.14,
+    "loan.monthlyPayment": 1191.45,
+    "household.outgoings": 13818.7
+  },
+  "workings": [
+    "The balance is £200,000 on 6 April 2026 and the term ends in March 2051: 300 monthly payments from April 2026. A month's interest is the balance × the yearly rate ÷ 12.",
+    "The level payment that clears B in n months at monthly rate r is B × r ÷ (1 − (1 + r)^−n). At 4.5%: r = 0.375%, n = 300, so £1,111.66 a month (£1,111.664956).",
+    "24 payments at 4.5% (April 2026 to March 2028) leave £190,935.22 on 6 April 2028: the opening balance of 2028/29.",
+    "April to September 2028, still fixed at 4.5%: 6 payments of £1,111.66 (£6,669.99), with £4,273.68 of interest, leave £188,538.90 on 1 October.",
+    "From October 2028 the rate is the base rate setting, 3.75%, plus the 1.5% margin: 5.25%. The payment is worked out again on £188,538.90 over the 270 months left at r = 0.4375%: £1,191.45 a month (£1,191.451314).",
+    "October 2028 to March 2029: 6 payments of £1,191.45 (£7,148.71), with £4,924.95 of interest, leave £186,315.14.",
+    "The year: interest £4,273.68 + £4,924.95 = £9,198.62 (unrounded sums); payments £6,669.99 + £7,148.71 = £13,818.70, all of the year's outgoings; closing £186,315.14."
+  ],
+  "source": "Hand calculation (worked month by month, independently of the engine): the standard level-payment (annuity) formula, recomputed when the rate changes; the base rate setting 3.75% (economic.baseRate, adviser assumption agreed for FAT-101, 12 Dec 2026).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-13"
+  }
+}

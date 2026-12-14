@@ -3,6 +3,7 @@ import {
   ANNUAL_BASIS_NOTE, cashReserveId, checkDeterministic, checkInvariants, formatViolations, project,
   type CaseFacts, type OverrideRow, type ProjectIncome, type ProjectPerson, type Projection,
 } from '@calc/core/cashflow';
+import { NO_RESERVE_INTEREST } from './cashflow/noReserveInterest';
 
 // FAT-54: the projection engine. Expected figures are worked by hand from the
 // 2026/27 settings (allowance £12,570, basic rate band £37,700 at 20%, higher
@@ -29,7 +30,8 @@ const facts = (people: ProjectPerson[], incomes: ProjectIncome[] = [], ages: Rec
   incomes,
 });
 const run = (f: CaseFacts, overrides: OverrideRow[] = []) => {
-  const p = project(f, scenario, { overrides });
+  // the reserves earn nothing here, so the income is what each test sets up; reserve interest is FAT-109's tests
+  const p = project(f, scenario, { overrides: [NO_RESERVE_INTEREST, ...overrides] });
   const v = checkInvariants(p);
   if (v.length) throw new Error(formatViolations(v));
   return p;

@@ -30,8 +30,9 @@
 //                source contributions and Gift Aid extend the basic and higher
 //                rate limits and come off adjusted net income; a Gift Aid
 //                charge makes the tax up to what the charities claim (FAT-83)
-//   6. surplus   net income less outgoings (Gift Aid donations (FAT-83); the
-//                rest from Phase 4), less interest
+//   6. surplus   net income less outgoings (Gift Aid donations (FAT-83),
+//                spending (FAT-100) and mortgage, loan and credit repayments
+//                (FAT-101); premiums later in Phase 4), less interest
 //                left in cash accounts, less the client's own pension
 //                contributions (net pay, relief at source), goes into the
 //                person's cash reserve; a shortfall comes out of it, and what
@@ -53,6 +54,8 @@ import { onsAgeAtDeath } from '../lifeExpectancy/index.js';
 import { formatMoney } from '../money.js';
 import { giftAidCharge, giftAidYear, type GiftAidFacts, type GiftAidYear } from '../contributions/giftAid.js';
 import { lisaContributionsYear, lisaSettings, lisaWithdrawalCharge, type LisaYear } from '../contributions/lisa.js';
+import { annualAllowanceCharge, annualAllowanceSettings, annualAllowanceYear, CARRY_FORWARD_YEARS, type AnnualAllowanceCharge, type AnnualAllowanceYear, type CarriedYear } from '../contributions/annualAllowance.js';
+import { accountPaymentDue, allocatePayments, bondTopUpDue, CASH_ISA_LIMIT_AGE, type AccountPaymentFacts, type BondTopUpFacts, type PaymentClaim, type PaymentPaid } from '../contributions/accountPayments.js';
 import { studentLoanSettings, studentLoanText, type StudentLoanFacts, type StudentLoanIncome } from '../studentLoans/repayment.js';
 import { STUDENT_LOAN_PLAN_LABELS } from '../schemas/studentLoans.js';
 import { initialStudentLoanStates, studentLoanBalanceSettings, studentLoanBalanceText, studentLoansForYear, type StudentLoanBalanceSettings, type StudentLoanStates, type StudentLoanState } from '../studentLoans/balance.js';
@@ -68,6 +71,8 @@ import {
   canAccrueIn, planStatePension, qualifiesForYear, statePensionInYear, statePensionScheme, type SettingLookup, type StatePensionFacts, type StatePensionPlan,
 } from '../statePension/income.js';
 import { mpaaTrigger, type MpaaStatus } from '../dcPension/mpaa.js';
+import { FULL_RATE_YEARS, WEEKS_IN_A_YEAR } from '../statePension/rules.js';
+import { ageOn } from '../household.js';
 import { AllowanceAccount, NO_ALLOWANCE_FACTS, ufplsBarred, type AllowanceFacts } from '../lumpSumAllowance/index.js';
 import { UFPLS_PROTECTED_LUMP_SUM_LIMIT } from '../lumpSumAllowance/rules.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
@@ -80,11 +85,11 @@ import { dcStepsForYear, isOccupationalPot, scheduleDcPlan, smallPotBlock, withd
 import {
   DC_PCLS_FRACTION, NON_OCCUPATIONAL_SMALL_POTS, SMALL_POT_TAX_FREE_FRACTION, UFPLS_TAX_FREE_FRACTION,
 } from '../dcPension/rules.js';
-import { eventParams, isBondWithdrawal, isDcWithdrawal, isInvestmentSale, isInvestmentSubscription, isPropertySale, isTransfer, type BondWithdrawalParams, type TransferParams, type InvestmentSaleParams, type InvestmentSubscriptionParams, type PropertySaleParams } from '../schemas/scenarioEvents.js';
+import { eventParams, isAccountPayment, isAssetSale, isBondTopUp, isBondWithdrawal, isDcWithdrawal, isInvestmentSale, isInvestmentSubscription, isPropertySale, isTransfer, type BondWithdrawalParams, type TransferParams, type InvestmentSaleParams, type InvestmentSubscriptionParams, type PropertySaleParams, type AccountPaymentParams, type BondTopUpParams, type AssetSaleParams } from '../schemas/scenarioEvents.js';
 import { disposalDate, privateResidenceRelief, propertyBaseCost, propertySale, type PropertySaleFacts } from '../property/sale.js';
 import { applyScenarioChoices, type ScenarioChoice } from './choices.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
-import { incomeTaxSettings, SCOTTISH_TAX_WARNING, type IncomeTaxResult } from '../tax/incomeTax.js';
+import { incomeTaxSettings, SCOTTISH_TAX_WARNING, type IncomeTaxResult, type IncomeTaxSettings } from '../tax/incomeTax.js';
 import { savingsTaxSettings, type SavingsTaxResult } from '../tax/savings.js';
 import { dividendTaxSettings, type DividendTaxResult } from '../tax/dividends.js';
 import { stackedIncomeTax, type AllowanceSplit } from '../tax/stacked.js';
@@ -96,6 +101,8 @@ import { cashInterest, cashInterestRate, passShare, type CashAccountFacts } from
 import { propertyBusinessYear, propertyGrowthRate, rentalInYear, type PropertyFacts } from '../property/rental.js';
 import type { PropertyOwner, PropertyUse } from '../schemas/properties.js';
 import { section24Relief, type Section24Result } from '../property/section24.js';
+import { otherAssetGrowth, otherAssetSale, type OtherAssetFacts } from '../other/assets.js';
+import { OTHER_ASSET_KIND_LABELS } from '../schemas/otherAssets.js';
 import type { CashOwner } from '../schemas/cashAccounts.js';
 import { investmentGrowthRate, investmentYear, rebaseOnDeath, salesDue, type InvestmentFacts, type InvestmentSaleFacts } from '../investments/gia.js';
 import { isTaxFreeWrapper, isVentureWrapper, type InvestmentOwner } from '../schemas/investments.js';
@@ -108,7 +115,15 @@ import { settingFlag, settingNumber, settingNumberOrNull } from '../tax/settings
 import { tradingProfit } from '../tax/tradingAllowance.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 import { buildTimeline, type Timeline } from '../timeline.js';
-import type { AssetYear, AuditLine, CapitalInflowYear, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
+import { DEFAULT_RISK_LEVEL } from '../risk.js';
+import type { Outgoing } from '../schemas/outgoings.js';
+import { liabilityRepayments, liabilityYear, startLiability, type LiabilityInput, type LiabilityLumpSum, type LiabilityState } from '../liabilities/schedule.js';
+import { LIABILITY_CATEGORY_LABELS } from '../schemas/liabilities.js';
+import { premiumInYear, dateAtAge, type InForce, type PolicyFacts } from '../protection/premiums.js';
+import { policyTitle, POLICY_TYPE_LABELS, PREMIUM_BASIS_LABELS } from '../schemas/protection.js';
+import type { LiabilityChangeParams } from '../schemas/scenarioEvents.js';
+import { spendingSchedule, type SpendingChangeFacts, type SpendingItemYear } from '../spending/spending.js';
+import type { AssetYear, AuditLine, DcPensionAssetDetail, LiabilityYear, ProtectionYear, PropertyAssetDetail, CapitalInflowYear, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
 
 export type ProjectPerson = Pick<Person, 'id' | 'firstName' | 'lastName' | 'dateOfBirth' | 'sex' | 'taxResidency' | 'isClient' | 'dateOfDeath' | 'archivedAt'>;
 
@@ -130,7 +145,7 @@ export interface CaseFacts {
   caseRecord: Pick<Case, 'id' | 'startTaxYear' | 'valuationDate'>;
   people: readonly ProjectPerson[];
   /** Each person's case profile; the lump sum allowance facts (FAT-69) default to none used and no protection. */
-  profiles: readonly (Pick<CasePersonProfile, 'personId' | 'ageAtDeath'> & Partial<AllowanceFacts> & Partial<Pick<CasePersonProfile, 'mpaaTriggeredOn' | 'smallPotsTaken' | 'section24FinanceCostsBf' | 'capitalLossesBf'>>)[];
+  profiles: readonly (Pick<CasePersonProfile, 'personId' | 'ageAtDeath'> & Partial<AllowanceFacts> & Partial<Pick<CasePersonProfile, 'mpaaTriggeredOn' | 'smallPotsTaken' | 'section24FinanceCostsBf' | 'capitalLossesBf' | 'unusedAa1' | 'unusedAa2' | 'unusedAa3'>>)[];
   incomes: readonly ProjectIncome[];
   /** State Pension records (FAT-63); none if left out. */
   statePensions?: readonly StatePensionFacts[];
@@ -154,6 +169,14 @@ export interface CaseFacts {
   contributions?: readonly GiftAidFacts[];
   /** Student loans (FAT-86); none if left out. */
   studentLoans?: readonly StudentLoanFacts[];
+  /** Spending (FAT-100); none if left out. What a scenario changes is a scenario event. */
+  outgoings?: readonly Outgoing[];
+  /** Mortgages, loans and credit (FAT-101); none if left out. What a scenario changes is a scenario event. */
+  liabilities?: readonly LiabilityInput[];
+  /** Protection policies (FAT-104); none if left out. What a scenario changes is a scenario event. */
+  protectionPolicies?: readonly PolicyFacts[];
+  /** A business, car, art and collectables or something else (FAT-107); none if left out. A sale is a scenario event. */
+  otherAssets?: readonly OtherAssetFacts[];
 }
 
 /**
@@ -169,13 +192,16 @@ export interface ProjectionSettings {
 }
 
 /** The id of a client's cash reserve in the projection's assets. */
-export const cashReserveId = (personId: string) => `cash-reserve:${personId}`;
+const CASH_RESERVE_PREFIX = 'cash-reserve:';
+export const cashReserveId = (personId: string) => `${CASH_RESERVE_PREFIX}${personId}`;
 /** The id of a cash account in the projection's assets (FAT-73). */
 export const cashAccountAssetId = (cashAccountId: string) => `cash-account:${cashAccountId}`;
 /** The id of a property in the projection's assets (FAT-78). */
 export const propertyAssetId = (propertyId: string) => `property:${propertyId}`;
 /** The id of an investment in the projection's assets (FAT-89). */
 export const investmentAssetId = (investmentId: string) => `investment:${investmentId}`;
+/** The id of a business, car, art or other asset in the projection's assets (FAT-107). */
+export const otherAssetId = (id: string) => `other-asset:${id}`;
 /** The id of an investment bond in the projection's assets (FAT-93). */
 export const bondAssetId = (bondId: string) => `bond:${bondId}`;
 
@@ -261,6 +287,18 @@ interface PropertyState {
   cost: number | null;
   /** This scenario's sale of it, if any (FAT-90); once sold, it's gone from later years. */
   sale: PropertySaleFacts | null;
+  sold: boolean;
+}
+
+/** A business, car, art or other asset as the projection runs: its value, owners and base cost at the end of last year, and its sale (FAT-107). */
+interface OtherAssetState {
+  facts: OtherAssetFacts;
+  assetId: string;
+  value: number;
+  owners: { personId: string; share: number }[];
+  /** The base cost for capital gains tax (null: none entered), rebased on a death. */
+  cost: number | null;
+  sale: { id: string; year: number; params: AssetSaleParams } | null;
   sold: boolean;
 }
 
@@ -430,6 +468,8 @@ interface PotState {
   plans: DcPlanSchedule[];
   crystallised: number;
   uncrystallised: number;
+  /** Tax-free cash taken from it so far in the projection (FAT-110). */
+  taxFreeToDate?: { amount: number; firstYear: number; lastYear: number };
 }
 
 function bandsText(r: IncomeTaxResult): string {
@@ -591,6 +631,41 @@ function capitalInflowsYear(p: PersonPlan, year: number, base: number, rates: Ra
   return out;
 }
 
+/** What the annual allowance check needs from earlier years and the case (FAT-103). */
+interface AnnualAllowanceContext {
+  /** Unused allowance carried in, oldest first. */
+  carriedIn: CarriedYear[];
+  /** A member of a registered pension scheme this year (ruling 2). */
+  member: boolean;
+  mpaaApplies: boolean;
+  /** They have a defined benefit scheme, whose accrual isn't modelled (ruling 1). */
+  dbNote: boolean;
+}
+
+function annualAllowanceText(a: AnnualAllowanceYear, dbNote: boolean): string {
+  const taper = a.taperReduction > 0
+    ? ` Tapered by ${formatMoney(a.taperReduction)} to ${formatMoney(a.allowance)}: threshold income ${formatMoney(a.thresholdIncome)} and adjusted income ${formatMoney(a.adjustedIncome)} (FA 2004 s228ZA).`
+    : '';
+  const cf = a.carryForwardUsed.length > 0
+    ? ` ${formatMoney(a.carryForwardUsed.reduce((t, c) => t + c.unused, 0))} of unused allowance carried forward from ${a.carryForwardUsed.map((c) => `${taxYearLabel(c.year)} (${formatMoney(c.unused)})`).join(', ')} covers the rest (FA 2004 s228A).`
+    : '';
+  const mpaa = a.mpaaExceeded
+    ? ` The money purchase annual allowance applies and ${formatMoney(a.input)} is over it, so ${formatMoney(a.input - a.limit)} is excess, which carry forward can’t cover; ${formatMoney(a.unused)} of the alternative annual allowance is unused (FA 2004 s227ZA).`
+    : a.mpaaApplies ? ` The money purchase annual allowance of ${formatMoney(a.limit)} applies, and isn’t exceeded.` : '';
+  const left = a.excess > 0 ? ` ${formatMoney(a.excess)} is over the allowance: the annual allowance charge is on it.` : ` Within the allowance${a.unused > 0 ? `, with ${formatMoney(a.unused)} unused` : ''}.`;
+  const db = dbNote ? ' Defined benefit accrual isn’t modelled, so it adds nothing to the pension input.' : '';
+  return `Pension input of ${formatMoney(a.input)} against an annual allowance of ${formatMoney(a.allowance)}.${taper}${mpaa}${cf}${left}${db}`;
+}
+
+function annualAllowanceChargeText(excess: number, c: AnnualAllowanceCharge, s: IncomeTaxSettings): string {
+  const parts = [
+    c.bands.basic > 0 ? `${formatMoney(c.bands.basic)} at ${percent(s.basicRate)}` : '',
+    c.bands.higher > 0 ? `${formatMoney(c.bands.higher)} at ${percent(s.higherRate)}` : '',
+    c.bands.additional > 0 ? `${formatMoney(c.bands.additional)} at ${percent(s.additionalRate)}` : '',
+  ].filter(Boolean).join(', ');
+  return `On the ${formatMoney(excess)} over the annual allowance, as the top slice of taxable income (FA 2004 s227): ${parts}. Paid by the client from cash; scheme pays isn’t modelled.`;
+}
+
 /** A person's pension contributions for the year (FAT-82), from each employment's pay and their trading profits. */
 function contributionsFor(p: PersonPlan, year: number, base: number, rates: RateLookup, cfg: Parameters<typeof incomeTaxSettings>[0]): PensionContributionsYear {
   const inYear = p.incomes.map((income) => ({ income, amount: incomeInYear(income, year, base, rates) }));
@@ -614,9 +689,14 @@ function contributionsFor(p: PersonPlan, year: number, base: number, rates: Rate
 function personYear(
   p: PersonPlan, year: number, age: number | null, base: number, rates: RateLookup, cfg: Parameters<typeof incomeTaxSettings>[0], lines: AuditLine[],
   pensions: PensionIncome, savings: SavingsIncome, rental: RentalIncome = NO_RENTAL, section24Bf = 0, loans: StudentLoanContext = NO_LOANS,
-  capital: CapitalContext = NO_CAPITAL,
-): { py: PersonYear; earnings: Earnings; section24CarriedForward: number; contributions: PensionContributionsYear; giftAid: GiftAidYear; studentLoanStates: StudentLoanStates; capitalLossesCarriedForward: number } {
+  capital: CapitalContext = NO_CAPITAL, aa: AnnualAllowanceContext | null = null,
+): { py: PersonYear; earnings: Earnings; section24CarriedForward: number; contributions: PensionContributionsYear; giftAid: GiftAidYear; studentLoanStates: StudentLoanStates; capitalLossesCarriedForward: number; annualAllowanceCarriedOut: CarriedYear[] } {
   const personId = p.person.id;
+  const aaSettings = aa ? annualAllowanceSettings(cfg) : null;
+  /** The annual allowance this year (FAT-103), with this year's pension input and the income tests for the taper. */
+  const aaFor = (input: number, thresholdIncome: number, adjustedIncome: number): AnnualAllowanceYear | null => (aa && aaSettings
+    ? annualAllowanceYear({ year, input, thresholdIncome, adjustedIncome, mpaaApplies: aa.mpaaApplies, member: aa.member, carriedIn: aa.carriedIn }, aaSettings)
+    : null);
   // student loans (FAT-86, FAT-87): repayments capped at what's owed, interest, write-off
   const loansFor = (income: StudentLoanIncome) => loans.balance && p.studentLoans.length > 0
     ? studentLoansForYear({ loans: p.studentLoans, states: loans.states, year, dateOfBirth: p.person.dateOfBirth ?? null, income, repayment: studentLoanSettings(cfg), balance: loans.balance, finalYear: loans.finalYear })
@@ -640,10 +720,12 @@ function personYear(
     const sl = loansFor({ jobs: [], earned: 0, unearned: 0, reliefAtSourceGross: 0, hasTradingOrPropertyIncome: { trading: false, property: false }, higherRateReliefToClaim: false });
     lines.push(...balanceLines(sl));
     // no profits or income: any finance costs wait for a later year (FAT-80)
+    // no input and no income: the allowance is all unused (carried forward if a member)
+    const aaYear = aaFor(0, 0, 0);
     return {
       py: withLoans({ personId, age, alive: true, grossIncome: 0, tax: 0, netIncome: 0 }, sl), earnings: NO_EARNINGS,
       section24CarriedForward: section24Bf + rental.financeCosts, contributions: contrib, giftAid, studentLoanStates: sl?.states ?? loans.states,
-      capitalLossesCarriedForward: capital.lossesBroughtForward,
+      capitalLossesCarriedForward: capital.lossesBroughtForward, annualAllowanceCarriedOut: aaYear?.carriedOut ?? aa?.carriedIn.filter((c) => c.year > year - CARRY_FORWARD_YEARS) ?? [],
     };
   }
 
@@ -807,7 +889,30 @@ function personYear(
     higherRateReliefToClaim: (relief?.reliefAtSource?.higherRate ?? 0) >= 0.01 || (relief?.giftAid?.higherRate ?? 0) >= 0.01, // not-config(not a tax figure): a penny
   });
   const studentLoan = sl?.repayments ?? null;
-  const tax = incomeTaxCharged + giftAidChargeAmount + ni.total + (studentLoan?.total ?? 0);
+  // the pension annual allowance (FAT-103): input is the gross money purchase contributions; threshold income is net
+  // income less gross relief at source contributions plus salary sacrifice (FA 2004 s228ZA); adjusted income is net
+  // income plus net pay contributions and employer contributions, salary sacrifice included (s228ZB). Net income is
+  // adjusted net income with the gross relief at source contributions and Gift Aid added back (ITA 2007 s58)
+  const pensionInput = contrib.contributions.reduce((t, c) => t + c.total, 0);
+  const netIncomeForAa = adjustedNetIncome + bandExtension.total;
+  const aaYear = aaFor(
+    pensionInput,
+    netIncomeForAa - contrib.reliefAtSourceGross + sacrificedTotal,
+    netIncomeForAa + contrib.netPayRelief + contrib.contributions.reduce((t, c) => t + c.employer, 0),
+  );
+  const aaCharge: AnnualAllowanceCharge | null = aaYear && aaYear.excess > 0
+    ? annualAllowanceCharge(aaYear.excess, {
+      taxableIncome, basicRateLimit: itSettings.basicRateLimit, additionalRateThreshold: itSettings.additionalRateThreshold,
+      basicRate: itSettings.basicRate, higherRate: itSettings.higherRate, additionalRate: itSettings.additionalRate,
+    })
+    : null;
+  const tax = incomeTaxCharged + giftAidChargeAmount + ni.total + (studentLoan?.total ?? 0) + (aaCharge?.charge ?? 0);
+  if (aaYear && (pensionInput > 0 || aaYear.carryForwardAvailable > 0)) {
+    lines.push({ id: `${year}:note:${personId}:annual-allowance`, category: 'note', personId, amount: pensionInput, label: aaYear.limitedBy === 'mpaa' ? 'Pension annual allowance (MPAA)' : 'Pension annual allowance', explanation: annualAllowanceText(aaYear, aa!.dbNote) });
+  }
+  if (aaCharge && aaYear) {
+    lines.push({ id: `${year}:tax:${personId}:annual-allowance-charge`, category: 'tax', personId, amount: aaCharge.charge, label: 'Annual allowance charge', explanation: annualAllowanceChargeText(aaYear.excess, aaCharge, itSettings) });
+  }
 
   if (trading.allowanceUsed > 0) {
     lines.push({ id: `${year}:note:${personId}:trading-allowance`, category: 'note', personId, amount: trading.allowanceUsed, label: 'Trading allowance', explanation: `Taken off self-employment receipts marked “no expenses claimed”, leaving taxable profit of ${formatMoney(trading.profit)}.` });
@@ -882,6 +987,8 @@ function personYear(
   return {
     py: withLoans({
       personId, age, alive: true, grossIncome, tax, netIncome: grossIncome - tax,
+      ...(aaYear && (pensionInput > 0 || aaYear.carryForwardAvailable > 0 || aaYear.mpaaApplies)
+        ? { annualAllowance: { ...aaYear, charge: aaCharge?.charge ?? 0, chargeBands: aaCharge?.bands ?? { basic: 0, higher: 0, additional: 0 }, dbNote: aa!.dbNote } } : {}),
       ...(cgt ? { capitalGainsTax: cgt.tax } : {}),
       taxDetail: {
         ...(cgt ? { capitalGainsTax: cgt, capitalGainsTaxSettings: cgtS! } : {}), incomeTax: it, incomeTaxSettings: itSettings, nationalInsurance: ni, nationalInsuranceSettings: niSettings, ...(st ? { savingsTax: st, savingsTaxSettings: stSettings } : {}),
@@ -901,6 +1008,7 @@ function personYear(
     }, sl),
     // earnings for State Pension qualifying years: what NI is charged on
     earnings: { employment: employmentForNi.reduce((t, e) => t + e, 0), selfEmployedProfits: trading.profit + partnership },
+    annualAllowanceCarriedOut: aaYear?.carriedOut ?? aa?.carriedIn.filter((c) => c.year > year - CARRY_FORWARD_YEARS) ?? [],
     section24CarriedForward: s24?.carriedForward ?? 0,
     contributions: contrib,
     giftAid,
@@ -1169,10 +1277,54 @@ function dcWithdrawalLines(
   return { capped };
 }
 
+/** What a pot's withdrawals took this year (FAT-110), gross, by kind. */
+function drawnSummary(w: DcWithdrawalYear): NonNullable<DcPensionAssetDetail['drawn']> {
+  const sum = (k: string) => w.steps.filter((r) => r.step.kind === k).reduce((t, r) => t + r.amount, 0);
+  return { drawdown: sum('drawdown'), ufpls: sum('ufpls'), smallPot: sum('small_pot'), taxFree: w.taxFree, crystallised: sum('crystallise') };
+}
+
 /** Projects a case under one scenario, year by year. */
 const SHARE_EPSILON = 0.000001; // not-config: an ownership share this small is none
 
+/** At most this many runs to settle which contributions can be paid (FAT-105); a run takes a few milliseconds. */
+const CUT_BACK_RUNS = 40; // not-config(not a tax figure): a limit on the work, not a rate
+
+/**
+ * Contributions the clients choose to make (relief at source pension contributions, Lifetime ISA payments, VCT, EIS
+ * and SEIS subscriptions, bond top-ups and payments into accounts from cash) are paid only from what's left after
+ * spending and tax: income, then the cash reserves (FAT-105). A year whose spending and tax isn't all paid has its
+ * contributions cut back, all in the same proportion, by what's unpaid; cutting them changes that year's tax relief and
+ * bonuses, and what later years have, so the projection runs again until nothing moves. Net pay pension contributions
+ * are taken by the employer, so they're never cut; payments into accounts from surplus already only use the surplus.
+ */
 export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings: ProjectionSettings): Projection {
+  let shares = new Map<number, number>();
+  let result = projectOnce(facts, scenario, settings, shares);
+  for (let run = 1; run < CUT_BACK_RUNS; run++) {
+    const next = new Map(shares);
+    let moved = false;
+    for (const y of result.years) {
+      const chosen = y.household.chosenContributions;
+      if (!chosen || chosen.requested <= PENNY) continue;
+      const short = y.household.unfundedShortfall;
+      // what's left in the cash reserves at the end of the year, for contributions cut back before that aren't needed now
+      const spare = y.assets.filter((a) => a.assetId.startsWith(CASH_RESERVE_PREFIX)).reduce((t, a) => t + a.closing, 0);
+      let paid = chosen.paid;
+      if (short > PENNY && paid > PENNY) paid = Math.max(0, paid - short);
+      else if (short <= PENNY && paid < chosen.requested - PENNY && spare > PENNY) paid = Math.min(chosen.requested, paid + spare);
+      if (Math.abs(paid - chosen.paid) <= PENNY) continue;
+      next.set(y.year, paid / chosen.requested);
+      moved = true;
+    }
+    if (!moved) return result;
+    shares = next;
+    result = projectOnce(facts, scenario, settings, shares);
+  }
+  return { ...result, warnings: [...result.warnings, 'The contributions that can be paid didn’t settle, so some years may show a small shortfall or a little too much cut back.'] };
+}
+
+/** One run of the projection, with each year's share of the chosen contributions that's paid (missing: all of it). */
+function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: ProjectionSettings, paidShare: ReadonlyMap<number, number>): Projection {
   const c = facts.caseRecord;
   if (scenario.caseId !== c.id) throw new Error('The scenario belongs to a different case');
   const base = c.startTaxYear;
@@ -1388,14 +1540,53 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     if (taxYearOf(f.valueAsAt) !== base) {
       warnings.push(`The value of ${f.name} is at ${longDate(f.valueAsAt)}, outside ${taxYearLabel(base)}; it’s used as the value on 6 April ${base}, so update it if it has changed.`);
     }
-    if (f.propertyUse === 'main_residence' && (f.annualFinanceCosts ?? 0) > 0) {
-      warnings.push(`${f.name} is a main residence, so its mortgage interest isn’t a cost of letting and isn’t counted (FAT-80).`);
-    }
     const cost = propertyBaseCost({ purchasePrice: f.purchasePrice ?? null, purchaseCosts: f.purchaseCosts ?? null, capitalImprovements: f.capitalImprovements ?? null });
     if (sale && cost == null) {
       warnings.push(`${f.name} is sold in ${taxYearLabel(sale.year)} but has no purchase price, so its gain isn’t worked out. Add the purchase price to the property.`);
     }
     return { facts: f, assetId: propertyAssetId(f.id), value: f.value, owners: f.owners.map((o) => ({ ...o })), rentals: [], cost, sale, sold: false };
+  });
+  // sales of other assets (FAT-107): at most one per asset
+  const assetSales = new Map<string, { id: string; year: number; params: AssetSaleParams }>();
+  for (const e of scenario.events ?? []) {
+    if (!isAssetSale(e.eventType)) continue;
+    const r = eventParams(e);
+    if (!r.ok || !e.assetId || e.triggerValue == null) {
+      warnings.push(`A sale of an asset couldn’t be read (${r.ok ? 'it has no asset or tax year' : r.reason}), so it isn’t used.`);
+      continue;
+    }
+    if (assetSales.has(e.assetId)) {
+      warnings.push('An asset has more than one sale in this scenario; only the first is used.');
+      continue;
+    }
+    assetSales.set(e.assetId, { id: e.id, year: e.triggerValue, params: r.params as AssetSaleParams });
+  }
+  // businesses, cars, art and other assets (FAT-107): value and owners at the end of last year
+  const others: OtherAssetState[] = (choices.facts.otherAssets ?? []).map((f) => {
+    let nonClient = false;
+    for (const o of f.owners) {
+      const owner = plans.find((p) => p.person.id === o.personId);
+      if (!owner || !owner.person.isClient) {
+        nonClient = true;
+        warnings.push(`${owner ? `${fullName(owner.person)}, who isn’t a client,` : 'Someone who has died or been archived'} owns ${percent(o.share)} of ${f.name}.`);
+      }
+    }
+    let sale = assetSales.get(f.id) ?? null;
+    if (sale && nonClient) {
+      warnings.push(`The sale of ${f.name} isn’t used: someone who isn’t a client owns part of it, and the projection only pays proceeds to clients.`);
+      sale = null;
+    } else if (sale && (sale.year < base || sale.year > end)) {
+      warnings.push(`The sale of ${f.name} in ${taxYearLabel(sale.year)} is outside the projection (${taxYearLabel(base)} to ${taxYearLabel(end)}), so it isn’t used.`);
+      sale = null;
+    }
+    if (taxYearOf(f.valueAsAt) !== base) {
+      warnings.push(`The value of ${f.name} is at ${longDate(f.valueAsAt)}, outside ${taxYearLabel(base)}; it’s used as the value on 6 April ${base}, so update it if it has changed.`);
+    }
+    const exempt = f.kind === 'car' || f.isWasting;
+    if (sale && f.baseCost == null && !exempt) {
+      warnings.push(`${f.name} is sold in ${taxYearLabel(sale.year)} but has no base cost, so its gain isn’t worked out. Add the base cost to the asset.`);
+    }
+    return { facts: f, assetId: otherAssetId(f.id), value: f.value, owners: f.owners.map((o) => ({ ...o })), cost: f.baseCost, sale, sold: false };
   });
   // only one home can have private residence relief at a time for a person, or a married couple living together (TCGA 1992 s222(6))
   const homes = properties.filter((x) => x.facts.propertyUse === 'main_residence' && x.owners.some((o) => clientsById.has(o.personId)));
@@ -1433,6 +1624,26 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       continue;
     }
     subscriptionFacts.push({ id: e.id, investmentId: e.investmentId, firstYear: e.triggerValue, sortOrder: e.sortOrder ?? 0, params: r.params as InvestmentSubscriptionParams });
+  }
+  // payments into ISAs, general and cash accounts, and bond top-ups (FAT-103)
+  const paymentFacts: AccountPaymentFacts[] = [];
+  const topUpFacts: BondTopUpFacts[] = [];
+  for (const e of scenario.events ?? []) {
+    if (!isAccountPayment(e.eventType) && !isBondTopUp(e.eventType)) continue;
+    const r = eventParams(e);
+    const what = isBondTopUp(e.eventType) ? 'A bond top-up' : 'A payment into an account';
+    if (!r.ok || !e.targetAssetId || e.triggerValue == null) {
+      warnings.push(`${what} couldn’t be read (${r.ok ? 'it has no plan or first year' : r.reason}), so it isn’t used.`);
+      continue;
+    }
+    if (isBondTopUp(e.eventType)) topUpFacts.push({ id: e.id, bondId: e.targetAssetId, firstYear: e.triggerValue, sortOrder: e.sortOrder ?? 0, params: r.params as BondTopUpParams });
+    else paymentFacts.push({ id: e.id, targetId: e.targetAssetId, personId: e.personId ?? null, firstYear: e.triggerValue, sortOrder: e.sortOrder ?? 0, params: r.params as AccountPaymentParams });
+  }
+  paymentFacts.sort((a, b) => a.sortOrder - b.sortOrder);
+  topUpFacts.sort((a, b) => a.sortOrder - b.sortOrder);
+  for (const x of [...paymentFacts, ...topUpFacts]) {
+    const last = x.params.frequency === 'one_off' ? x.firstYear : x.params.endTaxYear;
+    if (last != null && last < base) warnings.push(`${'targetId' in x ? 'A payment into an account' : 'A bond top-up'} ends in ${taxYearLabel(last)}, before ${taxYearLabel(base)}, the case’s first year, so it isn’t used.`);
   }
   const ventureSettingsFor = (y: number) => ventureSettings(settingsFor(y));
   const investments: InvestmentState[] = (choices.facts.investments ?? []).map((f) => {
@@ -1497,9 +1708,13 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         warnings.push(`A new subscription to ${f.name} isn’t used: its owner isn’t a client.`);
       } else if (last < base) {
         warnings.push(`A new subscription to ${f.name} in ${taxYearLabel(last)} is before ${taxYearLabel(base)}, the case’s first year, so it isn’t used. Add it as an existing subscription instead.`);
+      } else if (sub.firstYear > end) {
+        warnings.push(`A new subscription to ${f.name} in ${taxYearLabel(sub.firstYear)} is after ${taxYearLabel(end)}, the projection’s last year, so it isn’t used.`);
       } else {
         if (sub.firstYear < base) warnings.push(`A new subscription to ${f.name} starts in ${taxYearLabel(sub.firstYear)}, before the case’s first year: it’s used from ${taxYearLabel(base)}, at the amount entered.`);
-        const made = newSubscriptionLots({ ...sub, firstYear: Math.max(base, sub.firstYear) }, scheme, personId, base, rates, ventureSettingsFor);
+        // the years after the projection's last aren't modelled (FAT-108)
+        const params = sub.params.endTaxYear != null && sub.params.endTaxYear > end ? { ...sub.params, endTaxYear: end } : sub.params;
+        const made = newSubscriptionLots({ ...sub, params, firstYear: Math.max(base, sub.firstYear) }, scheme, personId, base, rates, ventureSettingsFor);
         pending.push(...made.lots);
         warnings.push(...made.warnings);
       }
@@ -1572,6 +1787,18 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   const contributionWarned = new Set<string>();
   /** People already warned that some Lifetime ISA payments aren’t paid in (FAT-97). */
   const lisaWarned = new Set<string>();
+  // unused pension annual allowance carried forward (FAT-103): from the profile for the 3 years before the case (an
+  // amount entered means they were a member then), then year by year
+  const aaCarry = new Map<string, CarriedYear[]>();
+  for (const p of plans) {
+    const pr = choices.facts.profiles.find((x) => x.personId === p.person.id);
+    const before = [pr?.unusedAa3, pr?.unusedAa2, pr?.unusedAa1];
+    aaCarry.set(p.person.id, before.flatMap((v, k) => (v != null && v > 0 ? [{ year: base - CARRY_FORWARD_YEARS + k, unused: v }] : [])));
+  }
+  /** Clients warned about payments into ISAs over the allowance (FAT-103). */
+  const paymentWarned = new Set<string>();
+  /** Clients warned about an annual allowance charge (FAT-103). */
+  const aaWarned = new Set<string>();
   /** Each person's finance costs not yet relieved under Section 24 (ITTOIA 2005 s274AA(4)), from their profile at the start (FAT-80). */
   const section24Bf = new Map(plans.map((p) => [p.person.id, choices.facts.profiles.find((x) => x.personId === p.person.id)?.section24FinanceCostsBf ?? 0]));
   // capital losses brought forward from before the case (FAT-91), then carried year to year; they die with the person
@@ -1612,10 +1839,124 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     return !p.person.dateOfBirth || p.person.dateOfBirth <= `${year + 1}-04-05`; // born by the end of the tax year
   };
 
+  // spending (FAT-100): each item's cost in each year, after this scenario's changes, and who pays it
+  const spendingByYear = new Map<number, SpendingItemYear[]>();
+  let retirementYears: Record<string, number> | undefined;
+  if ((facts.outgoings ?? []).length > 0 && clients.length > 0) {
+    const changes: SpendingChangeFacts[] = [];
+    for (const e of scenario.events ?? []) {
+      if (e.eventType !== 'spending_change' || !e.outgoingId) continue;
+      const r = eventParams(e);
+      if (!r.ok || r.eventType !== 'spending_change') { warnings.push(`A change to spending isn’t used: ${r.ok ? 'it isn’t a spending change' : r.reason}.`); continue; }
+      changes.push({ eventId: e.id, outgoingId: e.outgoingId, change: r.params.change, amount: r.params.amount, taxYear: e.triggerValue ?? null });
+    }
+    const ageIn = new Map(timeline.years.map((t) => [t.taxYear, t.ages]));
+    const EARNINGS: readonly IncomeType[] = ['employment', 'self_employment', 'partnership'];
+    const retired = new Map<string, number>();
+    for (const p of clients) {
+      const earnings = p.incomes.filter((i) => EARNINGS.includes(i.incomeType));
+      if (earnings.length === 0) retired.set(p.person.id, base);
+      else if (earnings.every((i) => i.endTaxYear != null)) retired.set(p.person.id, Math.max(base, ...earnings.map((i) => i.endTaxYear! + 1)));
+      else {
+        const spaYear = p.spa?.date ? taxYearOf(p.spa.date) : base;
+        retired.set(p.person.id, Math.max(base, spaYear));
+        if ((facts.outgoings ?? []).some((o) => o.startKind === 'retirement' || o.steps.some((st) => st.fromKind === 'retirement'))) {
+          warnings.push(`${fullName(p.person)}’s earnings have no end year, so spending “at retirement” is taken from their State Pension age, ${taxYearLabel(Math.max(base, spaYear))}.`);
+        }
+      }
+    }
+    retirementYears = Object.fromEntries(retired);
+    const ctx = {
+      base, rates, clientIds: clients.map((p) => p.person.id),
+      ageOf: (id: string, y: number) => ageIn.get(y)?.[id] ?? null,
+      finalYear: (id: string) => timeline.finalYear[id] ?? null,
+      retirementYear: (id: string) => retired.get(id) ?? base,
+      alive: (id: string, y: number) => { const p = clients.find((x) => x.person.id === id); return !!p && isAlive(p, y); },
+    };
+    const allYears = timeline.years.map((t) => t.taxYear);
+    for (const o of facts.outgoings ?? []) {
+      if (o.startKind === 'age' || o.endKind === 'age') {
+        const who = (o.startKind === 'age' ? o.startAgePersonId : o.endAgePersonId) ?? o.personId ?? ctx.clientIds[0];
+        if (who && ctx.ageOf(who, base) == null) warnings.push(`“${o.description}” starts or ends at an age, but ${byPerson.get(who) ?? 'the person'} has no date of birth, so the age is left out.`);
+      }
+      for (const [y, item] of spendingSchedule(o, changes, allYears, ctx)) {
+        const list = spendingByYear.get(y) ?? [];
+        list.push(item);
+        spendingByYear.set(y, list);
+      }
+    }
+  }
+
+  // mortgages, loans and credit (FAT-101): each one's schedule as it runs, and this scenario's changes to it. A credit card
+  // cleared every month isn't projected.
+  const debts: { facts: LiabilityInput; state: LiabilityState }[] = (facts.liabilities ?? [])
+    .filter((f) => !f.clearedMonthly && f.balance > 0)
+    .map((f) => ({ facts: f, state: startLiability(f) }));
+  const debtChanges = new Map<string, { eventId: string; year: number; params: LiabilityChangeParams }[]>();
+  for (const e of scenario.events ?? []) {
+    if (e.eventType !== 'liability_change' || !e.liabilityId) continue;
+    const r = eventParams(e);
+    if (!r.ok || r.eventType !== 'liability_change' || e.triggerValue == null) { warnings.push(`A change to a mortgage or loan isn’t used: ${r.ok ? 'it has no tax year' : r.reason}.`); continue; }
+    debtChanges.set(e.liabilityId, [...(debtChanges.get(e.liabilityId) ?? []), { eventId: e.id, year: e.triggerValue, params: r.params }]);
+  }
+  // protection policies (FAT-104): this scenario's changes (stop paying, take out), and the people each covers
+  const policyChanges = new Map<string, { year: number; change: 'stop_paying' | 'take_out' }[]>();
+  for (const e of scenario.events ?? []) {
+    if (e.eventType !== 'protection_change' || !e.policyId) continue;
+    const r = eventParams(e);
+    if (!r.ok || r.eventType !== 'protection_change' || e.triggerValue == null) { warnings.push(`A change to a protection policy isn’t used: ${r.ok ? 'it has no tax year' : r.reason}.`); continue; }
+    policyChanges.set(e.policyId, [...(policyChanges.get(e.policyId) ?? []), { year: e.triggerValue, change: r.params.change }]);
+  }
+  const policies = (facts.protectionPolicies ?? []).flatMap((f) => {
+    const lives = f.lives.map((id) => clients.find((p) => p.person.id === id));
+    const title = policyTitle(f, (id) => plans.find((p) => p.person.id === id)?.person.firstName ?? 'Someone');
+    if (lives.some((x) => !x)) { warnings.push(`${title} covers someone who isn’t a client, so its premiums aren’t paid.`); return []; }
+    const job = f.employmentIncomeId ? clients.flatMap((p) => p.incomes).find((i) => i.id === f.employmentIncomeId) : undefined;
+    if (f.employmentIncomeId && !job) warnings.push(`${title} is through a job that isn’t in the case; its premiums are paid regardless.`);
+    // in force from the start (life cover's) or a scenario's take-out, to the end, the age (income protection) or a stop
+    const changes = policyChanges.get(f.id) ?? [];
+    const takeOut = changes.filter((c) => c.change === 'take_out').map((c) => `${c.year}-04-06`).sort()[0];
+    const stop = changes.filter((c) => c.change === 'stop_paying').map((c) => `${c.year}-04-06`).sort()[0];
+    const dob = lives[0]!.person.dateOfBirth;
+    const ends = [f.endDate, f.policyType === 'income_protection' && f.endAge != null && dob ? dateAtAge(dob, f.endAge) : null, stop ?? null].filter((d): d is string => d != null).sort();
+    const starts = [f.startDate, takeOut ?? null].filter((d): d is string => d != null).sort();
+    const inForce: InForce = { from: starts.at(-1) ?? null, to: ends[0] ?? null };
+    return [{ facts: f, lives: lives as PersonPlan[], job, title, inForce }];
+  });
+
+  for (const d of debts) {
+    const f = d.facts;
+    if (taxYearOf(f.balanceAsAt) !== base) {
+      warnings.push(`The ${f.name} balance is at ${longDate(f.balanceAsAt)}, outside ${taxYearLabel(base)}; it’s used as the balance on 6 April ${base}, so update it if it has changed.`);
+    }
+    if (f.category === 'mortgage' && (!f.securedOnAssetId || !properties.some((x) => x.facts.id === f.securedOnAssetId))) {
+      warnings.push(`${f.name} isn’t secured on a property in the case, so a sale doesn’t repay it. Choose the property it’s on.`);
+    }
+    if (f.owners.some((o) => !clientsById.has(o.personId))) {
+      warnings.push(`Someone who isn’t a client borrowed part of ${f.name}: the clients pay all of it.`);
+    }
+    if ((debtChanges.get(f.id) ?? []).some((c) => c.params.paidFrom === 'investments')) {
+      warnings.push(`${f.name}: paying from investments by the draw order comes in Phase 6, so it’s paid from cash for now.`);
+    }
+    for (const c of debtChanges.get(f.id) ?? []) {
+      if (c.year < base || c.year > end) warnings.push(`A change to ${f.name} in ${taxYearLabel(c.year)} is outside the projection, so it isn’t used.`);
+    }
+  }
+
+  let cutBackWarned = false;
   const years: ProjectionYear[] = timeline.years.map((ty) => {
     const year = ty.taxYear;
     const cfg = resolved.years[year - base];
     const lines: AuditLine[] = [];
+    // the share of this year's chosen contributions that's paid (FAT-105, see project()), and each one, for the notes
+    const share = paidShare.get(year) ?? 1;
+    const optional: { personId: string; what: string; requested: number; paid: number }[] = [];
+    /** A client's plan with their relief at source pension contributions and Lifetime ISA payments cut back. */
+    const cutBack = (q: PersonPlan): PersonPlan => (share >= 1 ? q : {
+      ...q,
+      contributions: q.contributions.map((x) => (x.method === 'relief_at_source' && x.employeeValue != null ? { ...x, employeeValue: x.employeeValue * share } : x)),
+      lisaContributions: q.lisaContributions.map((x) => (x.employeeValue != null ? { ...x, employeeValue: x.employeeValue * share } : x)),
+    });
 
     // events
     for (const p of plans) {
@@ -1715,6 +2056,10 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const account = accounts.get(personId)!;
       const w = withdrawFromPot(now, steps, pot.facts.tfcRate ?? null, (due) => account.take(cfg, year, due));
       draws.set(pot.assetId, w);
+      if (w.taxFree > 0) {
+        const t = pot.taxFreeToDate;
+        pot.taxFreeToDate = { amount: (t?.amount ?? 0) + w.taxFree, firstYear: t?.firstYear ?? year, lastYear: year };
+      }
       const income = dcIncome.get(personId) ?? { taxable: 0, taxFree: 0, lines: [] };
       dcIncome.set(personId, income);
       const d = dcWithdrawalLines(pot, w, year, lines, income);
@@ -1760,7 +2105,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const lisaS = lisaSettings(cfg);
     for (const p of clients) {
       if (p.lisaContributions.length === 0 || !isAlive(p, year)) continue;
-      const ly = lisaContributionsYear(p.lisaContributions, year, base, rates, ty.ages[p.person.id] ?? null, lisaS);
+      const full = lisaContributionsYear(p.lisaContributions, year, base, rates, ty.ages[p.person.id] ?? null, lisaS);
+      const ly = share < 1 ? lisaContributionsYear(cutBack(p).lisaContributions, year, base, rates, ty.ages[p.person.id] ?? null, lisaS) : full;
+      if (full.paid > 0) optional.push({ personId: p.person.id, what: 'Lifetime ISA payments', requested: full.paid, paid: ly.paid });
       if (ly.payments.length === 0) continue;
       lisaYears.set(p.person.id, { ...ly, payments: ly.payments.map((x) => ({ ...x, assetId: investmentAssetId(x.assetId) })) });
       if (ly.warnings.length > 0) {
@@ -1797,7 +2144,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     const basicRate = settingNumber(cfg, 'incomeTax.basicRate');
     for (const p of clients) {
       if (!isAlive(p, year)) continue;
-      const cy = contributionsFor(p, year, base, rates, cfg);
+      const cy = contributionsFor(cutBack(p), year, base, rates, cfg);
       const limit = Math.max(cy.relevantEarnings, settingNumber(cfg, 'pensions.reliefBasicAmount'));
       pensionRoom.set(p.person.id, Math.max(0, limit - cy.netPayRelief - cy.reliefAtSourceGross) * (1 - basicRate));
     }
@@ -1836,19 +2183,25 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     }
     const allFees = [...moves.fees, ...invMoves.fees];
     for (const fee of invMoves.fees) if (fee.fromCash > 0) feesFromCash.set(fee.personId, (feesFromCash.get(fee.personId) ?? 0) + fee.fromCash);
-    for (const [personId, used] of invMoves.isaUsed) {
+    /** The ISA allowance a client used this year (FAT-174, FAT-103): written after the payments into accounts. */
+    const isaAllowanceNote = (personId: string, paymentsIn: number) => {
+      const used = invMoves.isaUsed.get(personId);
+      if (used == null && paymentsIn <= 0) return;
+      const bedAndIsa = used ?? 0;
       const lisaPaid = lisaYears.get(personId)?.paid ?? 0;
       const fromCash = invMoves.cashIntoIsa.get(personId) ?? 0;
       const parts = [
         lisaPaid > 0 ? `${formatMoney(lisaPaid)} by Lifetime ISA payments` : '',
-        used - fromCash > PENNY ? `${formatMoney(used - fromCash)} by Bed and ISA` : '',
+        bedAndIsa - fromCash > PENNY ? `${formatMoney(bedAndIsa - fromCash)} by Bed and ISA` : '',
         fromCash > 0 ? `${formatMoney(fromCash)} paid in from cash` : '',
+        paymentsIn > 0 ? `${formatMoney(paymentsIn)} by payments in at the end of the year` : '',
       ].filter(Boolean);
+      const total = bedAndIsa + lisaPaid + paymentsIn;
       lines.push({
-        id: `${year}:note:${personId}:isa-allowance`, category: 'note', personId, amount: used + lisaPaid, label: 'ISA allowance',
-        explanation: `${formatMoney(used + lisaPaid)} of the ${formatMoney(settingNumber(cfg, 'isa.annualLimit'))} ISA allowance used: ${parts.length > 2 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join(' and ')}.`,
+        id: `${year}:note:${personId}:isa-allowance`, category: 'note', personId, amount: total, label: 'ISA allowance',
+        explanation: `${formatMoney(total)} of the ${formatMoney(settingNumber(cfg, 'isa.annualLimit'))} ISA allowance used: ${parts.length > 2 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join(' and ')}.`,
       });
-    }
+    };
     for (const [planId, entries] of invMoves.entries) {
       for (const e of entries) {
         if (e.direction !== 'out' || e.kind !== 'bed_and_isa' || !e.ownerId || (investments.find((x) => x.facts.id === planId)?.owners.length ?? 0) < 2) continue;
@@ -1863,12 +2216,14 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     // cash accounts: a year's interest on the balance at 6 April, which stays in the account; each owner's share is their savings income
     const savingsIncome = new Map<string, SavingsIncome>();
     const cashYears: AssetYear[] = [];
+    const cashAtApril = new Map<string, number>();
     for (const acct of cash) {
       const f = acct.facts;
       const rate = cashInterestRate(f, year, rates);
       const source = f.interestRate == null ? 'the cash interest setting' : 'the account’s own rate';
       // this year's transfers (FAT-174) go first; money out of the market earns nothing
       const opening = acct.balance;
+      cashAtApril.set(f.id, opening);
       const tf = invMoves.flows.get(f.id);
       if (tf) acct.balance = acct.balance - tf.outValue + tf.inValue;
       // after cash paid into one owner's ISA from a joint account (FAT-175), the owners' new shares
@@ -1881,14 +2236,16 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         if (!owner || !isAlive(owner, year) || sh.amount <= 0) continue;
         const inc = savingsIncome.get(sh.personId) ?? { taxable: 0, taxFree: 0, lines: [] };
         savingsIncome.set(sh.personId, inc);
-        if (f.isCashIsa) inc.taxFree += sh.amount;
+        // Premium Bonds' prizes are tax-free (ITTOIA 2005 s693), at the prize rate entered (FAT-107)
+        const pb = Boolean(f.isPremiumBonds);
+        if (f.isCashIsa || pb) inc.taxFree += sh.amount;
         else inc.taxable += sh.amount;
         const share = acct.owners.find((o) => o.personId === sh.personId)!.share;
         inc.lines.push({
-          id: `${year}:income:${f.isCashIsa ? 'cash-isa-interest' : 'savings-interest'}:${f.id}:${sh.personId}`, category: 'income', personId: sh.personId,
-          cashAccountId: f.id, assetId: acct.assetId, amount: sh.amount, label: `${f.isCashIsa ? 'Cash ISA interest' : 'Savings interest'}: ${f.name}`,
-          explanation: `${percent(rate)} (${source}) on ${formatMoney(acct.balance)}, the balance on 6 April${joint ? `: ${fullName(owner.person)}’s ${percent(share)} share of ${formatMoney(interest)}` : ''}. `
-            + `It stays in the account. ${f.isCashIsa ? 'Tax-free (cash ISA).' : 'Taxed as savings income.'}`,
+          id: `${year}:income:${f.isCashIsa ? 'cash-isa-interest' : pb ? 'premium-bonds-prizes' : 'savings-interest'}:${f.id}:${sh.personId}`, category: 'income', personId: sh.personId,
+          cashAccountId: f.id, assetId: acct.assetId, amount: sh.amount, label: `${f.isCashIsa ? 'Cash ISA interest' : pb ? 'Premium Bonds prizes' : 'Savings interest'}: ${f.name}`,
+          explanation: `${percent(rate)} (${pb ? 'the prize rate entered' : source}) on ${formatMoney(acct.balance)}, the balance on 6 April${joint ? `: ${fullName(owner.person)}’s ${percent(share)} share of ${formatMoney(interest)}` : ''}. `
+            + `It stays in the account. ${f.isCashIsa ? 'Tax-free (cash ISA).' : pb ? 'Tax-free (Premium Bonds prizes).' : 'Taxed as savings income.'}`,
         });
       }
       const label = f.name;
@@ -1896,7 +2253,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         assetId: acct.assetId, liquid: true, opening, growth: interest, charges: 0, contributions: 0, withdrawals: 0, transfersIn: tf?.inValue ?? 0, transfersOut: tf?.outValue ?? 0,
         closing: acct.balance + interest, personId: joint ? undefined : acct.owners[0]?.personId, label,
         cashAccount: {
-          cashAccountId: f.id, accountType: f.accountType, isCashIsa: f.isCashIsa, interestRate: rate, rateSource: f.interestRate == null ? 'setting' : 'own', owners: acct.owners.map((o) => ({ ...o })),
+          cashAccountId: f.id, accountType: f.accountType, isCashIsa: f.isCashIsa, ...(f.isPremiumBonds ? { isPremiumBonds: true } : {}), interestRate: rate, rateSource: f.interestRate == null ? 'setting' : 'own', owners: acct.owners.map((o) => ({ ...o })),
           ...(invMoves.entries.has(f.id) ? { transfers: invMoves.entries.get(f.id) } : {}),
         },
       });
@@ -1910,6 +2267,100 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         id: `${year}:asset:${acct.assetId}:interest`, category: 'asset', cashAccountId: f.id, assetId: acct.assetId, amount: interest, label: `Interest: ${label}`,
         explanation: `${percent(rate)} (${source}) on the balance of ${formatMoney(acct.balance)}. Added to the account.`,
       });
+    }
+
+    // the cash reserves (FAT-109): a year's interest on the balance at 6 April at the cash interest setting, taxed as the
+    // client's savings income and added to the reserve, as a cash account's is
+    const reserveInterest = new Map<string, number>();
+    for (const p of clients) {
+      if (!isAlive(p, year)) continue;
+      const opening = reserves.get(cashReserveId(p.person.id)) ?? 0;
+      const rate = rates('economic.cashReturn', year);
+      const interest = opening * rate;
+      if (interest <= 0) continue;
+      reserveInterest.set(p.person.id, interest);
+      const inc = savingsIncome.get(p.person.id) ?? { taxable: 0, taxFree: 0, lines: [] };
+      savingsIncome.set(p.person.id, inc);
+      inc.taxable += interest;
+      inc.lines.push({
+        id: `${year}:income:savings-interest:cash-reserve:${p.person.id}`, category: 'income', personId: p.person.id, assetId: cashReserveId(p.person.id), amount: interest,
+        label: 'Savings interest: cash reserve',
+        explanation: `${percent(rate)} (the cash interest setting) on ${formatMoney(opening)}, the cash reserve on 6 April. It stays in the reserve. Taxed as savings income.`,
+      });
+    }
+
+    // mortgages, loans and credit (FAT-101): lump sums at the start of the year (a change, or the property sold), then the
+    // monthly payments; paid by the borrowers by their shares, a borrower who has died by the surviving client
+    const liabilityYears: LiabilityYear[] = [];
+    const debtByPerson = new Map<string, number>();
+    const living = clients.filter((p) => isAlive(p, year));
+    // protection premiums (FAT-104): paid monthly while in force, by the living lives in equal shares; a single life's or
+    // joint first death policy stops after a death, joint second death after both; through a job, only while it pays
+    const premiumByPerson = new Map<string, number>();
+    const protectionYears: ProtectionYear[] = [];
+    for (const pol of policies) {
+      const f = pol.facts;
+      const alive = pol.lives.filter((p) => isAlive(p, year));
+      if (alive.length === 0 || (f.basis !== 'joint_second' && alive.length < pol.lives.length)) continue;
+      if (pol.job && incomeInYear(pol.job, year, base, rates).total <= 0) continue;
+      const { months, premium } = premiumInYear(f, year, base, rates, pol.inForce);
+      if (months === 0) continue;
+      const payers = alive.map((p) => ({ personId: p.person.id, share: 1 / alive.length }));
+      for (const x of payers) premiumByPerson.set(x.personId, (premiumByPerson.get(x.personId) ?? 0) + premium * x.share);
+      protectionYears.push({ policyId: f.id, title: pol.title, months, premium, payers });
+      lines.push({
+        id: `${year}:outgoing:protection:${f.id}`, category: 'outgoing', ...(payers.length === 1 ? { personId: payers[0].personId } : {}), amount: premium,
+        label: `Premium: ${pol.title}`,
+        explanation: `${POLICY_TYPE_LABELS[f.policyType]}: ${formatMoney(f.premiumAmount)} ${f.premiumFrequency === 'monthly' ? 'a month' : 'a year'}, ${PREMIUM_BASIS_LABELS[f.premiumBasis].toLowerCase()}`
+          + `${f.premiumBasis === 'indexed' && year > base ? ', risen with RPI' : ''}; ${months === 12 ? 'all year' : `${months} month${months === 1 ? '' : 's'} in force`}`
+          + `${payers.length > 1 ? ', paid half each' : ''}. From the cash reserve.`,
+      });
+    }
+    for (const d of debts) {
+      const f = d.facts;
+      if (d.state.closed || living.length === 0) continue;
+      const changes = (debtChanges.get(f.id) ?? []).filter((c) => c.year === year);
+      const remortgage = changes.find((c) => c.params.change === 'remortgage');
+      const sold = f.category === 'mortgage' ? properties.find((x) => x.facts.id === f.securedOnAssetId && x.sale?.year === year) : undefined;
+      const moves = (debtChanges.get(f.id) ?? []).some((c) => c.params.change === 'move_with_home' && c.year <= year);
+      let lumpSum: LiabilityLumpSum | undefined;
+      const overpay = changes.filter((c) => c.params.change === 'overpay').reduce((t, c) => t + (c.params.amount ?? 0), 0);
+      if (changes.some((c) => c.params.change === 'pay_off')) lumpSum = { kind: 'pay_off', reason: 'change' };
+      else if (sold && !moves) lumpSum = { kind: 'pay_off', reason: 'sale' };
+      else if (overpay > 0) lumpSum = { kind: 'overpay', amount: overpay };
+      const offset = f.offsetAssetId ? cashAtApril.get(f.offsetAssetId) ?? 0 : 0;
+      const detail = liabilityYear(f, d.state, {
+        year, baseRate: rates('economic.baseRate', year), offset, lumpSum,
+        ...(remortgage ? { remortgageRate: remortgage.params.rate! } : {}),
+      });
+      // who pays: the living borrowers by their shares, or else the surviving clients equally
+      const borrowers = f.owners.filter((o) => living.some((p) => p.person.id === o.personId));
+      const total = borrowers.reduce((t, o) => t + o.share, 0);
+      const payers = total > 0 ? borrowers.map((o) => ({ personId: o.personId, share: o.share / total })) : living.map((p) => ({ personId: p.person.id, share: 1 / living.length }));
+      const paid = liabilityRepayments(detail) + detail.earlyRepaymentCharge;
+      for (const x of payers) debtByPerson.set(x.personId, (debtByPerson.get(x.personId) ?? 0) + paid * x.share);
+      liabilityYears.push({
+        liabilityId: f.id, name: f.name, category: f.category, securedOnAssetId: f.securedOnAssetId, payers, detail,
+        opening: detail.opening, interest: detail.interest, repayments: liabilityRepayments(detail), newBorrowing: 0, closing: detail.closing,
+      });
+      const who = payers.length === 1 ? { personId: payers[0].personId } : {};
+      const rateText = detail.rates.map((r) => percent(r)).join(', then ');
+      lines.push({
+        id: `${year}:liability:${f.id}:repayments`, category: 'liability', ...who, amount: liabilityRepayments(detail), label: `Repayments: ${f.name}`,
+        explanation: `${LIABILITY_CATEGORY_LABELS[f.category]}: ${formatMoney(detail.regular)} of monthly payments at ${rateText}${offset > 0 ? `, with ${formatMoney(offset)} of savings offset` : ''}, `
+          + `of which ${formatMoney(detail.interest)} is interest`
+          + `${detail.overpaid > 0 ? `; ${formatMoney(detail.overpaid)} overpaid` : ''}`
+          + `${detail.lumpSum > 0 ? `; ${formatMoney(detail.lumpSum)} ${lumpSum?.kind === 'pay_off' ? (lumpSum.reason === 'sale' ? 'repaid when the property is sold' : 'to pay it off') : 'overpaid'} at the start of the year` : ''}`
+          + `${detail.finalPayment > 0 ? `; ${formatMoney(detail.finalPayment)} repaid at the end of the term` : ''}. `
+          + `Owed ${formatMoney(detail.opening)} at the start of the year and ${formatMoney(detail.closing)} at the end. Paid from ${payers.length > 1 ? 'the borrowers’ cash reserves' : 'the cash reserve'}.`,
+      });
+      if (detail.earlyRepaymentCharge > 0) {
+        lines.push({
+          id: `${year}:liability:${f.id}:erc`, category: 'liability', ...who, amount: detail.earlyRepaymentCharge, label: `Early repayment charge: ${f.name}`,
+          explanation: `${percent(f.ercRate ?? 0)} of what’s repaid or remortgaged inside the fixed period, to ${f.fixedUntil ? longDate(f.fixedUntil) : 'its end'}.`,
+        });
+      }
+      if (detail.growing) warnings.push(`In ${taxYearLabel(year)} the payment on ${f.name} is less than its interest, so the debt grows.`);
     }
 
     // investments (FAT-89): sales at the start of the year, then income and growth on what's left
@@ -1978,6 +2429,9 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         }
         const costLeft = lotsCost(lots);
         fresh = inv.pending.filter((l) => Number(l.date.slice(0, 4)) === year && living(l.personId)); // not-config: the year in an ISO date
+        for (const l of fresh) optional.push({ personId: l.personId, what: `${VENTURE_NAMES[l.scheme]} subscription to ${f.name}`, requested: l.cost, paid: l.cost * share });
+        // cut back (FAT-105): a smaller subscription, with its relief in proportion
+        if (share < 1) fresh = fresh.map((l) => ({ ...l, cost: l.cost * share, reliefDue: l.reliefDue * share })).filter((l) => l.cost > PENNY);
         subscribed = fresh.reduce((t, l) => t + l.cost, 0);
         for (const l of fresh) ventureSubs.set(l.personId, [...(ventureSubs.get(l.personId) ?? []), { lotId: l.id, assetId: inv.assetId, scheme: l.scheme, amount: l.cost }]);
         inv.lots = [...lots, ...fresh];
@@ -2117,7 +2571,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           });
         }
       }
-      const source = f.growthRate == null ? 'the investment return setting' : 'the investment’s own rate';
+      const source = f.growthRate == null ? `the risk ${f.riskLevel ?? DEFAULT_RISK_LEVEL} setting` : 'the investment’s own rate';
       lines.push({
         id: `${year}:asset:${inv.assetId}:growth`, category: 'asset', investmentId: f.id, assetId: inv.assetId, amount: r.growth, label: `Growth: ${f.name}`,
         explanation: `${percent(rate)} (${source}) on ${formatMoney(r.invested)}, ${sold > 0 ? `the value after ${formatMoney(sold)} sold at the start of the year` : 'the value on 6 April'}. A total return: the ${percent(f.yieldRate)} yield is part of it.`,
@@ -2161,7 +2615,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         transfersIn: tf?.inValue ?? 0, transfersOut: sold + (tf?.outValue ?? 0),
         closing: r.closing + paidIn + bonus, personId: joint ? undefined : inv.owners[0]?.personId, label: f.name,
         investment: {
-          investmentId: f.id, wrapper: f.wrapper, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', chargeRate: charge, yieldRate: f.yieldRate,
+          investmentId: f.id, wrapper: f.wrapper, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', riskLevel: f.riskLevel ?? DEFAULT_RISK_LEVEL, chargeRate: charge, yieldRate: f.yieldRate,
           // an ISA has no base cost and its sales no gain (FAT-167): the pool arithmetic doesn't apply to it
           incomeTreatment: f.incomeTreatment, openingCost: isa ? 0 : r.openingCost, closingCost: isa ? 0 : r.closingCost,
           sales: isa ? r.sales.map((x) => ({ ...x, cost: 0, gain: 0, ...(lisa ? { charge: saleCharges.get(x.saleId) ?? 0 } : {}) }))
@@ -2196,6 +2650,16 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     allFees.push(...bondMoves.fees);
     for (const fee of bondMoves.fees) if (fee.fromCash > 0) feesFromCash.set(fee.personId, (feesFromCash.get(fee.personId) ?? 0) + fee.fromCash);
     const assignedIn = new Map<string, number>();
+    /** Each owner's share of this year's bond top-ups (FAT-103), paid from their cash on 6 April. */
+    const topUpsFromCash = new Map<string, number>();
+    for (const t of topUpFacts) {
+      if (bondTopUpDue(t, year) <= 0) continue;
+      const bd = bonds.find((b) => b.facts.id === t.bondId);
+      if (!bd) warnings.push(`A bond top-up in ${taxYearLabel(year)} isn’t used: its bond isn’t in the case.`);
+      else if (bd.ended) warnings.push(`A top-up of ${bd.facts.name} in ${taxYearLabel(year)} isn’t used: the bond has ended.`);
+      else if (!ownersLiving(bd.owners)) warnings.push(`A top-up of ${bd.facts.name} in ${taxYearLabel(year)} isn’t used: not every owner is a living client that year.`);
+      else for (const o of bd.owners) optional.push({ personId: o.personId, what: `top-up of ${bd.facts.name}`, requested: bondTopUpDue(t, year) * o.share, paid: bondTopUpDue(t, year) * o.share * share });
+    }
     const leaving = (b: BondState) => bondMoves.surrenders.has(b.facts.id) || bondMoves.assignments.has(b.facts.id);
     for (const bd of [...bonds].sort((x, y) => Number(leaving(y)) - Number(leaving(x)))) {
       if (bd.ended) continue;
@@ -2204,8 +2668,30 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       // its value on 6 April, before money comes in (what an assignment brings, it brings before then)
       const before = bd.value - (assignedIn.get(bd.facts.id) ?? 0);
       let paidIn = 0;
+      let toppedUp = 0;
       let outOfMarket = 0;
-      const payIn = () => { for (const pr of bondMoves.premiums.get(bd.facts.id) ?? []) {
+      const payIn = () => {
+        // top-ups (FAT-103): new premiums on 6 April, from the owners' cash in their shares
+        for (const t of topUpFacts) {
+          const amount = bondTopUpDue(t, year) * share;
+          if (t.bondId !== bd.facts.id || amount <= PENNY || !ownersLiving(bd.owners)) continue;
+          const added = addPremium(bd.facts, { value: bd.value, allowance: bd.allowance, segments: bd.seg }, { date: `${year}-04-06`, amount, segments: t.params.segments }, allowanceSettings);
+          bd.facts = { ...bd.facts, premiums: added.premiums };
+          bd.value = added.value;
+          bd.allowance = added.allowance;
+          bd.seg = added.segments;
+          bd.funded ||= bd.dormant;
+          bd.dormant = false;
+          toppedUp += amount;
+          for (const o of bd.owners) topUpsFromCash.set(o.personId, (topUpsFromCash.get(o.personId) ?? 0) + amount * o.share);
+          const names = bd.owners.map((o) => `${nameOf(o.personId)}${bd.owners.length > 1 ? ` ${percent(o.share)}` : ''}`).join(', ');
+          lines.push({
+            id: `${year}:asset:${bd.assetId}:top-up:${t.id}`, category: 'asset', bondId: bd.facts.id, assetId: bd.assetId, amount, label: `Top-up: ${bd.facts.name}`,
+            ...(bd.owners.length === 1 ? { personId: bd.owners[0].personId } : {}),
+            explanation: `${formatMoney(amount)} paid in on 6 April from cash (${names}): a new premium of ${t.params.segments} segment${t.params.segments === 1 ? '' : 's'}, with its own ${percent(allowanceSettings.rate)} allowance from this policy year.`,
+          });
+        }
+        for (const pr of bondMoves.premiums.get(bd.facts.id) ?? []) {
         const added = addPremium(bd.facts, { value: bd.value, allowance: bd.allowance, segments: bd.seg }, { date: `${year}-04-06`, amount: pr.amount, segments: pr.segments }, allowanceSettings);
         bd.facts = { ...bd.facts, premiums: added.premiums };
         bd.value = added.value;
@@ -2377,7 +2863,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
             + ' Taxed as savings income, with top-slicing relief: see the owner’s tax.',
         });
       }
-      const source = f.growthRate == null ? 'the investment return setting' : 'the bond’s own rate';
+      const source = f.growthRate == null ? 'the investment bond return setting' : 'the bond’s own rate';
       if (!r.ended) {
         lines.push({
           id: `${year}:asset:${bd.assetId}:growth`, category: 'asset', bondId: f.id, assetId: bd.assetId, amount: r.growth, label: `Growth: ${f.name}`,
@@ -2392,7 +2878,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
       const moved = paidIn + inByAssignment;
       bondYears.push({
-        assetId: bd.assetId, liquid: true, opening: before, growth: r.growth, charges: r.charges, contributions: 0, withdrawals: 0,
+        assetId: bd.assetId, liquid: true, opening: before, growth: r.growth, charges: r.charges, contributions: toppedUp, withdrawals: 0,
         transfersIn: moved, transfersOut: r.withdrawn + (surrender?.exitCharge ?? 0),
         closing: r.closing, personId: joint ? undefined : bd.owners[0]?.personId, label,
         bond: {
@@ -2408,6 +2894,81 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       if (r.ended) {
         bd.ended = true;
         bd.value = 0;
+      }
+    }
+
+    // businesses, cars, art and other assets (FAT-107): held at value, or growth on the value at 6 April; a sale at the
+    // start of its year, the proceeds to the owners' cash reserves, the gain (if not exempt) recorded for capital gains tax
+    const otherYears: AssetYear[] = [];
+    for (const oa of others) {
+      if (oa.sold) continue;
+      const f = oa.facts;
+      const joint = oa.owners.length > 1;
+      const what = OTHER_ASSET_KIND_LABELS[f.kind];
+      const detailBase = { otherAssetId: f.id, kind: f.kind, businessRelief: f.businessRelief, isWasting: f.isWasting, owners: oa.owners.map((o) => ({ ...o })) };
+      if (year === base) {
+        lines.push({
+          id: `${year}:note:other-asset-value:${f.id}`, category: 'note', assetId: oa.assetId, amount: 0, label: `${what}: ${f.name}`,
+          explanation: `The value of ${formatMoney(f.value)} (${longDate(f.valueAsAt)}) is taken as the value on 6 April ${base}.`
+            + `${f.projectValue ? '' : ' Its value isn’t projected: it’s held at this value.'}`,
+        });
+      }
+      if (oa.sale?.year === year) {
+        const sale = oa.sale;
+        const r = otherAssetSale({ kind: f.kind, isWasting: f.isWasting, value: oa.value, cost: oa.cost, params: sale.params, chattelsExemption: settingNumber(cfg, 'cgt.chattelsExemption') });
+        oa.sold = true;
+        otherYears.push({
+          assetId: oa.assetId, liquid: false, opening: oa.value, growth: r.price - oa.value, charges: r.saleCosts, contributions: 0, withdrawals: 0,
+          transfersIn: 0, transfersOut: r.netProceeds, closing: 0, personId: joint ? undefined : oa.owners[0]?.personId, label: f.name,
+          otherAsset: { ...detailBase, growthRate: 0, rateSource: 'held', sale: { ...r, saleId: sale.id } },
+        });
+        const ownerNames = oa.owners.map((o) => fullName(clientsById.get(o.personId)?.person ?? { firstName: 'Someone', lastName: null } as ProjectPerson));
+        const cgtText = r.exempt === 'car' ? 'A car is exempt from capital gains tax (TCGA 1992 s263).'
+          : r.exempt === 'wasting' ? 'It’s a wasting asset, so it’s exempt from capital gains tax (TCGA 1992 s45).'
+            : r.cost == null ? 'There’s no base cost, so the gain isn’t worked out.'
+              : r.exempt === 'chattel' ? `It sold for ${formatMoney(r.price)}, no more than the ${formatMoney(settingNumber(cfg, 'cgt.chattelsExemption'))} chattels exemption, so there’s no gain (TCGA 1992 s262).`
+                : f.kind === 'art' && r.relief !== 0
+                  ? (r.gain! >= 0
+                    ? `The base cost is ${formatMoney(r.cost)}, so the gain would be ${formatMoney(r.gainBeforeRelief!)}; as a chattel it’s limited to 5/3 of the ${formatMoney(r.price - settingNumber(cfg, 'cgt.chattelsExemption'))} over the exemption: ${formatMoney(r.gain!)} (TCGA 1992 s262(2)).`
+                    : `The base cost is ${formatMoney(r.cost)}; as a chattel sold for less than the exemption, the loss is worked out as if it sold for the exemption: ${formatMoney(Math.abs(r.gain!))} (TCGA 1992 s262(3)).`)
+                  : `The base cost is ${formatMoney(r.cost)}, so the ${r.gain! >= 0 ? 'gain' : 'loss'} is ${formatMoney(Math.abs(r.gain!))}.${f.kind === 'business' ? ' Business Asset Disposal Relief isn’t modelled yet.' : ''}`;
+        lines.push({
+          id: `${year}:asset:${oa.assetId}:sale:${sale.id}`, category: 'asset', assetId: oa.assetId, amount: r.price, label: `Sale: ${f.name}`,
+          explanation: `Sold at the start of the year for ${formatMoney(r.price)} (${r.priceEntered ? 'the price entered' : 'its value on 6 April'})`
+            + `${r.saleCosts > 0 ? `, less ${formatMoney(r.saleCosts)} of sale costs (${percent(r.costsRate)})` : ''}, leaving ${formatMoney(r.netProceeds)} for `
+            + `${joint ? `the owners’ cash reserves by their shares (${oa.owners.map((o, k) => `${ownerNames[k]} ${percent(o.share)}`).join(', ')})` : `${ownerNames[0]}’s cash reserve`}. ${cgtText}`,
+        });
+        for (const [k, o] of oa.owners.entries()) {
+          const share = (v: number) => v * o.share;
+          saleProceeds.set(o.personId, (saleProceeds.get(o.personId) ?? 0) + share(r.netProceeds));
+          if (r.exempt === 'car' || r.exempt === 'wasting') continue;
+          const g: CapitalGainYear = {
+            otherAssetId: f.id, assetId: oa.assetId, saleId: sale.id, proceeds: share(r.netProceeds), cost: share(r.cost ?? 0), gain: share(r.gain ?? 0),
+            ...(r.relief !== 0 ? { gainBeforeRelief: share(r.gainBeforeRelief ?? 0), relief: share(r.relief) } : {}), ...(r.cost == null ? { costUnknown: true } : {}),
+          };
+          capitalGains.set(o.personId, [...(capitalGains.get(o.personId) ?? []), g]);
+          lines.push({
+            id: `${year}:note:${o.personId}:capital-gain:${sale.id}`, category: 'note', personId: o.personId, assetId: oa.assetId, amount: g.gain,
+            label: `Capital ${g.gain >= 0 ? 'gain' : 'loss'}: ${f.name}`,
+            explanation: r.cost == null
+              ? `${joint ? `${ownerNames[k]}’s ${percent(o.share)} share: ` : ''}proceeds of ${formatMoney(g.proceeds)}; the gain isn’t worked out without a base cost.`
+              : `${joint ? `${ownerNames[k]}’s ${percent(o.share)} share: ` : ''}proceeds of ${formatMoney(g.proceeds)} less ${formatMoney(g.cost)} of base cost${r.relief !== 0 ? `, after the chattels rules (${formatMoney(Math.abs(share(r.relief)))})` : ''}.`,
+          });
+        }
+        continue;
+      }
+      const { rate, source } = otherAssetGrowth(f, year, rates);
+      const growth = oa.value * rate;
+      otherYears.push({
+        assetId: oa.assetId, liquid: false, opening: oa.value, growth, charges: 0, contributions: 0, withdrawals: 0, transfersIn: 0, transfersOut: 0,
+        closing: oa.value + growth, personId: joint ? undefined : oa.owners[0]?.personId, label: f.name,
+        otherAsset: { ...detailBase, growthRate: rate, rateSource: source },
+      });
+      if (source !== 'held') {
+        lines.push({
+          id: `${year}:asset:${oa.assetId}:growth`, category: 'asset', assetId: oa.assetId, amount: growth, label: `Growth: ${f.name}`,
+          explanation: `${percent(rate)} (${source === 'own' ? 'its own rate' : 'the business growth setting'}) on ${formatMoney(oa.value)}, the value on 6 April.`,
+        });
       }
     }
 
@@ -2488,10 +3049,17 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const rate = propertyGrowthRate(f, year, rates);
       const growth = prop.value * rate;
       const joint = prop.owners.length > 1;
+      // the mortgages secured on it (FAT-102): this year's interest, the finance costs when it's let
+      const mortgages = liabilityYears.filter((l) => l.category === 'mortgage' && l.securedOnAssetId === f.id);
+      const mortgageInterest = mortgages.reduce((t, l) => t + l.interest, 0);
+      const detail: PropertyAssetDetail = {
+        propertyId: f.id, propertyUse: f.propertyUse, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', owners: prop.owners.map((o) => ({ ...o })),
+        ...(mortgages.length ? { mortgageInterest, financeCosts: null } : {}),
+      };
       propertyYears.push({
         assetId: prop.assetId, liquid: false, opening: prop.value, growth, charges: 0, contributions: 0, withdrawals: 0, transfersIn: 0, transfersOut: 0,
         closing: prop.value + growth, personId: joint ? undefined : prop.owners[0]?.personId, label: f.name,
-        property: { propertyId: f.id, propertyUse: f.propertyUse, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', owners: prop.owners.map((o) => ({ ...o })) },
+        property: detail,
       });
       if (year === base) {
         lines.push({
@@ -2537,21 +3105,23 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           });
         }
       }
-      // finance costs (FAT-80), in years it's let: on a dwelling, Section 24 relief instead of a deduction; otherwise an expense.
-      // Not on a main residence (a lodger's room is rent-a-room). Level each year, split by the owners' shares.
-      const financeCosts = f.annualFinanceCosts ?? 0;
-      if (let_ && financeCosts > 0 && f.propertyUse !== 'main_residence') {
+      // finance costs (FAT-80, FAT-102): this year's interest on the mortgages secured on it, in years it's let. On a
+      // dwelling, Section 24 relief instead of a deduction; otherwise an expense. Not on a main residence (a lodger's room
+      // is rent-a-room). Split by the owners' shares of the property.
+      if (let_ && mortgageInterest > 0 && f.propertyUse !== 'main_residence') {
         const restricted = !UNRESTRICTED_USES.includes(f.propertyUse);
+        detail.financeCosts = restricted ? 'section24' : 'expense';
+        const names = mortgages.map((l) => l.name ?? 'the mortgage').join(' and ');
         for (const o of prop.owners) {
           const share = rentalShares.get(o.personId);
           if (!share || o.share <= 0) continue;
-          const amount = financeCosts * o.share;
+          const amount = mortgageInterest * o.share;
           if (restricted) share.financeCosts += amount;
           else share.other.expenses += amount;
           share.lines.push({
             id: `${year}:note:${o.personId}:finance-costs:${f.id}`, category: 'note', personId: o.personId, propertyId: f.id, assetId: prop.assetId, amount,
             label: `Finance costs: ${f.name}`,
-            explanation: `${formatMoney(financeCosts)} of mortgage interest a year${joint ? `; ${percent(o.share)} share` : ''}. `
+            explanation: `${formatMoney(mortgageInterest)} of interest this year on ${names}${joint ? `; ${percent(o.share)} share` : ''}. `
               + (restricted
                 ? 'Not taken off the rent, as the property is a dwelling (ITTOIA 2005 s272A): it gives a basic rate tax reduction instead (Section 24).'
                 : 'Taken off the rent as an expense: Section 24 only restricts finance costs on dwellings.'),
@@ -2698,14 +3268,18 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         ...(claims.length > 0 || withdrawnNow > 0 ? { venture: { claims, withdrawn: withdrawnNow, settings: ventureSettings(cfg) } } : {}),
       };
       const extra = bedAndSipp.get(id) ?? [];
-      const withBedAndSipp: PersonPlan = extra.length > 0 ? { ...p, contributions: [...p.contributions, ...extra] } : p;
+      const own = cutBack(p);
+      const withBedAndSipp: PersonPlan = extra.length > 0 ? { ...own, contributions: [...own.contributions, ...extra] } : own;
       const taxed = (cap: CapitalContext) => {
         let best: { r: RentalIncome; res: ReturnType<typeof personYear>; out: AuditLine[] } | null = null;
         for (const r of options ?? [NO_RENTAL]) {
           const out: AuditLine[] = [];
           const res = personYear(withBedAndSipp, year, ty.ages[id], base, rates, cfg, out, pensions, savingsIncome.get(id) ?? NO_SAVINGS, r, section24Bf.get(id) ?? 0, {
             states: studentLoanStates.get(id)!, balance: loanSettings, finalYear: timeline.finalYear[id] === year,
-          }, cap);
+          }, cap, {
+            carriedIn: aaCarry.get(id) ?? [], member: p.dcPensions.length > 0 || p.dbPensions.length > 0,
+            mpaaApplies: !!mpaa.get(id) && taxYearOf(mpaa.get(id)!.triggeredOn) <= year, dbNote: p.dbPensions.length > 0,
+          });
           // the rent's treatment changes taxable income, so the CGT on any gains too
           const total = (x: typeof res) => x.py.tax + (x.py.capitalGainsTax ?? 0);
           if (!best || total(res) < total(best.res) - TAX_EPSILON) best = { r, res, out };
@@ -2730,6 +3304,12 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       section24Bf.set(id, chosen!.res.section24CarriedForward);
       studentLoanStates.set(id, chosen!.res.studentLoanStates);
       capitalLossesBf.set(id, chosen!.res.capitalLossesCarriedForward);
+      aaCarry.set(id, chosen!.res.annualAllowanceCarriedOut);
+      const aaY = chosen!.res.py.annualAllowance;
+      if (aaY && aaY.excess > 0 && !aaWarned.has(id)) {
+        aaWarned.add(id);
+        warnings.push(`${fullName(p.person)}’s pension contributions are over the annual allowance in ${taxYearLabel(year)}, so the annual allowance charge applies: see that year’s notes.`);
+      }
       // the relief given on each lot, for any clawback when it's sold
       const given = new Map((chosen!.res.py.ventureRelief?.byLot ?? []).map((b) => [b.lotId, b.given]));
       if (given.size > 0) {
@@ -2740,6 +3320,10 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         }
       }
       const { py, earnings, contributions: cy, giftAid: ga } = chosen!.res;
+      // relief at source contributions are a choice (FAT-105): what was asked, from the plan before any cut back
+      const rasPaid = (x: PensionContributionsYear) => x.contributions.filter((q) => q.method === 'relief_at_source').reduce((t, q) => t + q.clientPays, 0);
+      const rasAsked = share < 1 ? rasPaid(contributionsFor(p, year, base, rates, cfg)) : rasPaid(cy);
+      if (rasAsked > PENNY) optional.push({ personId: id, what: 'relief at source pension contributions', requested: rasAsked, paid: rasPaid(cy) });
       if (ga.paid > 0) giftAidByPerson.set(id, ga);
       if (cy.contributions.length > 0) {
         contributionsByPerson.set(id, cy);
@@ -2775,6 +3359,12 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const account = accounts.get(p.person.id)!;
       const paid = account.paidIn.get(year) ?? 0;
       const over = account.overIn.get(year) ?? 0;
+      // for the drill-down's lump sum allowance wheel (FAT-103)
+      const pyL = people.find((x) => x.personId === p.person.id);
+      if (pyL?.alive) {
+        const al = account.allowances(cfg);
+        pyL.lumpSumAllowance = { used: account.lsaUsed, of: al.lsa, paidThisYear: paid, lsdbaUsed: account.lsdbaUsed, lsdbaOf: al.lsdba };
+      }
       if (paid <= 0 && over <= 0) continue;
       const a = account.allowances(cfg);
       lines.push({
@@ -2785,16 +3375,100 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       });
     }
 
+    // each living person's State Pension status (FAT-110): qualifying years so far, a year's amount, and when it starts
+    for (const p of plans) {
+      const sp = p.statePension;
+      const py = people.find((x) => x.personId === p.person.id);
+      if (!sp || !py?.alive) continue;
+      const now = statePensionInYear(sp, year, settingsFor, rates, FIRST_TAX_YEAR);
+      // a full year at this year's rates: once paid, its weekly rate; before, as if it had started (no deferral yet)
+      const weekly = now.weeks > 0 ? now.weekly : statePensionInYear({ ...sp, start: `${year - 1}-04-06`, deferredWeeks: 0 }, year, settingsFor, rates, FIRST_TAX_YEAR).weekly;
+      py.statePension = {
+        qualifyingYears: sp.years, fullRateYears: FULL_RATE_YEARS, fromForecast: sp.facts.forecastWeekly != null,
+        annual: weekly * WEEKS_IN_A_YEAR, paidThisYear: now.amount,
+        start: sp.start, startAge: sp.start && p.person.dateOfBirth ? ageOn(p.person.dateOfBirth, sp.start) : null,
+      };
+    }
+
+    // payments into ISAs, general and cash accounts due this year (FAT-103): each living owner's part, in the order entered
+    const paymentClaims = new Map<string, PaymentClaim[]>();
+    for (const pf of paymentFacts) {
+      const requested = accountPaymentDue(pf, year, base, rates);
+      if (requested <= 0) continue;
+      const inv = investments.find((x) => x.facts.id === pf.targetId);
+      const acct = cash.find((x) => x.facts.id === pf.targetId);
+      const target = inv
+        ? { label: inv.facts.name, owners: inv.owners, kind: inv.facts.wrapper === 'isa' ? 'isa' as const : inv.facts.wrapper === 'gia' ? 'gia' as const : null }
+        : acct ? { label: acct.facts.name, owners: acct.owners, kind: acct.facts.isCashIsa ? 'cash_isa' as const : 'cash' as const } : null;
+      if (!target || !target.kind) {
+        warnings.push(`A payment in ${taxYearLabel(year)} isn’t used: ${target ? `${target.label} isn’t an ISA, general investment account or cash account` : 'its account isn’t in the case'}.`);
+        continue;
+      }
+      if (!ownersLiving(target.owners)) {
+        warnings.push(`A payment into ${target.label} in ${taxYearLabel(year)} isn’t used: not every owner is a living client that year.`);
+        continue;
+      }
+      for (const o of target.owners) {
+        const list = paymentClaims.get(o.personId) ?? [];
+        // a payment from cash is a choice that waits for spending and tax (FAT-105); one from surplus only uses the surplus
+        const fromCash = pf.params.paidFrom === 'cash';
+        if (fromCash) optional.push({ personId: o.personId, what: `payment into ${target.label}`, requested: requested * o.share, paid: requested * o.share * share });
+        list.push({ paymentId: pf.id, targetId: pf.targetId, targetLabel: target.label, kind: target.kind, paidFrom: pf.params.paidFrom, requested: requested * o.share * (fromCash ? share : 1) });
+        paymentClaims.set(o.personId, list);
+      }
+    }
+    /** Pay a client's payments into their accounts, at the end of the year (ruling 6): no growth on them this year. */
+    const payIntoAccounts = (personId: string, paid: readonly PaymentPaid[]) => {
+      const who = clientsById.get(personId)?.person;
+      for (const x of paid) {
+        if (x.paid <= 0) continue;
+        const inv = investments.find((v) => v.facts.id === x.targetId);
+        const acct = cash.find((v) => v.facts.id === x.targetId);
+        const assetId = inv?.assetId ?? acct!.assetId;
+        const y = (inv ? investmentYears : cashYears).find((a) => a.assetId === assetId)!;
+        y.contributions += x.paid;
+        y.closing += x.paid;
+        // a general account's base cost rises by what's paid in (ruling 6)
+        if (x.kind === 'gia' && y.investment) y.investment.closingCost += x.paid;
+        lines.push({
+          id: `${year}:asset:${assetId}:payment:${x.paymentId}:${personId}`, category: 'asset', personId, assetId, amount: x.paid,
+          ...(inv ? { investmentId: inv.facts.id } : { cashAccountId: acct!.facts.id }),
+          label: `Paid in: ${x.targetLabel}`,
+          explanation: `Paid in by ${who ? fullName(who) : 'the client'} ${x.paidFrom === 'surplus' ? 'from surplus income' : 'from cash'} at the end of the year, so no ${inv ? 'growth' : 'interest'} on it this year.`
+            + `${x.kind === 'gia' ? ' It adds to the base cost.' : x.kind === 'isa' || x.kind === 'cash_isa' ? ' It uses the ISA allowance.' : ''}`
+            + `${x.paid < x.requested - PENNY ? ` ${formatMoney(x.requested - x.paid)} of the ${formatMoney(x.requested)} due isn’t paid in (see the notes).` : ''}`,
+        });
+      }
+    };
+
     // surplus or shortfall, into or out of each living client's cash reserve
     let unfundedShortfall = 0;
+    // each client's shortfall their own cash reserve couldn't fund, for the other client's reserve (FAT-105)
+    const shortOf = new Map<string, number>();
     const assets: AssetYear[] = [];
-    for (const p of clients) {
-      if (!isAlive(p, year)) continue;
+    // spending this year (FAT-100), and each client's part of it
+    const spendingItems = spendingByYear.get(year) ?? [];
+    const spendingOf = (personId: string) => spendingItems.reduce((t, it) => t + it.paidBy.filter((x) => x.personId === personId).reduce((u, x) => u + x.amount, 0), 0);
+    for (const it of spendingItems) {
+      lines.push({
+        id: `${year}:outgoing:spending:${it.outgoingId}`, category: 'outgoing', ...(it.paidBy.length === 1 ? { personId: it.paidBy[0].personId } : {}),
+        amount: it.amount, label: it.description, explanation: it.explanation,
+      });
+    }
+    // each living client's money this year before payments into accounts, first, so a couple's payments from surplus
+    // can use what the two of them have left (FAT-105)
+    const before = clients.filter((p) => isAlive(p, year)).map((p) => {
       const py = people.find((x) => x.personId === p.person.id)!;
       const assetId = cashReserveId(p.person.id);
       const opening = reserves.get(assetId) ?? 0;
-      // Gift Aid donations (FAT-83); other spending arrives in Phase 4
-      const outgoings = giftAidByPerson.get(p.person.id)?.paid ?? 0;
+      // Gift Aid donations (FAT-83) and spending (FAT-100)
+      const giftAidPaid = giftAidByPerson.get(p.person.id)?.paid ?? 0;
+      const spent = spendingOf(p.person.id);
+      // mortgage, loan and credit repayments (FAT-101)
+      const debt = debtByPerson.get(p.person.id) ?? 0;
+      // protection premiums (FAT-104)
+      const premiums = premiumByPerson.get(p.person.id) ?? 0;
+      const outgoings = giftAidPaid + spent + debt + premiums;
       // savings interest is income, but stays in the cash accounts; so does reinvested investment income (FAT-89)
       const interest = savingsIncome.get(p.person.id);
       const interestKept = interest ? interest.taxable + interest.taxFree : 0;
@@ -2816,16 +3490,97 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       if (fees > 0) py.adviserFeesFromCash = fees;
       const isaSubscribed = invMoves.isaUsed.get(p.person.id) ?? 0;
       if (isaSubscribed > 0) py.isaSubscriptions = isaSubscribed;
-      const net = py.netIncome + inflow - kept - outgoings - fees - paid - cgt - lisaPaid - lisaCharge - subscribed;
+      // bond top-ups (FAT-103) on 6 April, from cash; the annual allowance charge, paid by the client (ruling 4)
+      const toppedUp = topUpsFromCash.get(p.person.id) ?? 0;
+      if (toppedUp > 0) py.bondTopUps = toppedUp;
+      const aaCharge = py.annualAllowance?.charge ?? 0;
+      const beforePayments = py.netIncome + inflow - kept - outgoings - fees - paid - cgt - lisaPaid - lisaCharge - subscribed - toppedUp;
+      return { p, py, assetId, opening, giftAidPaid, spent, debt, premiums, outgoings, interest, interestKept, incomeKept, kept, proceeds, paid, cgt, lisaPaid, lisaCharge, subscribed, inflow, fees, isaSubscribed, toppedUp, aaCharge, beforePayments };
+    });
+    let householdLeft = before.reduce((t, x) => t + x.beforePayments, 0);
+    let intoPlans = 0;
+    for (const { p, py, assetId, opening, giftAidPaid, spent, debt, premiums, outgoings, interest, interestKept, incomeKept, kept, proceeds, paid, cgt, lisaPaid, lisaCharge, subscribed, inflow, fees, isaSubscribed, toppedUp, aaCharge, beforePayments } of before) {
+      // payments into ISAs, general and cash accounts (FAT-103), at the end of the year, in the order entered
+      const age = ty.ages[p.person.id] ?? null;
+      const alloc = allocatePayments(
+        // from surplus: never more than the household has left, so nothing goes in while the other client is short
+        paymentClaims.get(p.person.id) ?? [], Math.min(beforePayments, householdLeft),
+        settingNumber(cfg, 'isa.annualLimit') - lisaPaid - isaSubscribed,
+        age != null && age >= CASH_ISA_LIMIT_AGE ? null : settingNumber(cfg, 'isa.cashLimitUnder65'),
+      );
+      householdLeft -= alloc.total;
+      // what goes straight into plans and never reaches the bank (FAT-105): net pay pension contributions, taken by the
+      // employer, and interest and investment income left in their accounts
+      // the cash reserve's own interest (FAT-109) is cash: it isn't money paid into a plan
+      intoPlans += kept - (reserveInterest.get(p.person.id) ?? 0) + (contributionsByPerson.get(p.person.id)?.contributions ?? []).filter((x) => x.method === 'net_pay').reduce((t, x) => t + x.clientPays, 0);
+      if (alloc.payments.length > 0) {
+        py.accountPayments = alloc.payments;
+        if (alloc.isa > 0) py.isaPayments = alloc.isa;
+        payIntoAccounts(p.person.id, alloc.payments);
+        const short = alloc.payments.filter((x) => x.requested - x.paid > PENNY);
+        if (short.length > 0) {
+          lines.push({
+            id: `${year}:note:${p.person.id}:payments-not-paid-in`, category: 'note', personId: p.person.id, amount: short.reduce((t, x) => t + x.requested - x.paid, 0), label: 'Payments not paid in',
+            explanation: [...alloc.warnings, ...short.filter((x) => x.limitedBy === 'surplus').map((x) => `${formatMoney(x.requested - x.paid)} of the payment into ${x.targetLabel} isn’t paid in: it’s only from surplus income, and ${x.paid > 0 ? 'there wasn’t enough' : 'there was none'}.`)].join(' '),
+          });
+        }
+        if (alloc.warnings.length > 0 && !paymentWarned.has(p.person.id)) {
+          paymentWarned.add(p.person.id);
+          warnings.push(`Some of ${fullName(p.person)}’s payments into ISAs are over the allowance from ${taxYearLabel(year)}, so they stay in cash: see that year’s notes.`);
+        }
+      }
+      isaAllowanceNote(p.person.id, alloc.isa);
+      const intoAccounts = alloc.total;
+      const net = beforePayments - intoAccounts;
       const contributions = Math.max(0, net);
-      const withdrawals = Math.min(opening + proceeds, Math.max(0, -net));
+      // the reserve's interest (FAT-109) is in `kept`, so it's added here, and can pay a shortfall like the rest of it
+      const growth = reserveInterest.get(p.person.id) ?? 0;
+      const withdrawals = Math.min(opening + proceeds + growth, Math.max(0, -net));
       unfundedShortfall += Math.max(0, -net) - withdrawals;
-      assets.push({ assetId, liquid: true, opening, growth: 0, charges: 0, contributions, withdrawals, transfersIn: proceeds, transfersOut: 0, closing: opening + proceeds + contributions - withdrawals });
+      if (Math.max(0, -net) - withdrawals > PENNY) shortOf.set(p.person.id, Math.max(0, -net) - withdrawals);
+      assets.push({ assetId, liquid: true, opening, growth, charges: 0, contributions, withdrawals, transfersIn: proceeds, transfersOut: 0, closing: opening + proceeds + growth + contributions - withdrawals });
+      if (growth > 0) lines.push({ id: `${year}:asset:${assetId}:interest`, category: 'asset', personId: p.person.id, assetId, amount: growth, label: 'Interest: cash reserve', explanation: `${percent(rates('economic.cashReturn', year))} (the cash interest setting) on the reserve of ${formatMoney(opening)} on 6 April. Added to the reserve.` });
       if (proceeds > 0) lines.push({ id: `${year}:asset:${assetId}:sale-proceeds`, category: 'asset', personId: p.person.id, assetId, amount: proceeds, label: 'Sale proceeds', explanation: 'From the sales of investments and property, and bond withdrawals, at the start of the year (see each one).' });
       const keptText = [interestKept > 0 ? `${formatMoney(interestKept)} of interest left in cash accounts` : '', incomeKept > 0 ? `${formatMoney(incomeKept)} of investment income reinvested` : ''].filter(Boolean).join(' and ');
-      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${inflow > 0 ? `, with ${formatMoney(inflow)} of gifts, inheritances and payouts received,` : ''}${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${outgoings > 0 ? ` and after ${formatMoney(outgoings)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''}${lisaPaid > 0 ? ` and after ${formatMoney(lisaPaid)} paid into Lifetime ISAs,` : ''}${lisaCharge > 0 ? ` and after the ${formatMoney(lisaCharge)} Lifetime ISA withdrawal charge,` : ''}${subscribed > 0 ? ` and after ${formatMoney(subscribed)} of VCT, EIS and SEIS subscriptions,` : ''}${fees > 0 ? ` and after ${formatMoney(fees)} of adviser fees,` : ''} saved in the cash reserve.` });
+      if (contributions > 0) lines.push({ id: `${year}:asset:${assetId}:surplus`, category: 'asset', personId: p.person.id, assetId, amount: contributions, label: 'Surplus to cash reserve', explanation: `Income left after tax${inflow > 0 ? `, with ${formatMoney(inflow)} of gifts, inheritances and payouts received,` : ''}${kept > 0 ? `, other than the ${keptText},` : ''}${paid > 0 ? ` and after ${formatMoney(paid)} of pension contributions paid,` : ''}${spent > 0 ? ` and after ${formatMoney(spent)} of spending,` : ''}${debt > 0 ? ` and after ${formatMoney(debt)} of mortgage and loan repayments,` : ''}${giftAidPaid > 0 ? ` and after ${formatMoney(giftAidPaid)} of Gift Aid donations,` : ''}${cgt > 0 ? ` and after ${formatMoney(cgt)} of capital gains tax,` : ''}${lisaPaid > 0 ? ` and after ${formatMoney(lisaPaid)} paid into Lifetime ISAs,` : ''}${lisaCharge > 0 ? ` and after the ${formatMoney(lisaCharge)} Lifetime ISA withdrawal charge,` : ''}${subscribed > 0 ? ` and after ${formatMoney(subscribed)} of VCT, EIS and SEIS subscriptions,` : ''}${fees > 0 ? ` and after ${formatMoney(fees)} of adviser fees,` : ''}${toppedUp > 0 ? ` and after ${formatMoney(toppedUp)} of bond top-ups,` : ''}${intoAccounts > 0 ? ` and after ${formatMoney(intoAccounts)} paid into accounts,` : ''}${aaCharge > 0 ? ` and after the ${formatMoney(aaCharge)} annual allowance charge,` : ''} saved in the cash reserve.` });
       if (withdrawals > 0) lines.push({ id: `${year}:asset:${assetId}:shortfall`, category: 'asset', personId: p.person.id, assetId, amount: withdrawals, label: 'Shortfall from cash reserve' });
       if (fees > 0) lines.push({ id: `${year}:outgoing:${p.person.id}:adviser-fees`, category: 'outgoing', personId: p.person.id, amount: fees, label: 'Adviser fees', explanation: 'Initial adviser fees on this year’s transfers, paid from cash rather than from the money moved.' });
+    }
+    // a couple's cash is pooled (FAT-105): what one client's reserve can't fund comes from the other's, before any of it is
+    // left unfunded; e.g. joint spending split between an earner and a partner with no income
+    for (const [personId, short] of shortOf) {
+      let rest = short;
+      for (const a of assets) {
+        if (rest <= PENNY || a.assetId === cashReserveId(personId) || !a.assetId.startsWith(CASH_RESERVE_PREFIX)) continue;
+        const take = Math.min(rest, a.closing);
+        if (take <= PENNY) continue;
+        a.withdrawals += take;
+        a.closing -= take;
+        rest -= take;
+        const from = clients.find((c) => cashReserveId(c.person.id) === a.assetId)!.person;
+        const to = clients.find((c) => c.person.id === personId)!.person;
+        lines.push({
+          id: `${year}:asset:${a.assetId}:shortfall-for:${personId}`, category: 'asset', personId: from.id, assetId: a.assetId, amount: take, label: 'Shortfall from cash reserve',
+          explanation: `Towards ${fullName(to)}’s shortfall, which ${to.firstName}’s own cash reserve couldn’t cover: a couple’s cash is pooled.`,
+        });
+      }
+      unfundedShortfall -= short - rest;
+    }
+    // contributions cut back (FAT-105): what wasn't paid in, and why
+    const askedTotal = optional.reduce((t, x) => t + x.requested, 0);
+    const paidTotal = optional.reduce((t, x) => t + x.paid, 0);
+    if (askedTotal - paidTotal > PENNY) {
+      const cut = optional.filter((x) => x.requested - x.paid > PENNY);
+      lines.push({
+        id: `${year}:note:contributions-cut-back`, category: 'note', amount: askedTotal - paidTotal, label: 'Contributions cut back',
+        ...(new Set(cut.map((x) => x.personId)).size === 1 ? { personId: cut[0].personId } : {}),
+        explanation: `${cut.map((x) => `${formatMoney(x.requested - x.paid)} of ${clientsById.get(x.personId) ? `${clientsById.get(x.personId)!.person.firstName}’s` : 'the'} ${x.what} (of ${formatMoney(x.requested)})`).join('; ')} isn’t paid in: `
+          + `after spending and tax, ${paidTotal > PENNY ? 'only part of it could be paid' : 'nothing was left to pay it'} from income and the cash reserves. Contributions the clients choose are paid only from what’s left; net pay pension contributions, taken by the employer, aren’t cut.`,
+      });
+      if (!cutBackWarned) {
+        cutBackWarned = true;
+        warnings.push(`Some contributions aren’t paid in full from ${taxYearLabel(year)}: after spending and tax, income and the cash reserves couldn’t pay for them. See each year’s notes.`);
+      }
     }
 
     // defined contribution pensions: this year's withdrawals, then growth less charges on what's left (contributions from Phase 3f)
@@ -2851,8 +3606,13 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         personId: holder.id, label,
         dcPension: {
           ...parts, dcPensionId: f.id, inheritedFrom: pot.inheritedFrom?.person.id ?? null,
-          growthRate: rate, growthSource: f.growthRate == null ? 'setting' : 'own', chargeRate: charge, accessibleFrom,
+          growthRate: rate, growthSource: f.growthRate == null ? 'setting' : 'own', riskLevel: f.riskLevel ?? DEFAULT_RISK_LEVEL, chargeRate: charge, accessibleFrom,
           ...(moves.entries.has(f.id) && !pot.inheritedFrom ? { transfers: moves.entries.get(f.id) } : {}),
+          pensionType: pot.inheritedFrom ? null : f.pensionType ?? null,
+          minimumPensionAge: pot.inheritedFrom || pot.access.age == null ? null : { age: pot.access.age, protected: pot.access.protected },
+          tfcRate: f.tfcRate ?? null, hasGuaranteedAnnuityRate: f.hasGuaranteedAnnuityRate ?? false,
+          ...(draws.has(pot.assetId) ? { drawn: drawnSummary(draws.get(pot.assetId)!) } : {}),
+          ...(pot.taxFreeToDate ? { taxFreeToDate: { ...pot.taxFreeToDate } } : {}),
         },
       });
       for (const tr of pot.inheritedFrom ? [] : moves.entries.get(f.id) ?? []) {
@@ -2869,7 +3629,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
             explanation: `${formatMoney(tr.gross)} left ${tr.otherLabel}${costs ? `; less ${costs}` : ''}, ${formatMoney(tr.arrives)} arrives at the start of the year${tr.monthsOutOfMarket > 0 ? `, out of the market for ${tr.monthsOutOfMarket} month${tr.monthsOutOfMarket === 1 ? '' : 's'} (no growth on it for that time)` : ''}.`,
           });
       }
-      const source = f.growthRate == null ? 'the pension fund return setting' : 'the pot’s own rate';
+      const source = f.growthRate == null ? `the risk ${f.riskLevel ?? DEFAULT_RISK_LEVEL} setting` : 'the pot’s own rate';
       if (year === base && !pot.inheritedFrom) {
         lines.push({
           id: `${year}:note:${holder.id}:dc-value:${f.id}`, category: 'note', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: 0, label: `DC pension: ${f.provider}`,
@@ -2896,7 +3656,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       }
     }
 
-    assets.push(...cashYears, ...investmentYears, ...bondYears, ...propertyYears);
+    assets.push(...cashYears, ...investmentYears, ...bondYears, ...propertyYears, ...otherYears);
 
     // a client's final year: their DC pensions pass to the surviving client as inherited pots
     const passed: PotState[] = [];
@@ -2924,7 +3684,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
           crystallised: { ...zero, transfersIn: moved.crystallised, closing: moved.crystallised },
           uncrystallised: { ...zero, transfersIn: moved.uncrystallised, closing: moved.uncrystallised },
           crystallisedInYear: 0, dcPensionId: pot.facts.id, inheritedFrom: p.person.id,
-          growthRate: d.growthRate, growthSource: d.growthSource, chargeRate: d.chargeRate, accessibleFrom: null,
+          growthRate: d.growthRate, growthSource: d.growthSource, riskLevel: d.riskLevel, chargeRate: d.chargeRate, accessibleFrom: null,
         },
       });
       lines.push({
@@ -3077,6 +3837,30 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
       const y = propertyYears.find((a) => a.assetId === prop.assetId);
       if (y) prop.value = y.closing;
     }
+    // a client's final year: their share of each other asset passes to the other owners still living, or else the
+    // surviving client, taken on at its value then (TCGA 1992 s62) (FAT-107; wills and inheritance tax come in Phase 8)
+    for (const oa of others) {
+      if (oa.sold) continue;
+      const value = otherYears.find((a) => a.assetId === oa.assetId)?.closing ?? oa.value;
+      for (const o of [...oa.owners]) {
+        const p = clientsById.get(o.personId);
+        if (!p || timeline.finalYear[p.person.id] !== year || year === end) continue;
+        const survivor = clients.find((x) => x !== p && isAlive(x, year + 1)) ?? null;
+        const next = passShare(oa.owners, p.person.id, (id) => { const q = clientsById.get(id); return !!q && isAlive(q, year + 1); }, survivor?.person.id ?? null);
+        if (!next) continue;
+        const to = next.filter((x) => (oa.owners.find((y) => y.personId === x.personId)?.share ?? 0) < x.share).map((x) => fullName(clientsById.get(x.personId)!.person));
+        oa.owners = next;
+        const costBefore = oa.cost;
+        if (oa.cost != null) oa.cost = rebaseOnDeath(oa.cost, value, o.share);
+        lines.push({
+          id: `${year}:asset:${oa.assetId}:share-passes:${p.person.id}`, category: 'asset', personId: p.person.id, assetId: oa.assetId, amount: value * o.share,
+          label: `${fullName(p.person)}’s share of ${oa.facts.name} passes to ${to.join(' and ')}`,
+          explanation: `On death their ${percent(o.share)} share passes to ${to.join(' and ')}. There’s no capital gains tax on death, and the share is taken on at its value then, ${formatMoney(value * o.share)} (TCGA 1992 s62)`
+            + `${costBefore != null ? `: the base cost goes from ${formatMoney(costBefore)} to ${formatMoney(oa.cost!)}` : ''}. Wills${oa.facts.businessRelief ? ', business relief' : ''} and inheritance tax come in Phase 8.`,
+        });
+      }
+      oa.value = value;
+    }
 
     for (const a of assets) reserves.set(a.assetId, a.closing);
     pots = [...pots.filter((x) => !passed.some((q) => q.facts.id === x.facts.id)), ...passed];
@@ -3092,7 +3876,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
     return {
       year, cpiIndex: cpiDeflator(base, year, rates),
       economic: { cpi: rates('economic.cpi', year), rpi: rates('economic.rpi', year), earnings: rates('economic.earnings', year), salaryGrowth: rates('economic.salaryGrowth', year), rentalGrowth: rates('economic.rentalGrowth', year) },
-      people, assets, liabilities: [], lines,
+      people, assets, liabilities: liabilityYears, ...(protectionYears.length > 0 ? { protection: protectionYears } : {}), lines,
       household: {
         // DC withdrawals are part of people's income, but come from an asset; so are savings interest, which stays in its
         // account, and investment income, reinvested or paid out of the account (FAT-89)
@@ -3102,7 +3886,11 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         capitalGainsTax: sum(people, (p) => p.capitalGainsTax ?? 0),
         lisaWithdrawalCharge: sum(people, (p) => p.lisaWithdrawalCharge ?? 0),
         ventureSubscriptions: sum(people, (p) => (p.ventureSubscriptions ?? []).reduce((t, x) => t + x.amount, 0)),
-        outgoings: sum([...giftAidByPerson.values()], (g) => g.paid) + sum(allFees, (x) => x.fromCash),
+        outgoings: sum([...giftAidByPerson.values()], (g) => g.paid) + sum(allFees, (x) => x.fromCash) + sum(spendingItems, (it) => it.amount) + sum([...debtByPerson.values()], (x) => x) + sum([...premiumByPerson.values()], (x) => x),
+        ...(debtByPerson.size > 0 ? { debtRepayments: sum([...debtByPerson.values()], (x) => x) } : {}),
+        ...(premiumByPerson.size > 0 ? { protectionPremiums: sum([...premiumByPerson.values()], (x) => x) } : {}),
+        spending: sum(spendingItems, (it) => it.amount),
+        ...(spendingItems.length > 0 ? { spendingItems: spendingItems.map(({ outgoingId, description, category, isEssential, kind, amount, paidBy }) => ({ outgoingId, description, category, isEssential, kind, amount, paidBy })) } : {}),
         // exit charges, and Lifetime ISA charges taken from investment transfers (FAT-174)
         transferCharges: sum(allFees, (x) => x.exitCharge) + invMoves.lisaCharges,
         adviserFees: sum(allFees, (x) => x.fromTransfer),
@@ -3113,9 +3901,11 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
         assetWithdrawals: sum(assets, (a) => a.withdrawals),
         newBorrowing: 0,
         unfundedShortfall,
+        intoPlans,
+        ...(askedTotal > PENNY ? { chosenContributions: { requested: askedTotal, paid: paidTotal } } : {}),
       },
     };
   });
 
-  return { years, warnings };
+  return retirementYears ? { years, warnings, retirementYears } : { years, warnings };
 }

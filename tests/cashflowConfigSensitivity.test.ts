@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  allocatePayments, annualAllowanceSettings, annualAllowanceYear,
   bondYear, CONFIG_CONSUMERS, CONFIG_KEYS, CONFIG_REGISTRY, CONFIG_USAGE, ECONOMIC_KEYS, TAX_KEYS, TAX_TABLE, UPRATE_METHODS,
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
   incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
-  dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
+  dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, RISK_LEVELS, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
   propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, lisaContributionsYear, lisaSettings, lisaWithdrawalCharge, ventureSettings, reliefForYear, sellFromLots, type VentureLot, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
   capitalGainsTax, cgtSettings, bondGainsTax, mainRatesAsPropertyRates,
-  investmentTransfersForYear,
+  investmentTransfersForYear, liabilityYear, startLiability, type LiabilityFacts, yearlyPremium, project, cashReserveId, otherAssetGrowth, otherAssetSale,
 } from '@calc/core/cashflow';
 
 // FAT-53: no hard-coded values. Every setting, changed at every level, must
@@ -321,7 +322,7 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     });
     return years.map((y) => [annuityInYear(a('cpi'), y.year, rates, 2026).amount, annuityInYear(a('rpi'), y.year, rates, 2026).amount]);
   },
-  // a DC pot growing at the pension fund return each year, when people born each year from 1966 to 1990 can first draw on it,
+  // a DC pot growing at its risk level's rate (Balanced) each year, the rate at every level, when people born each year from 1966 to 1990 can first draw on it,
   // drawdown income rising with CPI each year (FAT-68), and £400,000 crystallised each year by someone with most of their
   // Lump Sum Allowance used, and by someone with most of their Lump Sum and Death Benefit Allowance used (FAT-69)
   dcPension: (overrides) => {
@@ -330,6 +331,8 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     const minimum = (y: number) => settingNumber(years[y - 2026], 'pensions.normalMinimumPensionAge');
     let value = 100_000;
     const values = years.map((y) => (value = growDcPot({ crystallised: 0, uncrystallised: value }, dcGrowthRate({ growthRate: null }, y.year, rates), 0).uncrystallised.closing));
+    // the growth rate at each risk level, every year (FAT-171)
+    const byLevel = years.map((y) => RISK_LEVELS.map((riskLevel) => dcGrowthRate({ growthRate: null, riskLevel }, y.year, rates)));
     const access = Array.from({ length: 25 }, (_, i) => pensionAccessFrom(`${1966 + i}-07-01`, null, minimum, 2026, LAST).from);
     const plan: DcPlanFacts = {
       id: 'p', dcPensionId: 'dc', startAge: 60, sortOrder: 0, eventType: 'dc_drawdown',
@@ -343,13 +346,32 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     }));
     // a £10,500 pot as a small pot each year (FAT-160): allowed or not by the limit
     const smallPot = years.map((y) => smallPotBlock(10_500, y, false, 0)?.reason ?? 'ok');
-    return [values, access, income, taxFree, smallPot];
+    return [values, byLevel, access, income, taxFree, smallPot];
   },
   // a year's interest on £10,000 in an account with no rate of its own, every year
   cashAccount: (overrides) => {
     const years = resolve(overrides, LAST).years;
     const rates = ratesFromConfig(years);
     return years.map((y) => cashInterest(10_000, cashInterestRate({ interestRate: null }, y.year, rates), [{ personId: 'p', share: 1 }]).interest);
+  },
+  // the interest on a cash reserve built from a £30,000 salary, every year (FAT-109)
+  cashReserve: (overrides) => {
+    const p = project({
+      caseRecord: { id: CASE, startTaxYear: 2026, valuationDate: '2026-06-01' },
+      people: [{ id: 'p', firstName: 'P', lastName: 'Q', dateOfBirth: '1980-06-15', sex: 'female', taxResidency: 'ruk', isClient: true, dateOfDeath: null, archivedAt: null }],
+      profiles: [{ personId: 'p', ageAtDeath: 90 }],
+      incomes: [{ id: 'pay', personId: 'p', incomeType: 'employment', description: null, amount: 30_000, frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'none', escalationRate: null, employment: { bonusAmount: 0 }, selfEmployment: null }],
+    }, { id: SCEN, caseId: CASE }, { overrides });
+    return p.years.filter((y) => y.year <= LAST).map((y) => y.assets.find((a) => a.assetId === cashReserveId('p'))?.growth ?? 0);
+  },
+  // a business with no rate of its own, every year, and the gain on art sold for £9,000 at a cost of £1,000 (FAT-107)
+  otherAsset: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    return years.map((y) => [
+      otherAssetGrowth({ kind: 'business', growthRate: null, projectValue: true }, y.year, rates).rate,
+      otherAssetSale({ kind: 'art', isWasting: false, value: 9_000, cost: 1_000, params: { price: null, saleCostsRate: null }, chattelsExemption: settingNumber(y, 'cgt.chattelsExemption') }).gain,
+    ]);
   },
   // the growth rate of a property with no rate of its own, every year
   property: (overrides) => {
@@ -373,11 +395,11 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
   capitalGainsTax: (overrides) =>
     resolve(overrides, LAST).years.map((y) =>
       capitalGainsTax({ gains: [20_000], lossesBroughtForward: 0, taxableIncome: 30_000, basicRateLimit: incomeTaxSettings(y).basicRateLimit }, cgtSettings(y)).tax),
-  // the growth rate of a general investment account with no rate of its own, every year (FAT-89)
+  // the growth rate of an investment with no rate of its own, at each risk level, every year (FAT-89, FAT-171)
   investment: (overrides) => {
     const years = resolve(overrides, LAST).years;
     const rates = ratesFromConfig(years);
-    return years.map((y) => investmentGrowthRate({ growthRate: null }, y.year, rates));
+    return years.map((y) => RISK_LEVELS.map((riskLevel) => investmentGrowthRate({ growthRate: null, riskLevel }, y.year, rates)));
   },
   // a £100,000 bond from 6 April 2020, no rate of its own: each year's allowance added and growth on £100,000 (FAT-93)
   // bond gains on top of pay and interest, onshore and offshore, 1 or 10 years, either side of every savings threshold, every year
@@ -469,6 +491,24 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
       ], { allowanceLeft: new Map([['p', settingNumber(y, 'isa.annualLimit')]]), lisaCharge: () => 0, holderName: () => 'P' });
       return r.isaUsed.get('p') ?? 0;
     }),
+  // payments into ISAs (FAT-103): £50,000 into an ISA, and into a cash ISA under 65 with the allowance no limit
+  isaPayments: (overrides) =>
+    resolve(overrides, LAST).years.flatMap((y) => {
+      const claim = (kind: 'isa' | 'cash_isa') => ({ paymentId: 'p', targetId: 't', targetLabel: 'T', kind, paidFrom: 'cash' as const, requested: 50_000 });
+      return [
+        allocatePayments([claim('isa')], 0, settingNumber(y, 'isa.annualLimit'), null).total,
+        allocatePayments([claim('cash_isa')], 0, 1e9, settingNumber(y, 'isa.cashLimitUnder65')).total,
+      ];
+    }),
+  // the pension annual allowance (FAT-103): £70,000 in on modest income; £15,000 in with the MPAA; and the taper at
+  // threshold income £210,000 and adjusted income £300,000, and at £400,000 and £500,000 (the minimum), every year
+  annualAllowance: (overrides) =>
+    resolve(overrides, LAST).years.flatMap((y) => {
+      const s = annualAllowanceSettings(y);
+      const run = (input: number, threshold: number, adjusted: number, mpaa = false) =>
+        annualAllowanceYear({ year: y.year, input, thresholdIncome: threshold, adjustedIncome: adjusted, mpaaApplies: mpaa, member: true, carriedIn: [] }, s);
+      return [run(70_000, 50_000, 50_000).excess, run(15_000, 50_000, 50_000, true).excess, run(0, 210_000, 300_000).allowance, run(0, 400_000, 500_000).allowance];
+    }),
   lisa: (overrides) =>
     resolve(overrides, LAST).years.flatMap((y) => {
       const s = lisaSettings(y);
@@ -501,6 +541,24 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
   //    and an older Plan 1 written off at 65 (born 1975, so in 2040/41);
   //  - Plan 2 on £40,000 (between the interest thresholds, so the lowest rate, margin and upper threshold count);
   //  - Plan 2 before repayments are due (the highest rate).
+  // a mortgage fixed for a year, then the base rate plus 1%: the rate and the year's interest after the fix, every year (FAT-101)
+  liabilities: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const f: LiabilityFacts = {
+      id: 'm', category: 'mortgage', name: 'M', balance: 100_000, interestRate: 0.04, repaymentType: 'interest_only', interestOnlyPart: null,
+      termEnd: '2060-03-01', fixedUntil: '2026-04-01', reversion: 'base', reversionMargin: 0.01, reversionRate: null, monthlyPayment: null,
+      overpayYearly: null, ercRate: null, clearedMonthly: false,
+    };
+    return years.map((y) => liabilityYear(f, startLiability(f), { year: y.year, baseRate: rates('economic.baseRate', y.year) }).interest);
+  },
+  // an indexed premium of £100 a month from the case's start: each year's premium (FAT-104)
+  protectionPremiums: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const p = { premiumAmount: 100, premiumFrequency: 'monthly' as const, premiumBasis: 'indexed' as const };
+    return years.map((y) => yearlyPremium(p, y.year, years[0].year, rates));
+  },
   studentLoans: (overrides) => {
     const years = resolve(overrides, LAST).years;
     const people: { loans: StudentLoanFacts[]; earned: number; unearned: number; trading: boolean }[] = [

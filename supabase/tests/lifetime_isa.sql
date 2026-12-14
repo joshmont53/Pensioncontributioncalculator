@@ -28,7 +28,7 @@ declare
   pay    public.contributions;
   asset  jsonb;
 begin
-  if not exists (select 1 from public.asset_types where code = 'lisa' and category = 'investment' and default_growth_key = 'economic.investmentReturn') then
+  if not exists (select 1 from public.asset_types where code = 'lisa' and category = 'investment' and default_growth_key is null) then
     raise exception 'FAIL: lisa asset type missing';
   end if;
 

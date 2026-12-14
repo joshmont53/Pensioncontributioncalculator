@@ -24,12 +24,13 @@ export function ownersText(a: Pick<CashAccount, 'owners'>, people: Person[]): st
 }
 
 /** One line for the list: "Easy access savings · £20,000 (1 June 2026) · interest at the cash interest setting · taxable · Joint: Ann Smith 50%, Bob Smith 50%". */
-export function cashAccountSummary(a: Pick<CashAccount, 'accountType' | 'balance' | 'valueAsAt' | 'interestRate' | 'isCashIsa' | 'owners'>, people: Person[]): string {
+export function cashAccountSummary(a: Pick<CashAccount, 'accountType' | 'balance' | 'valueAsAt' | 'interestRate' | 'isCashIsa' | 'owners'> & Partial<Pick<CashAccount, 'isPremiumBonds'>>, people: Person[]): string {
+  const pb = a.isPremiumBonds === true;
   return [
-    a.isCashIsa ? `Cash ISA (${CASH_ACCOUNT_TYPE_LABELS[a.accountType].toLowerCase()})` : CASH_ACCOUNT_TYPE_LABELS[a.accountType],
+    pb ? 'Premium Bonds' : a.isCashIsa ? `Cash ISA (${CASH_ACCOUNT_TYPE_LABELS[a.accountType].toLowerCase()})` : CASH_ACCOUNT_TYPE_LABELS[a.accountType],
     `${formatMoney(a.balance)} (${longDate(a.valueAsAt)})`,
-    a.interestRate == null ? 'interest at the cash interest setting' : `interest ${pct(a.interestRate)} a year`,
-    a.isCashIsa ? 'tax-free' : 'interest taxed as savings income',
+    a.interestRate == null ? `${pb ? 'prizes' : 'interest'} at the cash interest setting` : `${pb ? 'prize rate' : 'interest'} ${pct(a.interestRate)} a year`,
+    pb ? 'prizes tax-free' : a.isCashIsa ? 'tax-free' : 'interest taxed as savings income',
     ownersText(a, people),
   ].join(' · ');
 }

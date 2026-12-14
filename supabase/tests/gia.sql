@@ -38,7 +38,7 @@ declare
   sale   jsonb := '{"sell": "amount", "amount": 10000, "endTaxYear": null, "increase": "none", "increaseRate": null}';
   dup    public.scenarios;
 begin
-  if not exists (select 1 from public.asset_types where code = 'gia' and category = 'investment' and default_growth_key = 'economic.investmentReturn') then
+  if not exists (select 1 from public.asset_types where code = 'gia' and category = 'investment' and default_growth_key is null) then
     raise exception 'FAIL: gia asset type missing';
   end if;
 

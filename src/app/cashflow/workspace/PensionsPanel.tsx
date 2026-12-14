@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import type {
   Annuity, AnnuitySave, Contribution, IncomeWithDetails, DcPension, DcPensionSave, DbPension, DbPensionSave, Person, Scenario, ScenarioEvent, ScenarioEventSave,
-  StatePension, StatePensionSave,
+  StatePension, StatePensionSave, AssumptionOverride, CasePersonProfile,
 } from '@calc/core/cashflow';
 import { Button, ConfirmDialog, InlineError, PageHeader, panelSpace, RecordGroup, RecordPanel, RecordRow, SubCard, TypeTiles } from '../../kit';
 import { annuitySummary } from '../annuities';
@@ -20,6 +20,7 @@ import { DcWithdrawalPlans } from '../components/DcWithdrawalPlans';
 import { DcTransfers } from '../components/DcTransfers';
 import { contributionSummary, contributionsFor } from '../contributions';
 import { contributionTag, pensionGroupTotal, perYear, statePensionValue } from '../pensionList';
+import { riskTerms } from '../riskLevels';
 import { newInText } from '../scenarios';
 import { statePensionSummary } from '../statePensions';
 import { formatMoney } from '../../format';
@@ -43,6 +44,9 @@ interface Props {
   /** The open scenario and the case's scenario choices (FAT-159): a scenario other than the base can change a pension's default choice. */
   scenario?: Scenario | null;
   events?: ScenarioEvent[];
+  /** The settings' overrides and the clients' profiles: each risk level's rate and each attitude to risk (FAT-171). */
+  overrides?: AssumptionOverride[];
+  profiles?: CasePersonProfile[];
   /** Opens this record's panel straight away (from the Income and Contributions pages' links). */
   initialOpen?: string | null;
   /** From the Transfers page's "+ A new plan": open Add pension on a defined contribution pot new in the scenario. */
@@ -100,7 +104,7 @@ const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCa
  * schemes, State Pension and annuities, grouped by person. A record opens in the panel beside the list; what hangs
  * off it (contributions, withdrawals, transfers, scenario choices) sits under its form.
  */
-export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYear = Number(valuationDate.slice(0, 4)), people, statePensions, dbPensions = [], annuities = [], dcPensions = [], contributions = [], incomes = [], scenario = null, events = [], initialOpen = null, scenarios = [], everyDcPension = dcPensions, onOpenContribution, addForTransfer = false, onAddedForTransfer, reload }: Props) {
+export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYear = Number(valuationDate.slice(0, 4)), people, statePensions, dbPensions = [], annuities = [], dcPensions = [], contributions = [], incomes = [], scenario = null, events = [], overrides = [], profiles = [], initialOpen = null, scenarios = [], everyDcPension = dcPensions, onOpenContribution, addForTransfer = false, onAddedForTransfer, reload }: Props) {
   const repo = useRepository();
   const [open, setOpen] = useState<string | null>(initialOpen);
   // false: not adding; null: adding, no type picked yet
@@ -113,6 +117,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
   const byId = new Map(people.map((p) => [p.id, p]));
   const nameOf = (id: string) => (byId.has(id) ? fullName(byId.get(id)!) : 'Someone no longer in the household');
   const clients = people.filter((p) => p.isClient && !p.archivedAt && !p.dateOfDeath);
+  const risk = riskTerms(caseStartTaxYear, overrides, caseId, scenario?.id ?? null, profiles);
   const withoutState = clients.filter((p) => !statePensions.some((sp) => sp.personId === p.id));
   // who a joint-life pension can go to: anyone living in the household, plus whoever a record already names
   const household = (a?: Annuity) => people.filter((p) => (!p.archivedAt && !p.dateOfDeath) || p.id === a?.jointLifePersonId);
@@ -259,7 +264,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
     const employments = incomes.filter((i) => i.incomeType === 'employment' && i.personId === d.personId);
     return (
       <>
-        <DcPensionForm key={d.id} formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={[person]} record={d} scenario={scenario} label={label} onSave={(v) => saveDc(d.id, v)} onDone={done} />
+        <DcPensionForm key={d.id} formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={[person]} record={d} scenario={scenario} risk={risk} label={label} onSave={(v) => saveDc(d.id, v)} onDone={done} />
         <SubCard
           title="Contributions"
           note="All the options are on the Contributions page."
@@ -288,7 +293,7 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
     if (kind === 'state') return <StatePensionForm key="state" formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={withoutState} label="Add State Pension" onSave={saveState} onDone={done} />;
     if (kind === 'db') return <DbPensionForm key="db" formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} label="Add defined benefit scheme" onSave={(v) => saveDb(null, v)} onDone={done} />;
     if (kind === 'annuity') return <AnnuityForm key="annuity" formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} household={household()} label="Add annuity" onSave={(v) => saveAnnuity(null, v)} onDone={done} />;
-    return <DcPensionForm key="dc" formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} scenario={scenario} label="Add defined contribution pension" onSave={(v) => saveDc(null, v)} onDone={doneDc} preset={addForTransfer ? { scenarioPlan: true } : undefined} />;
+    return <DcPensionForm key="dc" formId={FORM_ID} caseId={caseId} clientId={clientId} valuationDate={valuationDate} people={clients} scenario={scenario} risk={risk} label="Add defined contribution pension" onSave={(v) => saveDc(null, v)} onDone={doneDc} preset={addForTransfer ? { scenarioPlan: true } : undefined} />;
   };
 
   const deleteTitle = deleting?.kind === 'db' ? deleting.record.schemeName : deleting?.kind === 'annuity' ? `the ${deleting.record.provider} annuity` : deleting?.kind === 'dc' ? `the ${deleting.record.provider} pension` : 'State Pension';

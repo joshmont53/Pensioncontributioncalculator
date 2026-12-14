@@ -1,0 +1,72 @@
+{
+  "id": "projection-091",
+  "title": "The money purchase annual allowance exceeded: £15,000 in after the MPAA was triggered, £5,000 excess that carry forward can't cover, and a warning",
+  "phase": "4",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1975-04-06",
+        "mpaaTriggeredOn": "2025-06-01",
+        "unusedAa1": 20000
+      }
+    ],
+    "incomes": [
+      {
+        "id": "job",
+        "person": "ann",
+        "type": "employment",
+        "amount": 60000
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "pot",
+        "person": "ann",
+        "fundValue": 100000,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "contributions": [
+      {
+        "person": "ann",
+        "method": "employer_only",
+        "pot": "pot",
+        "employment": "job",
+        "employerBasis": "amount",
+        "employerValue": 15000
+      }
+    ]
+  },
+  "expected": {
+    "ann.mpaaTriggered": 1,
+    "ann.pensionInput": 15000,
+    "ann.mpaaExceeded": 1,
+    "ann.carryForwardAvailable": 20000,
+    "ann.carryForwardUsed": 0,
+    "ann.annualAllowanceExcess": 5000,
+    "ann.annualAllowanceUnused": 50000,
+    "ann.annualAllowanceCharge": 2000,
+    "ann.annualAllowanceWarning": 1,
+    "ann.incomeTax": 11432,
+    "ann.nationalInsurance": 3210.6,
+    "ann.totalTax": 16642.6,
+    "ann.netIncome": 43357.4
+  },
+  "workings": [
+    "Ann first flexibly accessed a pension on 1 June 2025, so the money purchase annual allowance (£10,000) applies to her money purchase input from 2026/27 on.",
+    "Input £15,000 into a money purchase pot: £5,000 over the MPAA. Carry forward can't increase the MPAA, so the £20,000 unused from 2025/26 isn't used: all £5,000 is excess.",
+    "With the MPAA exceeded, the alternative annual allowance (£60,000 − £10,000 = £50,000) applies to other input; there is none, so £50,000 of it is unused.",
+    "Income tax on £60,000: £47,430 taxable, £37,700 at 20% = £7,540 and £9,730 at 40% = £3,892: £11,432. NI £3,016 + (£60,000 − £50,270) × 2% = £194.60: £3,210.60.",
+    "The charge puts the £5,000 on top of £47,430 of taxable income, all above the £37,700 basic rate limit: 40%, £2,000.",
+    "Total tax £11,432 + £3,210.60 + £2,000 = £16,642.60; net income £43,357.40. The projection warns that the charge applies."
+  ],
+  "source": "Hand calculation. The money purchase annual allowance £10,000 and the alternative annual allowance (FA 2004 s227ZA), from the tax year after the first flexible access (s227G); carry forward not available for the MPAA (PTM056520); the charge as the top slice of income (s227(4)); 2026/27 rates.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-13"
+  }
+}

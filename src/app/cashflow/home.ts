@@ -3,7 +3,7 @@
 // No components here, so Vite can hot-reload the page.
 
 import type {
-  AssumptionOverride, Case, CasePersonProfile, Client, ClientOpen, IncomeWithDetails, Person, Projection, Scenario, StatePension, DbPension, Annuity, DcPension, CashAccount, Property, Investment, SubscriptionLot, Bond, Contribution, StudentLoan,
+  AssumptionOverride, Case, CasePersonProfile, Client, ClientOpen, IncomeWithDetails, Person, Projection, Scenario, StatePension, DbPension, Annuity, DcPension, CashAccount, Property, Investment, SubscriptionLot, Bond, Contribution, StudentLoan, Outgoing, Liability, OtherAsset, ScenarioEvent,
 } from '@calc/core/cashflow';
 import { currentCase, peopleText } from './clientsTable';
 import { scenarioProjection } from './projection';
@@ -33,6 +33,16 @@ export interface HomeData {
   subscriptionLots?: SubscriptionLot[];
   contributions: Contribution[];
   studentLoans: StudentLoan[];
+  /** Spending (FAT-100). */
+  outgoings?: Outgoing[];
+  /** Mortgages, loans and credit (FAT-101). */
+  liabilities?: Liability[];
+  /** Protection policies (FAT-104). */
+  protectionPolicies?: ProtectionPolicy[];
+  /** Businesses, cars, art and other assets (FAT-107). */
+  otherAssets?: OtherAsset[];
+  /** Every case's scenario decisions; each projection uses its scenario's own. */
+  events?: ScenarioEvent[];
   overrides: AssumptionOverride[];
 }
 
@@ -81,6 +91,11 @@ export function clientProjections(d: HomeData, today: string): ClientProjection[
         subscriptionLots: (d.subscriptionLots ?? []).filter((x) => x.caseId === kase.id),
         contributions: d.contributions.filter((x) => x.caseId === kase.id),
         studentLoans: d.studentLoans.filter((x) => x.caseId === kase.id),
+        outgoings: (d.outgoings ?? []).filter((x) => x.caseId === kase.id),
+        liabilities: (d.liabilities ?? []).filter((x) => x.caseId === kase.id),
+        protectionPolicies: (d.protectionPolicies ?? []).filter((x) => x.caseId === kase.id),
+        otherAssets: (d.otherAssets ?? []).filter((x) => x.caseId === kase.id),
+        events: (d.events ?? []).filter((x) => x.caseId === kase.id),
         overrides: d.overrides.filter((o) => o.scope === 'global' || o.caseId === kase.id),
       });
     } catch (e) {

@@ -1,10 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   CapitalLossesBroughtForwardSetSchema, clientLimitIssue, deathTaxYear, longDate, ONS_COHORT_SOURCE, PENSION_PROTECTIONS, PensionAllowancesSetSchema,
-  PersonCreateSchema, Section24BroughtForwardSetSchema, SEXES, statePensionAge, TAX_RESIDENCIES, taxYearLabel,
+  PersonCreateSchema, Section24BroughtForwardSetSchema, SEXES, statePensionAge, TAX_RESIDENCIES, taxYearLabel, UnusedAnnualAllowanceSetSchema, type UnusedAnnualAllowanceSet,
   type Case, type CasePersonProfile, type PensionAllowancesSet, type PensionProtection, type Person, type PersonCreate, type Sex, type TaxResidency,
 } from '@calc/core/cashflow';
-import { ChoicePills, Field, Input, Label, MoneyInput, PanelSection, Switch, Textarea } from '../../kit';
+import { ChoiceField, ChoicePills, Field, Input, Label, MoneyInput, PanelSection, Switch, Textarea } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
@@ -12,6 +12,7 @@ import { fieldErrors, invalid } from '../formHelpers';
 import { parseMoney } from '../incomes';
 import { SEX_LABELS } from '../labels';
 import { parseAgeAtDeath, type LifeExpectancy } from '../lifeExpectancy';
+import { ATTITUDE_PILLS } from '../riskLevels';
 import { isCertificate, isIp } from '../lumpSumAllowance';
 
 /** The board's short names for the protections (FactPeople). */
@@ -36,11 +37,18 @@ type Fields = {
   mpaaTriggeredOn: string; smallPotsTaken: string;
   /** Brought forward from before the case. */
   capitalLossesBf: string; section24FinanceCostsBf: string;
+  /** Unused pension annual allowance 1, 2 and 3 years before the case (FAT-103); blank: not a member then, or none. */
+  unusedAa1: string; unusedAa2: string; unusedAa3: string;
+  /** Attitude to risk in this case, 1 to 7 (FAT-171); blank: not recorded. */
+  attitudeToRisk: string;
 };
 type Key = keyof Fields;
 type Errors = Partial<Record<Key, string>>;
 
 const num = (n: number | null | undefined) => (n == null || n === 0 ? '' : String(n));
+/** A figure where 0 and blank differ (0: a member with none unused; blank: not a member). */
+const orBlank = (n: number | null | undefined) => (n == null ? '' : String(n));
+const UNUSED_AA_KEYS = ['unusedAa1', 'unusedAa2', 'unusedAa3'] as const;
 
 function fromPerson(p: Person | undefined, profile: CasePersonProfile | undefined, e: LifeExpectancy | undefined): Fields {
   return {
@@ -51,6 +59,8 @@ function fromPerson(p: Person | undefined, profile: CasePersonProfile | undefine
     protectedAmount: num(profile?.protectedAmount), protectedLsa: num(profile?.protectedLsa), protectedLsdba: num(profile?.protectedLsdba),
     mpaaTriggeredOn: profile?.mpaaTriggeredOn ?? '', smallPotsTaken: String(profile?.smallPotsTaken ?? 0),
     capitalLossesBf: num(profile?.capitalLossesBf), section24FinanceCostsBf: num(profile?.section24FinanceCostsBf),
+    unusedAa1: orBlank(profile?.unusedAa1), unusedAa2: orBlank(profile?.unusedAa2), unusedAa3: orBlank(profile?.unusedAa3),
+    attitudeToRisk: profile?.attitudeToRisk == null ? '' : String(profile.attitudeToRisk),
   };
 }
 
@@ -123,6 +133,7 @@ export function PersonPanelForm({ formId, clientId, people, person, caseRecord, 
     let allowances: PensionAllowancesSet | null = null;
     let s24 = 0;
     let losses = 0;
+    let unused: UnusedAnnualAllowanceSet | null = null;
     if (inCase && person && caseRecord) {
       if (e && fields.ownAge) {
         const r = parseAgeAtDeath(fields.age, e, caseRecord.startTaxYear);
@@ -138,6 +149,10 @@ export function PersonPanelForm({ formId, clientId, people, person, caseRecord, 
       losses = parseMoney(fields.capitalLossesBf) ?? 0;
       const l = CapitalLossesBroughtForwardSetSchema.safeParse({ ...ids(person.id), capitalLossesBf: losses });
       if (!l.success) errs.capitalLossesBf ??= l.error.issues[0].message;
+      const blankOr = (t: string) => (t.trim() === '' ? null : parseMoney(t) ?? Number.NaN);
+      unused = { ...ids(person.id), unusedAa1: blankOr(fields.unusedAa1), unusedAa2: blankOr(fields.unusedAa2), unusedAa3: blankOr(fields.unusedAa3) };
+      const u = UnusedAnnualAllowanceSetSchema.safeParse(unused);
+      if (!u.success) Object.assign(errs, { ...fieldErrors<Key>(u.error.issues), ...errs });
     }
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
@@ -159,6 +174,9 @@ export function PersonPanelForm({ formId, clientId, people, person, caseRecord, 
         }
         if (s24 !== (profile?.section24FinanceCostsBf ?? 0)) await repo.profiles.setSection24BroughtForward({ ...ids(person.id), section24FinanceCostsBf: s24 });
         if (losses !== (profile?.capitalLossesBf ?? 0)) await repo.profiles.setCapitalLossesBroughtForward({ ...ids(person.id), capitalLossesBf: losses });
+        if (unused && UNUSED_AA_KEYS.some((k) => unused![k] !== (profile?.[k] ?? null))) await repo.profiles.setUnusedAnnualAllowance(unused);
+        const attitude = fields.attitudeToRisk === '' ? null : Number(fields.attitudeToRisk);
+        if (attitude !== (profile?.attitudeToRisk ?? null)) await repo.profiles.setAttitudeToRisk({ ...ids(person.id), attitudeToRisk: attitude });
       }
       onDone();
     } catch (err) {
@@ -257,6 +275,16 @@ export function PersonPanelForm({ formId, clientId, people, person, caseRecord, 
       )}
 
       {inCase && (
+        <PanelSection title="Attitude to risk in this case">
+          <ChoiceField
+            id="person-attitude" label="Attitude to risk" optional
+            options={[...ATTITUDE_PILLS, { value: '', label: 'Not recorded' }]} value={fields.attitudeToRisk} onChange={(v) => set('attitudeToRisk', v)}
+            hint={`Investments and pensions with a higher risk level are flagged on Assets. Applies to every scenario in ${caseRecord!.name}.`}
+          />
+        </PanelSection>
+      )}
+
+      {inCase && (
         <PanelSection title={`Pension allowances before ${before}`} note="No lifetime allowance: abolished April 2024." more forceOpen={sectionHasError(ALLOWANCE_KEYS)}>
           <div className="grid gap-3.5 sm:grid-cols-2">
             {money('lsaUsed', 'lsa-used', 'Lump sum allowance already used')}
@@ -292,11 +320,13 @@ export function PersonPanelForm({ formId, clientId, people, person, caseRecord, 
       )}
 
       {inCase && (
-        <PanelSection title={`Brought forward from before ${before}`} more forceOpen={sectionHasError(['capitalLossesBf', 'section24FinanceCostsBf'])}>
+        <PanelSection title={`Brought forward from before ${before}`} more forceOpen={sectionHasError(['capitalLossesBf', 'section24FinanceCostsBf', ...UNUSED_AA_KEYS])}>
           <div className="grid gap-3.5 sm:grid-cols-2">
             {money('capitalLossesBf', 'cgt-bf', 'Capital losses')}
             {money('section24FinanceCostsBf', 's24-bf', 'Finance costs (Section 24)')}
+            {caseRecord && UNUSED_AA_KEYS.map((k, i) => money(k, `unused-aa-${i + 1}`, `Unused annual allowance ${taxYearLabel(caseRecord.startTaxYear - 1 - i)}`))}
           </div>
+          <p className="mt-2 text-xs text-ink-muted">Unused pension annual allowance carries forward 3 years. Leave a year blank if {name} wasn’t in a pension scheme then.</p>
         </PanelSection>
       )}
 

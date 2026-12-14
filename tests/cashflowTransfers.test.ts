@@ -211,6 +211,11 @@ const paidIn = (assetId: string): ContributionFacts => ({
   employerBasis: null, employerValue: null, frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'none', escalationRate: null,
 });
 const contributed = (p: Projection, year: number, id: string) => potYear(p, year, id)?.contributions ?? 0;
+/** Pay to make the contributions from: one nothing can pay for is cut back (FAT-105). */
+const pay = {
+  id: 'job', personId: 'p1', incomeType: 'employment' as const, description: null, amount: 30_000, frequency: 'annual' as const, startTaxYear: null, endTaxYear: null,
+  escalationType: 'none' as const, escalationRate: null, employment: { bonusAmount: 0 }, selfEmployment: null,
+};
 const LOSES_TFC = 'Ann Smith’s transfer from old to sipp in 2026/27 loses its protected tax-free cash of 40%: the money moved gets the standard 25%.';
 const LOSES_AGE = 'Ann Smith’s transfer from old to sipp in 2026/27 loses its protected pension age of 55.';
 
@@ -230,18 +235,18 @@ describe('what a transfer stops and loses', () => {
   });
 
   it('contributions follow the money after a full transfer, unless told not to', () => {
-    const on = run(facts([pot('old'), newPlan('sipp')], { contributions: [paidIn('old')] }), [transfer('old', 'sipp', 2027, { amount: 'all' })]);
+    const on = run(facts([pot('old'), newPlan('sipp')], { contributions: [paidIn('old')], incomes: [pay] }), [transfer('old', 'sipp', 2027, { amount: 'all' })]);
     expect(contributed(on, 2026, 'old')).toBeGreaterThan(0);
     expect(contributed(on, 2027, 'old')).toBe(0);
     expect(contributed(on, 2027, 'sipp')).toBeCloseTo(contributed(on, 2026, 'old'), 6);
     expect(potYear(on, 2027, 'old').closing).toBe(0);
-    const off = run(facts([pot('old'), newPlan('sipp')], { contributions: [paidIn('old')] }), [transfer('old', 'sipp', 2027, { amount: 'all', redirectContributions: false })]);
+    const off = run(facts([pot('old'), newPlan('sipp')], { contributions: [paidIn('old')], incomes: [pay] }), [transfer('old', 'sipp', 2027, { amount: 'all', redirectContributions: false })]);
     expect(contributed(off, 2027, 'old')).toBeGreaterThan(0);
     expect(contributed(off, 2027, 'sipp')).toBe(0);
   });
 
   it('a chain of full transfers sends the first pot’s contributions to the last', () => {
-    const p = run(facts([pot('a'), pot('b'), newPlan('c')], { contributions: [paidIn('a')] }), [
+    const p = run(facts([pot('a'), pot('b'), newPlan('c')], { contributions: [paidIn('a')], incomes: [pay] }), [
       transfer('a', 'b', 2027, { amount: 'all' }), transfer('b', 'c', 2028, { amount: 'all' }),
     ]);
     expect(contributed(p, 2027, 'b')).toBeGreaterThan(0);

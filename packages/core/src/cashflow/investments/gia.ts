@@ -22,12 +22,13 @@
 // takes it at that value (TCGA 1992 s62).
 
 import { escalationFactor, type RateLookup } from '../escalation.js';
+import { riskReturnKey } from '../risk.js';
 import type { Investment, InvestmentOwner } from '../schemas/investments.js';
 import type { InvestmentSaleParams, LisaWithdrawalReason } from '../schemas/scenarioEvents.js';
 
 export type InvestmentFacts = Pick<
   Investment, 'id' | 'name' | 'wrapper' | 'value' | 'valueAsAt' | 'growthRate' | 'annualCharge' | 'baseCost' | 'yieldRate' | 'incomeTreatment' | 'owners'
->;
+> & Partial<Pick<Investment, 'riskLevel'>>; // left out: Balanced (4)
 
 /** A scenario's sale from an investment (an investment_sale event). */
 export interface InvestmentSaleFacts {
@@ -40,9 +41,9 @@ export interface InvestmentSaleFacts {
   params: Omit<InvestmentSaleParams, 'reason'> & { reason?: LisaWithdrawalReason };
 }
 
-/** The growth rate for a year (a total return): the investment's own, or the investment return setting. */
-export function investmentGrowthRate(facts: Pick<InvestmentFacts, 'growthRate'>, year: number, rates: RateLookup): number {
-  return facts.growthRate ?? rates('economic.investmentReturn', year);
+/** The growth rate for a year (a total return): the investment's own, or its risk level's (FAT-171). */
+export function investmentGrowthRate(facts: Pick<InvestmentFacts, 'growthRate' | 'riskLevel'>, year: number, rates: RateLookup): number {
+  return facts.growthRate ?? rates(riskReturnKey(facts.riskLevel), year);
 }
 
 /** A sale due this year: an amount (risen since the first year as chosen), or everything. */

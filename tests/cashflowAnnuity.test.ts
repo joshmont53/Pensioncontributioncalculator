@@ -3,6 +3,7 @@ import {
   annuityInYear, annuityIsProjected, checkInvariants, formatViolations, indexationFactor, project, ratesFromConfig, resolveConfig,
   type AnnuityFacts, type CaseFacts, type ProjectPerson, type Projection, type RateLookup,
 } from '@calc/core/cashflow';
+import { NO_RESERVE_INTEREST } from './cashflow/noReserveInterest';
 
 // FAT-65: annuities already being paid. Hand-worked with fixed rates where
 // possible, so every figure can be checked on a calculator.
@@ -88,7 +89,7 @@ const run = (annuities: AnnuityFacts[], ageAtDeath = 90): Projection => {
   const f: CaseFacts = {
     caseRecord: { id: CASE, startTaxYear: 2026, valuationDate: '2026-06-01' }, people: [ann], profiles: [{ personId: ann.id, ageAtDeath }], incomes: [], annuities,
   };
-  const p = project(f, scenario, { overrides: [] });
+  const p = project(f, scenario, { overrides: [NO_RESERVE_INTEREST] });
   const v = checkInvariants(p);
   if (v.length) throw new Error(formatViolations(v));
   return p;
@@ -115,7 +116,7 @@ describe('in the projection', () => {
       profiles: [{ personId: ann.id, ageAtDeath: 80 }, { personId: bob.id, ageAtDeath: 90 }], incomes: [],
       annuities: [annuity(), annuity({ id: 'a2', provider: 'Other', annualAmount: 1_000 })],
     };
-    const p = project(f, scenario, { overrides: [] });
+    const p = project(f, scenario, { overrides: [NO_RESERVE_INTEREST] });
     expect(year(p, 2030).lines.filter((l) => l.annuityId)).toHaveLength(2);
     expect(year(p, 2030).people[0].grossIncome).toBe(7_000);
     const after = p.years.filter((y) => !y.people[0].alive);
@@ -129,7 +130,7 @@ describe('in the projection', () => {
       people: [ann, { ...ann, id: 'p2', firstName: 'Kid', isClient: false }], profiles: [{ personId: ann.id, ageAtDeath: 90 }], incomes: [],
       annuities: [annuity({ personId: 'p2' })],
     };
-    const p = project(f, scenario, { overrides: [] });
+    const p = project(f, scenario, { overrides: [NO_RESERVE_INTEREST] });
     expect(p.warnings).toContain('The Acme Life annuity of Kid Smith, who isn’t a client, isn’t projected.');
     expect(p.years.some((y) => y.lines.some((l) => l.annuityId))).toBe(false);
   });

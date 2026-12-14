@@ -1,0 +1,74 @@
+{
+  "id": "projection-090",
+  "title": "Carry forward: £70,000 paid in by the employer on £100,000 of pay, £10,000 over the allowance, covered by the 3 years before, oldest first",
+  "phase": "4",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1975-04-06",
+        "unusedAa1": 8000,
+        "unusedAa2": 3000,
+        "unusedAa3": 4000
+      }
+    ],
+    "incomes": [
+      {
+        "id": "job",
+        "person": "ann",
+        "type": "employment",
+        "amount": 100000
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "pot",
+        "person": "ann",
+        "fundValue": 100000,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "contributions": [
+      {
+        "person": "ann",
+        "method": "employer_only",
+        "pot": "pot",
+        "employment": "job",
+        "employerBasis": "amount",
+        "employerValue": 70000
+      }
+    ]
+  },
+  "expected": {
+    "ann.pensionInput": 70000,
+    "ann.thresholdIncome": 100000,
+    "ann.aaAdjustedIncome": 170000,
+    "ann.annualAllowance": 60000,
+    "ann.taperReduction": 0,
+    "ann.carryForwardAvailable": 15000,
+    "ann.carryForwardUsed": 10000,
+    "ann.annualAllowanceExcess": 0,
+    "ann.annualAllowanceUnused": 0,
+    "ann.annualAllowanceCharge": 0,
+    "ann.annualAllowanceWarning": 0,
+    "ann.incomeTax": 27432,
+    "ann.nationalInsurance": 4010.6,
+    "ann.totalTax": 31442.6,
+    "ann.netIncome": 68557.4,
+    "pot.contributions": 70000
+  },
+  "workings": [
+    "Pension input £70,000. Threshold income £100,000 is under £200,000, so there's no taper: the allowance is £60,000, and £10,000 is over it.",
+    "Unused allowance from the 3 years before: 2023/24 £4,000, 2024/25 £3,000, 2025/26 £8,000, £15,000 in all. This year's allowance is used first, then the earliest year first: £4,000 + £3,000 + £3,000 of 2025/26's = £10,000. No excess, no charge, no warning.",
+    "None of this year's own allowance is left to carry forward; £5,000 of 2025/26's is.",
+    "Income tax on £100,000: personal allowance £12,570 (adjusted net income isn't over £100,000); £37,700 at 20% = £7,540; £49,730 at 40% = £19,892; total £27,432. NI £3,016 + (£100,000 − £50,270) × 2% = £994.60: £4,010.60. Net income £68,557.40."
+  ],
+  "source": "Hand calculation. Carry forward (FA 2004 s228A): the current year's allowance first, then unused allowance from the 3 years before, earliest first, for a member of a registered scheme in those years; the annual allowance £60,000; 2026/27 income tax and NI rates.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-13"
+  }
+}

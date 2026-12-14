@@ -146,6 +146,11 @@ describe('the drill-down screen', () => {
     const wheels = within(screen.getByRole('group', { name: 'Ann’s allowances' }));
     expect(wheels.getByRole('img', { name: 'Basic-rate band: £37,700 of £37,700 used' })).toBeTruthy();
     expect(within(screen.getByRole('group', { name: 'Bob’s allowances' })).getByRole('img', { name: 'Basic-rate band: £6,430 of £37,700 used' })).toBeTruthy();
+    // seven rings, in the board's order, with the pension and lump sum allowances (FAT-103)
+    expect(wheels.getAllByRole('img').map((i) => i.getAttribute('aria-label')!.split(':')[0])).toEqual([
+      'Personal allowance', 'Basic-rate band', 'Savings allowance', 'CGT exempt amount', 'ISA allowance', 'Pension annual allowance', 'Lump sum allowance',
+    ]);
+    expect(card('Allowances used this year').getByText(/ISA, pension and lump sum rings turn amber from 80% used/)).toBeTruthy();
     fireEvent.click(within(card('Allowances used this year').getByRole('group', { name: 'View' })).getByRole('button', { name: 'Table' }));
     expect(within(screen.getByRole('table', { name: 'Allowances used this year' })).getByText('Personal allowance').closest('tr')!.textContent).toContain('£12,570 of £12,570');
     expect(card('At a glance').getAllByRole('listitem').map((l) => l.textContent)).toContain('Bob: Trading allowance £1,000. Taken off self-employment receipts marked “no expenses claimed”, leaving taxable profit of £19,000.00.');
@@ -219,8 +224,6 @@ describe('the drill-down screen', () => {
 
   it('the later tabs say which phase brings them', async () => {
     await open();
-    fireEvent.click(screen.getByRole('tab', { name: /Outflow detail/ }));
-    expect(screen.getByRole('tabpanel', { name: 'Outflow detail' }).textContent).toBe('Spending, debts and commitments arrive in Phase 4.');
     fireEvent.click(screen.getByRole('tab', { name: /Inheritance/ }));
     expect(screen.getByRole('tabpanel', { name: 'Inheritance' }).textContent).toBe('Estates and inheritance tax arrive in Phase 8.');
   });
@@ -229,7 +232,7 @@ describe('the drill-down screen', () => {
     await open(2030, '?money=real');
     const y = engine().years.find((x) => x.year === 2030)!;
     expect(screen.getByText(/Today’s money \(inflation-adjusted to 2026\/27 prices\)/)).toBeTruthy();
-    expect(row(surplus(), 'Gross income')).toBe(formatPounds(y.household.externalIncome / y.cpiIndex));
+    expect(row(surplus(), 'Gross income')).toBe(formatPounds(y.people.reduce((t, x) => t + x.grossIncome, 0) / y.cpiIndex)); // the reserves’ interest included (FAT-109)
     fireEvent.click(screen.getByRole('tab', { name: /Income detail/ }));
     const first = within(within(screen.getByRole('table', { name: 'Income sources' })).getAllByRole('row')[1]).getAllByRole('cell')[3].textContent;
     expect(first).toBe(formatPounds(y.lines.find((l) => l.incomeId === salary.id)!.amount / y.cpiIndex));
@@ -239,15 +242,15 @@ describe('the drill-down screen', () => {
     await open(2030);
     const y = engine().years.find((x) => x.year === 2030)!;
     const money = within(screen.getByRole('group', { name: 'Money' }));
-    expect(money.getByRole('button', { name: 'Money of each year' }).getAttribute('aria-pressed')).toBe('true');
-    expect(row(surplus(), 'Gross income')).toBe(formatPounds(y.household.externalIncome));
+    expect(money.getByRole('button', { name: 'Nominal' }).getAttribute('aria-pressed')).toBe('true');
+    expect(row(surplus(), 'Gross income')).toBe(formatPounds(y.people.reduce((t, x) => t + x.grossIncome, 0)));
     fireEvent.click(screen.getByRole('tab', { name: /Income detail/ }));
     fireEvent.click(money.getByRole('button', { name: 'Today’s money' }));
     showWorking('Total tax liability');
     expect([currentPath(), currentSearch()]).toEqual([yearAt(2030), '?money=real']);
     expect(screen.getByRole('tab', { name: /Income detail/ }).getAttribute('aria-selected')).toBe('true');
     expect(card('Total tax liability').getByText('Combined tax liability').parentElement!.textContent).toBe(`Combined tax liability${formatPounds(y.household.tax / y.cpiIndex)}`);
-    fireEvent.click(money.getByRole('button', { name: 'Money of each year' }));
+    fireEvent.click(money.getByRole('button', { name: 'Nominal' }));
     expect([currentPath(), currentSearch()]).toEqual([yearAt(2030), '']);
     expect(card('Total tax liability').getByText('Combined tax liability').parentElement!.textContent).toBe(`Combined tax liability${formatPounds(y.household.tax)}`);
   });
@@ -304,6 +307,10 @@ describe('the restyled tabs (FAT-190)', () => {
     expect(sources.getByText('Not income, so not listed here: £5,000 gift received (Bob). The Table view lists them.')).toBeTruthy();
     fireEvent.click(within(sources.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Visual' }));
     expect(sources.getByRole('img', { name: 'Ann: Employment (PAYE) £60,000; total £60,000' })).toBeTruthy();
+    // the ISA and pension cards (FAT-103): no pension contributions here, so nothing is used
+    const ann = within(screen.getByRole('group', { name: 'Ann’s annual allowances' }));
+    expect(ann.getByRole('img', { name: /^Pension annual allowance: £0 of / })).toBeTruthy();
+    expect(ann.getByText('Contributions this year').parentElement!.textContent).toContain('£0');
   });
 
   it('Assets: tiles and the cash reserves, as cards and in a table that adds up', async () => {
@@ -313,7 +320,9 @@ describe('the restyled tabs (FAT-190)', () => {
     const saved = y.household.assetContributions;
     expect(screen.getByRole('group', { name: 'Net worth, end of year' }).textContent).toBe(`Net worth, end of year${formatPounds(saved)}Up ${formatPounds(saved)} on the year`);
     expect(screen.getByRole('group', { name: 'Owed' }).textContent).toBe('Owed£0No debts recorded');
-    expect(card('Ann’s cash reserve')).toBeTruthy();
+    // the board's cash panel (FAT-110): saved into the reserve this year
+    const reserve = within(screen.getByRole('group', { name: 'Ann’s cash reserve' }));
+    expect(reserve.getByText(/^£[0-9,]+ saved this year$/)).toBeTruthy();
     fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Table' }));
     const table = within(screen.getByRole('table', { name: 'Asset breakdown' }));
     expect(within(table.getByText('Total').closest('tr')!).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Total', '£0', '–', `+${formatPounds(saved)}`, '–', formatPounds(saved), '']);

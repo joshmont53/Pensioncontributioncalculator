@@ -69,8 +69,9 @@ describe('on the Contributions page (FAT-187)', () => {
     expect(row.getByText('£4,800 a year')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Add contribution' }));
     expect(within(dialog().getByRole('group', { name: 'What are you adding?' })).getAllByRole('button').map((x) => x.textContent)).toEqual([
-      'Pension contributionSalary sacrifice, net pay, relief at source, employer only', 'Lifetime ISA payment25% government bonus',
-      'VCT, EIS or SEISIncome tax relief; carry back', 'Gift Aid donationExtends the basic-rate band',
+      'Pension contributionSalary sacrifice, net pay, relief at source, employer only',
+      'ISA or general accountStocks and shares ISA, cash ISA, general account, savings', 'Lifetime ISA payment25% government bonus',
+      'VCT, EIS or SEISIncome tax relief; carry back', 'Bond top-upA new premium with its own segments', 'Gift Aid donationExtends the basic-rate band',
     ]);
   });
 

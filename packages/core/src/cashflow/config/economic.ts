@@ -3,10 +3,12 @@
 // any of them globally, per case or per scenario, for any range of tax years
 // (assumption_overrides); the resolver (FAT-50) applies those on top.
 
+import { RISK_LEVEL_NAMES, RISK_RETURN_KEYS, type RiskReturnKey } from '../risk.js';
+
 export const ECONOMIC_KEYS = [
   'economic.cpi', 'economic.rpi', 'economic.earnings', 'economic.salaryGrowth', 'economic.investmentReturn',
-  'economic.pensionReturn', 'economic.cashReturn', 'economic.propertyGrowth', 'economic.rentalGrowth', 'economic.businessGrowth',
-  'economic.tripleLockMinimum', 'economic.rentalVoidMonths', 'economic.propertySaleCosts',
+  ...RISK_RETURN_KEYS, 'economic.cashReturn', 'economic.propertyGrowth', 'economic.rentalGrowth', 'economic.businessGrowth',
+  'economic.tripleLockMinimum', 'economic.rentalVoidMonths', 'economic.propertySaleCosts', 'economic.baseRate',
 ] as const;
 export type EconomicKey = (typeof ECONOMIC_KEYS)[number];
 
@@ -19,11 +21,18 @@ export interface EconomicAssumption {
   defaults: readonly EconomicDefault[];
   /** Why this default. */
   basis: string;
+  /** Its group in Settings (default: Economic assumptions). */
+  group?: string;
   /** Not a yearly rate (the default): months a year, with its own range. */
   unit?: 'months';
   min?: number;
   max?: number;
 }
+
+/** The Settings group of the risk levels' growth (FAT-171). */
+export const RISK_LEVELS_GROUP = 'Risk levels';
+/** Growth for risk levels 1 to 7 (FAT-171). */
+const RISK_RETURN_DEFAULTS = [0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08]; // not-config: the shipped defaults, overridable like every rate
 
 export const ECONOMIC_ASSUMPTIONS: Record<EconomicKey, EconomicAssumption> = {
   'economic.cpi': {
@@ -54,17 +63,12 @@ export const ECONOMIC_ASSUMPTIONS: Record<EconomicKey, EconomicAssumption> = {
     basis: 'In line with average earnings growth',
   },
   'economic.investmentReturn': {
-    label: 'Investment return (ISA, GIA)',
-    description: 'Default growth for investment accounts.',
+    label: 'Investment bond return',
+    description: 'Default growth for onshore and offshore investment bonds. Investments and pensions grow at their risk level’s rate (FAT-171).',
     defaults: [{ from: 2026, value: 0.05 }],
     basis: 'FCA intermediate projection rate (COBS 13 Annex 2)',
   },
-  'economic.pensionReturn': {
-    label: 'Pension fund return',
-    description: 'Default growth for defined contribution pensions.',
-    defaults: [{ from: 2026, value: 0.05 }],
-    basis: 'FCA intermediate projection rate (COBS 13 Annex 2)',
-  },
+  ...riskReturns(),
   'economic.cashReturn': {
     label: 'Cash interest',
     description: 'Default interest on cash and savings accounts.',
@@ -111,7 +115,32 @@ export const ECONOMIC_ASSUMPTIONS: Record<EconomicKey, EconomicAssumption> = {
     basis: 'Adviser assumption (agreed 2026-12-09)',
     min: 0,
   },
+  'economic.baseRate': {
+    label: 'Bank of England base rate',
+    description: 'The base rate a mortgage follows after its fixed rate ends, plus its margin (FAT-101).',
+    defaults: [{ from: 2026, value: 0.0375 }],
+    basis: 'Adviser assumption (FAT-101, 2026-12-12): about the Bank Rate in 2026; review against the Bank of England',
+    min: 0,
+  },
 };
+/**
+ * Growth for each risk level (FAT-171), for investments and DC pensions without their own rate: 2% for level 1
+ * up to 8% for level 7, so level 4 (Balanced) is the FCA intermediate rate the investment and pension return
+ * settings had (agreed with the adviser 2026-12-14).
+ */
+function riskReturns(): Record<RiskReturnKey, EconomicAssumption> {
+  return Object.fromEntries(RISK_RETURN_KEYS.map((key, i) => {
+    const level = (i + 1) as keyof typeof RISK_LEVEL_NAMES;
+    return [key, {
+      group: RISK_LEVELS_GROUP,
+      label: `Risk level ${level}: ${RISK_LEVEL_NAMES[level]}`,
+      description: `Growth a year before charges for investments and pensions at risk level ${level}, unless the plan has its own rate.`,
+      defaults: [{ from: 2026, value: RISK_RETURN_DEFAULTS[i] }],
+      basis: level === 4 ? 'FCA intermediate projection rate (COBS 13 Annex 2); the other levels 1% a step (adviser assumption, 2026-12-14)' : 'Adviser assumption (FAT-171, 2026-12-14): 1% a step from Balanced’s 5%',
+    }];
+  })) as unknown as Record<RiskReturnKey, EconomicAssumption>;
+}
+
 export const ECONOMIC_MIN_RATE = -0.2;
 export const ECONOMIC_MAX_RATE = 0.2;
 

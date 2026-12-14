@@ -3,7 +3,7 @@
 // lines, tax from each person's tax detail. No components here, so Vite can
 // hot-reload the screens.
 
-import { statePensionScheme, type Annuity, type DividendTaxResult, type PropertyTaxResult, type SavingsTaxResult, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear, type AssetYear } from '@calc/core/cashflow';
+import { OUTGOING_CATEGORY_LABELS, statePensionScheme, type Annuity, type DividendTaxResult, type PropertyTaxResult, type SavingsTaxResult, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear, type AssetYear } from '@calc/core/cashflow';
 import { formatPounds, formatRate } from '../format';
 import { INCOME_TYPE_LABELS, TAX_TREATMENT, type IncomeKind } from './labels';
 
@@ -85,15 +85,17 @@ function lineRows(
     .filter((l) => l.category === 'income' && wanted(l.id) && (l.incomeId || l.statePensionId || l.dbPensionId || l.annuityId || l.dcPensionId || l.cashAccountId || l.investmentId) && l.personId)
     .map((l): IncomeSourceRow => {
       if (l.cashAccountId) {
-        // the engine names the account in the line: "Savings interest: Nationwide", "Cash ISA interest: Marcus"
+        // the engine names the account in the line: "Savings interest: Nationwide", "Cash ISA interest: Marcus",
+        // "Premium Bonds prizes: NS&I" (FAT-107)
         const isa = l.id.includes(':cash-isa-interest:');
-        const kind = isa ? 'cash_isa_interest' : 'savings_interest';
+        const pb = l.id.includes(':premium-bonds-prizes:');
+        const kind = isa ? 'cash_isa_interest' : pb ? 'premium_bonds_prizes' : 'savings_interest';
         const acct = year.assets.find((a) => a.cashAccount?.cashAccountId === l.cashAccountId)?.cashAccount;
         const share = acct && acct.owners.length > 1 ? acct.owners.find((o) => o.personId === l.personId)?.share : undefined;
         return {
-          lineId: l.id, personId: l.personId!, incomeType: kind, category: isa ? 'Cash ISA interest' : 'Savings interest',
+          lineId: l.id, personId: l.personId!, incomeType: kind, category: isa ? 'Cash ISA interest' : pb ? 'Premium Bonds prizes' : 'Savings interest',
           description: `${l.label.replace(/^[^:]*: /, '')}${share != null ? ` (joint, ${formatRate(share)} share)` : ''}`, amount: l.amount,
-          treatment: TAX_TREATMENT[kind], escalation: acct ? `Interest ${formatRate(acct.interestRate)}, stays in the account` : 'Stays in the account', cashAccountId: l.cashAccountId,
+          treatment: TAX_TREATMENT[kind], escalation: acct ? `${pb ? 'Prize rate' : 'Interest'} ${formatRate(acct.interestRate)}, stays in the account` : 'Stays in the account', cashAccountId: l.cashAccountId,
         };
       }
       if (l.investmentId) {
@@ -346,31 +348,63 @@ function gainNote(r: CapitalSourceRow, money: (v: number) => string): string {
  * `inflows` is gifts, inheritances and protection payouts received (FAT-99): not income, but paid into the reserves.
  */
 /** The year's outgoings by category: Gift Aid donations (FAT-83) and adviser fees paid from cash (FAT-173). */
-export function outflowCategories(h: Pick<ProjectionYear['household'], 'outgoings' | 'adviserFeesFromCash'>): { label: string; amount: number }[] {
+type OutflowFigures = Pick<ProjectionYear['household'], 'outgoings' | 'adviserFeesFromCash' | 'spending' | 'spendingItems' | 'debtRepayments' | 'protectionPremiums'>;
+const DEBTS = 'Mortgage and loan repayments';
+const PREMIUMS = 'Insurance premiums';
+
+export function outflowCategories(h: OutflowFigures): { label: string; amount: number }[] {
   const fees = h.adviserFeesFromCash ?? 0;
+  const spending = h.spending ?? 0;
+  const debts = h.debtRepayments ?? 0;
+  const premiums = h.protectionPremiums ?? 0;
+  // spending by its category (FAT-100), largest first
+  const byCategory = new Map<string, number>();
+  for (const item of h.spendingItems ?? []) {
+    const label = OUTGOING_CATEGORY_LABELS[item.category];
+    byCategory.set(label, (byCategory.get(label) ?? 0) + item.amount);
+  }
   return [
-    { label: 'Gift Aid donations', amount: h.outgoings - fees },
+    ...[...byCategory].map(([label, amount]) => ({ label, amount })).sort((a, b) => b.amount - a.amount),
+    // mortgages, loans and credit (FAT-101), with any early repayment charges
+    { label: DEBTS, amount: debts },
+    // protection premiums (FAT-104)
+    { label: PREMIUMS, amount: premiums },
+    { label: 'Gift Aid donations', amount: h.outgoings - fees - spending - debts - premiums },
     { label: 'Adviser fees', amount: fees },
   ].filter((c) => c.amount > 0.005); // not-config: under half a penny is nothing
 }
 
-/** The note on Total outflows: "Gift Aid donations and adviser fees; spending from Phase 4". */
-export function outflowNote(h: Pick<ProjectionYear['household'], 'outgoings' | 'adviserFeesFromCash'>): string {
-  const names = outflowCategories(h).map((c, n) => (n === 0 ? c.label : c.label.toLowerCase()));
-  return names.length ? `${names.join(' and ')}; spending from Phase 4` : 'spending from Phase 4';
+/** The note on Total outflows: "Spending, mortgage and loan repayments, insurance premiums, Gift Aid donations and adviser fees". */
+export function outflowNote(h: OutflowFigures): string {
+  const names = [
+    ...((h.spending ?? 0) > 0.005 ? ['Spending'] : []), // not-config: under half a penny is nothing
+    ...outflowCategories(h).filter((c) => c.label === DEBTS || c.label === PREMIUMS || c.label === 'Gift Aid donations' || c.label === 'Adviser fees').map((c) => c.label),
+  ].map((l, n) => (n > 0 && l !== 'Gift Aid donations' ? l.charAt(0).toLowerCase() + l.slice(1) : l));
+  if (names.length === 0) return 'None this year';
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; paidIn: number; lisaPaid: number; lisaCharge: number; subscribed: number; inflows: number; saved: number; drawn: number } {
+export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; keptIn: string; paidIn: number; accountsPaid: number; topUps: number; lisaPaid: number; lisaCharge: number; subscribed: number; inflows: number; saved: number; drawn: number } {
   const gross = year.people.reduce((t, p) => t + p.grossIncome, 0);
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
-  const kept = year.lines.filter((l) => l.category === 'income' && l.cashAccountId).reduce((t, l) => t + l.amount, 0);
+  // interest kept in cash accounts and, from FAT-109, in the cash reserves
+  const inAccounts = year.lines.filter((l) => l.category === 'income' && l.cashAccountId).reduce((t, l) => t + l.amount, 0);
+  const inReserves = year.lines.filter((l) => l.category === 'income' && l.assetId?.startsWith('cash-reserve:')).reduce((t, l) => t + l.amount, 0);
+  const kept = inAccounts + inReserves;
+  // where it stays, for the drill-down's words: "cash accounts", "the cash reserve" or both
+  const keptIn = inReserves > 0.005 ? (inAccounts > 0.005 ? 'cash accounts and the cash reserve' : 'the cash reserve') : 'cash accounts'; // not-config: under half a penny is nothing
   const saved = reserves.reduce((t, a) => t + a.contributions, 0);
   const lisaPaid = year.people.reduce((t, p) => t + (p.lisaPayments ?? []).reduce((u, x) => u + x.paid, 0), 0);
+  // payments into ISAs, general and cash accounts, and bond top-ups (FAT-103), shown apart from pension contributions
+  const accountsPaid = year.people.reduce((t, p) => t + (p.accountPayments ?? []).reduce((u, x) => u + x.paid, 0), 0);
+  const topUps = year.people.reduce((t, p) => t + (p.bondTopUps ?? 0), 0);
   return {
-    gross, tax: year.household.tax, net: gross - year.household.tax, kept,
+    gross, tax: year.household.tax, net: gross - year.household.tax, kept, keptIn,
     // paid into pensions (and from Phase 4 other savings) from take-home pay: what goes into assets other than the reserves, less what employers, providers
     // and the LISA bonus add (FAT-82), less the Lifetime ISA payments, which are shown apart (FAT-97)
-    paidIn: Math.max(0, year.household.assetContributions - saved - year.household.externalContributions - lisaPaid - year.household.ventureSubscriptions),
+    paidIn: Math.max(0, year.household.assetContributions - saved - year.household.externalContributions - lisaPaid - year.household.ventureSubscriptions - accountsPaid - topUps),
+    accountsPaid,
+    topUps,
     lisaPaid,
     subscribed: year.household.ventureSubscriptions,
     inflows: year.household.capitalInflows,
@@ -581,6 +615,7 @@ export function taxBandPicture(year: ProjectionYear, rows: IncomeSourceRow[], pe
     ...mine.filter((r) => r.treatment.tone === 'free').map((r) => ({
       label: r.incomeType === 'db_tax_free_cash' || r.incomeType === 'dc_tax_free_cash' ? `Tax-free cash, ${r.description}`
         : r.incomeType === 'cash_isa_interest' ? `Cash ISA interest, ${r.description}`
+          : r.incomeType === 'premium_bonds_prizes' ? `Premium Bonds prizes, ${r.description}`
           : r.description !== '—' ? r.description : r.category,
       amount: r.amount,
     })),

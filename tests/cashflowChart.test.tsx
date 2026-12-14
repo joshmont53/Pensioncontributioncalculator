@@ -29,6 +29,9 @@ const data = (over: Partial<FakeData> = {}): FakeData => ({
   clients: [household], people: [ann, bob], cases: [model], scenarios: [base], incomes: [salary, pension, rent], profiles, ...over,
 });
 
+/** Gross income, the reserves' interest included (FAT-109): the fixture's only savings income. */
+const grossOf = (y: { people: readonly { grossIncome: number }[] }) => y.people.reduce((t, x) => t + x.grossIncome, 0);
+
 const engine = () => project(
   { caseRecord: model, people: [ann, bob], profiles, incomes: [salary, pension, rent] },
   { id: base.id, caseId: model.id },
@@ -44,7 +47,7 @@ describe('chart rows', () => {
     rows.forEach((r, i) => {
       const y = p.years[i];
       expect(r.year).toBe(y.year);
-      expect(r.gross).toBe(y.household.externalIncome);
+      expect(r.gross).toBeCloseTo(grossOf(y), 8);
       expect(r.tax).toBe(y.household.tax);
       expect(r.net).toBeCloseTo(y.people.reduce((t, x) => t + x.netIncome, 0), 8);
     });
@@ -57,8 +60,9 @@ describe('chart rows', () => {
     expect(real[0]).toEqual(nominal[0]);
     expect(real[2].gross).toBeCloseTo(nominal[2].gross / 1.02 ** 2, 8);
     expect(real[2].net).toBeCloseTo(nominal[2].net / p.years[2].cpiIndex, 8);
-    // Bob's CPI-linked pension is level in today's money (Ann's salary is nil after 2045/46)
-    expect(real[25].gross).toBeCloseTo(18_000, 6);
+    // Bob's CPI-linked pension is level in today's money (Ann's salary is nil after 2045/46); the rest is the reserves' interest
+    expect(real[25].gross).toBeCloseTo(grossOf(p.years[25]) / p.years[25].cpiIndex, 6);
+    expect(p.years[25].household.externalIncome / p.years[25].cpiIndex).toBeCloseTo(18_000, 6);
   });
 
   it('drops a client from the ages after their final year', () => {
@@ -78,14 +82,14 @@ describe('a year’s summary (key figures and the selected year)', () => {
       p.years.forEach((y) => {
         const k = basis === 'real' ? y.cpiIndex : 1;
         const s = yearSummary(y, [ann, bob], basis);
-        expect(s.gross).toBeCloseTo(y.household.externalIncome / k, 8);
+        expect(s.gross).toBeCloseTo(grossOf(y) / k, 8);
         expect(s.tax).toBeCloseTo(y.household.tax / k, 8);
         expect(s.net).toBeCloseTo(y.people.reduce((t, x) => t + x.netIncome, 0) / k, 8);
         expect(s.saved).toBeCloseTo(y.household.assetContributions / k, 8);
         expect(s.drawn).toBeCloseTo(y.household.assetWithdrawals / k, 8);
         expect(s.unfunded).toBeCloseTo(y.household.unfundedShortfall / k, 8);
         expect(s.reserves).toBeCloseTo(reserves(y) / k, 8);
-        if (y.household.externalIncome > 0) expect(s.taxRate).toBeCloseTo(y.household.tax / y.household.externalIncome, 10);
+        if (grossOf(y) > 0) expect(s.taxRate).toBeCloseTo(y.household.tax / grossOf(y), 10);
         else expect(s.taxRate).toBeNull();
       });
     }
@@ -140,6 +144,8 @@ describe('the chart on the scenario screen', () => {
     const y = engine().years[0];
     expect(row('2026/27').getAllByRole('cell').map((c) => c.textContent)).toEqual([
       'Ann 45, Bob 48', formatPounds(y.household.externalIncome), formatPounds(y.household.tax), formatPounds(y.household.externalIncome - y.household.tax),
+      // spending and tax (no spending: the tax), nothing drawn, no shortfall (FAT-105)
+      formatPounds(y.household.outgoings + y.household.tax), '—', '—',
     ]);
     // Ann £60,000 salary: income tax £11,432 + NI £3,210.60; Bob £18,000: income tax £1,086
     expect(row('2026/27').getAllByRole('cell')[2].textContent).toBe('£15,729');
@@ -153,7 +159,7 @@ describe('the chart on the scenario screen', () => {
     expect(screen.getByRole('button', { name: 'Today’s money' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText(/divided by CPI inflation since 2026\/27/)).toBeTruthy();
     const p = engine().years.find((y) => y.year === 2036)!;
-    expect(row('2036/37').getAllByRole('cell')[1].textContent).toBe(formatPounds(p.household.externalIncome / p.cpiIndex));
+    expect(row('2036/37').getAllByRole('cell')[1].textContent).toBe(formatPounds(grossOf(p) / p.cpiIndex));
     expect(row('2036/37').getAllByRole('cell')[1].textContent).not.toBe(nominal);
     expect(row('2026/27').getAllByRole('cell')[1].textContent).toBe('£78,000');
   });
@@ -202,7 +208,7 @@ describe('the chart on the scenario screen', () => {
     const reserves = y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.closing, 0);
     let panel = within(screen.getByRole('region', { name: 'Selected year 2030/31' }));
     expect(panel.getByText('Ann 49, Bob 52')).toBeTruthy();
-    expect(figure(panel, 'Money in')[0]).toBe(formatPounds(y.household.externalIncome / y.cpiIndex));
+    expect(figure(panel, 'Money in')[0]).toBe(formatPounds(grossOf(y) / y.cpiIndex));
     expect(figure(panel, 'Tax and NI')[0]).toBe(formatPounds(y.household.tax / y.cpiIndex));
     expect(figure(panel, 'Cash reserves at year end')).toEqual([
       formatPounds(reserves / y.cpiIndex), `${formatPounds(y.household.assetContributions / y.cpiIndex)} saved this year`,
@@ -240,6 +246,6 @@ describe('the chart on the scenario screen', () => {
     await screen.findByRole('heading', { name: 'Cash flow' });
     expect(screen.queryByRole('region', { name: 'Projection warnings' })).toBeNull();
     showTable();
-    expect(row('2026/27').getAllByRole('cell').slice(1).map((c) => c.textContent)).toEqual(['£0', '£0', '£0']);
+    expect(row('2026/27').getAllByRole('cell').slice(1).map((c) => c.textContent)).toEqual(['£0', '£0', '£0', '£0', '—', '—']);
   });
 });

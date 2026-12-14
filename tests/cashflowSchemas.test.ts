@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  OUTGOING_KINDS, OUTGOING_CATEGORIES, OUTGOING_FREQUENCIES, OUTGOING_START_KINDS, OUTGOING_END_KINDS, OUTGOING_ESCALATIONS, GIFT_TREATMENTS, OUTGOING_STEP_KINDS,
   ASSUMPTION_SCOPES, CASE_STATUSES, CERTAINTIES, CONTRIBUTION_BASES, CONTRIBUTION_ESCALATION_TYPES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES, IncomeSaveSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema,
   PersonCreateSchema, PersonUpdateSchema, RELATIONSHIP_TYPES, RelationshipCreateSchema,
   RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioUpdateSchema, SEXES, TAX_RESIDENCIES,
@@ -48,8 +49,11 @@ describe('allowed values match the database check constraints', () => {
   const dir = join(__dirname, '..', 'supabase', 'migrations');
   // the incomes lists; contributions (FAT-82) has its own lists, checked below
   const CONTRIBUTIONS = ['20261208130000_contributions.sql', '20261208140000_gift_aid.sql', '20261214000000_lifetime_isa.sql'];
-  const sql = readdirSync(dir).filter((f) => !CONTRIBUTIONS.includes(f)).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+  // spending (FAT-100) has its own lists too, checked below
+  const SPENDING = ['20261223000000_spending.sql'];
+  const sql = readdirSync(dir).filter((f) => !CONTRIBUTIONS.includes(f) && !SPENDING.includes(f)).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
   const contributionsSql = CONTRIBUTIONS.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+  const spendingSql = SPENDING.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
   // the latest definition: a later migration can widen a list (e.g. escalation_type, FAT-78)
   const listFor = (column: string, from = sql) => {
     const m = [...from.matchAll(new RegExp(`check\\s*\\(\\s*${column}\\s+in\\s*\\(([^)]*)\\)`, 'g'))].at(-1);
@@ -78,6 +82,18 @@ describe('allowed values match the database check constraints', () => {
     ['escalation_type', CONTRIBUTION_ESCALATION_TYPES],
   ])('contributions %s', (column, values) => {
     expect(listFor(column, contributionsSql)).toEqual([...values]);
+  });
+  it.each([
+    ['kind', OUTGOING_KINDS],
+    ['category', OUTGOING_CATEGORIES],
+    ['frequency', OUTGOING_FREQUENCIES],
+    ['start_kind', OUTGOING_START_KINDS],
+    ['end_kind', OUTGOING_END_KINDS],
+    ['escalation_type', OUTGOING_ESCALATIONS],
+    ['treatment', GIFT_TREATMENTS],
+    ['from_kind', OUTGOING_STEP_KINDS],
+  ])('spending %s', (column, values) => {
+    expect(listFor(column, spendingSql)).toEqual([...values]);
   });
 });
 

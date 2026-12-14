@@ -362,29 +362,43 @@ As built in Phase 3d (FAT-76): company dividends are taxed as dividend income, s
 - The app asks for the yield to 2 decimal places of a percent at most, so the database never rounds it.
 
 **As built (FAT-80,** migration `20261208120000_section24.sql`, tests `supabase/tests/property_rental.sql`**):** Section 24, finance costs on residential lets.
-- `property_details.annual_finance_costs numeric(14,2) not null default 0`, ≥ 0: mortgage interest and other finance costs a year, level each year, split by the owners' shares. **Interim: Phase 4's mortgages (FAT-101) replace it, and this column must then be removed** (agreed 8 Dec 2026; noted on FAT-101). `save_property` saves it and `clone_case` copies it. The app doesn't take it for a main residence.
+- ~~`property_details.annual_finance_costs`~~ (interim, FAT-80): **removed in FAT-102** (migration `20261225000000_drop_annual_finance_costs.sql`). The finance costs are now each year's interest on the mortgages secured on the property (`liabilities.secured_on_asset_id`, FAT-101), split by the owners' shares of the property. The migration kept any amount entered in the property's notes, with what to do (none on dev). `save_property` and `clone_case` no longer have it.
 - `case_person_profiles.section24_finance_costs_bf numeric(14,2) not null default 0`, ≥ 0: finance costs not yet relieved before the case, carried forward from earlier returns. Set through `profiles.setSection24BroughtForward` (only that column is written); `clone_case` copies it.
-- The engine (`property/section24.ts`, `projection/project.ts`), in years a property is let: on a dwelling (every use but commercial and land) the finance costs aren't deducted (ITTOIA 2005 s272A); each owner gets a tax reduction of the basic rate (the property basic rate, `property.basicRate`, from 2027/28: Finance Act 2026 Sch 1 para 40) × the lowest of the finance costs plus any brought forward, the property profits after losses brought forward, and adjusted total income (net income less savings and dividends, less the allowances deducted) (ss274A, 274AA). What isn't relieved is carried forward (s274AA(4)). The reduction is capped at the income tax due; any excess is lost. On commercial property and land the interest is an ordinary expense. A main residence's interest isn't counted (warning).
+- The engine (`property/section24.ts`, `projection/project.ts`), in years a property is let: on a dwelling (every use but commercial and land) the finance costs aren't deducted (ITTOIA 2005 s272A); each owner gets a tax reduction of the basic rate (the property basic rate, `property.basicRate`, from 2027/28: Finance Act 2026 Sch 1 para 40) × the lowest of the finance costs plus any brought forward, the property profits after losses brought forward, and adjusted total income (net income less savings and dividends, less the allowances deducted) (ss274A, 274AA). What isn't relieved is carried forward (s274AA(4)). The reduction is capped at the income tax due; any excess is lost. On commercial property and land the interest is an ordinary expense. A main residence's interest isn't counted (a lodger's room is rent-a-room). The year's property asset carries `property.mortgageInterest` and `property.financeCosts` (`section24`, `expense` or null) for the drill-down (FAT-102).
 - The property allowance's relief brings in no expenses, finance costs included (s783BH(3)), so with finance costs each person's tax is worked out with the allowance and with receipts less expenses, and the one with less tax kept (a tie keeps expenses, so the costs aren't lost). Notes say which, and when finance costs went unrelieved.
 - `taxDetail.section24` (the result and `applied`); a tax line "Finance cost relief (Section 24)" with a negative amount; notes per property for the finance costs. Tested against HMRC's worked examples (Examples 1, 2 and 4, with carry-forward).
 - Not modelled: Scottish taxpayers' rate from 2027/28 (the main basic rate is used until Scottish tax, FAT-36); apportioning a mixed-use property's interest; finance costs of a property not let that year.
 
 
-#### Spending: **Phase 4**
+#### Spending: **Phase 4** (built in FAT-100, migration `20261223000000_spending.sql`)
+
+FAT-100 diverged from the first sketch here: the board (AddSpending, FactSpending) asks for repeating purchases, starts and ends at an age, retirement or a death, step changes and what's kept after a death, so those are columns and a steps table. Rulings: `docs/superpowers/plans/2026-12-12-spending.md`.
 
 **`outgoings`**
 | Column | Type | Notes |
 |---|---|---|
-| case_id | uuid not null | |
-| category | text check | spending, care_education, professional_fees, gift, other (debt repayments, premiums and contributions are generated from their own tables) |
-| spending_category | text | household_bills, food, transport, holidays, … (for breakdowns) |
-| description | text | |
-| amount / frequency / start_tax_year / end_tax_year / escalation_* | | as for incomes; escalation defaults to `cpi` |
-| is_essential | boolean not null default true | |
+| case_id / client_id | uuid not null | unique (id, case_id) for the parts and the scenario events |
+| kind | text check | regular, repeating, one_off, gift |
+| description | text not null | |
+| category | text check | living_costs, asset_purchases, gifts_support, professional_fees, housing, other (debt repayments, premiums and contributions come from their own tables) |
+| is_essential | boolean not null default true | discretionary is cut first in a shortfall (Phase 6) |
+| amount | numeric(14,2) > 0 | in the case's base-year money; each time for a repeating purchase |
+| frequency | text check | monthly or annual (regular), annual (repeating), once (one-off), once or annual (gift) |
+| every_years | smallint 2–50 | repeating only |
+| start_kind / start_tax_year / start_age / start_age_person_id | | now, a tax year, an age (whose: the payer, else the given client) or retirement. A once item needs its tax year |
+| end_kind / end_tax_year / end_age / end_age_person_id | | never, a tax year, an age (the last year paid is the one before), the first death (paid that year) or the second |
+| escalation_type / escalation_rate | text check / numeric | cpi, rpi, cpi_plus (rate = the margin), fixed (rate), none |
+| survivor_share | numeric 0–1 | after a client's death, from the next year, the share still spent; null: all |
 
-**`outgoing_shares`**: `outgoing_id`, `person_id`, `share`. **No rows = split equally (50/50) between the modelled clients.** Rows let an item be one person's or split another way. This drives each person's surplus.
+**`outgoing_shares`**: `outgoing_id`, `person_id`, `share`. **No rows = joint: split equally between the living clients.** FAT-100 writes one row (share 1) for one person's item.
 
-**`gift_details`** (1:1 where category = gift): `recipient_person_id`, `recipient_name`, `is_charity boolean`, `gift_aid boolean`, `gift_type` check ('pet','normal_expenditure','annual_exemption','small_gift','wedding','charity','trust_clt'). Regular gifts from income feed Phase 3f (Gift Aid) and Phase 8 (IHT).
+**`gift_details`** (1:1, kind = gift): `recipient_person_id` (a household member) or `recipient_name`, `treatment` check ('pet','normal_expenditure','annual_exemption'). The treatment is used from Phase 8 (FAT-126).
+
+**`outgoing_steps`**: `from_kind` (tax_year, age, retirement), `from_tax_year` / `from_age`, `person_id` (whose age or retirement; null: the payer, or both for a joint item), `amount`, `sort_order`. Regular and repeating items only; the latest started applies.
+
+**Scenario changes** are `scenario_events` of type `spending_change` with `outgoing_id` (cascade): params `{change: amount | later_start | earlier_stop | left_out, amount}`, the tax year in `trigger_value` (none for left out). An amount replaces the amount and the steps from its year.
+
+Written through `save_outgoing(p_id, p_outgoing, p_person_id, p_gift, p_steps)`; copied by `clone_case` and `duplicate_scenario`. The engine: `spending/spending.ts` (`spendingSchedule`), in `project.ts` as `household.spending` and `spendingItems` (each with who paid it, `paidBy`, FAT-105), part of `outgoings`, paid from each payer's surplus and cash reserve, then the other client's reserve (a couple's cash is pooled, FAT-105). Contributions the clients choose are paid only from what's left after spending and tax, and cut back otherwise; net pay contributions never are (FAT-105, `household.chosenContributions`, `household.intoPlans`).
 
 #### Contributions: **Phase 3f** (pension) and **Phase 4** (ISA and others)
 
@@ -431,11 +445,10 @@ One-to-one detail tables (PK = FK = `asset_id`, plus `owner_id`):
 | `cash_details` | 3c/5 | account_type, interest_rate, is_cash_isa boolean, access check (instant, notice, fixed_term), is_emergency_fund, minimum_balance, joint_tenancy |
 | `investment_details` | 3d/5 | wrapper check (isa, lisa, jisa, gia, onshore_bond, offshore_bond, vct, eis, seis, bpr_portfolio, aim_portfolio, other), platform, yield_rate, income_treatment check (reinvest, distribute), base_cost (GIA cost pool at valuation) |
 | `dc_pension_details` | 3b | pension_type check (sipp, personal, workplace, gpp, ssas, other), uncrystallised_value, crystallised_value (`check (uncrystallised + crystallised = assets.current_value)` via trigger), tfc_rate default 0.25 (for protected TFC), protected_pension_age |
-| `business_details` | 5 | business_type, valuation_basis |
-| `tangible_details` | 5 | tangible_type (depreciation = negative growth_rate) |
+| `other_asset_details` | 5 (FAT-107) | project_value, base_cost, is_wasting, business_relief (replaces the planned `business_details` and `tangible_details`; see below) |
 
 **As built (FAT-67,** migrations `20261207010000_assets.sql` and `20261207011000_check_asset_rules_branches.sql`, tests `supabase/tests/assets.sql`**):** the DC pension part only. (A first migration, `20261207000000_dc_pensions.sql`, made a separate `dc_pensions` table; the next one drops it, unused, in favour of this design.)
-- `asset_types` is seeded with one row, `dc_pension` (category pension, growth from `economic.pensionReturn`). Signed-in users can read it; changes ship as migrations.
+- `asset_types` is seeded with one row, `dc_pension` (category pension, growth from `economic.pensionReturn`; since FAT-171 no default key: a pension grows at its risk level's rate). Signed-in users can read it; changes ship as migrations.
 - `assets` as above, plus `client_id`, `value_as_at date not null` (the date of the value; the engine takes it as the value on 6 April of the first tax year) and `annual_charge numeric(9,6)` (0 to 10%, a share of the value after growth; null = none). `growth_rate` is limited to −20% to 20%. `name` is the provider or scheme. There is **no `is_system_reserve` yet**: it comes with the cash reserve (Phase 3c).
 - `asset_ownership` also carries `case_id` and `client_id` (for the clone guard and RLS checks); `share numeric(7,6)` in (0, 1]. Deleting a person who owns an asset is refused.
 - `dc_pension_details`: `pension_type` (default personal), `crystallised_value` (≤ the fund value), `tfc_rate` **nullable** (null = the standard rate; a protected rate in (0, 1], used from FAT-69), `protected_pension_age` 40 to 60. There is no `uncrystallised_value` column: it is the fund value less the crystallised value.
@@ -449,7 +462,7 @@ One-to-one detail tables (PK = FK = `asset_id`, plus `owner_id`):
 - `check_asset_rules()` gains a cash branch: the details row is required, the growth and charge columns are null, and a cash ISA has exactly one owner. A joint account has two or more owners whose shares total 1.
 - `save_cash_account(p_id, p_asset, p_owners, p_details)` saves the asset, its owners (`[{person_id, share}]`, replacing the old ones) and its details in one transaction.
 - `clone_case` copies `cash_details` too (step 9).
-- The engine (`cash/accounts.ts`, `projection/project.ts`): each year's interest is the balance on 6 April × the rate. It stays in the account and each owner's share is their savings income (FAT-72), or tax-free in a cash ISA. A share owned by someone who isn't a client is added to the account but not taxed (with a warning). The cash reserve (`is_system_reserve`) is still the engine's own, not stored.
+- The engine (`cash/accounts.ts`, `projection/project.ts`): each year's interest is the balance on 6 April × the rate. It stays in the account and each owner's share is their savings income (FAT-72), or tax-free in a cash ISA. A share owned by someone who isn't a client is added to the account but not taxed (with a warning). The cash reserve (`is_system_reserve`) is still the engine's own, not stored. It earns interest too (FAT-109): the cash interest setting on its balance on 6 April, kept in the reserve (the asset year's `growth`) and taxed as its owner's savings income (audit line `<year>:income:savings-interest:cash-reserve:<personId>`, label *Savings interest: cash reserve*). It isn't paid straight into a plan, so it isn't in `household.intoPlans`.
 
 **As built (FAT-78,** migration `20261208000000_property_rental.sql`, tests `supabase/tests/property_rental.sql`**):** property, so rental income can be linked to it (Phase 3e).
 - `asset_types` gains `property` (category property, growth from `economic.propertyGrowth`).
@@ -535,6 +548,15 @@ One-to-one detail tables (PK = FK = `asset_id`, plus `owner_id`):
 - `duplicate_scenario` copies the scenario's plans (ownership, details, the contributions into them) and points the copy's events at the copies. `clone_case` moves each plan to the cloned scenario, and leaves out plans of scenarios it doesn't copy (archived ones), with their contributions.
 - In code: `scenarioId` on the four record and save schemas (`scenarioPlanId`, default null; a nil refinement with `SCENARIO_PLAN_NIL`). `scenarioFacts(facts, scenarioId)` keeps the case's plans and the scenario's own, and drops the contributions and subscription lots of any other; the workspace and `scenarioProjection` both use it. A bond with no premiums isn't projected until a transfer pays into it (FAT-175).
 
+**As built (FAT-107,** migration `20261228000000_other_assets.sql`, tests `supabase/tests/other_assets.sql`, `tests/cashflowOtherAssets.test.ts`, `tests/cashflowOtherAssetsUi.test.tsx`**):** businesses, cars, art and collectables, and other assets; and Premium Bonds. One details table, `other_asset_details`, replaces the planned `business_details` and `tangible_details`. Rulings, 13 December 2026.
+- `asset_types` gains `business` (category business, growth from `economic.businessGrowth`), `car` and `art` (category tangible) and `other_asset` (category other); the last three have no growth setting (`default_growth_key` is now nullable).
+- `other_asset_details` (1:1, also `case_id` and `category`): `project_value boolean` (off: held at today's value), `base_cost numeric(14,2)` ≥ 0, nullable (for capital gains tax; blank = the gain isn't worked out, with a warning), `is_wasting boolean` (art and other assets only: a life of 50 years or less, exempt under TCGA 1992 s45), `business_relief boolean` (a business only; for inheritance tax, Phase 8).
+- `check_asset_rules()` gains a branch for the three categories: the details row is required, no annual charge, a projected asset that isn't a business has a `growth_rate` (a business with none uses the business growth setting), the wasting and business relief switches only where they apply.
+- `save_other_asset(p_id, p_asset, p_owners, p_details)` saves the asset (its `asset_type` sets the category), its owners and its details in one transaction. `clone_case` copies the details and each asset's sales.
+- `cash_details.is_premium_bonds boolean` default false: one owner, not also a cash ISA (`cash_details_one_tax_kind`). The prize rate is the interest rate; the prizes stay in the account and are tax-free (ITTOIA 2005 s693), audit line `<year>:income:premium-bonds-prizes:<id>:<personId>`.
+- A sale is a scenario event, `asset_sale` (`asset_id`, `trigger_kind` tax_year; params `price` (null = its value then) and `saleCostsRate` 0 to 20% (null = none)); at most one per asset per scenario (`scenario_events_one_asset_sale`), and only of an asset with `other_asset_details` (`check_asset_sale_rules`).
+- The engine (`other/assets.ts`, `projection/project.ts`): the asset grows only when projected, at its own rate or (a business) the setting; it's never drawn on in a shortfall. A sale is on 6 April: all of it, the price less sale costs to the owners' cash by their shares. Capital gains tax: a car is exempt (s263), as is a wasting asset; art has the chattels exemption (s262, `cgt.chattelsExemption`, £6,000): a gain at or below it is exempt, above it the gain is at most 5/3 of the excess, and a loss is worked out as if sold for the exemption. A business is taxed on its gain (no business asset disposal relief yet). On a death, the share passes as property does.
+
 **`asset_iht_details`** (Phase 8, 1:1): `relief_type` check (none, bpr, apr), `relief_rate`, `qualifying_from_date`, `aim_listed boolean`, `in_trust boolean`, `excluded_property boolean`. Pensions need no flag: the engine applies the in-estate rules by date (from April 2027).
 
 #### Guaranteed pensions: **Phase 3a** (separate tables, not assets; see decision D2)
@@ -589,36 +611,47 @@ The income is worked out by the engine (`annuity/income.ts`) and never stored. T
 
 #### Liabilities: **Phase 4** (student loans in **3g**)
 
-**`liabilities`**
+**`liabilities`** (FAT-101, built; migrations `20261224000000_liabilities.sql`, `…000100_liability_change_check.sql`, `…000200_liability_change_paid_from.sql`; design and rulings `docs/superpowers/plans/2026-12-12-liabilities.md`)
 | Column | Type | Notes |
 |---|---|---|
-| case_id | uuid not null | |
-| category | text check | mortgage, personal_loan, credit_card, asset_finance, family_loan, other |
-| name / lender | text | |
-| balance | numeric(14,2) not null | at the case valuation date |
-| interest_rate | numeric(9,6) | |
-| rate_type | text check (fixed, variable, tracker, discounted) | |
-| fixed_until | date | |
-| reversion_rate | numeric(9,6) | |
-| repayment_type | text check (repayment, interest_only, part_and_part, minimum_payment, balloon) | |
-| monthly_payment | numeric(14,2) | optional; calculated if null |
-| term_end_date | date | |
-| balloon_amount | numeric(14,2) | PCP or part-and-part |
-| min_payment_rate / min_payment_floor | | credit cards |
-| secured_on_asset_id | uuid | FK → assets (mortgage → property; links to Section 24) |
-| offset_asset_id | uuid | FK → assets (offset mortgages) |
+| case_id / client_id | uuid not null | |
+| category | text check | mortgage, personal_loan, car_finance, credit_card, other |
+| name | text 1–200 | the lender or name |
+| balance / balance_as_at | numeric(14,2) ≥ 0 / date | taken as the balance on 6 April of the first year (a warning if the date is in another year) |
+| interest_rate | numeric(7,5) 0–1 | the rate now |
+| secured_on_asset_id | uuid | FK (secured_on_asset_id, case_id) → assets, on delete set null; mortgages only (required on save) |
+| repayment_type | text check (repayment, interest_only, part_and_part) | mortgages only, required |
+| interest_only_part | numeric(14,2) > 0 | part and part only |
+| term_end | date | a mortgage's term end (required); a loan's optional end, when what's left is paid in one sum (car finance, PCP) |
+| fixed_until / reversion | date / text check (base, set) | after the fixed period: the base rate setting (`economic.baseRate`) plus `reversion_margin`, or `reversion_rate` |
+| reversion_margin / reversion_rate | numeric(7,5) | one with its reversion only |
+| monthly_payment | numeric(14,2) > 0 | a mortgage's is optional (blank: worked out from the rate and term); a loan's is required unless a card is cleared monthly |
+| overpay_yearly / erc_rate / offset_asset_id | numeric(14,2) / numeric(7,5) 0–0.2 / uuid | mortgages only; the offset is a cash account (FK, on delete set null) |
+| cleared_monthly | boolean | credit cards only: not projected |
 
-A single table with a few category-specific nullable columns (with check constraints per category) rather than detail tables. The liability types share about 90% of their fields (see decision D5).
+A single table with category-specific nullable columns and check constraints per category (`liabilities_mortgage`, `liabilities_part_and_part`, `liabilities_reversion`, `liabilities_cleared`, `liabilities_loan_payment`), as decision D5.
 
-**`liability_ownership`**: same shape as `asset_ownership`.
+**`liability_ownership`** (FAT-101): `liability_id`, `person_id`, `owner_id`, `case_id`, `client_id`, `share` (0, 1], `created_at`; the borrowers, as `asset_ownership`. Joint is two rows of 0.5.
+
+**`scenario_events.liability_id`** with event type `liability_change` (FAT-101): params `{change, amount, paidFrom, rate}`; change pay_off, overpay (amount), remortgage (rate) or move_with_home, from a tax year (`scenario_events_liability_change`). Written with `save_liability(p_id, p_liability, p_owners)`; `clone_case` (section 14) and `duplicate_scenario` copy them. The schedule is worked out by the engine (`liabilities/schedule.ts`), monthly and summed per tax year, and never stored.
+
+**Payments into accounts and bond top-ups** (FAT-103; migrations `20261226000000_contribution_allowances.sql`, `20261226000100_payment_target.sql`): `scenario_events` rows with event type `account_payment` or `bond_top_up`, `target_asset_id` the account or bond (asset_id null), `person_id` the payer (null for a joint account, paid by the owners' shares), `trigger_kind` tax_year and `trigger_value` the first tax year. `account_payment` params `{amount, frequency (annual, monthly, one_off), endTaxYear, increase (none, cpi, earnings, fixed), increaseRate, paidFrom (cash, surplus)}`; `bond_top_up` params `{premium, segments, frequency (one_off, annual), endTaxYear}`. Check `scenario_events_payment` (columns, trigger, a one-off has no last year, the params), and the deferrable constraint trigger `scenario_events_payment_rules` (`check_payment_rules()`): an account payment's target is an ISA or general investment account or a cash account, a top-up's a bond; the payer owns the plan (or it's joint when person_id is null); a plan made in a scenario is only paid into in that scenario. Saved once for each scenario ticked, like a subscription (`subscriptionCopies.ts`). `clone_case` (step 11b) copies them onto the copied plans.
+
+**`case_person_profiles.unused_aa1`, `unused_aa2`, `unused_aa3`** (FAT-103): numeric(14,2) ≥ 0, nullable; unused pension annual allowance for the 1st, 2nd and 3rd tax year before the case, for carry forward. Null means not a member that year. Written with `profiles.setUnusedAnnualAllowance` (an upsert); `clone_case` copies them.
 
 **`student_loans`** (FAT-86, built; migration `20261208150000_student_loans.sql`): `id`, `owner_id`, `case_id`, `client_id`, `person_id`, `plan` check (plan_1, plan_2, plan_4, plan_5, postgraduate), `balance numeric(14,2)` ≥ 0, `balance_as_at date`, `first_repayment_tax_year smallint` (2000–2100), `first_loan_before_cutoff boolean` default false, timestamps. Constraints: `student_loans_one_per_plan` unique (case_id, person_id, plan); `student_loans_first_year` (plan_2 from 2016, postgraduate from 2019, plan_5 from 2026, else 2000); `student_loans_cutoff_plan` (only plan_1 and plan_4 can be before the cut-off: 1 Sep 2006 and 1 Aug 2007, written off at 65). Case facts, copied by `clone_case`. Thresholds, rates and write-off terms come from config. Balance tracking, interest and write-off are FAT-87. This is separate from `liabilities` because the repayment rules are completely different.
 
-#### Protection: **Phase 4** (payouts used in Phase 8)
+#### Protection: **Phase 4, built (FAT-104)** (payouts used in Phase 8)
 
-**`protection_policies`**: `policy_type` check (term_life, whole_of_life, critical_illness, income_protection, family_income_benefit, death_in_service, relevant_life, other), `basis` check (single_life, joint_first_death, joint_second_death), `cover_amount`, `benefit_amount` + `benefit_frequency` (income products), `cover_escalation` (level, decreasing, increasing), `premium_amount` + `premium_frequency`, `premium_payer` check (personal, employer, company), `start_date`, `end_date`, `in_trust boolean`, `employment_income_id` + `salary_multiple` (death-in-service cover follows salary), `ends_with_employment boolean`.
+Migration `20261227000000_protection.sql`; rulings in `docs/superpowers/plans/2026-12-13-protection.md`.
 
-**`policy_lives`**: `policy_id`, `person_id`, `role` check (life_assured, policy_owner). This replaces the Excel's fixed "second owner" / "second life assured" columns.
+**`protection_policies`**: one row per policy, case facts. `policy_type` check (life, family_income_benefit, critical_illness, income_protection); `life_kind` (level_term, decreasing_term, whole_of_life; life only); `basis` (single, joint_first, joint_second: joint is the first two clients, premiums half each); `cover_amount` or `salary_multiple` (life through a job, with `employment_income_id`); `cover_falls_with` (mortgage, rate) with `falls_with_liability_id` or `cover_fall_rate` (decreasing life); `cover_shape` (critical illness: level, decreasing); `start_date` (life), `end_date` (term life, critical illness; family income benefit's *Paid until*), `end_age` (income protection); `benefit_amount` (family income benefit a year, income protection a month), `benefit_increase` (level, rpi, rate) + `benefit_increase_rate`; `waiting_weeks` (4, 8, 13, 26, 52), `benefit_period` (to_age, one_year, two_years), `own_occupation`, `children_cover`; `premium_amount`, `premium_frequency` (monthly, annual), `premium_basis` (guaranteed, reviewable, indexed); `in_trust`, `payout_to` (clear_mortgage, survivor_cash, outside_household); `employment_income_id` ("Through a job": premiums only in years the job pays). The checks `protection_policies_life`, `_falls`, `_fib`, `_ci`, `_ip`, `_benefit`, `_multiple` and `_dates` give each type exactly its own fields. Deleting the mortgage or the job clears the link (on delete set null), except a salary multiple's job, which `protection_policies_multiple` keeps.
+
+**`policy_lives`**: `policy_id`, `person_id` (primary key both): one life, or two for a joint policy. Written with the policy by `save_protection_policy(p_id, p_policy, p_lives)` (security invoker), which raises `policy_lives_count` when the count doesn't fit the basis. The app carries them as `ProtectionPolicy.lives`.
+
+**Changes in each scenario** (life cover): `scenario_events` type `protection_change` with `policy_id` (cascade), trigger `tax_year`, params `{change: stop_paying | take_out}`, from 6 April of that year (check `scenario_events_protection_change`). `clone_case` copies policies, lives and changes; `duplicate_scenario` copies the changes.
+
+**The engine** (`packages/core/src/cashflow/protection/premiums.ts`, used by `project()`): a premium is due on the 6th of each month the policy is in force (an annual premium counts a twelfth each month); indexed premiums rise with `economic.rpi` from the year after the case starts. Paid from the payers' cash reserves as outgoings: `household.protectionPremiums`, `ProjectionYear.protection` (each policy's months and premium) and an audit line `{year}:outgoing:protection:{policyId}`. Premiums stop after a death year (a joint second-death policy passes to the survivor).
 
 #### Estate and IHT: **Phase 8**
 
@@ -635,6 +668,12 @@ A single table with a few category-specific nullable columns (with check constra
 **`estate_distributions`**: the residuary estate under the will, per deceased person: `deceased_person_id`, `beneficiary_kind`, `beneficiary_person_id` / `beneficiary_name`, `share`, `passes_to_direct_descendant` (calculated from relationships, overridable). **No rows = default: everything to the surviving spouse or civil partner, otherwise equally to children.**
 
 **`lifetime_gifts`**: gifts *already made* before the valuation date (future gifts come from `outgoings` and scenario events): `donor_person_id`, `gift_date`, `amount`, `gift_type` (pet, clt, exempt types), `recipient_person_id` / `recipient_name`.
+
+**As built (FAT-171,** migrations `20261229000000_risk_levels.sql`, `20261229000100_save_dc_pension_gar.sql` and `20261229000200_risk_level_default.sql`, tests `supabase/tests/risk_levels.sql`**):** risk levels and attitude to risk.
+- `assets.risk_level smallint` (1 to 7): set on every investment account (GIA, ISA, Lifetime ISA, VCT, EIS, SEIS) and every DC pension, and null on everything else (`assets_risk_level_where`). Plans saved before FAT-171 were set to 4, Balanced. A row inserted without a level gets 4 (trigger `assets_default_risk_level`), so direct inserts keep working; `save_investment` and `save_dc_pension` take `riskLevel` in `p_asset` (missing: 4). Investment bonds have no level: they still grow at `economic.investmentReturn`, now labelled "Investment bond return".
+- Growth: a plan with no rate of its own grows at its level's setting, `economic.riskReturn1` to `economic.riskReturn7` (defaults 2% to 8%, one point a level), with the usual per-year, case and scenario overrides. `economic.pensionReturn` is retired (its overrides deleted); `asset_types.default_growth_key` is null for the types that now take their level's rate.
+- `case_person_profiles.attitude_to_risk smallint` (1 to 7, nullable: not recorded). Set with `profiles.setAttitudeToRisk` (only that column is written). A plan is flagged when its level is above its owner's attitude; a joint plan is checked against the more cautious owner.
+- `duplicate_scenario` copies a scenario plan's level; `clone_case` copies the levels and the attitudes.
 
 ### 4.5 Scenario decisions: **Phases 6 to 8**
 
@@ -765,7 +804,7 @@ Phase 7's planned design:
 | 3b | FAT-22 | asset_types (seed), assets, asset_ownership, dc_pension_details, save_dc_pension() (FAT-67, built); profile columns (LSA, protection: FAT-69, built; MPAA trigger: FAT-70, built) |
 | 3c | FAT-23 | asset_types `cash_account`, cash_details, save_cash_account() (FAT-73, built) |
 | 3d | FAT-24 | investment_details (built early for GIAs by FAT-89 and stocks and shares ISAs by FAT-167; the other wrappers in Phase 5) |
-| 3e | FAT-25 | asset_types `property`, property_details, save_property(), rental_details (FAT-78, built); rental_details.rent_a_room (FAT-79, built); rental_details.gross_yield (FAT-163, built); property_details.annual_finance_costs (FAT-80, built, interim until FAT-101) and case_person_profiles.section24_finance_costs_bf (FAT-80, built); profile column (Section 24 b/f) |
+| 3e | FAT-25 | asset_types `property`, property_details, save_property(), rental_details (FAT-78, built); rental_details.rent_a_room (FAT-79, built); rental_details.gross_yield (FAT-163, built); property_details.annual_finance_costs (FAT-80, interim; removed in FAT-102 for the mortgage interest) and case_person_profiles.section24_finance_costs_bf (FAT-80, built); profile column (Section 24 b/f) |
 | 3f | FAT-26 | contributions |
 | 3g | FAT-27 | student_loans (FAT-86, built) |
 | 3h | FAT-28 | property_details.capital_improvements, property_residence_periods, scenario_events property_sale (FAT-90, built); case_person_profiles.capital_losses_bf (FAT-91, built) |

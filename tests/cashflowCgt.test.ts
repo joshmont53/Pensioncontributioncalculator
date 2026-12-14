@@ -3,6 +3,7 @@ import {
   capitalGainsTax, cashReserveId, checkInvariants, formatViolations, project,
   type CaseFacts, type CgtSettings, type ProjectIncome, type ProjectPerson, type Projection, type PropertyFacts, type ScenarioChoice,
 } from '@calc/core/cashflow';
+import { NO_RESERVE_INTEREST } from './cashflow/noReserveInterest';
 
 // FAT-91: capital gains tax (TCGA 1992 ss1H, 2, 3, 4), agreed with the adviser on 2026-12-09. This year's losses come
 // off this year's gains in full; losses brought forward only down to the annual exempt amount; then the exempt amount.
@@ -130,7 +131,7 @@ const run = (properties: PropertyFacts[], events: ScenarioChoice[], over: Partia
     caseRecord: { id: CASE, startTaxYear: 2026, valuationDate: '2026-06-01' }, people: [ann], profiles: [{ personId: 'p1', ageAtDeath: 90 }],
     incomes: [], properties, ...over,
   };
-  const p = project(f, { id: '00000000-0000-4000-8000-0000000000d1', caseId: CASE, isBase: true, events }, { overrides: [] });
+  const p = project(f, { id: '00000000-0000-4000-8000-0000000000d1', caseId: CASE, isBase: true, events }, { overrides: [NO_RESERVE_INTEREST] });
   const v = checkInvariants(p);
   if (v.length) throw new Error(formatViolations(v));
   return p;

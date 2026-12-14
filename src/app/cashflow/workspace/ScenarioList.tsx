@@ -50,22 +50,22 @@ export function ScenarioList({ caseId, scenarios, currentId, linkTo, reload }: P
   return (
     <nav aria-label="Scenarios">
       <div className="mb-1.5 flex items-center justify-between">
-        <h2 className="text-[11px] font-semibold tracking-wide text-ink-muted uppercase">Scenarios</h2>
+        <h2 className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">Scenarios</h2>
         {archived.length > 0 && (
           <button type="button" className="text-xs text-ink-muted hover:text-ink" aria-pressed={showArchived} onClick={() => setShowArchived(!showArchived)}>
             {showArchived ? 'Hide archived' : `Show archived (${archived.length})`}
           </button>
         )}
       </div>
-      <ul className="space-y-0.5">
+      <ul>
         {shown.map((s) => {
           const isCurrent = s.id === currentId;
           return (
-            <li key={s.id} aria-label={s.name} className={`group flex items-center rounded-lg ${isCurrent ? 'bg-brand-soft' : 'hover:bg-surface-muted'}`}>
+            <li key={s.id} aria-label={s.name} className={`group flex items-center rounded-[7px] ${isCurrent ? 'bg-surface-sunken' : 'hover:bg-surface-muted'}`}>
               <Link
                 to={linkTo(s)}
                 aria-current={isCurrent ? 'page' : undefined}
-                className={`flex min-w-0 flex-1 items-center justify-between gap-2 px-2.5 py-2 text-sm ${isCurrent ? 'font-medium text-brand' : 'text-ink-2'} ${s.archivedAt ? 'opacity-70' : ''}`}
+                className={`flex min-w-0 flex-1 items-center justify-between gap-2 px-2.5 py-[7px] text-sm ${isCurrent ? 'font-medium text-ink' : 'text-ink-2'} ${s.archivedAt ? 'opacity-70' : ''}`}
               >
                 <span className="truncate">{s.name}</span>
                 {s.isBase && s.name.trim().toLowerCase() !== 'base' && <span className="text-[11px] text-brand">Base</span>}
@@ -90,7 +90,7 @@ export function ScenarioList({ caseId, scenarios, currentId, linkTo, reload }: P
           );
         })}
       </ul>
-      <button type="button" onClick={() => setEditing({ mode: 'create' })} className="mt-0.5 w-full rounded-lg px-2.5 py-2 text-left text-sm text-ink-muted hover:bg-surface-muted hover:text-ink">
+      <button type="button" onClick={() => setEditing({ mode: 'create' })} className="w-full rounded-[7px] px-2.5 py-[7px] text-left text-sm text-ink-muted hover:bg-surface-muted hover:text-ink">
         + New scenario
       </button>
       {error && <InlineError className="mt-2">{error}</InlineError>}

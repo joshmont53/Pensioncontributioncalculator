@@ -61,7 +61,7 @@ function fromRecord(b: Bond | undefined, people: Person[], valuationDate: string
 const whole = (v: string) => (v.trim() === '' ? undefined : Number(v.replace(/,/g, '')));
 
 /**
- * Form values → what is saved. Blank growth uses the investment return setting; blank charges are none; a blank
+ * Form values → what is saved. Blank growth uses the investment bond return setting; blank charges are none; a blank
  * allowance is worked out. A scenario's new bond is saved at nil, with no premiums or history, and that scenario.
  */
 function toSave(f: Fields, people: Person[], caseId: string, clientId: string, notes: string | null, scenarioId: string | null): BondSave {
@@ -198,7 +198,7 @@ export function BondForm({ formId, caseId, clientId, valuationDate, people, reco
               {input('bond-as-at', 'valueAsAt', 'Valued at', 'date')}
             </>
           )}
-          {input('bond-growth', 'growthRate', 'Growth a year', 'pct', { optional: true, hint: 'After any tax inside the fund. Blank: the investment return setting.' })}
+          {input('bond-growth', 'growthRate', 'Growth a year', 'pct', { optional: true, hint: 'After any tax inside the fund. Blank: the investment bond return setting.' })}
           {input('bond-charge', 'annualCharge', 'Annual charge', 'pct', { optional: true, hint: 'Product and fund charges, on the value after growth.' })}
         </div>
       </PanelSection>

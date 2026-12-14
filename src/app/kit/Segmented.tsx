@@ -7,22 +7,29 @@ const segment = (on: boolean) => cn(
   'rounded-md px-3 py-1.5 text-[13px] whitespace-nowrap outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-brand/30',
   on ? 'bg-surface font-medium text-ink shadow-sm' : 'text-ink-3 hover:text-ink',
 );
+/** The CashFlow board's switches: bordered, no track, the chosen one black. */
+const darkTrack = 'inline-flex gap-0.5 rounded-lg border border-line bg-surface p-[3px]';
+const darkSegment = (on: boolean) => cn(
+  'rounded-md px-3 py-1.5 text-[13px] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-brand/30',
+  on ? 'bg-ink text-white' : 'text-ink-3 hover:text-ink',
+);
 
 export interface SegmentOption<T extends string> { value: T; label: ReactNode }
 
 /**
- * Two to four mutually exclusive choices, e.g. "Money of each year / Today's
+ * Two to four mutually exclusive choices, e.g. "Nominal / Today's
  * money". Buttons with aria-pressed inside a labelled group.
  */
 export function SegmentedControl<T extends string>({
-  label, options, value, onChange, className,
-}: { label: string; options: SegmentOption<T>[]; value: T; onChange: (v: T) => void; className?: string }) {
+  label, options, value, onChange, className, tone = 'light',
+}: { label: string; options: SegmentOption<T>[]; value: T; onChange: (v: T) => void; className?: string; tone?: 'light' | 'dark' }) {
+  const look = tone === 'dark' ? darkSegment : segment;
   return (
-    <div role="group" aria-label={label} className={cn(track, className)}>
+    <div role="group" aria-label={label} className={cn(tone === 'dark' ? darkTrack : track, className)}>
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <button key={o.value} type="button" aria-pressed={on} onClick={() => onChange(o.value)} className={segment(on)}>
+          <button key={o.value} type="button" aria-pressed={on} onClick={() => onChange(o.value)} className={look(on)}>
             {o.label}
           </button>
         );

@@ -3,6 +3,7 @@ import {
   checkInvariants, formatViolations, project, topSlicingYears,
   type BondFacts, type CaseFacts, type ProjectIncome, type ProjectPerson, type Projection, type ScenarioChoice,
 } from '@calc/core/cashflow';
+import { NO_RESERVE_INTEREST } from './cashflow/noReserveInterest';
 
 // FAT-95 in the projection: each owner's bond gains taxed on top of their other income, by hand with the 2028/29
 // settings (allowance £12,570, basic rate band £37,700, savings rates 24%/44%/49% from 2027/28 (Budgets 2025 and 2026), savings allowance
@@ -29,7 +30,7 @@ const surrender = (y: number): ScenarioChoice => ({
 });
 const run = (bonds: BondFacts[], incomes: ProjectIncome[], events: ScenarioChoice[] = []): Projection => {
   const f: CaseFacts = { caseRecord: { id: CASE, startTaxYear: 2026, valuationDate: '2026-06-01' }, people: [ann], profiles: [{ personId: 'p1', ageAtDeath: 90 }], incomes, bonds };
-  const p = project(f, { id: '00000000-0000-4000-8000-0000000000d1', caseId: CASE, isBase: true, events }, { overrides: [] });
+  const p = project(f, { id: '00000000-0000-4000-8000-0000000000d1', caseId: CASE, isBase: true, events }, { overrides: [NO_RESERVE_INTEREST] });
   const v = checkInvariants(p);
   if (v.length) throw new Error(formatViolations(v));
   return p;

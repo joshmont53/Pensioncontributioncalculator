@@ -1,7 +1,11 @@
-// A VCT, EIS or SEIS subscription in several scenarios (FAT-187): one event in each scenario ticked. The Contributions
-// list shows copies that match as one row, and its form saves the changes to each. No components here, so Vite can hot-reload.
+// A VCT, EIS or SEIS subscription (FAT-187), a payment into an account or a bond top-up (FAT-103) in several scenarios:
+// one event in each scenario ticked. The Contributions list shows copies that match as one row, and its form saves the
+// changes to each. No components here, so Vite can hot-reload.
 
-import { isInvestmentSubscription, type ScenarioEvent, type ScenarioEventSave } from '@calc/core/cashflow';
+import { isAccountPayment, isBondTopUp, isInvestmentSubscription, type ScenarioEvent, type ScenarioEventSave, type ScenarioEventType } from '@calc/core/cashflow';
+
+/** Event types saved as copies, one per scenario ticked. */
+export const isCopied = (t: ScenarioEventType) => isInvestmentSubscription(t) || isAccountPayment(t) || isBondTopUp(t);
 
 export interface CopyGroup {
   /** What the copies share: the holding, first year and terms. */
@@ -12,9 +16,15 @@ export interface CopyGroup {
 }
 
 /** What makes two copies the same subscription. */
-const keyOf = (e: Pick<ScenarioEvent, 'investmentId' | 'triggerValue' | 'params'>) => {
+type Keyed = Pick<ScenarioEvent, 'eventType' | 'investmentId' | 'triggerValue' | 'params'> & Partial<Pick<ScenarioEvent, 'targetAssetId' | 'personId'>>;
+const keyOf = (e: Keyed) => {
   const p = (e.params ?? {}) as Record<string, unknown>;
-  return JSON.stringify([e.investmentId, e.triggerValue, p.amount ?? null, p.endTaxYear ?? null, p.increase ?? null, p.increaseRate ?? null, Boolean(p.carryBack)]);
+  if (isInvestmentSubscription(e.eventType)) {
+    return JSON.stringify([e.eventType, e.investmentId, e.triggerValue, p.amount ?? null, p.endTaxYear ?? null, p.increase ?? null, p.increaseRate ?? null, Boolean(p.carryBack)]);
+  }
+  // a payment or top-up: its plan, payer, first year and every term
+  const terms = Object.keys(p).sort().map((k) => [k, p[k] ?? null]);
+  return JSON.stringify([e.eventType, e.targetAssetId ?? null, e.personId ?? null, e.triggerValue, terms]);
 };
 
 /** The case's subscriptions, matching copies together: never two from one scenario in a group. */
@@ -22,7 +32,7 @@ export function groupCopies(events: readonly ScenarioEvent[], scenarios: readonl
   const order = new Map(scenarios.map((s, n) => [s.id, n]));
   const groups: CopyGroup[] = [];
   for (const e of events) {
-    if (!isInvestmentSubscription(e.eventType)) continue;
+    if (!isCopied(e.eventType)) continue;
     const key = keyOf(e);
     const g = groups.find((x) => x.key === key && !x.scenarioIds.includes(e.scenarioId));
     if (g) {
@@ -47,12 +57,12 @@ export function copyChanges(
 ): CopyChanges {
   if (ticked.length === 0) return { ok: false, error: 'Tick at least one scenario' };
   const mine = group?.events ?? [];
-  const key = keyOf(values as Pick<ScenarioEvent, 'investmentId' | 'triggerValue' | 'params'>);
+  const key = keyOf(values as Keyed);
   const save: [string | null, ScenarioEventSave][] = [];
   for (const scenarioId of ticked) {
     const copy = mine.find((e) => e.scenarioId === scenarioId);
     if (copy) save.push([copy.id, { ...values, scenarioId } as ScenarioEventSave]);
-    else if (!events.some((e) => e.scenarioId === scenarioId && !mine.includes(e) && isInvestmentSubscription(e.eventType) && keyOf(e) === key)) {
+    else if (!events.some((e) => e.scenarioId === scenarioId && !mine.includes(e) && isCopied(e.eventType) && keyOf(e) === key)) {
       save.push([null, { ...values, scenarioId } as ScenarioEventSave]);
     }
   }

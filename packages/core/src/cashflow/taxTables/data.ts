@@ -313,6 +313,10 @@ export const TAX_TABLE = {
     group: 'Capital gains tax', label: 'Private residence relief: final period of ownership', unit: 'months', knownTo: 2027, projection: flat,
     segments: [seg(2026, 9, L, 'prrFinalPeriod', 'The last 9 months always count as lived in, if the home was ever the main residence (36 months for some disabled people and care home residents, not modelled)')],
   },
+  'cgt.chattelsExemption': {
+    group: 'Capital gains tax', label: 'Chattels exemption', unit: 'gbp', knownTo: 2027, projection: flat,
+    segments: [seg(2026, 6000, L, 'chattels', 'A chattel (art and collectables, FAT-107) sold for this or less has no gain; above it the gain is at most 5/3 of the excess (TCGA 1992 s262)')],
+  },
   'cgt.foundersReliefLifetimeLimit': {
     group: 'Capital gains tax', label: "Founders' relief lifetime limit", unit: 'gbp', knownTo: 2027, projection: flat,
     segments: [
@@ -422,6 +426,10 @@ export const TAX_TABLE = {
       seg(2026, 55, L, 'minimumPensionAge'),
       seg(2028, 57, L, 'minimumPensionAge', 'From 6 April 2028; some members have a protected lower age'),
     ],
+  },
+  'pensions.deathBenefitTaxFreeAge': {
+    group: 'Pensions', label: 'Age at death before which inherited pensions are paid free of income tax', unit: 'age', knownTo: 2027, projection: flat,
+    segments: [seg(2026, 75, L, 'pensionDeathBenefits', 'Death before 75: drawdown and lump sums paid to beneficiaries tax-free (within the LSDBA); at 75 or over, taxed as their income')],
   },
   'pensions.pensionTaxAllowanceThreshold': {
     group: 'Pensions', label: 'Pension Tax Allowance: income up to which the full credit applies', unit: 'gbp',

@@ -76,18 +76,17 @@ describe('summaries and year choices', () => {
 });
 
 describe('the Liabilities section', () => {
-  it('has the board’s header; mortgages and loans arrive in Phase 4', async () => {
+  it('has the board’s header; a mortgage needs a property first (FAT-101)', async () => {
     renderCashFlow(`${at}/liabilities`, data());
     expect(await screen.findByRole('heading', { level: 1, name: 'Liabilities' })).toBeTruthy();
     expect(screen.getByText('Mortgages, loans, credit and student loans.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Import from a fact-find' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Add liability' }));
     const tiles = within(dialog().getByRole('group', { name: 'What are you adding?' }));
-    for (const name of [/^Mortgage/, /^Loan or credit/]) {
-      const t = tiles.getByRole('button', { name }) as HTMLButtonElement;
-      expect(t.disabled).toBe(true);
-      expect(t.getAttribute('title')).toBe('Arrives in Phase 4');
-    }
+    const mort = tiles.getByRole('button', { name: /^Mortgage/ }) as HTMLButtonElement;
+    expect(mort.disabled).toBe(true);
+    expect(mort.getAttribute('title')).toBe('Add the property under Assets first');
+    expect((tiles.getByRole('button', { name: /^Loan or credit/ }) as HTMLButtonElement).disabled).toBe(false);
     expect((tiles.getByRole('button', { name: /^Student loan/ }) as HTMLButtonElement).disabled).toBe(false);
   });
 

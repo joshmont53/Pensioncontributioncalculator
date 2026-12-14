@@ -1,6 +1,6 @@
 import { isVentureWrapper } from '@calc/core/cashflow';
 import type {
-  AssumptionOverride, Bond, CashAccount, Contribution, DcPension, IncomeWithDetails, Investment, Person, Scenario, ScenarioEvent, ScenarioEventSave,
+  AssumptionOverride, Bond, CashAccount, Contribution, DcPension, IncomeWithDetails, Investment, Liability, Person, Scenario, ScenarioEvent, ScenarioEventSave,
   SubscriptionLot, SubscriptionLotSave,
 } from '@calc/core/cashflow';
 import { SubCard } from '../../kit';
@@ -12,7 +12,9 @@ import { bondTransferTargets, investmentTransferTargets, planWrapper, transfersF
 import { BondWithdrawals } from './BondWithdrawals';
 import { InvestmentSales } from './InvestmentSales';
 import { PaidIn } from './PaidIn';
+import { paymentsIntoText } from '../accountPayments';
 import { PlanTransfers } from './PlanTransfers';
+import { OtherAssetSale } from './OtherAssetSale';
 import { PropertySale } from './PropertySale';
 import { SubscriptionLots } from './SubscriptionLots';
 
@@ -48,18 +50,20 @@ export interface AssetPlansProps {
   paidInNote?: string;
   /** Opens Income, where a property's rent is; without it the card has no link. */
   onOpenIncome?: () => void;
-  /** The "Linked records" card's empty text, e.g. before the property is saved. */
-  linkedEmpty?: string;
+  /** The case's mortgages, loans and credit (FAT-101): a property's "Linked records" lists the mortgages on it (FAT-102). */
+  liabilities?: Liability[];
+  /** Opens a mortgage on Liabilities; without it a mortgage has no Edit. */
+  onOpenLiability?: (id: string) => void;
 }
 
 /**
- * What hangs off an asset (FAT-188, boards FactAssets and AddAsset): sales, withdrawals, a property's sale,
+ * What hangs off an asset (FAT-188, boards FactAssets and AddAsset): sales, withdrawals, a property's or other asset's sale (FAT-107),
  * subscriptions, payments in, transfers and linked records, each in a sub-card with a pill for each scenario. A plan
  * new in a scenario has only that scenario's pill. The record panel and step 3 of the Add asset page share it.
  */
 export function AssetPlans(p: AssetPlansProps) {
   const { rec: r, caseId, caseStartTaxYear, people, overrides, scenarios, openScenarioId: openId, events, onSaveEvent, onDeleteEvent } = p;
-  const own = r.kind === 'prop' ? null : r.record.scenarioId;
+  const own = r.kind === 'prop' || r.kind === 'other' ? null : r.record.scenarioId;
   const where = own ? scenarios.filter((s) => s.id === own) : scenarios;
   const inScenario = <T extends { scenarioId: string | null }>(list: readonly T[], id: string) => list.filter((x) => x.scenarioId == null || x.scenarioId === id);
   const venture = ventureTerms(caseStartTaxYear, overrides, caseId, openId || null);
@@ -100,14 +104,32 @@ export function AssetPlans(p: AssetPlansProps) {
     );
   };
 
-  if (r.kind === 'cash') return transfers(r.record);
+  const open = p.onOpenContribution;
+  /** Payments into an ISA, general or cash account, or top-ups of a bond (FAT-103), in a scenario. */
+  const payingIn = (planId: string, extra: (scenarioId: string) => { key: string; id: string; text: string }[] = () => []) => (
+    <PaidIn
+      key={`p${planId}`} scenarios={where} scenarioId={openId}
+      itemsIn={(id) => [...extra(id), ...paymentsIntoText(events, id, planId)]}
+      onOpen={open ? (id) => open({ id }) : undefined}
+      onAdd={open ? () => open({ assetId: planId }) : undefined}
+      addNote={open ? undefined : p.paidInNote}
+    />
+  );
+
+  if (r.kind === 'cash') {
+    return (
+      <>
+        {where.length > 0 && payingIn(r.record.id)}
+        {transfers(r.record)}
+      </>
+    );
+  }
 
   if (r.kind === 'inv') {
     const i = r.record;
     const scheme = isVentureWrapper(i.wrapper) ? i.wrapper : null;
     const lisaPayments = p.contributions.filter((c) => c.assetId === i.id)
       .map((c) => ({ key: c.id, id: c.id, text: contributionSummary(c, p.incomes, caseStartTaxYear) }));
-    const open = p.onOpenContribution;
     return (
       <>
         {scheme && (
@@ -122,16 +144,8 @@ export function AssetPlans(p: AssetPlansProps) {
               key={`s${i.id}`} scenarios={where} scenarioId={openId} investment={i} caseStartTaxYear={caseStartTaxYear} people={people} events={events}
               onSave={onSaveEvent} onDelete={onDeleteEvent} lisa={i.wrapper === 'lisa' ? (id) => lisaTerms(caseStartTaxYear, overrides, caseId, id) : undefined}
             />
-            {/* payments into a GIA or ISA arrive with FAT-103: only a Lifetime ISA and a VCT, EIS or SEIS can be paid into today */}
-            {(scheme || i.wrapper === 'lisa') && (
-              <PaidIn
-                key={`p${i.id}`} scenarios={where} scenarioId={openId}
-                itemsIn={(id) => [...lisaPayments, ...subscriptionsFor(events, id, i.id).map((e) => ({ key: e.id, id: e.id, text: subscriptionSummary(e) }))]}
-                onOpen={open ? (id) => open({ id }) : undefined}
-                onAdd={open ? () => open({ assetId: i.id }) : undefined}
-                addNote={open ? undefined : p.paidInNote}
-              />
-            )}
+            {/* everything paid in: Lifetime ISA payments, VCT, EIS and SEIS subscriptions, and payments into an ISA or GIA (FAT-103) */}
+            {payingIn(i.id, (id) => [...lisaPayments, ...subscriptionsFor(events, id, i.id).map((e) => ({ key: e.id, id: e.id, text: subscriptionSummary(e) }))])}
           </>
         )}
         {transfers(i)}
@@ -149,13 +163,22 @@ export function AssetPlans(p: AssetPlansProps) {
             onSave={onSaveEvent} onDelete={onDeleteEvent}
           />
         )}
+        {where.length > 0 && payingIn(b.id)}
         {transfers(b)}
       </>
     );
   }
 
+  if (r.kind === 'other') {
+    return where.length > 0 && (
+      <OtherAssetSale key={`s${r.record.id}`} scenarios={where} scenarioId={openId} asset={r.record} caseStartTaxYear={caseStartTaxYear} people={people} events={events} onSave={onSaveEvent} onDelete={onDeleteEvent} />
+    );
+  }
+
   const prop = r.record;
   const rents = p.incomes.filter((i) => i.rental?.propertyAssetId === prop.id);
+  const mortgages = (p.liabilities ?? []).filter((l) => l.category === 'mortgage' && l.securedOnAssetId === prop.id);
+  const openLiability = p.onOpenLiability;
   return (
     <>
       {where.length > 0 && (
@@ -167,8 +190,19 @@ export function AssetPlans(p: AssetPlansProps) {
         addLabel="Open Income"
         onAdd={p.onOpenIncome}
         addDisabled={!p.onOpenIncome}
-        items={rents.map((i) => ({ key: i.id, text: `Rent from it: ${i.description ?? 'rent'}, on Income`, editLabel: `Edit ${i.description ?? 'rent'} on Income`, onEdit: () => p.onOpenIncome?.() }))}
-        empty={p.linkedEmpty ?? 'No rent from it. Rent is added on Income (Rental), linked to this property.'}
+        items={[
+          // as the AddAsset board: what's linked, or what could be
+          ...(rents.length
+            ? rents.map((i) => ({ key: i.id, text: `Rent from it: ${i.description ?? 'rent'}, on Income`, editLabel: `Edit ${i.description ?? 'rent'} on Income`, onEdit: () => p.onOpenIncome?.() }))
+            : [{ key: 'rent', text: 'Rent from it: add on Income (Rental), linked to this property' }]),
+          ...(mortgages.length
+            ? mortgages.map((l) => ({
+              key: l.id, text: `A mortgage on it: ${l.name}, on Liabilities`,
+              ...(openLiability ? { editLabel: `Edit ${l.name} on Liabilities`, onEdit: () => openLiability(l.id) } : {}),
+            }))
+            : [{ key: 'mortgage', text: 'A mortgage on it: add on Liabilities, linked to this property' }]),
+        ]}
+        empty=""
       />
     </>
   );

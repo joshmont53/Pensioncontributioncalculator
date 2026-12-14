@@ -32,7 +32,7 @@ declare
   w      text;
 begin
   foreach w in array array['vct', 'eis', 'seis'] loop
-    if not exists (select 1 from public.asset_types where code = w and category = 'investment' and default_growth_key = 'economic.investmentReturn') then
+    if not exists (select 1 from public.asset_types where code = w and category = 'investment' and default_growth_key is null) then
       raise exception 'FAIL: % asset type missing', w;
     end if;
   end loop;

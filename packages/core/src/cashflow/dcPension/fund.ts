@@ -5,7 +5,7 @@
 //      first tax year (6 April), split into its crystallised part (already in
 //      drawdown) and the rest, uncrystallised.
 //   2. Each year both parts grow at the same rate: the pot's own growth rate,
-//      or the pension fund return setting for the year. The pot's annual
+//      or its risk level's setting for the year (FAT-171). The pot's annual
 //      charge (a share of the fund) is then taken off the fund after growth.
 //   3. Withdrawals and crystallisation (FAT-68) come at the start of the
 //      year, before growth, so money taken doesn't grow that year (cautious).
@@ -16,13 +16,14 @@
 //      pension age setting in force on that date (55, then 57 from 6 April 2028).
 
 import { type RateLookup } from '../escalation.js';
+import { riskReturnKey } from '../risk.js';
 import type { DcPension } from '../schemas/dcPensions.js';
 import { taxYearOf } from '../taxYear.js';
 
 export type DcPensionFacts = Pick<
   DcPension,
   'id' | 'personId' | 'provider' | 'fundValue' | 'valueAsAt' | 'crystallisedValue' | 'growthRate' | 'annualCharge' | 'protectedPensionAge'
-> & Partial<Pick<DcPension, 'tfcRate' | 'pensionType' | 'hasGuaranteedAnnuityRate' | 'scenarioId'>>; // pensionType: occupational or not, for small pots (FAT-160); missing counts as personal. A guaranteed annuity rate and the scenario that created it, for transfers (FAT-173)
+> & Partial<Pick<DcPension, 'tfcRate' | 'pensionType' | 'hasGuaranteedAnnuityRate' | 'scenarioId' | 'riskLevel'>>; // riskLevel (FAT-171) left out: Balanced (4) // pensionType: occupational or not, for small pots (FAT-160); missing counts as personal. A guaranteed annuity rate and the scenario that created it, for transfers (FAT-173)
 
 /** One part of a pot (crystallised or uncrystallised) for one year. */
 export interface DcPart {
@@ -44,9 +45,9 @@ export interface DcPotParts {
   crystallisedInYear: number;
 }
 
-/** The growth rate for a pot in a year: its own, or the pension fund return setting. */
-export function dcGrowthRate(facts: Pick<DcPensionFacts, 'growthRate'>, year: number, rates: RateLookup): number {
-  return facts.growthRate ?? rates('economic.pensionReturn', year);
+/** The growth rate for a pot in a year: its own, or its risk level's (FAT-171). */
+export function dcGrowthRate(facts: Pick<DcPensionFacts, 'growthRate' | 'riskLevel'>, year: number, rates: RateLookup): number {
+  return facts.growthRate ?? rates(riskReturnKey(facts.riskLevel), year);
 }
 
 /** What leaves or moves at the start of the year, before growth (FAT-68). */
@@ -66,7 +67,8 @@ const NO_FLOWS: DcStartOfYearFlows = { withdrawals: { crystallised: 0, uncrystal
 
 const part = (opening: number, withdrawals: number, moved: number, rate: number, charge: number, transfersIn = 0, transfersOut = 0, outOfMarket = 0): DcPart => {
   const invested = opening - transfersOut + transfersIn - withdrawals + moved;
-  const growth = (invested - outOfMarket) * rate;
+  // what's withdrawn takes its share of the money out of the market with it: never more out than is left (FAT-108)
+  const growth = (invested - Math.min(outOfMarket, Math.max(0, invested))) * rate;
   const charges = (invested + growth) * charge;
   const closing = invested + growth - charges;
   return { opening, growth, charges, contributions: 0, withdrawals, transfersIn, transfersOut, closing };
@@ -79,9 +81,20 @@ const part = (opening: number, withdrawals: number, moved: number, rate: number,
 export function growDcPot(opening: { crystallised: number; uncrystallised: number }, rate: number, charge: number, flows: DcStartOfYearFlows = NO_FLOWS): DcPotParts {
   const moved = flows.crystallisedInYear;
   const t = flows.transfers;
+  // money out of the market stays out wherever it goes (FAT-108): if crystallising takes more than the rest of the
+  // uncrystallised part, the excess went with what moved to the crystallised part, or with the tax-free cash paid out
+  let oomUnc = t?.outOfMarket.uncrystallised ?? 0;
+  let oomCry = t?.outOfMarket.crystallised ?? 0;
+  if (t && oomUnc > 0) {
+    const left = Math.max(0, opening.uncrystallised - t.out.uncrystallised + t.in.uncrystallised - flows.withdrawals.uncrystallised - moved);
+    const excess = Math.max(0, oomUnc - left);
+    const leaving = moved + flows.withdrawals.uncrystallised;
+    oomUnc -= excess;
+    if (leaving > 0) oomCry += (excess * moved) / leaving;
+  }
   return {
-    crystallised: part(opening.crystallised, flows.withdrawals.crystallised, moved, rate, charge, t?.in.crystallised, t?.out.crystallised, t?.outOfMarket.crystallised),
-    uncrystallised: part(opening.uncrystallised, flows.withdrawals.uncrystallised, -moved, rate, charge, t?.in.uncrystallised, t?.out.uncrystallised, t?.outOfMarket.uncrystallised),
+    crystallised: part(opening.crystallised, flows.withdrawals.crystallised, moved, rate, charge, t?.in.crystallised, t?.out.crystallised, oomCry),
+    uncrystallised: part(opening.uncrystallised, flows.withdrawals.uncrystallised, -moved, rate, charge, t?.in.uncrystallised, t?.out.uncrystallised, oomUnc),
     crystallisedInYear: moved,
   };
 }

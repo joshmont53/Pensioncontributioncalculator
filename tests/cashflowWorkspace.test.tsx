@@ -54,7 +54,8 @@ function figuresTable() {
 /** The chart's figures for a tax year: [gross, tax, net]. */
 function figures(label: string) {
   const row = figuresTable().getByRole('button', { name: label, hidden: true }).closest('tr')!;
-  return within(row).getAllByRole('cell', { hidden: true }).slice(1).map((c) => c.textContent);
+  // gross, tax and net; spending and tax, drawn and shortfall (FAT-105) follow
+  return within(row).getAllByRole('cell', { hidden: true }).slice(1, 4).map((c) => c.textContent);
 }
 
 describe('the sidebar', () => {
@@ -66,7 +67,7 @@ describe('the sidebar', () => {
     expect(within(sidebar().getByRole('navigation', { name: 'Scenarios' })).getByRole('link', { name: /^Base/ }).getAttribute('aria-current')).toBe('page');
     expect(plan().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Cash flow', 'GoalsPhase 7b', 'Compare scenariosPhase 7', 'Stress testsPhase 8c']);
     expect(facts().getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'People2', 'Income1', 'Pensions0', 'Contributions0', 'SpendingPhase 4', 'Assets0', 'TransfersBase · 0', 'Liabilities0', 'ProtectionPhase 4',
+      'People2', 'Income1', 'Pensions0', 'Contributions0', 'Spending0', 'Assets0', 'TransfersBase · 0', 'Liabilities0', 'Protection0',
     ]);
     expect(sidebar().getByRole('link', { name: 'Settings and assumptions' }).getAttribute('href')).toBe(`${at}/assumptions`);
   });
@@ -123,12 +124,11 @@ describe('the sidebar', () => {
 
 describe('section pages', () => {
   it('a section for a later phase opens a page that names the phase', async () => {
-    await open(`${at}/spending`);
-    expect(screen.getByRole('heading', { level: 1, name: 'Spending' })).toBeTruthy();
-    expect(screen.getByText('Arrives in Phase 4')).toBeTruthy();
-    expect(screen.getByText(/Spending, gifts and one-off costs/)).toBeTruthy();
+    await open(`${at}/goals`);
+    expect(screen.getByRole('heading', { level: 1, name: 'Goals' })).toBeTruthy();
+    expect(screen.getByText('Arrives in Phase 7b')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(facts().getByRole('link', { name: /^Spending/ }).getAttribute('aria-current')).toBe('page');
+    expect(within(screen.getByRole('navigation', { name: 'Plan' })).getByRole('link', { name: /^Goals/ }).getAttribute('aria-current')).toBe('page');
   });
 
   it("an unknown section address says the page wasn't found", async () => {

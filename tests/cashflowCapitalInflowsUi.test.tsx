@@ -8,6 +8,7 @@ import { ChartTooltip } from '../src/app/cashflow/components/CashFlowChart';
 import { makeCase, makeClient, makeIncome, makePerson, makeProfile, makeScenario, type FakeData } from './cashflow/fakeRepository';
 import { renderCashFlow } from './cashflow/renderCashFlow';
 import { surplusCard } from './cashflow/drillDown';
+import { NO_RESERVE_INTEREST } from './cashflow/noReserveInterest';
 
 // FAT-99: gifts, inheritances and protection payouts are capital inflows. The chart shows them as their own band,
 // the year view keeps them out of gross income and lists them apart, and the form offers the protection payout type.
@@ -26,7 +27,8 @@ const inheritance = makeIncome(model, ann.id, { incomeType: 'inheritance_receive
 const profiles = [makeProfile(model, ann.id, { ageAtDeath: 90 })];
 const incomes = [salary, inheritance];
 const data = (over: Partial<FakeData> = {}): FakeData => ({ clients: [household], people: [ann], cases: [model], scenarios: [base], incomes, profiles, ...over });
-const engine = () => project({ caseRecord: model, people: [ann], profiles, incomes }, { id: base.id, caseId: model.id }, { overrides: [] });
+// the reserve earns nothing (FAT-109), so the gift adds nothing to the next year's income
+const engine = () => project({ caseRecord: model, people: [ann], profiles, incomes }, { id: base.id, caseId: model.id }, { overrides: [NO_RESERVE_INTEREST] });
 const cashFlowAt = `/cash-flow/cases/${model.id}/scenarios/${base.id}`;
 const card = (title: string) => within(screen.getByRole('region', { name: title }));
 

@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import type { ProjectionYear } from '@calc/core/cashflow';
 import { outflowCategories, outflowNote, yearCash } from '../../drilldown';
-import { allowanceRings, balanceSheet, isCashReserve, moneyFlows, type AssetGroupKey, type FlowPart } from '../../yearSummary';
+import { yearLeft } from '../../outflow';
+import { allowanceRings, balanceSheet, isCashReserve, owedKinds, moneyFlows, type AssetGroupKey, type FlowPart } from '../../yearSummary';
 import { color, SegmentedControl } from '../../../kit';
 import { AllowanceRing, Avatar, BAD, Bar, Card, GOOD, Hint, NET_BLUE, ringPct, Row, TX, type DrillContext } from './parts';
 
@@ -20,7 +21,7 @@ const FLOW_FILL: Record<string, { bg: string; ink: string }> = {
   saved: { bg: color.seriesCapital, ink: color.ink },
 };
 /** Each asset group's colour in the balance sheet, as on the board. */
-export const GROUP_FILL: Record<AssetGroupKey, string> = { property: '#257DE0', pensions: '#F47230', bonds: '#EE7FAC', isas: '#00B894', general: '#7C3AED', cash: '#F2A600' };
+export const GROUP_FILL: Record<AssetGroupKey, string> = { property: '#257DE0', pensions: '#F47230', bonds: '#EE7FAC', isas: '#00B894', general: '#7C3AED', cash: '#F2A600', other: '#6B7280' };
 
 export function SummaryTab({ ctx }: { ctx: DrillContext }) {
   const { year, money } = ctx;
@@ -136,14 +137,11 @@ function ShortfallOrSurplus({ ctx }: { ctx: DrillContext }) {
   const surplus = cash.saved - cash.drawn;
   // capital gains tax (FAT-91) is paid from the cash reserves, so it's an outflow here though it isn't in net income
   const cgtPaid = h.capitalGainsTax;
-  // Lifetime ISA payments come out of take-home pay and the withdrawal charge out of the reserve, as CGT does (FAT-97)
-  // new VCT, EIS and SEIS subscriptions come out of take-home pay too (FAT-98)
-  const lisaOut = cash.lisaPaid + cash.lisaCharge + cash.subscribed;
-  // gifts, inheritances and protection payouts aren't income, but are paid into the reserves (FAT-99)
-  const left = net + cash.inflows - cash.kept - cash.paidIn - h.outgoings - cgtPaid - lisaOut;
+  // what's left after outflows, contributions, CGT and the Lifetime ISA charges (shared with the Outflow tab, FAT-105)
+  const left = yearLeft(year);
   const ok = left >= 0;
   const reserves = year.assets.filter(isCashReserve);
-  const explain = `Net income${cash.inflows > 0 ? ', plus gifts, inheritances and payouts' : ''}${cash.kept > 0 ? ', less interest kept in cash accounts' : ''}${cash.paidIn > 0 ? ', less pension contributions paid' : ''}${cgtPaid > 0 ? ', less capital gains tax' : ''}${cash.lisaPaid > 0 ? ', less Lifetime ISA payments' : ''}${cash.lisaCharge > 0 ? ', less the Lifetime ISA withdrawal charge' : ''}${cash.subscribed > 0 ? ', less VCT, EIS and SEIS subscriptions' : ''}, vs total outflows`;
+  const explain = `Net income${cash.inflows > 0 ? ', plus gifts, inheritances and payouts' : ''}${cash.kept > 0 ? `, less interest kept in ${cash.keptIn}` : ''}${cash.paidIn > 0 ? ', less pension contributions paid' : ''}${cash.accountsPaid > 0 ? ', less payments into accounts' : ''}${cash.topUps > 0 ? ', less bond top-ups' : ''}${cgtPaid > 0 ? ', less capital gains tax' : ''}${cash.lisaPaid > 0 ? ', less Lifetime ISA payments' : ''}${cash.lisaCharge > 0 ? ', less the Lifetime ISA withdrawal charge' : ''}${cash.subscribed > 0 ? ', less VCT, EIS and SEIS subscriptions' : ''}, vs total outflows`;
   return (
     <>
       <p className="text-[22px] font-semibold tabular-nums" style={{ color: ok ? GOOD : BAD }}>{ok ? '+' : '-'}{money(Math.abs(left))}</p>
@@ -156,8 +154,10 @@ function ShortfallOrSurplus({ ctx }: { ctx: DrillContext }) {
       {cash.inflows > 0 && <Row label="Gifts, inheritances and payouts" note="not income" labelColor={GOOD} value={`+${money(cash.inflows)}`} valueColor={GOOD} />}
       <div className="h-2" />
       <Row label="Total outflows" note={outflowNote(h)} value={`-${money(h.outgoings)}`} />
-      {cash.kept > 0 && <Row label="Interest kept in cash accounts" value={`-${money(cash.kept)}`} />}
+      {cash.kept > 0 && <Row label={`Interest kept in ${cash.keptIn}`} value={`-${money(cash.kept)}`} />}
       {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`-${money(cash.paidIn)}`} />}
+      {cash.accountsPaid > 0 && <Row label="Payments into accounts" note="ISAs, general and cash accounts" value={`-${money(cash.accountsPaid)}`} />}
+      {cash.topUps > 0 && <Row label="Bond top-ups" value={`-${money(cash.topUps)}`} />}
       {cgtPaid > 0 && <Row label="Capital gains tax" note="on asset sales" value={`-${money(cgtPaid)}`} />}
       {cash.lisaPaid > 0 && <Row label="Lifetime ISA payments" note="no tax relief" value={`-${money(cash.lisaPaid)}`} />}
       {cash.lisaCharge > 0 && <Row label="Lifetime ISA withdrawal charge" value={`-${money(cash.lisaCharge)}`} />}
@@ -180,7 +180,7 @@ function ShortfallOrSurplus({ ctx }: { ctx: DrillContext }) {
 
 function Outflows({ year, money }: { year: ProjectionYear; money: (v: number) => string }) {
   const h = year.household;
-  if (h.outgoings <= 0) return <p className="text-[13px]" style={{ color: TX.hint }}>No outflow records for this year. Spending arrives in Phase 4.</p>;
+  if (h.outgoings <= 0) return <p className="text-[13px]" style={{ color: TX.hint }}>No outflow records for this year.</p>;
   const cats = outflowCategories(h);
   const most = Math.max(...cats.map((c) => c.amount));
   return (
@@ -191,7 +191,6 @@ function Outflows({ year, money }: { year: ProjectionYear; money: (v: number) =>
           <span className="text-right tabular-nums">{money(c.amount)}</span>
         </div>
       ))}
-      <Hint className="pt-2">Other spending arrives in Phase 4.</Hint>
     </>
   );
 }
@@ -209,7 +208,7 @@ function BalanceSheetRows({ year, money }: { year: ProjectionYear; money: (v: nu
       {Math.abs(b.other) >= 0.5 && <Row label="Other changes" value={signed(b.other)} />}
       {Math.abs(owedChange) >= 0.5 && <Row label={owedChange > 0 ? 'More owed' : 'Less owed'} value={signed(-owedChange)} />}
       <Row label="Net worth, end of year" kind="total" value={money(b.netEnd)} />
-      <Row label={b.owedEnd > 0 ? 'Owed: student loans' : 'Owed: no liabilities'} value={money(b.owedEnd)} />
+      <Row label={b.owedEnd > 0 ? `Owed: ${owedKinds(year)}` : 'Owed: no liabilities'} value={money(b.owedEnd)} />
       <h4 className="mt-4 mb-1 border-b border-line-soft pb-2 text-[11px] font-semibold uppercase tracking-[.08em] text-[#6B6B65]">Assets by category, end of year</h4>
       {b.categories.map((c) => (
         <Row key={c.key} label={<span className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-[2px]" style={{ background: GROUP_FILL[c.key] }} />{c.label}</span>} value={money(c.amount)} />
@@ -225,9 +224,14 @@ function Allowances({ ctx }: { ctx: DrillContext }) {
   const people = clients
     .map((c) => ({ c, p: year.people.find((x) => x.personId === c.id) }))
     .filter((x) => x.p?.alive)
-    .map(({ c, p }) => ({ c, rings: allowanceRings(p!, settings, money) }));
+    .map(({ c, p }) => ({ c, rings: allowanceRings(p!, settings, money, year.year) }));
   if (people.length === 0) return null;
-  const rows = people[0].rings.map((r, i) => ({ label: r.label, cells: people.map((x) => x.rings[i]) }));
+  const rowLabel = (labels: string[]) => {
+    const unique = [...new Set(labels)];
+    if (unique.length === 1) return unique[0].replace(/^Pension \(MPAA\)$/, 'Pension: MPAA');
+    return unique.join(' / ');
+  };
+  const rows = people[0].rings.map((r, i) => ({ key: r.key, label: rowLabel(people.map((x) => x.rings[i].label)), cells: people.map((x) => x.rings[i]) }));
   return (
     <Card
       title="Allowances used this year" className="md:col-span-3"
@@ -237,12 +241,12 @@ function Allowances({ ctx }: { ctx: DrillContext }) {
         ? (
           <>
             {people.map(({ c, rings }) => (
-              <div key={c.id} role="group" aria-label={`${c.firstName}’s allowances`} className="grid grid-cols-[80px_repeat(5,minmax(0,1fr))] items-start gap-2.5 border-b border-[#F3F4F6] py-3">
+              <div key={c.id} role="group" aria-label={`${c.firstName}’s allowances`} className="grid grid-cols-[80px_repeat(7,minmax(0,1fr))] items-start gap-2.5 border-b border-[#F3F4F6] py-3">
                 <span className="flex items-center gap-2 pt-[30px] text-sm font-medium"><Avatar name={c.firstName} index={ctx.avatarIndex(c.id)} size="md" />{c.firstName}</span>
                 {rings.map((r) => <AllowanceRing key={r.key} ring={r} money={money} />)}
               </div>
             ))}
-            <Hint className="mt-3">The ISA ring turns amber from 80% used and red when over, with a label. Tax-band rings stay one colour: filling them is normal. The pension annual allowance and the lump sum allowance arrive with the contribution checks in Phase 4.</Hint>
+            <Hint className="mt-3">ISA, pension and lump sum rings turn amber from 80% used and red when over, with a label. Tax-band rings stay one colour: filling them is normal. The ISA and pension cards with carry-forward are on the Income detail tab.</Hint>
           </>
         )
         : (
@@ -259,7 +263,7 @@ function Allowances({ ctx }: { ctx: DrillContext }) {
                 {rows.map((r) => {
                   const notes = [...new Set(r.cells.map((x) => x.note))];
                   return (
-                    <tr key={r.label}>
+                    <tr key={r.key}>
                       <td className="border-t border-line-soft p-2">{r.label}</td>
                       {r.cells.map((x, i) => (
                         <td key={people[i].c.id} className="border-t border-line-soft p-2">

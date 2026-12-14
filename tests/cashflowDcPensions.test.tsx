@@ -41,7 +41,7 @@ const save = (name = 'Add pension') => fireEvent.click(within(screen.getByRole('
 
 describe('helpers', () => {
   it('summarise a pot', () => {
-    expect(dcPensionSummary(makeDcPension(model, ann.id))).toBe('Personal pension · £200,000 (1 June 2026) · grows at the pension fund return setting');
+    expect(dcPensionSummary(makeDcPension(model, ann.id))).toBe('Personal pension · £200,000 (1 June 2026) · grows at the risk 4 setting');
     expect(dcPensionSummary(makeDcPension(model, ann.id, { fundValue: 250_000, crystallisedValue: 40_000, pensionType: 'sipp', growthRate: 0.06, annualCharge: 0.0075, tfcRate: 0.4, protectedPensionAge: 55 })))
       .toBe('SIPP · £250,000 (1 June 2026), £40,000 crystallised · grows 6% a year · charges 0.75% a year · protected tax-free cash 40% · protected pension age 55');
   });
@@ -138,15 +138,18 @@ describe('in the year drill-down', () => {
   it('shows each pot’s year on the Assets tab, with its parts and when it can be drawn on', async () => {
     renderCashFlow(`${at}/years/2026`, data({ dcPensions: [pot] }));
     fireEvent.click(await screen.findByRole('tab', { name: /Assets & liabilities/ }));
-    const card = within(await screen.findByRole('region', { name: 'Ann’s Acme SIPP' }));
-    expect(card.getByText('£200,000')).toBeTruthy();
-    expect(card.getByText('+£12,000')).toBeTruthy();
-    expect(card.getByText('-£1,590')).toBeTruthy();
-    expect(card.getByText('£210,410')).toBeTruthy();
+    // FAT-110: the pot's card in "Pensions and allowances", as the DrillAssets board
+    const card = within(await screen.findByRole('group', { name: 'Ann’s Acme SIPP' }));
+    expect(card.getByText('Personal pension')).toBeTruthy();
+    expect(card.getByText('Acme SIPP · flexible drawdown')).toBeTruthy();
+    expect(card.getByText('Partly crystallised')).toBeTruthy();
     // 50,000 × 1.06 × 0.9925 = 52,602.50; 150,000 × 1.06 × 0.9925 = 157,807.50
     expect(card.getByText('£52,603')).toBeTruthy();
     expect(card.getByText('£157,808')).toBeTruthy();
-    expect(card.getByText('Can be drawn on from 15 June 2032')).toBeTruthy();
+    // growth £12,000 less charges £1,590
+    expect(card.getByText('Growth this year').nextSibling!.textContent).toBe('+£10,410');
+    expect(card.getByText('Minimum pension age').nextSibling!.textContent).toBe('57, reaches it in 2032');
+    expect(card.getByText('If Ann died this year').nextSibling!.textContent).toBe('Under 75: tax-free to whoever inherits');
   });
 
   it('counts pots in the balance sheet apart from the cash reserves, and lists each one on the Assets tab (FAT-190)', async () => {
@@ -170,8 +173,12 @@ describe('in the year drill-down', () => {
     renderCashFlow(`${at}/years/2026`, data());
     fireEvent.click(await screen.findByRole('tab', { name: /Assets & liabilities/ }));
     const panel = within(await screen.findByRole('tabpanel', { name: 'Assets & liabilities' }));
-    expect(panel.queryByRole('region', { name: 'Pensions and allowances' })).toBeNull();
+    // FAT-110: the pensions panel always shows (allowances, State Pension); other sections only for what they have, no examples
+    const pensions = within(panel.getByRole('region', { name: 'Pensions and allowances' }));
+    expect(pensions.getByText('Lump sum allowance used')).toBeTruthy();
+    expect(pensions.queryByText(/Example/)).toBeNull();
     expect(panel.getByRole('region', { name: 'Cash and savings' })).toBeTruthy();
-    expect(panel.getByText('No debts recorded. Mortgages and other loans arrive in Phase 4.')).toBeTruthy();
+    expect(panel.queryByRole('region', { name: 'Liabilities' })).toBeNull();
+    expect(panel.queryByText(/Example/)).toBeNull();
   });
 });

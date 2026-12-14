@@ -5,6 +5,7 @@ import {
   InvestmentSaveSchema, InvestmentSubscriptionParamsSchema, isOneOwnerWrapper, isTaxFreeWrapper, isVentureWrapper, resolveYearConfig, ScenarioEventSaveSchema,
   settingNumber, SubscriptionLotSaveSchema,
 } from '@calc/core/cashflow';
+import { NO_RESERVE_INTEREST } from './cashflow/noReserveInterest';
 
 // FAT-98: VCT, EIS and SEIS. Holdings are investments (wrapper vct, eis or seis) with one owner; their existing
 // subscriptions are lots, each with its own holding clock; new subscriptions are a scenario choice. Design:
@@ -210,7 +211,7 @@ describe('VCT, EIS and SEIS in the projection', () => {
       caseRecord: { id: CASE, startTaxYear: 2026, valuationDate: '2026-06-01' }, people,
       profiles: people.map((x) => ({ personId: x.id, ageAtDeath: ageAtDeath[x.id] ?? 90 })), incomes: [salary(60_000)], ...over,
     };
-    const p = project(f, { id: '00000000-0000-4000-8000-0000000000d1', caseId: CASE, isBase: true, events }, { overrides: [] });
+    const p = project(f, { id: '00000000-0000-4000-8000-0000000000d1', caseId: CASE, isBase: true, events }, { overrides: [NO_RESERVE_INTEREST] });
     const v = checkInvariants(p);
     if (v.length) throw new Error(formatViolations(v));
     return p;
@@ -234,7 +235,8 @@ describe('VCT, EIS and SEIS in the projection', () => {
   });
 
   it('relief is capped at the tax due, and the rest is lost', () => {
-    const lowPay = { incomes: [salary(20_000)] };
+    // the gift pays for the subscription (one nothing can pay for is cut back, FAT-105); it isn't taxed
+    const lowPay = { incomes: [salary(20_000), { ...salary(60_000), id: 'gift', incomeType: 'gift_received' as const, employment: null }] };
     const without = run({ ...lowPay, investments: [holding('vct')] });
     const p = run({ ...lowPay, investments: [holding('vct')] }, [subscribe(2026, 50_000)]);
     expect(tax(without, 2026)).toBeGreaterThan(1_000);

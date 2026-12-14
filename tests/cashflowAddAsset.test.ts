@@ -8,7 +8,7 @@ const household = makeClient({ name: 'Smith household' });
 const ann = makePerson(household.id, { firstName: 'Ann', lastName: 'Smith', isClient: true });
 const bob = makePerson(household.id, { firstName: 'Bob', lastName: 'Smith', isClient: true });
 const model = makeCase(household.id, { startTaxYear: 2026 });
-const terms: PreviewTerms = { investmentReturn: 0.05, cashReturn: 0.03, propertyGrowth: 0.03, allowanceRateText: '5%', startYear: 2026 };
+const terms: PreviewTerms = { investmentReturn: 0.05, cashReturn: 0.03, propertyGrowth: 0.03, businessGrowth: 0.04, allowanceRateText: '5%', startYear: 2026 };
 const gia = {
   caseId: model.id, clientId: household.id, name: 'Share portfolio', wrapper: 'gia' as const, value: 30_000, valueAsAt: '2026-04-01', baseCost: 22_000,
   growthRate: null, annualCharge: 0.004, yieldRate: 0.02, incomeTreatment: 'reinvest' as const,
@@ -20,9 +20,11 @@ const cash = {
 };
 
 describe('the products', () => {
-  it('are the board’s, with later tickets’ types marked', () => {
+  it('are the board’s, every one available (FAT-107 added the last five)', () => {
     expect(PRODUCTS.map((p) => p.id)).toEqual(['ssisa', 'lisa', 'gia', 'vct', 'eis', 'seis', 'cur', 'sav', 'fix', 'cisa', 'pb', 'onb', 'offb', 'home', 'second', 'btl', 'hol', 'comm', 'over', 'bus', 'car', 'art', 'oth']);
-    expect(PRODUCTS.filter((p) => p.later).map((p) => p.id)).toEqual(['pb', 'bus', 'car', 'art', 'oth']);
+    expect(PRODUCTS.filter((p) => p.later || p.kind == null)).toEqual([]);
+    expect(PRODUCTS.find((p) => p.id === 'pb')).toMatchObject({ kind: 'cash', preset: { tax: 'pb' } });
+    expect(PRODUCTS.filter((p) => p.group === 'Other assets').map((p) => [p.kind, (p.preset as { kind?: string }).kind])).toEqual([['other', 'business'], ['other', 'car'], ['other', 'art'], ['other', 'other_asset']]);
     expect(PRODUCTS.find((p) => p.id === 'comm')?.preset).toMatchObject({ propertyUse: 'commercial' });
   });
 });
@@ -58,9 +60,9 @@ describe('previewFor', () => {
 
   it('a blank growth uses the setting, less the charge', () => {
     const p = previewFor({ label: 'General account' }, 'inv', gia, [ann, bob], terms, { count: 0, total: 0 });
-    expect(p.note).toBe('Illustrative: 4.6% a year after charges (the investment return setting), before payments in, sales and transfers.');
+    expect(p.note).toBe('Illustrative: 4.6% a year after charges (risk 4), before payments in, sales and transfers.');
     expect(p.bars[1].value).toBeCloseTo(30_000 * 1.046 ** 5, 6);
-    expect(p.tags).toEqual(['CGT and dividend tax']);
+    expect(p.tags).toEqual(['Risk 4', 'CGT and dividend tax']);
   });
 
   it('before a value is typed it reads "Not yet valued"', () => {

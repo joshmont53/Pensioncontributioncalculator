@@ -29,7 +29,7 @@ declare
   asset  jsonb;
   sale   jsonb := '{"sell": "amount", "amount": 5000, "endTaxYear": null, "increase": "none", "increaseRate": null}';
 begin
-  if not exists (select 1 from public.asset_types where code = 'isa' and category = 'investment' and default_growth_key = 'economic.investmentReturn') then
+  if not exists (select 1 from public.asset_types where code = 'isa' and category = 'investment' and default_growth_key is null) then
     raise exception 'FAIL: isa asset type missing';
   end if;
 

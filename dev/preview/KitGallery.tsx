@@ -47,7 +47,7 @@ export function KitGallery() {
         <Card className="p-6">
           <CardHeader title="Toggles and tabs" />
           <div className="mt-4 space-y-4">
-            <SegmentedControl label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Money of each year' }, { value: 'real', label: 'Today’s money' }]} />
+            <SegmentedControl label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Nominal' }, { value: 'real', label: 'Today’s money' }]} />
             <TabList label="Detail" value={tab} onChange={setTab} tabs={[{ id: 'summary', label: 'Summary' }, { id: 'income', label: 'Income & tax' }]} />
             <div className="flex items-center gap-2"><Switch id="g-archived" defaultChecked /><Label htmlFor="g-archived">Show archived</Label></div>
           </div>
@@ -58,7 +58,7 @@ export function KitGallery() {
           <div className="mt-4 flex flex-wrap gap-8">
             <KeyFigure label="Income 2026/27" value={formatPounds(80000)} />
             <KeyFigure label="Tax and NI" value={formatPounds(16314)} />
-            <KeyFigure label="Net income" value={formatPounds(63686)} detail="Money of each year" />
+            <KeyFigure label="Net income" value={formatPounds(63686)} detail="Nominal" />
           </div>
         </Card>
 

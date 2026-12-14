@@ -1,25 +1,37 @@
-import { STUDENT_LOAN_PLAN_LABELS, taxYearLabel, longDate, type AssetYear } from '@calc/core/cashflow';
+import { isVentureWrapper, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, type AssetYear, type LiabilityYear } from '@calc/core/cashflow';
 import { useViewPreference } from '../../hooks/useViewPreference';
 import {
-  assetGroups, assetMovement, balanceSheet, hiddenAssets, isaUsed, isCashReserve, liquidAssets, mainHomeValue, studentLoans,
+  assetGroups, assetMovement, balanceSheet, hiddenAssets, isaUsed, isCashReserve, liquidAssets, mainHomeValue, owedCount, studentLoans,
   type AssetGroup,
 } from '../../yearSummary';
 import { ViewSwitch } from '../../../kit';
-import { BondCard, CashAccountCard, DcPotCard, InvestmentCard, PropertyCard, StudentLoanCard } from './assetCards';
-import { Avatar, BAD, Bar, Card, GOOD, Hint, NET_BLUE, Row, Tile, Tiles, TX, type DrillContext } from './parts';
+import { Card, GOOD, Hint, Row, Tile, Tiles, TX, type DrillContext } from './parts';
 import { GROUP_FILL } from './SummaryTab';
+import { PensionsPanel } from './PensionsPanel';
+import { BondPanel, CashAccountPanel, CashIsaPanel, ClearedMonthlyPanel, DebtPanel, GeneralPanel, IsaAllowancePanel, IsaPanel, isLetProperty, LisaPanel, OtherAssetPanel, PremiumBondsPanel, PropertyPanel, ReservePanel, StudentLoanPanel, VenturePanel } from './boardPanels';
+import { CASH_RISK_LEVEL } from '../../assetList';
 
 // The Assets & liabilities tab (FAT-190, board DrillAssets): net worth tiles, then every asset and debt at the end of the
-// year grouped by type, in three views. The Visual view keeps each asset's full card.
-
-const SEGMENT_GRID_MAX = 200; // not-config: more segments than this aren't drawn one by one
+// year grouped by type, in three views. The Visual view is the board's panels, a section for each type the household has.
 
 /** Who owns an asset: a name, or "Joint". */
 function ownerOf(a: AssetYear, name: (id: string) => string): string {
   if (isCashReserve(a)) return name(a.assetId.replace('cash-reserve:', ''));
   if (a.dcPension) return name(a.personId!);
-  const owners = a.cashAccount?.owners ?? a.investment?.owners ?? a.bond?.owners ?? a.property?.owners ?? [];
+  const owners = a.cashAccount?.owners ?? a.investment?.owners ?? a.bond?.owners ?? a.property?.owners ?? a.otherAsset?.owners ?? [];
   return owners.length === 1 ? name(owners[0].personId) : owners.length > 1 ? 'Joint' : '—';
+}
+
+/**
+ * Its risk level (FAT-171), as the DrillAssets board's "Risk": an investment's or DC pension's level, 1 for cash,
+ * "Property" for property; "–" for the rest (bonds and other assets have no level).
+ */
+function riskOf(a: AssetYear): string {
+  const level = a.investment?.riskLevel ?? a.dcPension?.riskLevel;
+  if (level != null) return String(level);
+  if (a.cashAccount || isCashReserve(a)) return String(CASH_RISK_LEVEL);
+  if (a.property) return 'Property';
+  return '–';
 }
 
 /** What an asset is called on this tab: "Ann’s Acme SIPP", "Ann’s cash reserve", "Share portfolio". */
@@ -44,13 +56,13 @@ export function AssetsTab({ ctx }: { ctx: DrillContext }) {
       <Tiles>
         <Tile label="Net worth, end of year" value={money(b.netEnd)} note={Math.abs(change) < 0.5 ? 'No change on the year' : `${change > 0 ? 'Up' : 'Down'} ${money(Math.abs(change))} on the year`} />
         <Tile label="Without the home" value={money(b.netEnd - home)} note={home > 0 ? `Leaving out the main home, ${money(home)}` : 'No main home recorded'} />
-        <Tile label="Years of spending in savings" value={spending > 0 ? (liquidAssets(year) / spending).toFixed(1) : '—'} note={spending > 0 ? `Liquid assets, at this year’s ${money(spending)}` : 'Needs spending, which arrives in Phase 4'} />
-        <Tile label="Owed" value={money(b.owedEnd)} valueColor={b.owedEnd > 0 ? undefined : GOOD} note={loans.length ? `${loans.length} student loan${loans.length === 1 ? '' : 's'}` : 'No debts recorded'} />
+        <Tile label="Years of spending in savings" value={spending > 0 ? (liquidAssets(year) / spending).toFixed(1) : '—'} note={spending > 0 ? `Liquid assets, at this year’s ${money(spending)}` : 'No spending this year'} />
+        <Tile label="Owed" value={money(b.owedEnd)} valueColor={b.owedEnd > 0 ? undefined : GOOD} note={owedCount(year) || 'No debts recorded'} />
       </Tiles>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-[760px] text-[13px]" style={{ color: TX.sec }}>
-          Every asset and debt at the end of {taxYearLabel(year.year)}, grouped by type: pensions, bonds, ISAs, general accounts, cash, property and liabilities.
+          Every asset and debt at the end of {taxYearLabel(year.year)}, grouped by type: pensions, bonds, ISAs, general accounts, cash, property, other assets and liabilities.
         </p>
         <ViewSwitch label="View" value={view} onChange={setView} views={['visual', 'cards', 'table']} />
       </div>
@@ -64,11 +76,12 @@ export function AssetsTab({ ctx }: { ctx: DrillContext }) {
 
       <Hint>
         {loans.length > 0 && 'Student loans add interest on the balance at the start of the year; repayments come from income (see the tax card), the last one no more than what’s owed. '}
-        {groups.some((g) => g.key === 'property') && 'Property grows at its rate; rent from it is under Income detail. A sale is at the start of the year: the price less sale costs goes to the owners’ cash, and the gain is after private residence relief. Mortgages come in Phase 4. '}
+        {groups.some((g) => g.key === 'property') && 'Property grows at its rate; rent from it is under Income detail. A sale is at the start of the year: the price less sale costs goes to the owners’ cash, and the gain is after private residence relief, and a mortgage on it is repaid. A let property’s mortgage interest gives Section 24 relief, not a deduction from the rent. '}
         {groups.some((g) => g.key === 'general' || g.key === 'isas') && 'Investment sales come off at the start of the year, each taking its share of the base cost; then the rest grows at its total return, less charges. The yield is dividend income; reinvested, it adds to the base cost. '}
         {year.assets.some((a) => a.cashAccount) && 'Cash accounts earn interest on the balance at the start of the year, which stays in the account. '}
         {groups.some((g) => g.key === 'pensions') && 'Pension withdrawals come off at the start of the year; then each pot grows at its rate, less charges. '}
-        Other assets (FAT-107), the draw order (Phase 6) and each plan’s risk level (FAT-171) arrive later.
+        {groups.some((g) => g.key === 'other') && 'Other assets are held at their value unless projected, and aren’t drawn on in a shortfall; a planned sale is at the start of the year, and the price less sale costs goes to the owners’ cash. '}
+        The draw order (Phase 6) arrives later.
       </Hint>
     </div>
   );
@@ -77,155 +90,100 @@ export function AssetsTab({ ctx }: { ctx: DrillContext }) {
 // ------------------------------------------------------------------ visual
 
 function VisualView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] }) {
-  const { year, money, name, clients, settings } = ctx;
-  const byKey = (k: AssetGroup['key']) => groups.find((g) => g.key === k);
+  const { year, money, name, clients } = ctx;
+  const byKey = (k: AssetGroup['key']) => groups.find((g) => g.key === k)?.assets ?? [];
   const pensions = byKey('pensions');
   const bonds = byKey('bonds');
-  const isas = byKey('isas');
+  // the board keeps cash ISAs with the cash, and fixed-term deposits beside them
+  const isaGroup = byKey('isas');
+  const isas = isaGroup.filter((a) => a.investment?.wrapper === 'isa');
+  const lisas = isaGroup.filter((a) => a.investment?.wrapper === 'lisa');
+  const cashAll = [...byKey('cash'), ...isaGroup.filter((a) => a.cashAccount)];
   const general = byKey('general');
-  const cash = byKey('cash');
+  const gias = general.filter((a) => a.investment?.wrapper === 'gia');
+  const venture = general.filter((a) => a.investment && isVentureWrapper(a.investment.wrapper));
+  const reserves = cashAll.filter(isCashReserve);
+  const accounts = cashAll.filter((a) => a.cashAccount && !a.cashAccount.isCashIsa && !a.cashAccount.isPremiumBonds && a.cashAccount.accountType !== 'fixed_term');
+  const premium = cashAll.filter((a) => a.cashAccount?.isPremiumBonds);
+  const isaOrFixed = cashAll.filter((a) => a.cashAccount && !a.cashAccount.isPremiumBonds && (a.cashAccount.isCashIsa || a.cashAccount.accountType === 'fixed_term'));
   const property = byKey('property');
+  const homes = property.filter((a) => !isLetProperty(a));
+  const lets = property.filter(isLetProperty);
+  const other = byKey('other');
   const loans = studentLoans(year);
-  const owed = loans.reduce((t, l) => t + l.loan.closing, 0);
-  const isaLimit = Number(settings['isa.annualLimit'] ?? 0);
-  const living = clients.map((c) => ({ c, p: year.people.find((x) => x.personId === c.id) })).filter((x) => x.p?.alive);
+  const debts = year.liabilities;
+  const clearedMonthly = (ctx.liabilities ?? []).filter((l) => l.clearedMonthly && !debts.some((d) => d.liabilityId === l.id));
+  const owed = loans.reduce((t, l) => t + l.loan.closing, 0) + debts.reduce((t, l) => t + l.closing, 0);
+  const living = clients.map((c) => ({ id: c.id, firstName: c.firstName, py: year.people.find((x) => x.personId === c.id)! })).filter((x) => x.py?.alive);
+  const isaPaid = living.some((x) => isaUsed(x.py) > 0);
+  const grid3 = 'grid items-start gap-4 md:grid-cols-3';
   return (
     <div className="space-y-4">
-      {pensions && (
-        <Card title={pensions.title}>
-          <div className="space-y-6">
-            {[...new Set(pensions.assets.map((a) => a.personId!))].map((id) => {
-              const pots = pensions.assets.filter((a) => a.personId === id);
-              const unc = pots.reduce((t, a) => t + a.dcPension!.uncrystallised.closing, 0);
-              const dd = pots.reduce((t, a) => t + a.dcPension!.crystallised.closing, 0);
-              const py = year.people.find((p) => p.personId === id);
-              const total = unc + dd;
-              return (
-                <div key={id} role="group" aria-label={`${name(id)}’s pensions`}>
-                  <div className="mb-3 flex items-center gap-2">
-                    <Avatar name={name(id)} index={ctx.avatarIndex(id)} size="md" />
-                    <span className="text-[15px] font-semibold">{name(id)}’s pensions</span>
-                    {py?.age != null && <span className="text-[13px]" style={{ color: TX.hint }}>aged {py.age}</span>}
-                  </div>
-                  <div className="mb-3 grid grid-cols-3 gap-2.5">
-                    {[['Total pension wealth', total], ['Uncrystallised', unc], ['In drawdown', dd]].map(([k, v]) => (
-                      <div key={k as string} className="rounded-[10px] bg-surface-muted px-3.5 py-2.5">
-                        <p className="text-xs" style={{ color: TX.hint }}>{k}</p>
-                        <p className="mt-0.5 text-lg font-semibold tabular-nums">{money(v as number)}</p>
-                      </div>
-                    ))}
-                  </div>
-                  {total > 0 && (
-                    <div role="img" aria-label={`Uncrystallised ${money(unc)}, in drawdown ${money(dd)}`} className="mb-3 flex h-3 gap-[2px] overflow-hidden rounded-full">
-                      {unc > 0 && <span style={{ flex: `${unc} 1 0`, background: '#F47230' }} />}
-                      {dd > 0 && <span style={{ flex: `${dd} 1 0`, background: '#FBC9A9' }} />}
-                    </div>
-                  )}
-                  {py?.mpaa && <Hint className="mb-3">The money purchase annual allowance applies from {longDate(py.mpaa.triggeredOn)}.</Hint>}
-                  <div className="grid gap-3 md:grid-cols-2">
-                    {pots.map((a) => <DcPotCard key={a.assetId} asset={a} owner={name(id)} money={money} />)}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <Hint className="mt-4">There’s no lifetime allowance: it was abolished on 6 April 2024. The lump sum allowance and the lump sum and death benefit allowance are on each person’s record; their use each year arrives with the contribution checks in Phase 4.</Hint>
+      {living.length > 0 && <PensionsPanel ctx={ctx} pots={pensions} />}
+
+      {bonds.length > 0 && (
+        <Card title="Investment bonds and the 5% allowance">
+          <div className="space-y-6">{bonds.map((a) => <BondPanel key={a.assetId} ctx={ctx} asset={a} />)}</div>
         </Card>
       )}
 
-      {bonds && (
-        <Card title={bonds.title}>
-          <div className="space-y-4">
-            {bonds.assets.map((a) => <div key={a.assetId} className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]"><BondCard asset={a} name={name} money={money} /><Segments asset={a} /></div>)}
+      {isas.length + lisas.length > 0 || isaPaid ? (
+        <Card title="ISAs and Lifetime ISAs">
+          <div className={grid3}>
+            {isas.map((a) => <IsaPanel key={a.assetId} ctx={ctx} asset={a} />)}
+            <IsaAllowancePanel ctx={ctx} living={living} />
+            {lisas.map((a) => <LisaPanel key={a.assetId} ctx={ctx} asset={a} />)}
+          </div>
+        </Card>
+      ) : null}
+
+      {gias.length + venture.length > 0 && (
+        <Card title="General accounts and tax-advantaged shares">
+          <div className={grid3}>
+            {gias.map((a) => <GeneralPanel key={a.assetId} ctx={ctx} asset={a} />)}
+            {venture.length > 0 && <VenturePanel ctx={ctx} assets={venture} />}
           </div>
         </Card>
       )}
 
-      {isas && (
-        <Card title={isas.title}>
-          <div className="grid items-start gap-3 md:grid-cols-2">
-            {isas.assets.map((a) => (a.cashAccount ? <CashAccountCard key={a.assetId} asset={a} name={name} money={money} /> : <InvestmentCard key={a.assetId} asset={a} name={name} money={money} />))}
-            <IsaAllowance living={living.map(({ c, p }) => ({ who: c.firstName, used: isaUsed(p!) }))} limit={isaLimit} money={money} />
+      {cashAll.length > 0 && (
+        <Card title="Cash and savings">
+          <div className={grid3}>
+            {reserves.map((a) => <ReservePanel key={a.assetId} ctx={ctx} asset={a} />)}
+            {accounts.map((a) => <CashAccountPanel key={a.assetId} ctx={ctx} asset={a} />)}
+            {premium.map((a) => <PremiumBondsPanel key={a.assetId} ctx={ctx} asset={a} />)}
+            {isaOrFixed.length > 0 && <CashIsaPanel ctx={ctx} assets={isaOrFixed} />}
           </div>
         </Card>
       )}
 
-      {general && (
-        <Card title={general.title}>
-          <div className="grid items-start gap-3 md:grid-cols-2">{general.assets.map((a) => <InvestmentCard key={a.assetId} asset={a} name={name} money={money} />)}</div>
-        </Card>
-      )}
-
-      {cash && (
-        <Card title={cash.title}>
-          <div className="grid items-start gap-3 md:grid-cols-2">
-            {cash.assets.map((a) => (a.cashAccount ? <CashAccountCard key={a.assetId} asset={a} name={name} money={money} /> : <ReserveCard key={a.assetId} asset={a} name={name} money={money} />))}
-          </div>
-        </Card>
-      )}
-
-      {property && (
-        <Card title={property.title}>
-          <div className="grid items-start gap-3 md:grid-cols-2">{property.assets.map((a) => <PropertyCard key={a.assetId} asset={a} name={name} money={money} />)}</div>
-        </Card>
-      )}
-
-      <Card title="Liabilities" action={<span className="text-[13px] font-semibold tabular-nums">{money(owed)} owed</span>}>
-        {loans.length > 0
-          ? <div className="grid items-start gap-3 md:grid-cols-2">{loans.map(({ personId, loan }) => <StudentLoanCard key={loan.loanId} loan={loan} owner={name(personId)} year={year.year} money={money} />)}</div>
-          : <Hint>No debts recorded. Mortgages and other loans arrive in Phase 4.</Hint>}
-      </Card>
-    </div>
-  );
-}
-
-/** A client's cash reserve: where the surplus is saved and a shortfall is drawn from. */
-function ReserveCard({ asset: a, name, money }: { asset: AssetYear; name: (id: string) => string; money: (v: number) => string }) {
-  return (
-    <Card title={assetName(a, name)}>
-      <Row label="Start of year" value={money(a.opening)} />
-      {a.growth !== 0 && <Row label="Interest" value={`${a.growth < 0 ? '-' : '+'}${money(Math.abs(a.growth))}`} valueColor={a.growth < 0 ? BAD : GOOD} />}
-      {a.contributions > 0 && <Row label="Saved" note="surplus, sale proceeds and payouts" value={`+${money(a.contributions)}`} valueColor={GOOD} />}
-      {a.transfersIn > 0 && <Row label="Moved in" value={`+${money(a.transfersIn)}`} valueColor={GOOD} />}
-      {a.withdrawals > 0 && <Row label="Drawn" note="to cover a shortfall" value={`-${money(a.withdrawals)}`} valueColor={BAD} />}
-      {a.transfersOut > 0 && <Row label="Moved out" value={`-${money(a.transfersOut)}`} valueColor={BAD} />}
-      <Row label="End of year" kind="total" value={money(a.closing)} valueColor={NET_BLUE} />
-    </Card>
-  );
-}
-
-/** Each bond segment as a square: still held, or cashed in. */
-function Segments({ asset }: { asset: AssetYear }) {
-  const b = asset.bond!;
-  const bought = b.segmentsBought;
-  if (bought <= 0 || bought > SEGMENT_GRID_MAX) return null;
-  const held = b.surrendered ? 0 : b.segments;
-  const gone = bought - held;
-  return (
-    <div>
-      <p className="mb-2 text-[13px] font-medium">Segments</p>
-      <div role="img" aria-label={`${bought} segments: ${gone} cashed in, ${held} still invested`} className="grid grid-cols-10 gap-1">
-        {Array.from({ length: bought }, (_, i) => <span key={i} className="aspect-square rounded-[3px]" style={{ background: i < gone ? '#7C3AED' : '#00B894' }} />)}
-      </div>
-      <div className="mt-2 flex flex-wrap gap-4 text-xs" style={{ color: TX.sec }}>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[2px] bg-[#7C3AED]" />Cashed in: {gone}</span>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[2px] bg-[#00B894]" />Still invested: {held}</span>
-      </div>
-    </div>
-  );
-}
-
-function IsaAllowance({ living, limit, money }: { living: { who: string; used: number }[]; limit: number; money: (v: number) => string }) {
-  return (
-    <div role="group" aria-label="ISA allowance this year" className="rounded-xl border border-line px-[18px] py-4">
-      <p className="mb-3 text-sm font-semibold">ISA allowance this year</p>
-      {living.map((x) => (
-        <div key={x.who} className="mb-3">
-          <div className="mb-1 flex justify-between text-[13px] tabular-nums"><span>{x.who}</span><span>{money(x.used)} of {money(limit)}</span></div>
-          <Bar share={limit ? x.used / limit : 0} fill={x.used > limit ? '#DC2626' : '#00B894'} />
+      {property.length + other.length > 0 && (
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          {property.length > 0 && (
+            <Card title="Property">
+              <div className="space-y-2.5">
+                {homes.map((a) => <PropertyPanel key={a.assetId} ctx={ctx} asset={a} />)}
+                {lets.map((a) => <PropertyPanel key={a.assetId} ctx={ctx} asset={a} />)}
+              </div>
+            </Card>
+          )}
+          {other.length > 0 && (
+            <Card title="Other assets">
+              <div className="space-y-2.5">{other.map((a) => <OtherAssetPanel key={a.assetId} ctx={ctx} asset={a} />)}</div>
+            </Card>
+          )}
         </div>
-      ))}
-      <Hint>Bed and ISA subscriptions and Lifetime ISA payments count. Unused allowance is lost at 5 April.</Hint>
+      )}
+
+      {debts.length + loans.length + clearedMonthly.length > 0 && (
+        <Card title="Liabilities" action={<span className="text-[15px] font-semibold tabular-nums" style={{ color: owed > 0 ? undefined : GOOD }}>{money(owed)} owed</span>}>
+          <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-4">
+            {debts.map((l) => <DebtPanel key={l.liabilityId} ctx={ctx} debt={l} facts={ctx.liabilities?.find((x) => x.id === l.liabilityId)} />)}
+            {clearedMonthly.map((l) => <ClearedMonthlyPanel key={l.id} debt={l} />)}
+            {loans.map(({ personId, loan }) => <StudentLoanPanel key={loan.loanId} ctx={ctx} loan={loan} owner={name(personId)} />)}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }
@@ -259,6 +217,7 @@ function CardsView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] })
                     <Row label="Growth" note="after charges" value={signed(m.growth, money)} />
                     <Row label="Paid in" value={signed(m.paidIn, money)} />
                     <Row label="Taken out" value={signed(-m.takenOut, money)} />
+                    <Row label="Risk" value={riskOf(a)} />
                   </div>
                 </article>
               );
@@ -267,10 +226,11 @@ function CardsView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] })
         </section>
       ))}
       <section aria-label="Liabilities">
-        <div className="mb-2 flex items-baseline justify-between text-sm font-semibold tabular-nums"><span>Liabilities</span><span>{money(loans.reduce((t, l) => t + l.loan.closing, 0))}</span></div>
-        {loans.length > 0
+        <div className="mb-2 flex items-baseline justify-between text-sm font-semibold tabular-nums"><span>Liabilities</span><span>{money(loans.reduce((t, l) => t + l.loan.closing, 0) + year.liabilities.reduce((t, l) => t + l.closing, 0))}</span></div>
+        {loans.length + year.liabilities.length > 0
           ? (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {year.liabilities.map((l) => <DebtCard key={l.liabilityId} debt={l} name={name} money={money} />)}
               {loans.map(({ personId, loan }) => (
                 <article key={loan.loanId} aria-label={`${name(personId)}’s ${STUDENT_LOAN_PLAN_LABELS[loan.plan]}`} className="rounded-xl border border-line px-[18px] py-4">
                   <div className="flex items-baseline justify-between gap-2"><span className="text-sm font-medium">{STUDENT_LOAN_PLAN_LABELS[loan.plan]}</span><span className="text-xs" style={{ color: TX.hint }}>{name(personId)}</span></div>
@@ -291,6 +251,29 @@ function CardsView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] })
   );
 }
 
+/** Who pays a debt this year: one name, or "Joint". */
+function payersText(l: LiabilityYear, name: (id: string) => string): string {
+  const payers = l.payers ?? [];
+  return payers.length === 1 ? name(payers[0].personId) : 'Joint';
+}
+
+/** A mortgage, loan or credit card at the end of the year (FAT-101); its own panel per type comes in FAT-110. */
+function DebtCard({ debt: l, name, money }: { debt: LiabilityYear; name: (id: string) => string; money: (v: number) => string }) {
+  const d = l.detail;
+  return (
+    <article aria-label={l.name ?? 'Debt'} className="rounded-xl border border-line px-[18px] py-4">
+      <div className="flex items-baseline justify-between gap-2"><span className="text-sm font-medium">{l.name}</span><span className="text-xs" style={{ color: TX.hint }}>{payersText(l, name)}</span></div>
+      <p className="mt-2 text-xl font-semibold tabular-nums">{money(l.closing)} owed</p>
+      <p className="text-xs tabular-nums" style={{ color: TX.hint }}>from {money(l.opening)} at the start</p>
+      <div className="mt-2">
+        <Row label="Interest" value={signed(l.interest, money)} />
+        <Row label="Repaid" value={signed(-l.repayments, money)} />
+        {d && d.earlyRepaymentCharge > 0 && <Row label="Early repayment charge" value={money(d.earlyRepaymentCharge)} />}
+      </div>
+    </article>
+  );
+}
+
 function TableView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] }) {
   const { year, money, name } = ctx;
   const loans = studentLoans(year);
@@ -301,10 +284,10 @@ function TableView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] })
   return (
     <Card title="Asset breakdown: how each one moved this year">
       <div className="overflow-x-auto">
-        <table aria-label="Asset breakdown" className="w-full min-w-[860px] border-collapse text-[13px] tabular-nums">
+        <table aria-label="Asset breakdown" className="w-full min-w-[920px] border-collapse text-[13px] tabular-nums">
           <thead style={{ color: TX.hint }}>
             <tr>
-              <th className={`${th} text-left`}>Asset</th><th className={`${th} text-left`}>Owner</th>
+              <th className={`${th} text-left`}>Asset</th><th className={`${th} text-left`}>Owner</th><th className={`${th} text-left`}>Risk</th>
               <th className={th}>Start</th><th className={th}>Growth</th><th className={th}>Paid in</th><th className={th}>Taken out</th><th className={th}>End</th>
               <th className={`${th} w-[120px] text-left`}>Change</th>
             </tr>
@@ -314,7 +297,7 @@ function TableView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] })
               <GroupRows key={g.key} g={g} name={name} money={money} td={td} />
             ))}
             <tr className="font-semibold">
-              <td className={`${td} text-left`} colSpan={2}>Total</td>
+              <td className={`${td} text-left`} colSpan={3}>Total</td>
               <td className={td}>{money(total((m) => m.start))}</td>
               <td className={td}>{signed(total((m) => m.growth), money)}</td>
               <td className={td}>{signed(total((m) => m.paidIn), money)}</td>
@@ -322,12 +305,26 @@ function TableView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] })
               <td className={td}>{money(total((m) => m.end))}</td>
               <td className={td} />
             </tr>
-            <tr><td colSpan={8} className="px-2 pt-4 pb-1 text-left text-[11px] font-semibold uppercase tracking-[.07em]" style={{ color: TX.hint }}>Liabilities</td></tr>
-            {loans.length > 0
+            <tr><td colSpan={9} className="px-2 pt-4 pb-1 text-left text-[11px] font-semibold uppercase tracking-[.07em]" style={{ color: TX.hint }}>Liabilities</td></tr>
+            {year.liabilities.map((l) => (
+              <tr key={l.liabilityId}>
+                <td className={`${td} text-left`}>{l.name ?? 'Debt'}</td>
+                <td className={`${td} text-left`}>{payersText(l, name)}</td>
+                <td className={`${td} text-left`}>–</td>
+                <td className={td}>{money(l.opening)}</td>
+                <td className={td}>{signed(l.interest, money)}</td>
+                <td className={td}>–</td>
+                <td className={td}>{signed(-l.repayments, money)}</td>
+                <td className={td}>{money(l.closing)}</td>
+                <td className={td} />
+              </tr>
+            ))}
+            {loans.length + year.liabilities.length > 0
               ? loans.map(({ personId, loan }) => (
                 <tr key={loan.loanId}>
                   <td className={`${td} text-left`}>{STUDENT_LOAN_PLAN_LABELS[loan.plan]}</td>
                   <td className={`${td} text-left`}>{name(personId)}</td>
+                  <td className={`${td} text-left`}>–</td>
                   <td className={td}>{money(loan.opening)}</td>
                   <td className={td}>{signed(loan.interest, money)}</td>
                   <td className={td}>–</td>
@@ -336,7 +333,7 @@ function TableView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] })
                   <td className={td} />
                 </tr>
               ))
-              : <tr><td colSpan={8} className={`${td} text-left`} style={{ color: TX.hint }}>None this year.</td></tr>}
+              : <tr><td colSpan={9} className={`${td} text-left`} style={{ color: TX.hint }}>None this year.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -349,7 +346,7 @@ function GroupRows({ g, name, money, td }: { g: AssetGroup; name: (id: string) =
   return (
     <>
       <tr className="bg-surface-muted font-semibold">
-        <td className={`${td} text-left`} colSpan={6}><span className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-[2px]" style={{ background: GROUP_FILL[g.key] }} />{g.label}</span></td>
+        <td className={`${td} text-left`} colSpan={7}><span className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-[2px]" style={{ background: GROUP_FILL[g.key] }} />{g.label}</span></td>
         <td className={td}>{money(g.closing)}</td>
         <td className={td} />
       </tr>
@@ -361,6 +358,7 @@ function GroupRows({ g, name, money, td }: { g: AssetGroup; name: (id: string) =
           <tr key={a.assetId}>
             <td className={`${td} text-left`}>{assetName(a, name)}</td>
             <td className={`${td} text-left`} style={{ color: TX.hint }}>{ownerOf(a, name)}</td>
+            <td className={`${td} text-left`}>{riskOf(a)}</td>
             <td className={td}>{money(m.start)}</td>
             <td className={td}>{signed(m.growth, money)}</td>
             <td className={td}>{signed(m.paidIn, money)}</td>

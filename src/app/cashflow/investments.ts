@@ -14,11 +14,11 @@ const pct = (r: number) => `${Number((r * 100).toFixed(2))}%`; // not-config: as
 export const INCOME_TREATMENT_LABELS: Record<IncomeTreatment, string> = { reinvest: 'Reinvested', distribute: 'Paid out' };
 
 /**
- * One line for the list: "£100,000 (1 June 2026) · base cost £60,000 · growth at the investment return setting · 2% yield,
+ * One line for the list: "£100,000 (1 June 2026) · base cost £60,000 · growth at the risk 4 setting · 2% yield,
  * reinvested · 0.5% charges · Ann Smith". An ISA says "tax-free" in place of the base cost.
  */
 export function investmentSummary(
-  i: Pick<Investment, 'wrapper' | 'value' | 'valueAsAt' | 'baseCost' | 'growthRate' | 'yieldRate' | 'incomeTreatment' | 'annualCharge' | 'owners'>,
+  i: Pick<Investment, 'wrapper' | 'value' | 'valueAsAt' | 'baseCost' | 'growthRate' | 'riskLevel' | 'yieldRate' | 'incomeTreatment' | 'annualCharge' | 'owners'>,
   people: Person[],
   /** A VCT, EIS or SEIS holding's existing subscriptions (FAT-98), in place of the base cost. */
   lots: readonly Pick<SubscriptionLot, 'amount'>[] = [],
@@ -28,7 +28,7 @@ export function investmentSummary(
     `${formatMoney(i.value)} (${longDate(i.valueAsAt)})`,
     venture ? (lots.length === 0 ? 'no subscriptions recorded' : `${lots.length} subscription${lots.length === 1 ? '' : 's'}, ${formatMoney(lots.reduce((t, l) => t + l.amount, 0))}`)
       : i.wrapper === 'lisa' ? 'tax-free, with a bonus on payments in' : i.wrapper === 'isa' ? 'tax-free' : `base cost ${formatMoney(i.baseCost)}`,
-    i.growthRate == null ? 'growth at the investment return setting' : `growth ${pct(i.growthRate)} a year`,
+    i.growthRate == null ? `growth at the risk ${i.riskLevel} setting` : `growth ${pct(i.growthRate)} a year`,
     i.yieldRate > 0 ? `${pct(i.yieldRate)} yield, ${INCOME_TREATMENT_LABELS[i.incomeTreatment].toLowerCase()}` : 'no yield',
     venture ? (i.wrapper === 'vct' ? 'tax-free dividends' : 'dividends taxed') : '',
     i.annualCharge ? `${pct(i.annualCharge)} charges` : '',

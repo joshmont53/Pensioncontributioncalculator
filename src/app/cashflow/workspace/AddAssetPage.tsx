@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type {
-  AssumptionOverride, Bond, BondSave, CashAccount, CashAccountSave, DcPension, IncomeWithDetails, Investment, InvestmentSave, Person, PropertySave,
+  AssumptionOverride, Bond, BondSave, CasePersonProfile, CashAccount, CashAccountSave, DcPension, IncomeWithDetails, Investment, InvestmentSave, OtherAssetSave, Person, PropertySave,
   Scenario, ScenarioEvent, ScenarioEventSave, SubscriptionLot, SubscriptionLotSave,
 } from '@calc/core/cashflow';
 import { Link } from 'react-router';
@@ -13,10 +13,12 @@ import { AssetPlans } from '../components/AssetPlans';
 import { BondForm, type BondPreset } from '../components/BondForm';
 import { CashAccountForm, type CashAccountPreset } from '../components/CashAccountForm';
 import { InvestmentForm, type InvestmentPreset } from '../components/InvestmentForm';
+import { OtherAssetForm, type OtherAssetPreset } from '../components/OtherAssetForm';
 import { PropertyForm, type PropertyPreset } from '../components/PropertyForm';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { ventureTerms } from '../investments';
+import { riskTerms } from '../riskLevels';
 
 type StepId = 'what' | 'details' | 'plans' | 'check';
 const STEPS: Step<StepId>[] = [
@@ -27,7 +29,6 @@ const FORM_ID = 'add-asset-form';
 /** The product chip's group, as the board's. */
 const CHIP: Record<string, string> = { Investments: 'Investments', 'Cash and savings': 'Cash', 'Investment bonds': 'Bonds', Property: 'Property', 'Other assets': 'Other' };
 const PAID_IN_NOTE = 'Once it’s saved, add payments on Contributions.';
-const LINKED_EMPTY = 'Once it’s saved, add its rent on Income (Rental), linked to this property.';
 
 /** A plan made on step 3, held until the asset is saved. */
 type Draft<T> = { id: string; values: T };
@@ -44,6 +45,8 @@ export interface AddAssetPageProps {
   scenario: Scenario;
   scenarios: Scenario[];
   overrides: AssumptionOverride[];
+  /** The clients' profiles: each one's attitude to risk (FAT-171). */
+  profiles?: CasePersonProfile[];
   /** Every scenario's plans: transfer targets and names. */
   everyInvestment: Investment[];
   everyCashAccount: CashAccount[];
@@ -92,6 +95,7 @@ export function AddAssetPage(props: AddAssetPageProps) {
   const liveScenarios = useMemo(() => props.scenarios.filter((s) => !s.archivedAt).sort((a, b) => a.sortOrder - b.sortOrder), [props.scenarios]);
   const allowance = bondAllowanceTerms(caseStartTaxYear, overrides, caseId, scenario.id);
   const terms = previewTerms(caseStartTaxYear, overrides, caseId, scenario.id, allowance.rateText);
+  const risk = riskTerms(caseStartTaxYear, overrides, caseId, scenario.id, props.profiles ?? []);
   const kind: AssetKind | null = product?.kind ?? null;
 
   function start(p: Product) {
@@ -150,7 +154,8 @@ export function AddAssetPage(props: AddAssetPageProps) {
       const saved = kind === 'cash' ? await repo.cashAccounts.save(null, values as CashAccountSave)
         : kind === 'inv' ? await repo.investments.save(null, values as InvestmentSave)
           : kind === 'bond' ? await repo.bonds.save(null, values as BondSave)
-            : await repo.properties.save(null, values as PropertySave);
+            : kind === 'other' ? await repo.otherAssets.save(null, values as OtherAssetSave)
+              : await repo.properties.save(null, values as PropertySave);
       id = saved.id;
     } catch (e) {
       setError(toRepositoryError(e).message);
@@ -175,18 +180,19 @@ export function AddAssetPage(props: AddAssetPageProps) {
     else props.onSaved(id, null);
   }
 
-  // a plan for a transfer starts new in the scenario, at nil; not property or a VCT, EIS or SEIS holding, which
+  // a plan for a transfer starts new in the scenario, at nil; not property, an other asset or a VCT, EIS or SEIS holding, which
   // nothing is transferred into
   const productPreset = (product?.preset ?? {}) as { wrapper?: string };
   const ventureProduct = productPreset.wrapper === 'vct' || productPreset.wrapper === 'eis' || productPreset.wrapper === 'seis';
-  const preset = { ...productPreset, ...(props.forTransfer && kind !== 'prop' && !ventureProduct ? { scenarioPlan: true } : {}) };
+  const preset = { ...productPreset, ...(props.forTransfer && kind !== 'prop' && kind !== 'other' && !ventureProduct ? { scenarioPlan: true } : {}) };
   const common = { formId: FORM_ID, caseId, clientId, valuationDate, people: clients, label: product ? `Add ${product.label}` : 'Add asset', onDone: () => setStep(after.current) };
   const capture = async (v: AssetValues) => { setValues(v); };
   const form = product && kind && (
     kind === 'cash' ? <CashAccountForm key={round} {...common} scenario={scenario} preset={preset as CashAccountPreset} onSave={capture} onChange={setLive} />
-      : kind === 'inv' ? <InvestmentForm key={round} {...common} scenario={scenario} venture={ventureTerms(caseStartTaxYear, overrides, caseId, scenario.id)} preset={preset as InvestmentPreset} onSave={capture} onChange={setLive} />
+      : kind === 'inv' ? <InvestmentForm key={round} {...common} scenario={scenario} venture={ventureTerms(caseStartTaxYear, overrides, caseId, scenario.id)} risk={risk} preset={preset as InvestmentPreset} onSave={capture} onChange={setLive} />
         : kind === 'bond' ? <BondForm key={round} {...common} scenario={scenario} allowance={allowance} preset={preset as BondPreset} onSave={capture} onChange={setLive} />
-          : <PropertyForm key={round} {...common} preset={preset as PropertyPreset} onSave={capture} onChange={setLive} />
+          : kind === 'other' ? <OtherAssetForm key={round} {...common} preset={preset as OtherAssetPreset} onSave={capture} onChange={setLive} />
+            : <PropertyForm key={round} {...common} preset={preset as PropertyPreset} onSave={capture} onChange={setLive} />
   );
 
   const shown = values ?? live;
@@ -229,7 +235,7 @@ export function AddAssetPage(props: AddAssetPageProps) {
         rec={rec} caseId={caseId} caseStartTaxYear={caseStartTaxYear} people={people} overrides={overrides} scenarios={liveScenarios} openScenarioId={scenario.id}
         events={draftEvents} subscriptionLots={draftLots} everyInvestment={props.everyInvestment} everyCashAccount={props.everyCashAccount} everyBond={props.everyBond}
         everyDcPension={props.everyDcPension} contributions={[]} incomes={[]} onSaveEvent={eventDrafts.save} onDeleteEvent={eventDrafts.remove}
-        onSaveLot={lotDrafts.save} onDeleteLot={lotDrafts.remove} paidInNote={PAID_IN_NOTE} linkedEmpty={LINKED_EMPTY}
+        onSaveLot={lotDrafts.save} onDeleteLot={lotDrafts.remove} paidInNote={PAID_IN_NOTE}
       />
     </>
   );
