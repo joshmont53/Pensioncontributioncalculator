@@ -31,13 +31,18 @@ export const tabIds = (idPrefix: string, id: string) => ({ tab: `${idPrefix}-tab
  * from tabIds, so the panel can point back at it.
  */
 export function TabList<T extends string>({
-  label, tabs, value, onChange, className, idPrefix,
-}: { label: string; tabs: TabItem<T>[]; value: T; onChange: (id: T) => void; className?: string; idPrefix?: string }) {
+  label, tabs, value, onChange, className, idPrefix, orientation = 'horizontal',
+}: { label: string; tabs: TabItem<T>[]; value: T; onChange: (id: T) => void; className?: string; idPrefix?: string; orientation?: 'horizontal' | 'vertical' }) {
+  const vertical = orientation === 'vertical';
   return (
-    <div role="tablist" aria-label={label} className={cn('flex flex-wrap gap-1 border-b border-line', className)}>
+    <div
+      role="tablist" aria-label={label} aria-orientation={vertical ? 'vertical' : undefined}
+      className={cn(vertical ? 'flex flex-col gap-0.5' : 'flex flex-wrap gap-1 border-b border-line', className)}
+    >
       {tabs.map((t) => (
         <button
-          key={t.id} type="button" role="tab" aria-selected={t.id === value} onClick={() => onChange(t.id)} className={tabClass(t.id === value)}
+          key={t.id} type="button" role="tab" aria-selected={t.id === value} onClick={() => onChange(t.id)}
+          className={vertical ? sideTabClass(t.id === value) : tabClass(t.id === value)}
           id={idPrefix ? tabIds(idPrefix, t.id).tab : undefined} aria-controls={idPrefix ? tabIds(idPrefix, t.id).panel : undefined}
         >
           {t.label}
@@ -46,3 +51,9 @@ export function TabList<T extends string>({
     </div>
   );
 }
+
+/** A tab in a vertical list (Settings, FAT-113): the open one on a grey tint. */
+const sideTabClass = (on: boolean) => cn(
+  'block w-full rounded-[7px] px-2.5 py-[7px] text-left text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-brand/30',
+  on ? 'bg-surface-sunken font-semibold text-ink' : 'text-ink-3 hover:bg-surface-muted hover:text-ink',
+);

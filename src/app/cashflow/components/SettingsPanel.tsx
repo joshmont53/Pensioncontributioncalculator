@@ -7,9 +7,10 @@ import { Button, cardClass, NativeSelect, SegmentedControl, TabList } from '../.
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import {
-  LEVEL_LABELS, SETTINGS_YEARS, afterText, formatCell, formatSetting, inheritedOverrides, isOverriddenSource, isPublished, overridesAtLevel,
+  LEVEL_LABELS, SETTINGS_YEARS, afterText, formatCell, formatSetting, overrideValueText, inheritedOverrides, isOverriddenSource, isPublished, overridesAtLevel,
   resolveForLevel, rowsAtLevel, ruleText, settingsTabs, tabOfKey, type LevelContext, type SettingGroup, type SettingsTab,
 } from '../settings';
+import { FundingSettings, type OwnStrategy } from './FundingSettings';
 import { OverrideDialog, type OverrideValues } from './OverrideDialog';
 import { YearGrid } from './YearGrid';
 
@@ -24,6 +25,10 @@ interface Props {
   reload: () => void;
   /** The Life expectancy tab's content; the tab is left out without it (adviser defaults). */
   lifeExpectancy?: ReactNode;
+  /** Adviser defaults: the cases with their own shortfall funding strategy. */
+  ownStrategies?: OwnStrategy[];
+  /** In a case: switch Settings to another level (Shortfall funding's level buttons). */
+  onLevel?: (level: OverrideLevel) => void;
 }
 
 /** Years in a tax table's columns (as in the mockup), from the year chosen. */
@@ -32,11 +37,11 @@ const TABLE_YEARS = 6;
 type Editing = { key: ConfigKey; row?: AssumptionOverride; year?: number } | null;
 
 /**
- * Settings and assumptions in tabs (FAT-155): Economic, Income tax, National Insurance, Other tax,
- * Life expectancy and Overrides. Each setting's value at this level, where it comes from, and this level's
- * overrides; "Year by year" shows the tab's settings in the year grid.
+ * Settings and assumptions in a list on the left (FAT-155; a list since FAT-113): Economic, Income tax, National
+ * Insurance, Other tax, Life expectancy, Shortfall funding and Overrides. Each setting's value at this level, where
+ * it comes from, and this level's overrides; "Year by year" shows the section's settings in the year grid.
  */
-export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload, lifeExpectancy }: Props) {
+export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload, lifeExpectancy, ownStrategies, onLevel }: Props) {
   const repo = useRepository();
   const [tab, setTab] = useState<SettingsTab>('economic');
   const [mode, setMode] = useState<'simple' | 'grid'>('simple');
@@ -94,7 +99,7 @@ export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload, li
 
   const editingYear = editing?.year ?? year;
   const editingValue = editing ? (resolved.years.find((y) => y.year === editingYear) ?? shown).values[editing.key] : null;
-  const isSettings = current.groups.length > 0;
+  const isSettings = current.groups.length > 0 && !current.ownLayout;
 
   const tableYears = resolved.years.slice(shownIndex, shownIndex + TABLE_YEARS);
   const next = resolved.years[shownIndex + TABLE_YEARS];
@@ -103,7 +108,16 @@ export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload, li
   );
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-wrap items-start gap-x-7 gap-y-4">
+      <nav aria-label="Settings sections" className="w-full flex-none self-stretch border-line md:w-[220px] md:border-r md:pr-3.5">
+        <p className="mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-[.06em] text-ink-muted">Settings</p>
+        <TabList
+          label="Settings" value={current.id} onChange={setTab} orientation="vertical"
+          tabs={tabs.map((t) => ({ id: t.id, label: t.id === 'overrides' ? `Overrides (${own.length})` : t.label }))}
+        />
+      </nav>
+
+      <div className="min-w-0 flex-[999_1_560px] space-y-5">
       {resolved.ignored.length > 0 && (
         <div role="alert" className="rounded-xl border border-warn-line bg-warn-soft px-4 py-3 text-sm text-warn">
           <p className="font-medium mb-2">These overrides can’t be used, so they are ignored:</p>
@@ -122,31 +136,25 @@ export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload, li
         </div>
       )}
 
-      <div className="space-y-3">
-        {isSettings && (
-          <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
-            {mode === 'simple' && (
-              <>
-                <label htmlFor="settings-year" className="text-ink-muted">
-                  Show values for
-                </label>
-                <NativeSelect id="settings-year" className="w-32" value={year} onChange={(e) => setYear(Number(e.target.value))}>
-                  {years.map((y) => (
-                    <option key={y} value={y}>
-                      {taxYearLabel(y)}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </>
-            )}
-            <SegmentedControl label="View" value={mode} onChange={setMode} options={[{ value: 'simple', label: 'One year' }, { value: 'grid', label: 'Year by year' }]} />
-          </div>
-        )}
-        <TabList
-          label="Settings" value={current.id} onChange={setTab}
-          tabs={tabs.map((t) => ({ id: t.id, label: t.id === 'overrides' ? `Overrides (${own.length})` : t.label }))}
-        />
-      </div>
+      {isSettings && (
+        <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
+          {mode === 'simple' && (
+            <>
+              <label htmlFor="settings-year" className="text-ink-muted">
+                Show values for
+              </label>
+              <NativeSelect id="settings-year" className="w-32" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+                {years.map((y) => (
+                  <option key={y} value={y}>
+                    {taxYearLabel(y)}
+                  </option>
+                ))}
+              </NativeSelect>
+            </>
+          )}
+          <SegmentedControl label="View" value={mode} onChange={setMode} options={[{ value: 'simple', label: 'One year' }, { value: 'grid', label: 'Year by year' }]} />
+        </div>
+      )}
       {actionError && <p role="alert" className="text-sm text-danger">{actionError}</p>}
 
       <div role="tabpanel" aria-label={current.label}>
@@ -194,6 +202,13 @@ export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload, li
 
         {current.id === 'life' && lifeExpectancy}
 
+        {current.id === 'funding' && (
+          <FundingSettings
+            ctx={ctx} overrides={overrides} firstYear={firstYear} resolved={resolved} reload={reload}
+            ownStrategies={ownStrategies} onLevel={onLevel}
+          />
+        )}
+
         {current.id === 'overrides' && (
           <OverridesList
             own={own}
@@ -204,6 +219,7 @@ export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload, li
             onOpenTab={(r) => setTab(tabOfKey(r.key as ConfigKey).id)}
           />
         )}
+      </div>
       </div>
 
       <OverrideDialog
@@ -319,7 +335,7 @@ function OwnRows({ def, rows, onEdit, onRemove }: { def: (typeof CONFIG_REGISTRY
       {rows.map((r) => {
         const years = describeYears(r.fromTaxYear, r.toTaxYear);
         const yearsText = years.charAt(0).toUpperCase() + years.slice(1);
-        const what = r.uprateBy ? ruleText(r.uprateBy, r.value) : formatSetting(def.unit === 'flag' ? r.value === 1 : r.value, def.unit);
+        const what = r.uprateBy ? ruleText(r.uprateBy, r.value) : overrideValueText(def, r.value);
         const noun = r.uprateBy ? 'rule' : 'override';
         return (
           <li key={r.id} className="flex flex-wrap items-center gap-2 text-sm">
@@ -347,7 +363,7 @@ function OverridesList({ own, inherited, level, onEdit, onRemove, onOpenTab }: {
     const years = describeYears(r.fromTaxYear, r.toTaxYear);
     return {
       def, years,
-      what: r.uprateBy ? ruleText(r.uprateBy, r.value) : formatSetting(def.unit === 'flag' ? r.value === 1 : r.value, def.unit),
+      what: r.uprateBy ? ruleText(r.uprateBy, r.value) : overrideValueText(def, r.value),
     };
   };
   const known = (r: AssumptionOverride) => r.key in CONFIG_REGISTRY; // unknown keys are listed in the alert above

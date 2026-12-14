@@ -504,6 +504,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
             }[level]}
             lifeExpectancy={level === 'global' ? undefined : lifeExpectancy}
             reload={state.reload}
+            onLevel={setLevel}
           />
         </>
       );

@@ -26,6 +26,12 @@ export const LEVEL_LABELS: Record<OverrideLevel, string> = { global: 'Adviser de
 /** A resolved value in its unit: "2.5%", "£12,570", "£241.30/wk", "Yes". */
 export const formatSetting = (value: ConfigValue, unit: ConfigUnit) => formatTaxValue(value, unit);
 
+/** An override's stored value in words: a flag as Yes or No, a choice by its name (the funding strategy). */
+export function overrideValueText(def: ConfigKeyDef, value: number): string {
+  if (def.unit === 'choice') return def.options?.[value] ?? String(value);
+  return formatSetting(def.unit === 'flag' ? value === 1 : value, def.unit);
+}
+
 /** The value as typed into the override box: rates in %, money in £, flags as yes/no. */
 export function toInput(unit: ConfigUnit, value: number): string {
   if (unit === 'flag') return value === 1 ? 'yes' : 'no';
@@ -51,6 +57,7 @@ export function parseInput(def: ConfigKeyDef, text: string): { value: number } |
 /** "Allowed: -20% to 20%". */
 export function allowedText(def: ConfigKeyDef): string {
   if (def.unit === 'flag') return 'Yes or no';
+  if (def.unit === 'choice') return 'One of the list';
   const f = (n: number) => (def.unit === 'rate' ? `${Number((n * 100).toFixed(4))}%` : def.unit === 'age' ? String(n) : def.unit === 'months' ? `${n} months` : def.unit === 'years' ? `${n} years` : `£${n.toLocaleString('en-GB')}`);
   return `Allowed: ${f(def.min)} to ${f(def.max)}${def.integer ? ', whole numbers' : ''}`;
 }
@@ -74,25 +81,30 @@ export function settingGroups(): SettingGroup[] {
 }
 
 /** The Settings tabs (FAT-155, as in the mockup). The settings tabs hold groups; Life expectancy and Overrides are their own. */
-export type SettingsTab = 'economic' | 'incomeTax' | 'ni' | 'otherTax' | 'life' | 'overrides';
+export type SettingsTab = 'economic' | 'incomeTax' | 'ni' | 'otherTax' | 'life' | 'funding' | 'overrides';
 export interface SettingsTabDef {
   id: SettingsTab;
   label: string;
   /** The setting groups on this tab, in order (none for Life expectancy and Overrides). */
   groups: SettingGroup[];
+  /** Has its own layout, without the year picker or the Year by year grid (Shortfall funding). */
+  ownLayout?: boolean;
 }
 
 const OWN_TAB: Record<string, SettingsTab> = { 'Income tax': 'incomeTax', 'National Insurance': 'ni' };
 
-/** Economic, Income tax, National Insurance, Other tax (every other tax group), Life expectancy, Overrides. */
+/**
+ * Economic, Income tax, National Insurance, Other tax (every other tax group), Life expectancy, Shortfall funding
+ * (FAT-113, its own layout), Overrides.
+ */
 export function settingsTabs(): SettingsTabDef[] {
-  // the shortfall funding settings get their own section with the Draw order work (FAT-113); not on Economic meanwhile
-  const groups = settingGroups().filter((g) => g.name !== FUNDING_GROUP);
-  const tabOf = (g: SettingGroup): SettingsTab => (g.kind === 'economic' ? 'economic' : OWN_TAB[g.name] ?? 'otherTax');
+  const groups = settingGroups();
+  const tabOf = (g: SettingGroup): SettingsTab =>
+    g.name === FUNDING_GROUP ? 'funding' : g.kind === 'economic' ? 'economic' : OWN_TAB[g.name] ?? 'otherTax';
   const tab = (id: SettingsTab, label: string): SettingsTabDef => ({ id, label, groups: groups.filter((g) => tabOf(g) === id) });
   return [
     tab('economic', 'Economic'), tab('incomeTax', 'Income tax'), tab('ni', 'National Insurance'), tab('otherTax', 'Other tax'),
-    { id: 'life', label: 'Life expectancy', groups: [] }, { id: 'overrides', label: 'Overrides', groups: [] },
+    { id: 'life', label: 'Life expectancy', groups: [] }, { ...tab('funding', 'Shortfall funding'), ownLayout: true }, { id: 'overrides', label: 'Overrides', groups: [] },
   ];
 }
 
