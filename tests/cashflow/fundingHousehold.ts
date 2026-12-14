@@ -102,3 +102,27 @@ export function fundingSummary(p: Projection, years = 6) {
     };
   });
 }
+
+/**
+ * A couple: Ann earns £40,000 and Bob has no income; their £30,000 of essential spending is shared equally, so Bob is
+ * short every year while Ann has money over. Their only savings are £50,000 in a joint easy access account.
+ */
+export function coupleHousehold(): { facts: CaseFacts; events: ScenarioChoice[] } {
+  const bob: ProjectPerson = { ...ann, id: 'bob', firstName: 'Bob', dateOfBirth: '1966-05-01' };
+  return {
+    facts: {
+      caseRecord: { id: FUNDING_CASE, startTaxYear: 2026, valuationDate: valueAsAt },
+      people: [ann, bob],
+      profiles: [{ personId: 'ann', ageAtDeath: 90 }, { personId: 'bob', ageAtDeath: 90 }],
+      incomes: [{
+        id: 'job', personId: 'ann', incomeType: 'employment', description: null, amount: 40_000, frequency: 'annual', startTaxYear: null, endTaxYear: null,
+        escalationType: 'none', escalationRate: null, employment: { bonusAmount: 0 }, selfEmployment: null,
+      } as CaseFacts['incomes'][number]],
+      cashAccounts: [
+        { id: 'joint', name: 'Joint savings', accountType: 'easy_access', balance: 50_000, valueAsAt, interestRate: 0, isCashIsa: false, isPremiumBonds: false, owners: [{ personId: 'ann', share: 0.5 }, { personId: 'bob', share: 0.5 }] },
+      ],
+      outgoings: [makeOutgoing(c, { id: 'bills', amount: 30_000, escalationType: 'none', isEssential: true })],
+    },
+    events: [],
+  };
+}

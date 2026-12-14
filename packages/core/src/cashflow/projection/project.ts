@@ -77,7 +77,7 @@ import { AllowanceAccount, NO_ALLOWANCE_FACTS, ufplsBarred, type AllowanceFacts 
 import { UFPLS_PROTECTED_LUMP_SUM_LIMIT } from '../lumpSumAllowance/rules.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
 import { annuityInYear, annuityIsProjected, type AnnuityFacts } from '../annuity/income.js';
-import type { FundingBasis, FundingDrawYear, HouseholdFundingYear, ScenarioFunding } from '../funding/types.js';
+import type { FundingBasis, FundingDrawYear, FundingHeldBack, HouseholdFundingYear, ScenarioFunding } from '../funding/types.js';
 import { allocate, orderFor, orderForCustom, tieBreak, type FundingCandidate, type FundingDraw, type FundingPerson } from '../funding/allocate.js';
 import { fundingBands } from '../funding/bands.js';
 import { strategyFromSetting, type FundingStrategy } from '../funding/strategies.js';
@@ -2137,6 +2137,11 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
     const candidates: FundingCandidate[] = [];
     const belowFloors: FundingCandidate[] = [];
     const drawsTaken: FundingDrawYear[] = [];
+    /** The plans a rule keeps out of this year's shortfall funding (§7), for the Draw order page. */
+    const heldBack: FundingHeldBack[] = [];
+    /** Each client's income from this year's automatic draws (pension draws, yield paid out): drawn, so never kept by a floor. */
+    const drawIncome = new Map<string, number>();
+    const noteDrawIncome = (personId: string, amount: number) => drawIncome.set(personId, (drawIncome.get(personId) ?? 0) + amount);
     /** Money drawn from cash accounts into each owner's cash reserve. */
     const drawnToReserve = new Map<string, number>();
     /** Proceeds of the automatic sales and bond withdrawals in each owner's cash reserve: drawn, so not kept by its floor. */
@@ -2250,6 +2255,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       let steps = planned;
       // shortfall funding (FAT-115): from the year the pot can be drawn on, 6 April, what the scenario's own withdrawals
       // leave can be drawn too: crystallised money first, then uncrystallised as an UFPLS (an inherited pot comes in Phase 8)
+      if (pot.access.from == null || `${year}-04-06` < pot.access.from) heldBack.push({ planId: pot.facts.id, rule: 'pensionAge' });
       if (pot.access.from != null && `${year}-04-06` >= pot.access.from) {
         const dry = withdrawFromPot(now, planned, pot.facts.tfcRate ?? null, (due) => Math.min(due, account.left(cfg)));
         const leftC = Math.max(0, now.crystallised + dry.flows.crystallisedInYear - dry.flows.withdrawals.crystallised);
@@ -2262,6 +2268,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
         }
         const auto = autoDraws.get(pot.facts.id);
         if (auto && auto.gross > PENNY) {
+          noteDrawIncome(personId, auto.gross);
           const id = `${AUTO_DRAW}${pot.facts.id}`;
           const c = Math.min(auto.gross, leftC);
           const u = Math.min(auto.gross - c, leftU);
@@ -2464,6 +2471,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       const keep = Math.max(0, choice?.keepAtLeast ?? f.keepAtLeast ?? 0);
       const locked = f.accountType === 'fixed_term' && f.endDate != null && f.endDate > `${year}-04-06` && holdBack('funding.holdBackFixedTerm', f.id);
       const cashOwnersLiving = acct.owners.length > 0 && acct.owners.every((o) => { const q = clientsById.get(o.personId); return !!q && isAlive(q, year); });
+      if (locked) heldBack.push({ planId: f.id, rule: 'fixedTerm' });
       if (!choice?.excluded && !locked && cashOwnersLiving) {
         const owners = acct.owners.map((o) => ({ personId: o.personId, share: o.share }));
         const above = Math.max(0, acct.balance - keep);
@@ -2681,7 +2689,9 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
           const held = inv.lots.reduce((t, l) => t + l.cost * l.held, 0);
           const past = inv.lots.filter((l) => addYears(l.date, vs.holdingYears[l.scheme]) <= `${year}-04-06`).reduce((t, l) => t + l.cost * l.held, 0);
           free = held > 0 ? valueLeft * (past / held) : 0;
+          if (free < valueLeft - PENNY) heldBack.push({ planId: f.id, rule: 'ventureCapital' });
         }
+        if (lisaHeld) heldBack.push({ planId: f.id, rule: 'lisa' });
         if (!fundingChoices.get(f.id)?.excluded && allLiving && !lisaHeld && (free > PENNY || (reinvest && f.yieldRate > 0))) {
           const isaKind = isTaxFreeWrapper(f.wrapper);
           candidates.push({
@@ -2692,6 +2702,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
         }
       }
       const autoInv = autoDraws.get(f.id);
+      if (autoInv && autoInv.yieldTaken > PENNY) for (const o of inv.owners) noteDrawIncome(o.personId, autoInv.yieldTaken * o.share);
       if (autoInv && autoInv.gross > PENNY && inv.owners.every((o) => living(o.personId))) {
         due = [...due, { saleId: `${AUTO_DRAW}${f.id}`, all: false, amount: autoInv.gross }];
         drawsTaken.push({ planId: f.id, kind: isTaxFreeWrapper(f.wrapper) ? 'isa' : 'gia', name: f.name, gross: autoInv.gross, ...(autoInv.yieldTaken > PENNY ? { yieldTaken: autoInv.yieldTaken } : {}) });
@@ -3080,6 +3091,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
         const probe = bondYear(f, { value: bd.value, allowance: bd.allowance, segments: bd.seg }, year, due, { growth: rate, charge }, allowanceSettings, outOfMarket);
         const left = probe.ended ? 0 : Math.max(0, probe.opening - probe.withdrawn);
         const kept = year < (bondSurrenderYear.get(f.id) ?? Number.POSITIVE_INFINITY) && holdBack('funding.holdBackBondSurrender', f.id);
+        if (kept) heldBack.push({ planId: f.id, rule: 'bondSurrender' });
         if (!fundingChoices.get(f.id)?.excluded && !kept && left > PENNY) {
           candidates.push({
             planId: f.id, kind: 'bond', name: f.name, owners: bd.owners.map((o) => ({ personId: o.personId, share: o.share })), available: left,
@@ -3790,6 +3802,8 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
     const floorOf = new Map([...nominalFloor].map(([id, f]) => [id, giveUpFloors ? 0 : f]));
     /** Each client's shortfall for the funding: chosen contributions aside (they're paid only from what's left), less the reserve above its floor. */
     const fundingShort = new Map<string, number>();
+    /** What each client's reserve keeps from its own money (its surplus included), up to its floor: not pooled. */
+    const keptOf = new Map<string, number>();
     let floorsHeld = 0;
     // each living client's money this year before payments into accounts, first, so a couple's payments from surplus
     // can use what the two of them have left (FAT-105)
@@ -3881,7 +3895,13 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       // chosen contributions (FAT-105) aren't paid by drawing on plans: relief at source, Lifetime ISA payments,
       // subscriptions and top-ups
       const chosen = (contributionsByPerson.get(p.person.id)?.contributions ?? []).filter((x) => x.method === 'relief_at_source').reduce((t, x) => t + x.clientPays, 0) + lisaPaid + subscribed + toppedUp;
-      fundingShort.set(p.person.id, -(beforePayments + chosen) - usable);
+      // a client with money over keeps their surplus in their own reserve up to its floor (as their own money); only the
+      // rest can pay their partner's shortfall
+      const left = beforePayments + chosen;
+      const drawn = drawIncome.get(p.person.id) ?? 0;
+      const topsUp = Math.max(0, Math.min(floor, own + Math.max(0, left - drawn)) - Math.min(floor, own));
+      fundingShort.set(p.person.id, -left - usable + topsUp);
+      keptOf.set(p.person.id, Math.min(floor, own + Math.max(0, contributions - drawn)));
       unfundedShortfall += Math.max(0, -net) - withdrawals;
       if (Math.max(0, -net) - withdrawals > PENNY) shortOf.set(p.person.id, Math.max(0, -net) - withdrawals);
       assets.push({ assetId, liquid: true, opening, growth, charges: 0, contributions, withdrawals, transfersIn: proceeds, transfersOut: 0, closing: opening + proceeds + growth + contributions - withdrawals });
@@ -3899,7 +3919,8 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       for (const a of assets) {
         if (rest <= PENNY || a.assetId === cashReserveId(personId) || !a.assetId.startsWith(CASH_RESERVE_PREFIX)) continue;
         const partner = a.assetId.slice(CASH_RESERVE_PREFIX.length);
-        const take = Math.min(rest, Math.max(0, a.closing - (floorOf.get(partner) ?? 0)));
+        // the partner's reserve keeps its own money up to its floor; money drawn into it for the shortfall pays it (§1)
+        const take = Math.min(rest, Math.max(0, a.closing - (keptOf.get(partner) ?? 0)));
         if (take <= PENNY) continue;
         a.withdrawals += take;
         a.closing -= take;
@@ -3961,7 +3982,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
     });
     const householdFunding: HouseholdFundingYear = {
       strategy, draws: drawsTaken, reserveFloors: [...nominalFloor].map(([personId, floor]) => ({ personId, floor })), floorsGivenUp: giveUpFloors,
-      unpaidDiscretionary, unpaidEssential: Math.max(0, unfundedShortfall - unpaidDiscretionary),
+      unpaidDiscretionary, unpaidEssential: Math.max(0, unfundedShortfall - unpaidDiscretionary), heldBack,
     };
 
     // defined contribution pensions: this year's withdrawals, then growth less charges on what's left (contributions from Phase 3f)

@@ -66,6 +66,14 @@ export interface FundingDrawYear {
   belowFloor?: number;
 }
 
+/**
+ * Why a rule keeps a plan out of a year's shortfall funding (§7): a VCT, EIS or SEIS holding in its holding period, a
+ * Lifetime ISA before the charge-free age, a fixed term before it ends, a bond kept for a planned surrender, or a pension
+ * before its owner can draw it.
+ */
+export type FundingHeldBackRule = 'ventureCapital' | 'lisa' | 'fixedTerm' | 'bondSurrender' | 'pensionAge';
+export interface FundingHeldBack { planId: string; rule: FundingHeldBackRule }
+
 /** A year's shortfall funding (FAT-115, FAT-195). */
 export interface HouseholdFundingYear {
   strategy: FundingStrategy;
@@ -78,4 +86,6 @@ export interface HouseholdFundingYear {
   /** Spending left unpaid, discretionary first (§8; FAT-195). Their sum is `unfundedShortfall`. */
   unpaidDiscretionary: number;
   unpaidEssential: number;
+  /** The plans a rule held back this year (§7). */
+  heldBack?: FundingHeldBack[];
 }

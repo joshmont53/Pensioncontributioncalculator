@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkInvariants, formatViolations, type OverrideRow, type Projection, type ScenarioChoice, type ScenarioDecisions } from '@calc/core/cashflow';
 import { makeLiability } from './cashflow/fakeRepository';
-import { fundingSummary, projectFunding, richHousehold, smallHousehold } from './cashflow/fundingHousehold';
+import { coupleHousehold, fundingSummary, projectFunding, richHousehold, smallHousehold } from './cashflow/fundingHousehold';
 
 // The shortfall funding in the engine (FAT-114, FAT-115, FAT-195), to the signed-off rules in
 // docs/cashflow/shortfall-rules.md. Ann's household (tests/cashflow/fundingHousehold.ts) has £60,000 a year of
@@ -92,6 +92,18 @@ describe('plans held back, and the scenario’s choices (§7)', () => {
     expect(year(p, 2030).draws).toContain('lisa:20000');
   });
 
+  it('each year records the plans held back and why, for the Draw order page', () => {
+    const p = run();
+    const held = (y: number) => (p.years.find((x) => x.year === y)?.household.funding?.heldBack ?? []).map((h) => `${h.planId}:${h.rule}`).sort();
+    expect(held(2026)).toEqual(['bond:bondSurrender', 'fixed:fixedTerm', 'lisa:lisa', 'vct:ventureCapital']);
+    expect(held(2028)).toEqual(['bond:bondSurrender', 'fixed:fixedTerm', 'lisa:lisa', 'vct:ventureCapital']);
+    expect(held(2029)).toEqual(['bond:bondSurrender']);
+    expect(held(2035)).toEqual([]);
+    // a rule switched off, or a plan put back, holds nothing back
+    const off = run(richHousehold(), [setting('funding.holdBackFixedTerm', 0)], { plans: [{ planId: 'bond', putBack: true }] });
+    expect((off.years[0].household.funding?.heldBack ?? []).map((h) => h.planId).sort()).toEqual(['lisa', 'vct']);
+  });
+
   it('a held-back plan the scenario puts back is drawn', () => {
     const p = run(richHousehold(), [], { plans: [{ planId: 'fixed', putBack: true }] });
     expect(year(p, 2026).draws).toContain('fixed:30000');
@@ -125,6 +137,23 @@ describe('the cash a household keeps (§7, §8)', () => {
     expect(year(run(smallHousehold(), [setting('funding.reserveFloor', 3_000)]), 2026).floors).toEqual([3_000]);
     expect(year(run(richHousehold(), [setting('funding.reserveFloorMonths', 3)]), 2026).floors).toEqual([11_250]);
     expect(year(run(richHousehold(), [setting('funding.reserveFloor', 30_000)]), 2026).floors).toEqual([30_000]);
+  });
+});
+
+describe('a couple’s pooled cash (§1)', () => {
+  it('money drawn into one partner’s reserve pays the other’s shortfall; a surplus keeps the reserve’s floor first', () => {
+    const p = run(coupleHousehold());
+    const y = p.years[0];
+    // Bob is short every year: the joint account is drawn on, half into each reserve, and none of it is kept by Ann's floor
+    expect(Math.round(y.household.unfundedShortfall)).toBe(0);
+    const drawn = y.household.funding?.draws.find((d) => d.planId === 'joint')?.gross ?? 0;
+    expect(drawn).toBeGreaterThan(0);
+    // Ann's own surplus keeps her reserve at its floor; only what's above it pays Bob's shortfall
+    const floor = y.household.funding?.reserveFloors.find((f) => f.personId === 'ann')?.floor ?? 0;
+    const annReserve = y.assets.find((a) => a.assetId.endsWith('ann'));
+    expect(floor).toBeGreaterThan(0);
+    expect(annReserve?.closing).toBeCloseTo(floor, 0);
+    expect(p.years.every((x) => x.household.unfundedShortfall < 0.01)).toBe(true);
   });
 });
 
