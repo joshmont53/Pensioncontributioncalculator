@@ -130,6 +130,26 @@ The output contract these rules check is `Projection` in `packages/core/src/cash
 
 The DC pension, withdrawal, transfer and Bed and SIPP drill-down tests now read the new pot card. The earlier tickets' asset card tests (bonds, cash, investments, LISA, VCT, property, sales, debts) still pass on the cards folded under each panel's *Show the working*.
 
+## Net assets chart (FAT-111)
+
+`tests/cashflowNetAssetsChart.test.tsx` covers:
+
+- **The ticket's done-when**: for each projected year, nominal and in today's money, the chart's assets, owed and net assets equal the year's balance sheet totals, and the types add up to the assets.
+- **Types**: a cash ISA counts as cash, a car as other assets.
+- **The hover card**, and the inheritance note in the year it arrives.
+- **On the scenario page**:
+  - the Chart switch and its key;
+  - `?chart=assets`;
+  - the figures table against the balance sheet;
+  - today's money.
+
+`tests/cashflowAssetsPage.test.tsx` adds:
+
+- the header's net worth, assets and owed;
+- the Visual's pensions block;
+- the owed bar's width as a share of what they own;
+- the line naming each debt.
+
 ## Live checks against dev
 
 The screen and repository tests use stand-ins for Supabase, so they can't tell whether the real API accepts the app's requests. `tests/live/cashflowLiveQueries.test.ts` runs every repository method against the Supabase project in `.env` (dev), **signed out**. Every table and function refuses a signed-out caller with "permission denied", and nothing is read or written. PostgREST checks the request before that, so any other answer is a bug in the app: an ambiguous or unknown embed (PGRST200/201), a missing column or table, or a function called with the wrong argument names (PGRST202).

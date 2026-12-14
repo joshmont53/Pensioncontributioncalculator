@@ -35,7 +35,7 @@ const SIMPLE_COLOR = color.seriesNet;
  * The spending and tax line as a flat step across each column: each point is drawn from the left edge of its column to
  * the right, then straight up or down to the next. A d3 curve: Recharts gives it each column's centre.
  */
-const columnSteps = ((context: { moveTo: (x: number, y: number) => void; lineTo: (x: number, y: number) => void }) => {
+export const columnSteps = ((context: { moveTo: (x: number, y: number) => void; lineTo: (x: number, y: number) => void }) => {
   let points: [number, number][] = [];
   return {
     areaStart() {},
@@ -57,13 +57,13 @@ const SELECTED_TEXT = color.ink;
 
 // The plot area's insets inside the chart (the y-axis on the left, margin on the right),
 // so the age rows and life events under it line up with the bars.
-const PLOT_LEFT = 56;
-const PLOT_RIGHT = 28;
-const PLOT_HEIGHT = 320; // not-config: the CashFlow board's plot height
-const PLOT_TOP = 8; // not-config: room for the top tick label
-const AXIS_WITH_AGES = 22; // not-config: the year labels, with the age rows below the chart
-const AXIS_ALONE = 36; // not-config: the year labels and ages under them
-const BOTTOM_ALONE = 16; // not-config: the margin under them
+export const PLOT_LEFT = 56;
+export const PLOT_RIGHT = 28;
+export const PLOT_HEIGHT = 320; // not-config: the CashFlow board's plot height
+export const PLOT_TOP = 8; // not-config: room for the top tick label
+export const AXIS_WITH_AGES = 22; // not-config: the year labels, with the age rows below the chart
+export const AXIS_ALONE = 36; // not-config: the year labels and ages under them
+export const BOTTOM_ALONE = 16; // not-config: the margin under them
 
 /** Client colours for the age rows, by order (as in the prototype). */
 const PERSON_INK = ['#185FA5', '#3B6D11'];
@@ -91,7 +91,7 @@ interface Props {
 }
 
 /** Width of an element, kept up to date (a fallback where ResizeObserver never reports, as in tests). */
-function useWidth<T extends HTMLElement>(fallback: number) {
+export function useWidth<T extends HTMLElement>(fallback: number) {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(fallback);
   useEffect(() => {
@@ -176,7 +176,7 @@ export function ChartTooltip({ active, payload }: { active?: boolean; payload?: 
 }
 
 /** Tax year on the first line, clients' ages under it (unless the age rows below the chart show them). */
-function YearTick({ x, y, payload, rows, selectedYear, showAges }: { x?: number; y?: number; payload?: { value: string }; rows: ChartRow[]; selectedYear: number | null; showAges: boolean }) {
+export function YearTick({ x, y, payload, rows, selectedYear, showAges }: { x?: number; y?: number; payload?: { value: string }; rows: ChartRow[]; selectedYear: number | null; showAges: boolean }) {
   const row = rows.find((r) => r.label === payload?.value);
   const selected = row != null && row.year === selectedYear;
   return (
@@ -329,7 +329,7 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
  * Each client's age under every bar, one row per client (as in the prototype), with what the
  * projection assumes about them. Labels thin out when the bars are too narrow to fit them all.
  */
-function AgeRows({ rows, years, plotWidth }: { rows: AgeRow[]; years: number[]; plotWidth: number }) {
+export function AgeRows({ rows, years, plotWidth }: { rows: AgeRow[]; years: number[]; plotWidth: number }) {
   const cell = plotWidth / Math.max(1, years.length);
   const step = Math.max(1, Math.ceil(22 / cell));
   return (
@@ -359,7 +359,7 @@ function AgeRows({ rows, years, plotWidth }: { rows: AgeRow[]; years: number[]; 
 }
 
 /** State Pension ages and final years marked under the years they fall in. Labels that would collide drop to the next row. */
-function EventStrip({ events, firstYear, count, plotWidth }: { events: LifeEvent[]; firstYear: number; count: number; plotWidth: number }) {
+export function EventStrip({ events, firstYear, count, plotWidth }: { events: LifeEvent[]; firstYear: number; count: number; plotWidth: number }) {
   const cell = plotWidth / Math.max(1, count);
   const rows: [number, number][][] = [];
   const placed = events.map((e) => {

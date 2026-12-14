@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type {
   AssumptionOverride, Bond, BondSave, CasePersonProfile, CashAccount, CashAccountSave, Contribution, DcPension, IncomeWithDetails, Investment, InvestmentSave, Liability, OtherAsset, OtherAssetSave, Person, Property, PropertySave,
-  Scenario, ScenarioEvent, ScenarioEventSave, SubscriptionLot, SubscriptionLotSave,
+  Scenario, ScenarioEvent, ScenarioEventSave, StudentLoan, SubscriptionLot, SubscriptionLotSave,
 } from '@calc/core/cashflow';
 import { Link } from 'react-router';
 import { Button, buttonStyles, ConfirmDialog, DataTable, InlineError, PageHeader, panelSpace, RecordGroup, RecordPanel, RecordRow, Td, Th, Tr, ViewSwitch } from '../../kit';
@@ -63,6 +63,8 @@ interface Props {
   onOpenIncome?: () => void;
   /** The case's mortgages, loans and credit: a property lists the mortgages on it (FAT-102). */
   liabilities?: Liability[];
+  /** The clients' student loans: owed, beside the assets in the Visual (FAT-111). */
+  studentLoans?: StudentLoan[];
   /** Opens a mortgage on the Liabilities page. */
   onOpenLiability?: (id: string) => void;
   /** Opens this record's panel straight away (`?asset=`, e.g. after the Add asset page saves). */
@@ -78,12 +80,17 @@ const FORM_ID = 'asset-form';
 const TITLE_ID = 'assets-title';
 
 /** The Visual's block colours, as the Assets board. */
-const BLOCK: Record<AssetGroup, { bg: string; ink: string }> = {
+const BLOCK: Record<string, { bg: string; ink: string }> = {
   Property: { bg: '#257DE0', ink: '#FFFFFF' },
+  Pensions: { bg: '#F47230', ink: '#14171C' },
   'Investments and bonds': { bg: '#00B894', ink: '#14171C' },
   Cash: { bg: '#F2A600', ink: '#14171C' },
   Other: { bg: '#6B7280', ink: '#FFFFFF' },
 };
+/** What they owe, as the Assets board: red hatching. */
+const OWED_HATCH = 'repeating-linear-gradient(135deg,#A32D2D 0 2px,#FCEBEB 2px 6px)';
+/** "A, B and C". */
+const sentenceList = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 /** A block names itself when it's at least this share of the total. */
 const LABEL_SHARE = 0.1;
 /** The tallest risk bar's height, % of the chart (room above for its value). */
@@ -98,7 +105,7 @@ const BAR_MAX = 80; // not-config: the board's chart
 export function AssetsPanel({
   caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], investments = [], subscriptionLots = [], bonds = [], otherAssets = [], dcPensions = [],
   everyInvestment = investments, everyCashAccount = cashAccounts, everyBond = bonds, everyDcPension = dcPensions, overrides = [], profiles = [], scenario = null, events = [],
-  caseStartTaxYear = Number(valuationDate.slice(0, 4)), scenarios = [], contributions = [], onOpenContribution, onOpenIncome, liabilities = [], onOpenLiability, initialOpen = null, notice = null, addPath, reload,
+  caseStartTaxYear = Number(valuationDate.slice(0, 4)), scenarios = [], contributions = [], onOpenContribution, onOpenIncome, liabilities = [], studentLoans = [], onOpenLiability, initialOpen = null, notice = null, addPath, reload,
 }: Props) {
   const repo = useRepository();
   const [view, setView] = useViewPreference('facts.assets', ['cards', 'table', 'visual'], 'cards');
@@ -117,7 +124,14 @@ export function AssetsPanel({
   const risk = riskTerms(caseStartTaxYear, overrides, caseId, scenario?.id ?? null, profiles);
   const rows = assetRows(recs, { people, scenario, events, contributions, incomes, dcPensions, attitudes: risk.attitudes });
   const groups = assetGroups(rows);
-  const total = rows.reduce((t, r) => t + r.value, 0);
+  // the Visual's owned against owed (FAT-111, the Assets board): today's values, pensions included, debts as entered
+  const pensionsToday = dcPensions.filter((p) => p.scenarioId == null).reduce((t, p) => t + p.fundValue, 0);
+  const debts = [
+    ...liabilities.map((l) => ({ id: l.id, name: l.name, value: l.balance })),
+    ...studentLoans.map((l) => ({ id: l.id, name: `${people.find((p) => p.id === l.personId)?.firstName ?? 'Someone'}’s student loan`, value: l.balance })),
+  ].filter((d) => d.value > 0);
+  const owed = debts.reduce((t, d) => t + d.value, 0);
+  const total = rows.reduce((t, r) => t + r.value, 0) + pensionsToday;
   const current = open ? recs.find((r) => r.record.id === open) ?? null : null;
   const panelOpen = current !== null;
 
@@ -219,7 +233,9 @@ export function AssetsPanel({
       <PageHeader
         id={TITLE_ID}
         title="Assets"
-        description="Property, investments, bonds, cash and other assets. Pensions are on their own page."
+        description={recs.length > 0 || pensionsToday > 0
+          ? `Net worth ${formatMoney(total - owed)} · assets ${formatMoney(total)} · owed ${formatMoney(owed)}`
+          : 'Property, investments, bonds, cash and other assets. Pensions are on their own page.'}
         actions={(
           <>
             <Button variant="secondary" disabled title="Arrives in Phase 12">Import from a fact-find</Button>
@@ -278,28 +294,45 @@ export function AssetsPanel({
         <>
           <section aria-label="What they own" className="rounded-2xl border border-line px-5 py-4">
             <h2 className="mb-3 text-[15px] font-semibold text-ink">What they own, and what they owe</h2>
-            <div className="flex h-[150px] gap-[3px]">
-              {groups.filter((g) => g.total > 0).map((g) => {
-                const b = BLOCK[g.name];
-                const wide = total > 0 && g.total / total >= LABEL_SHARE;
-                return (
-                  <button
-                    key={g.name} type="button" aria-label={`${g.name} ${formatMoney(g.total)}`} onClick={() => select(g.rows[0].id)}
-                    style={{ flex: `${g.total} 1 0`, background: b.bg, color: b.ink }} className="min-w-0 overflow-hidden rounded-md p-2.5 text-left"
-                  >
-                    {wide && <><span className="block truncate text-[13px] font-semibold">{g.name}</span><span className="block truncate text-[13px] tabular-nums">{formatMoney(g.total)}</span></>}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-3 flex flex-wrap gap-[18px] text-[13px] text-ink-2">
-              {groups.map((g) => (
-                <span key={g.name} className="flex items-center gap-1.5 tabular-nums">
-                  <span aria-hidden="true" className="size-2.5 rounded-sm" style={{ background: BLOCK[g.name].bg }} />{g.name} {formatMoney(g.total)}
-                </span>
-              ))}
-            </div>
-            <p className="mt-2 text-xs text-ink-muted">Mortgages and loans are on Liabilities; a property’s mortgage is under its linked records.</p>
+            {(() => {
+              // the board's order: property, then pensions, then investments, cash and other assets
+              const blocks = [
+                ...groups.filter((g) => g.name === 'Property').map((g) => ({ name: g.name as string, total: g.total, id: g.rows[0].id as string | null })),
+                ...(pensionsToday > 0 ? [{ name: 'Pensions', total: pensionsToday, id: null }] : []),
+                ...groups.filter((g) => g.name !== 'Property').map((g) => ({ name: g.name as string, total: g.total, id: g.rows[0].id as string | null })),
+              ];
+              const owedShare = total > 0 ? Math.min(1, owed / total) : 0;
+              return (
+                <>
+                  <div className="flex h-[150px] gap-[3px]">
+                    {blocks.filter((g) => g.total > 0).map((g) => {
+                      const b = BLOCK[g.name];
+                      const wide = total > 0 && g.total / total >= LABEL_SHARE;
+                      const inner = wide && <><span className="block truncate text-[13px] font-semibold">{g.name}</span><span className="block truncate text-[13px] tabular-nums">{formatMoney(g.total)}</span></>;
+                      const style = { flex: `${g.total} 1 0`, background: b.bg, color: b.ink };
+                      return g.id
+                        ? <button key={g.name} type="button" aria-label={`${g.name} ${formatMoney(g.total)}`} onClick={() => select(g.id)} style={style} className="min-w-0 overflow-hidden rounded-md p-2.5 text-left">{inner}</button>
+                        : <div key={g.name} role="img" aria-label={`${g.name} ${formatMoney(g.total)}, on Pensions`} style={style} className="min-w-0 overflow-hidden rounded-md p-2.5">{inner}</div>;
+                    })}
+                  </div>
+                  {owed > 0 && (
+                    <div role="img" aria-label={`Owed ${formatMoney(owed)}, to the same scale`} className="mt-1.5 flex h-11 gap-[3px]" style={{ width: `${owedShare * 100}%` }}>
+                      <div className="flex-1 rounded-md" style={{ background: OWED_HATCH }} />
+                    </div>
+                  )}
+                  <p className="mt-1.5 text-[13px] tabular-nums text-danger">
+                    {owed > 0 ? `${sentenceList(debts.map((d) => `${d.name} ${formatMoney(d.value)}`))}, drawn to the same scale` : 'Nothing owed'}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-[18px] text-[13px] text-ink-2">
+                    {blocks.map((g) => (
+                      <span key={g.name} className="flex items-center gap-1.5 tabular-nums">
+                        <span aria-hidden="true" className="size-2.5 rounded-sm" style={{ background: BLOCK[g.name].bg }} />{g.name} {formatMoney(g.total)}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              );
+            })()}
           </section>
           <div className="mt-4 flex flex-wrap gap-4">
           <section aria-label="Who owns what" className="min-w-0 flex-[1_1_420px] rounded-2xl border border-line px-5 py-4">

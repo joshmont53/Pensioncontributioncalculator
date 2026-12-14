@@ -454,6 +454,26 @@ The Visual view follows the DrillAssets board section by section. The pensions p
 - **New setting**: `pensions.deathBenefitTaxFreeAge` (75, HMRC PTM073000). It drives the death row and the closing note now; the tax on inherited pensions comes in Phase 8.
 - **Income drawn**: the board splits income into "regular" and "extra". The engine has no such split, so the card splits by kind of withdrawal instead.
 
+## Net assets chart (FAT-111)
+
+- **The switch**: the scenario page's header has *Chart: Cash flow | Net assets* beside the money switch, as on the CashFlow board. The choice is kept in the address (`?chart=assets`) and on links to a year's drill-down and back.
+- **The chart**: one bar per year.
+  - **Above £0**: what they own at the end of the year, stacked by type in the board's colours. The types are *Property*, *Pensions* (DC pots), *Investments* (ISAs, general accounts, VCT/EIS/SEIS and bonds), *Cash* (cash reserves, accounts and cash ISAs), and *Other assets* (business, car, art; only when there are any).
+  - **Below £0**: what they owe, hatched red, as on the Assets board: mortgages, loans and student loans.
+  - **The line**: net assets, in ink.
+  - **The axis**: runs below £0 only as far as one round figure past the most owed.
+  - **Nominal or today's money**: as the cash flow chart, each year divided by its CPI index.
+  - **Figures**: every figure is the year's balance sheet (`balanceSheet`), the drill-down's Assets & liabilities tiles: assets, owed and net worth at the end of the year.
+- **Gifts, inheritances and payouts** (FAT-99's note): a diamond on top of the bar marks the year one arrives. The hover card says "Includes £X of gifts, inheritances and payouts received this year, paid into the cash reserve: not growth".
+- **Hover card**: each type, *Assets*, *Owed*, *Net assets*. Click a year to show it below, as on the cash flow chart.
+- **Figures as a table**: each type, then Assets, Owed, Net assets, and the gifts and inheritances column when there are any.
+- **Not yet**: the board's *Show IHT estimate* checkbox and the estate-after-IHT line come in Phase 8. *Run Monte Carlo* and its fan come with FAT-181. The stress test chips come in Phase 8c.
+
+## Assets page Visual: owned against owed (FAT-111)
+
+- **The header**: the Assets board's line, "Net worth £X · assets £Y · owed £Z", at today's values. Pensions are the DC pots' fund values. Owed is every mortgage, loan and credit card as entered, plus the student loans.
+- **What they own, and what they owe**: the blocks are in the board's order: property, pensions (orange, the Pensions page's), investments and bonds, cash, other. Under them, a hatched red bar of what's owed, drawn to the same scale (its width is owed ÷ owned), and a red line naming each debt: "Mortgage £140,000 and Bob’s student loan £10,000, drawn to the same scale".
+
 ## Numbers
 
 `src/app/format.ts` is the one place that turns numbers, money and dates into

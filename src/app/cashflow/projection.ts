@@ -5,6 +5,7 @@ import {
   cashReserveId, deathTaxYear, project, scenarioFacts, statePensionAge, taxYearLabel, taxYearOf,
   type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type OtherAsset, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan, type Outgoing, type Liability, type ProtectionPolicy,
 } from '@calc/core/cashflow';
+import { assetGroup, balanceSheet } from './yearSummary';
 
 export interface ProjectionInputs {
   caseRecord: Case;
@@ -105,6 +106,18 @@ export interface ChartRow {
   /** For the bars: `inflows` and `drawn`, less anything over take-home income the proceeds couldn't cover (see `netBar`). */
   inflowsBar: number;
   drawnBar: number;
+  /**
+   * The Net assets chart (FAT-111): what they own at the end of the year by type, as the CashFlow board (investments are
+   * ISAs, general accounts and bonds), what they owe, and net assets. The same totals as the year's balance sheet.
+   */
+  property: number;
+  pensions: number;
+  investments: number;
+  cash: number;
+  otherAssets: number;
+  assetsEnd: number;
+  owedEnd: number;
+  netWorth: number;
 }
 
 /** One row per projected year, straight from the engine (divided by the year's CPI index for today's money). */
@@ -161,8 +174,22 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
       drawn,
       drawnBar: takeOff(drawn),
       unfunded: y.household.unfundedShortfall / k,
+      ...netAssets(y, k),
     };
   });
+}
+
+/** The year's balance sheet at the end of the year, by the Net assets chart's types (FAT-111); cash ISAs are cash. */
+function netAssets(y: ProjectionYear, k: number) {
+  const b = balanceSheet(y);
+  const by = { property: 0, pensions: 0, investments: 0, cash: 0, otherAssets: 0 };
+  for (const a of y.assets) {
+    const g = assetGroup(a);
+    if (!g) continue;
+    const type = g === 'property' ? 'property' : g === 'pensions' ? 'pensions' : g === 'other' ? 'otherAssets' : g === 'cash' || a.cashAccount ? 'cash' : 'investments';
+    by[type] += a.closing / k;
+  }
+  return { ...by, assetsEnd: b.assetsEnd / k, owedEnd: b.owedEnd / k, netWorth: b.netEnd / k };
 }
 
 /**

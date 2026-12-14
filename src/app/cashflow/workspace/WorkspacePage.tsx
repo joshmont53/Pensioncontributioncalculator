@@ -9,6 +9,7 @@ import { casePath } from '../cases';
 import { clientPeoplePath } from '../clients';
 import { currentCase } from '../clientsTable';
 import { CashFlowChart, type AgeRow } from '../components/CashFlowChart';
+import { NetAssetsChart } from '../components/NetAssetsChart';
 import { LifeExpectancyPanel } from '../components/LifeExpectancyPanel';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { YearDrillDown } from '../components/YearDrillDown';
@@ -94,11 +95,20 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const [search, setSearch] = useSearchParams();
 
   const basis: Basis = search.get('money') === 'real' ? 'real' : 'nominal';
-  const keepMoney = basis === 'real' ? '?money=real' : '';
+  /** The main chart: cash flow, or net assets (FAT-111, ?chart=assets). */
+  const chartMode: 'flow' | 'assets' = search.get('chart') === 'assets' ? 'assets' : 'flow';
+  /** Today's money and the chart picked, kept on links to the scenario and its years. */
+  const keepMoney = (() => {
+    const q = new URLSearchParams();
+    if (basis === 'real') q.set('money', 'real');
+    if (chartMode === 'assets') q.set('chart', 'assets');
+    return q.toString() ? `?${q}` : '';
+  })();
   /** How the chart is being looked at (today's money, the picked year), kept through visits to other sections. */
   const chartState = (() => {
     const q = new URLSearchParams();
     if (basis === 'real') q.set('money', 'real');
+    if (chartMode === 'assets') q.set('chart', 'assets');
     const y = search.get('year');
     if (y) q.set('year', y);
     return q;
@@ -116,6 +126,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     setSearch(next, { replace: true });
   };
   const setBasis = (b: Basis) => update((s) => (b === 'real' ? s.set('money', 'real') : s.delete('money')));
+  const setChartMode = (m: 'flow' | 'assets') => update((s) => (m === 'assets' ? s.set('chart', 'assets') : s.delete('chart')));
   /** A State Pension record, opened from Income or Contributions on the Pensions page. */
   const pensionParam = search.get('pension');
   const assetParam = search.get('asset');
@@ -325,7 +336,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     <AssetsPanel caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people} cashAccounts={data.cashAccounts} properties={data.properties} incomes={data.incomes} investments={data.investments} subscriptionLots={data.subscriptionLots} bonds={data.bonds} otherAssets={data.otherAssets} dcPensions={data.dcPensions} overrides={data.overrides} profiles={data.profiles} scenario={scenario} events={data.events} caseStartTaxYear={c.startTaxYear}
       everyInvestment={loaded.investments} everyCashAccount={loaded.cashAccounts} everyBond={loaded.bonds} everyDcPension={loaded.dcPensions}
       scenarios={data.scenarios} contributions={data.contributions} onOpenContribution={openContribution} onOpenIncome={openIncome}
-      liabilities={data.liabilities} onOpenLiability={openLiability}
+      liabilities={data.liabilities} studentLoans={data.studentLoans} onOpenLiability={openLiability}
       key={assetParam ?? ''} initialOpen={assetParam} notice={(location.state as { notice?: string } | null)?.notice ?? null} addPath={scenario ? `${sectionPath(c.id, scenario.id, 'assets')}/new` : ''} reload={state.reload} />
   );
 
@@ -446,7 +457,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       const selectedYear = asYear(yearParam);
       const year = projected?.projection?.years.find((y) => y.year === selectedYear);
       const years = projected?.projection?.years ?? [];
-      const backToChart = (y: number) => `${scenarioPath(c.id, scenario.id)}?${new URLSearchParams({ ...(basis === 'real' ? { money: 'real' } : {}), year: String(y) })}`;
+      const backToChart = (y: number) => `${scenarioPath(c.id, scenario.id)}?${new URLSearchParams({ ...(basis === 'real' ? { money: 'real' } : {}), ...(chartMode === 'assets' ? { chart: 'assets' } : {}), year: String(y) })}`;
       return year ? (
         <YearDrillDown
           year={year} people={living} incomes={data.incomes} dbPensions={data.dbPensions} annuities={data.annuities} properties={data.properties} liabilities={data.liabilities} subscriptionLots={data.subscriptionLots} years={years} scenarioName={scenario.name}
@@ -465,6 +476,8 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     }
 
     const money = <SegmentedControl tone="dark" label="Money" value={basis} onChange={setBasis} options={[{ value: 'nominal', label: 'Nominal' }, { value: 'real', label: 'Today’s money' }]} />;
+    // the CashFlow board's chart switch, beside the money one
+    const chartSwitch = <SegmentedControl tone="dark" label="Chart" value={chartMode} onChange={setChartMode} options={[{ value: 'flow', label: 'Cash flow' }, { value: 'assets', label: 'Net assets' }]} />;
 
     if (view === 'assumptions') {
       const levelLine = {
@@ -513,7 +526,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     const chartHeader = (
       <ScenarioHeader
         caseRecord={c} scenario={scenario} scenarios={data.scenarios} cases={data.cases} expectancies={expectancies}
-        span={`${taxYearLabel(firstYear)} to ${taxYearLabel(lastYear)}`} actions={money}
+        span={`${taxYearLabel(firstYear)} to ${taxYearLabel(lastYear)}`} actions={<>{chartSwitch}{money}</>}
       />
     );
     const events = lifeEvents(clientsLE.map((e) => ({ person: e.person, ageAtDeath: e.ageAtDeath })), firstYear, lastYear);
@@ -523,7 +536,13 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
         {projected?.error && <ErrorState className="mb-6" title="The projection couldn’t be worked out" message={projected.error} />}
         {years.length > 0 && <ScenarioKpis years={years} clients={active.filter((x) => x.isClient)} basis={basis} />}
         {p && <WarningsTray warnings={p.warnings} />}
-        {projected?.rows && (
+        {projected?.rows && chartMode === 'assets' && (
+          <NetAssetsChart
+            rows={projected.rows} firstYear={c.startTaxYear} selectedYear={selected?.year ?? null} basis={basis}
+            onSelectYear={selectYear} ageRows={ageRows} events={events}
+          />
+        )}
+        {projected?.rows && chartMode === 'flow' && (
           <CashFlowChart
             rows={projected.rows} firstYear={c.startTaxYear} selectedYear={selected?.year ?? null} basis={basis}
             onSelectYear={selectYear} ageRows={ageRows} events={events}
