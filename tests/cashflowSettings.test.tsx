@@ -484,6 +484,20 @@ describe('Shortfall funding (FAT-113)', () => {
     expect(within(using).getByRole('link', { name: 'Smith household · Model 2026' }).getAttribute('href')).toBe(`/cash-flow/cases/${model.id}/scenarios/${base.id}/draw-order`);
   });
 
+  it('in a case, the Draw order page is listed under Shortfall funding; not in the adviser’s Settings', async () => {
+    await openAssumptions();
+    const nav = within(screen.getByRole('navigation', { name: 'Settings sections' }));
+    const link = nav.getByRole('link', { name: /^Draw order/ });
+    expect(link.getAttribute('href')).toBe(`/cash-flow/cases/${model.id}/scenarios/${base.id}/draw-order`);
+    // straight after Shortfall funding
+    expect(nav.getByRole('tab', { name: 'Shortfall funding' }).nextElementSibling).toBe(link);
+    fireEvent.click(link);
+    await screen.findByRole('heading', { name: 'Draw order in Base' });
+    cleanup();
+    await openSettings();
+    expect(within(screen.getByRole('navigation', { name: 'Settings sections' })).queryByRole('link', { name: /^Draw order/ })).toBeNull();
+  });
+
   it('in a case: a strategy chosen is the case’s; the level buttons switch Settings to that level', async () => {
     const fake = await openAssumptions();
     openTab('Shortfall funding');
