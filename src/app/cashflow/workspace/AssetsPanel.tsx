@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import type {
-  AssumptionOverride, Bond, BondSave, CashAccount, CashAccountSave, Contribution, DcPension, IncomeWithDetails, Investment, InvestmentSave, Liability, OtherAsset, OtherAssetSave, Person, Property, PropertySave,
+  AssumptionOverride, Bond, BondSave, CasePersonProfile, CashAccount, CashAccountSave, Contribution, DcPension, IncomeWithDetails, Investment, InvestmentSave, Liability, OtherAsset, OtherAssetSave, Person, Property, PropertySave,
   Scenario, ScenarioEvent, ScenarioEventSave, SubscriptionLot, SubscriptionLotSave,
 } from '@calc/core/cashflow';
 import { Link } from 'react-router';
 import { Button, buttonStyles, ConfirmDialog, DataTable, InlineError, PageHeader, panelSpace, RecordGroup, RecordPanel, RecordRow, Td, Th, Tr, ViewSwitch } from '../../kit';
-import { formatMoney } from '../../format';
-import { ASSET_TYPE_LABELS, assetGroups, assetRows, ownerTotals, type AssetGroup, type AssetRec } from '../assetList';
+import { formatMoney, formatPoundsShort } from '../../format';
+import { ASSET_TYPE_LABELS, assetGroups, assetRows, ownerTotals, riskSpread, type AssetGroup, type AssetRec } from '../assetList';
 import { bondAllowanceTerms } from '../bonds';
 import { AssetPlans } from '../components/AssetPlans';
 import { BondForm } from '../components/BondForm';
@@ -18,6 +18,7 @@ import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { useViewPreference } from '../hooks/useViewPreference';
 import { ventureTerms } from '../investments';
+import { attitudeLine, riskTerms } from '../riskLevels';
 
 interface Props {
   caseId: string;
@@ -45,6 +46,8 @@ interface Props {
   everyDcPension?: DcPension[];
   /** The settings' overrides, for the bond allowance's and the schemes' terms. */
   overrides?: AssumptionOverride[];
+  /** The clients' profiles: each one's attitude to risk (FAT-171). */
+  profiles?: CasePersonProfile[];
   scenario?: Scenario | null;
   /** Every scenario's events. */
   events?: ScenarioEvent[];
@@ -83,6 +86,8 @@ const BLOCK: Record<AssetGroup, { bg: string; ink: string }> = {
 };
 /** A block names itself when it's at least this share of the total. */
 const LABEL_SHARE = 0.1;
+/** The tallest risk bar's height, % of the chart (room above for its value). */
+const BAR_MAX = 80; // not-config: the board's chart
 
 /**
  * The Assets page (FAT-73 to FAT-98; as the FactAssets and Assets boards from FAT-188): cash accounts, investments,
@@ -92,7 +97,7 @@ const LABEL_SHARE = 0.1;
  */
 export function AssetsPanel({
   caseId, clientId, valuationDate, people, cashAccounts, properties = [], incomes = [], investments = [], subscriptionLots = [], bonds = [], otherAssets = [], dcPensions = [],
-  everyInvestment = investments, everyCashAccount = cashAccounts, everyBond = bonds, everyDcPension = dcPensions, overrides = [], scenario = null, events = [],
+  everyInvestment = investments, everyCashAccount = cashAccounts, everyBond = bonds, everyDcPension = dcPensions, overrides = [], profiles = [], scenario = null, events = [],
   caseStartTaxYear = Number(valuationDate.slice(0, 4)), scenarios = [], contributions = [], onOpenContribution, onOpenIncome, liabilities = [], onOpenLiability, initialOpen = null, notice = null, addPath, reload,
 }: Props) {
   const repo = useRepository();
@@ -109,7 +114,8 @@ export function AssetsPanel({
     ...cashAccounts.map((record) => ({ kind: 'cash' as const, record })),
     ...otherAssets.map((record) => ({ kind: 'other' as const, record })),
   ];
-  const rows = assetRows(recs, { people, scenario, events, contributions, incomes, dcPensions });
+  const risk = riskTerms(caseStartTaxYear, overrides, caseId, scenario?.id ?? null, profiles);
+  const rows = assetRows(recs, { people, scenario, events, contributions, incomes, dcPensions, attitudes: risk.attitudes });
   const groups = assetGroups(rows);
   const total = rows.reduce((t, r) => t + r.value, 0);
   const current = open ? recs.find((r) => r.record.id === open) ?? null : null;
@@ -173,7 +179,7 @@ export function AssetsPanel({
     const form = r.kind === 'cash'
       ? <CashAccountForm key={k} {...common} record={r.record} scenario={scenario} onSave={(v) => saveCash(r.record.id, v)} />
       : r.kind === 'inv'
-        ? <InvestmentForm key={k} {...common} record={r.record} scenario={scenario} venture={venture} onSave={(v) => saveInvestment(r.record.id, v)} />
+        ? <InvestmentForm key={k} {...common} record={r.record} scenario={scenario} venture={venture} risk={risk} onSave={(v) => saveInvestment(r.record.id, v)} />
         : r.kind === 'bond'
           ? <BondForm key={k} {...common} record={r.record} scenario={scenario} allowance={allowance(scenario?.id)} onSave={(v) => saveBond(r.record.id, v)} />
           : r.kind === 'other'
@@ -249,7 +255,7 @@ export function AssetsPanel({
       {view === 'table' && ordered.length > 0 && (
         <DataTable aria-label="Assets" className="min-w-[720px]">
           <thead>
-            <tr><Th>Name</Th><Th>Type</Th><Th>Owner</Th><Th num>Value</Th><Th>Money in or out</Th></tr>
+            <tr><Th>Name</Th><Th>Type</Th><Th>Owner</Th><Th num>Value</Th><Th>Risk level</Th><Th>Money in or out</Th></tr>
           </thead>
           <tbody>
             {ordered.map((row) => (
@@ -260,6 +266,7 @@ export function AssetsPanel({
                 <Td>{row.typeLabel}</Td>
                 <Td>{row.owner}</Td>
                 <Td num>{formatMoney(row.value)}</Td>
+                <Td>{row.risk}{row.above && <span className="block text-xs text-danger">{row.above}</span>}</Td>
                 <Td className="text-ink-muted">{row.flow}</Td>
               </Tr>
             ))}
@@ -294,7 +301,8 @@ export function AssetsPanel({
             </div>
             <p className="mt-2 text-xs text-ink-muted">Mortgages and loans are on Liabilities; a property’s mortgage is under its linked records.</p>
           </section>
-          <section aria-label="Who owns what" className="mt-4 rounded-2xl border border-line px-5 py-4">
+          <div className="mt-4 flex flex-wrap gap-4">
+          <section aria-label="Who owns what" className="min-w-0 flex-[1_1_420px] rounded-2xl border border-line px-5 py-4">
             <h2 className="mb-3 text-[15px] font-semibold text-ink">Who owns what</h2>
             {(() => {
               const owners = ownerTotals(ordered, people);
@@ -309,6 +317,30 @@ export function AssetsPanel({
             })()}
             <p className="mt-2 text-xs text-ink-muted">Joint plans count half each unless split unevenly.</p>
           </section>
+          <section aria-label="Risk spread" className="min-w-0 flex-[1_1_420px] rounded-2xl border border-line px-5 py-4">
+            <h2 className="mb-3 text-[15px] font-semibold text-ink">Investments and pensions by risk level</h2>
+            {(() => {
+              const spread = riskSpread(ordered, dcPensions);
+              const max = Math.max(1, ...spread.map((s) => s.value));
+              return (
+                <>
+                  <div className="grid h-[120px] grid-cols-7 items-end gap-1.5">
+                    {spread.map((s) => (
+                      <div key={s.level} className="flex h-full flex-col justify-end text-center" aria-label={`Risk ${s.level}: ${formatMoney(s.value)}`}>
+                        <span className="text-[11px] tabular-nums text-ink-2">{s.value > 0 ? formatPoundsShort(s.value) : ''}</span>
+                        <span className="mt-[3px] rounded-t-[3px] bg-ink" style={{ height: `${(s.value / max) * BAR_MAX}%` }} />
+                      </div>
+                    ))}
+                  </div>
+                  <div aria-hidden="true" className="mt-1.5 grid grid-cols-7 gap-1.5 text-center text-[11px] text-ink-muted">
+                    {spread.map((s) => <span key={s.level}>{s.level}</span>)}
+                  </div>
+                </>
+              );
+            })()}
+            <p className="mt-2 text-xs text-ink-muted">{attitudeLine(clients, risk.attitudes)}</p>
+          </section>
+          </div>
         </>
       )}
 

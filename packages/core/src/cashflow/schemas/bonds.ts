@@ -72,7 +72,7 @@ export const BondSchema = z.object({
   wrapper: z.enum(BOND_WRAPPERS),
   value: z.number(),
   valueAsAt: isoDate,
-  /** Growth a year before charges, net of any tax inside the fund; null = the investment return setting (economic.investmentReturn). */
+  /** Growth a year before charges, net of any tax inside the fund; null = the investment bond return setting (economic.investmentReturn). */
   growthRate: z.number().nullable(),
   /** Charges a year, as a share of the value after growth; null = none. */
   annualCharge: z.number().nullable(),

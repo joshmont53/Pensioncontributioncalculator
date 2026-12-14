@@ -41,7 +41,7 @@ const save = (name = 'Add pension') => fireEvent.click(within(screen.getByRole('
 
 describe('helpers', () => {
   it('summarise a pot', () => {
-    expect(dcPensionSummary(makeDcPension(model, ann.id))).toBe('Personal pension · £200,000 (1 June 2026) · grows at the pension fund return setting');
+    expect(dcPensionSummary(makeDcPension(model, ann.id))).toBe('Personal pension · £200,000 (1 June 2026) · grows at the risk 4 setting');
     expect(dcPensionSummary(makeDcPension(model, ann.id, { fundValue: 250_000, crystallisedValue: 40_000, pensionType: 'sipp', growthRate: 0.06, annualCharge: 0.0075, tfcRate: 0.4, protectedPensionAge: 55 })))
       .toBe('SIPP · £250,000 (1 June 2026), £40,000 crystallised · grows 6% a year · charges 0.75% a year · protected tax-free cash 40% · protected pension age 55');
   });

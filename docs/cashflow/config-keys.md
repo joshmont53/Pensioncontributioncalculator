@@ -4,7 +4,7 @@
 
 Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
 
-138 settings.
+144 settings.
 
 ## Economic assumptions
 
@@ -14,8 +14,14 @@ Every value below can be overridden as an adviser default, for a case, or for a 
 | `economic.rpi` | RPI inflation | 3% from 2026/27; same as CPI inflation from 2030/31 | About CPI + 1% until RPI’s method is aligned with CPIH from February 2030; the same as CPI from 2030/31 | -20% to 20% | Tax table projection; Income escalation; Defined benefit pensions; Annuities in payment; Protection premiums |
 | `economic.earnings` | Average earnings growth | 3.5% from 2026/27 | Long-run earnings growth assumption | -20% to 20% | Tax table projection; Income escalation |
 | `economic.salaryGrowth` | Salary growth | 3.5% from 2026/27 | In line with average earnings growth | -20% to 20% | Income escalation |
-| `economic.investmentReturn` | Investment return (ISA, GIA) | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Investments; Investment bonds; planned: Phase 5: ISAs and other investments |
-| `economic.pensionReturn` | Pension fund return | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Defined contribution pensions |
+| `economic.investmentReturn` | Investment bond return | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2) | -20% to 20% | Investment bonds |
+| `economic.riskReturn1` | Risk level 1: Very cautious | 2% from 2026/27 | Adviser assumption (FAT-171, 2026-12-14): 1% a step from Balanced’s 5% | -20% to 20% | Investments; Defined contribution pensions; planned: Phase 8c: Monte Carlo and the market shock (FAT-181) |
+| `economic.riskReturn2` | Risk level 2: Cautious | 3% from 2026/27 | Adviser assumption (FAT-171, 2026-12-14): 1% a step from Balanced’s 5% | -20% to 20% | Investments; Defined contribution pensions; planned: Phase 8c: Monte Carlo and the market shock (FAT-181) |
+| `economic.riskReturn3` | Risk level 3: Moderately cautious | 4% from 2026/27 | Adviser assumption (FAT-171, 2026-12-14): 1% a step from Balanced’s 5% | -20% to 20% | Investments; Defined contribution pensions; planned: Phase 8c: Monte Carlo and the market shock (FAT-181) |
+| `economic.riskReturn4` | Risk level 4: Balanced | 5% from 2026/27 | FCA intermediate projection rate (COBS 13 Annex 2); the other levels 1% a step (adviser assumption, 2026-12-14) | -20% to 20% | Investments; Defined contribution pensions; planned: Phase 8c: Monte Carlo and the market shock (FAT-181) |
+| `economic.riskReturn5` | Risk level 5: Moderately adventurous | 6% from 2026/27 | Adviser assumption (FAT-171, 2026-12-14): 1% a step from Balanced’s 5% | -20% to 20% | Investments; Defined contribution pensions; planned: Phase 8c: Monte Carlo and the market shock (FAT-181) |
+| `economic.riskReturn6` | Risk level 6: Adventurous | 7% from 2026/27 | Adviser assumption (FAT-171, 2026-12-14): 1% a step from Balanced’s 5% | -20% to 20% | Investments; Defined contribution pensions; planned: Phase 8c: Monte Carlo and the market shock (FAT-181) |
+| `economic.riskReturn7` | Risk level 7: Very adventurous | 8% from 2026/27 | Adviser assumption (FAT-171, 2026-12-14): 1% a step from Balanced’s 5% | -20% to 20% | Investments; Defined contribution pensions; planned: Phase 8c: Monte Carlo and the market shock (FAT-181) |
 | `economic.cashReturn` | Cash interest | 3% from 2026/27 | Adviser assumption | -20% to 20% | Cash accounts; Cash reserves |
 | `economic.propertyGrowth` | Property growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Property |
 | `economic.rentalGrowth` | Rental growth | 3% from 2026/27 | Adviser assumption | -20% to 20% | Income escalation; Rental income |

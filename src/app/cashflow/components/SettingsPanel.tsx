@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import {
-  CONFIG_REGISTRY, describeShippedUprating, describeSource, describeYears, taxYearLabel,
+  CONFIG_REGISTRY, RISK_LEVELS_GROUP, describeShippedUprating, describeSource, describeYears, taxYearLabel,
   type AssumptionOverride, type ConfigKey, type ConfigSource, type OverrideLevel, type YearConfig,
 } from '@calc/core/cashflow';
 import { Button, cardClass, NativeSelect, SegmentedControl, TabList } from '../../kit';
@@ -155,9 +155,17 @@ export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload, li
         )}
 
         {isSettings && mode === 'simple' && current.id === 'economic' && current.groups.map((g) => (
-          <section key={g.name} aria-label={g.name} className={`${cardClass} overflow-hidden`}>
+          <section key={g.name} aria-label={g.name} className={`${cardClass} overflow-hidden mt-4 first:mt-0`}>
+            {g.name === RISK_LEVELS_GROUP && (
+              <div className="border-b border-line px-6 py-4">
+                <h3 className="text-[15px] font-semibold text-ink">Risk levels</h3>
+                <p className="mt-1 text-sm text-ink-muted">
+                  Each investment and pension has a risk level. Unless it has its own rate, it grows at its level’s rate. These figures are settings, with per-year overrides like every rate.
+                </p>
+              </div>
+            )}
             <div className="hidden grid-cols-[minmax(0,1fr)_7rem_minmax(0,16rem)_6rem] gap-4 border-b border-line bg-surface-muted px-6 py-2.5 text-xs font-medium text-ink-muted md:grid">
-              <span>Assumption</span><span className="text-right">{taxYearLabel(shown.year)}</span><span>Where it comes from</span><span />
+              <span>{g.name === RISK_LEVELS_GROUP ? 'Level' : 'Assumption'}</span><span className="text-right">{g.name === RISK_LEVELS_GROUP ? `Return ${taxYearLabel(shown.year)}` : taxYearLabel(shown.year)}</span><span>Where it comes from</span><span />
             </div>
             <div className="divide-y divide-line-soft">
               {g.keys.map((key) => <SettingRow key={key} {...rowProps(key)} shown={shown} later={later} />)}

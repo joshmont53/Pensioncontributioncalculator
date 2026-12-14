@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type {
-  AssumptionOverride, Bond, BondSave, CashAccount, CashAccountSave, DcPension, IncomeWithDetails, Investment, InvestmentSave, OtherAssetSave, Person, PropertySave,
+  AssumptionOverride, Bond, BondSave, CasePersonProfile, CashAccount, CashAccountSave, DcPension, IncomeWithDetails, Investment, InvestmentSave, OtherAssetSave, Person, PropertySave,
   Scenario, ScenarioEvent, ScenarioEventSave, SubscriptionLot, SubscriptionLotSave,
 } from '@calc/core/cashflow';
 import { Link } from 'react-router';
@@ -18,6 +18,7 @@ import { PropertyForm, type PropertyPreset } from '../components/PropertyForm';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { ventureTerms } from '../investments';
+import { riskTerms } from '../riskLevels';
 
 type StepId = 'what' | 'details' | 'plans' | 'check';
 const STEPS: Step<StepId>[] = [
@@ -44,6 +45,8 @@ export interface AddAssetPageProps {
   scenario: Scenario;
   scenarios: Scenario[];
   overrides: AssumptionOverride[];
+  /** The clients' profiles: each one's attitude to risk (FAT-171). */
+  profiles?: CasePersonProfile[];
   /** Every scenario's plans: transfer targets and names. */
   everyInvestment: Investment[];
   everyCashAccount: CashAccount[];
@@ -92,6 +95,7 @@ export function AddAssetPage(props: AddAssetPageProps) {
   const liveScenarios = useMemo(() => props.scenarios.filter((s) => !s.archivedAt).sort((a, b) => a.sortOrder - b.sortOrder), [props.scenarios]);
   const allowance = bondAllowanceTerms(caseStartTaxYear, overrides, caseId, scenario.id);
   const terms = previewTerms(caseStartTaxYear, overrides, caseId, scenario.id, allowance.rateText);
+  const risk = riskTerms(caseStartTaxYear, overrides, caseId, scenario.id, props.profiles ?? []);
   const kind: AssetKind | null = product?.kind ?? null;
 
   function start(p: Product) {
@@ -185,7 +189,7 @@ export function AddAssetPage(props: AddAssetPageProps) {
   const capture = async (v: AssetValues) => { setValues(v); };
   const form = product && kind && (
     kind === 'cash' ? <CashAccountForm key={round} {...common} scenario={scenario} preset={preset as CashAccountPreset} onSave={capture} onChange={setLive} />
-      : kind === 'inv' ? <InvestmentForm key={round} {...common} scenario={scenario} venture={ventureTerms(caseStartTaxYear, overrides, caseId, scenario.id)} preset={preset as InvestmentPreset} onSave={capture} onChange={setLive} />
+      : kind === 'inv' ? <InvestmentForm key={round} {...common} scenario={scenario} venture={ventureTerms(caseStartTaxYear, overrides, caseId, scenario.id)} risk={risk} preset={preset as InvestmentPreset} onSave={capture} onChange={setLive} />
         : kind === 'bond' ? <BondForm key={round} {...common} scenario={scenario} allowance={allowance} preset={preset as BondPreset} onSave={capture} onChange={setLive} />
           : kind === 'other' ? <OtherAssetForm key={round} {...common} preset={preset as OtherAssetPreset} onSave={capture} onChange={setLive} />
             : <PropertyForm key={round} {...common} preset={preset as PropertyPreset} onSave={capture} onChange={setLive} />

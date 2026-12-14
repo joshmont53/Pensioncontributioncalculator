@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  ageOn, householdRoles, longDate,
+  ageOn, householdRoles, longDate, riskLevelText,
   type Case, type CasePersonProfile, type Person, type Relationship,
 } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError, Label, PageHeader, panelSpace, RecordGroup, RecordPanel, RecordRow, Switch, TypeTiles } from '../../kit';
@@ -72,6 +72,8 @@ export function PeoplePanel({ clientId, people, relationships, caseRecord, profi
     if (p.isClient && caseRecord && !p.archivedAt && !p.dateOfDeath) {
       if (e?.ageAtDeath != null) tags.push(`Life expectancy ${e.ageAtDeath} (${e.override != null ? 'set by adviser' : 'ONS'})`);
       tags.push(mpaaTag(profileOf(p.id)));
+      const attitude = profileOf(p.id)?.attitudeToRisk;
+      if (attitude != null) tags.push(`Attitude to risk ${riskLevelText(attitude)}`);
     }
     return (
       <RecordRow

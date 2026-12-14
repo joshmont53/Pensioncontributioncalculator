@@ -5,7 +5,7 @@ import {
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
   incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
-  dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
+  dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, RISK_LEVELS, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
   propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, lisaContributionsYear, lisaSettings, lisaWithdrawalCharge, ventureSettings, reliefForYear, sellFromLots, type VentureLot, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
   capitalGainsTax, cgtSettings, bondGainsTax, mainRatesAsPropertyRates,
@@ -322,7 +322,7 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     });
     return years.map((y) => [annuityInYear(a('cpi'), y.year, rates, 2026).amount, annuityInYear(a('rpi'), y.year, rates, 2026).amount]);
   },
-  // a DC pot growing at the pension fund return each year, when people born each year from 1966 to 1990 can first draw on it,
+  // a DC pot growing at its risk level's rate (Balanced) each year, the rate at every level, when people born each year from 1966 to 1990 can first draw on it,
   // drawdown income rising with CPI each year (FAT-68), and £400,000 crystallised each year by someone with most of their
   // Lump Sum Allowance used, and by someone with most of their Lump Sum and Death Benefit Allowance used (FAT-69)
   dcPension: (overrides) => {
@@ -331,6 +331,8 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     const minimum = (y: number) => settingNumber(years[y - 2026], 'pensions.normalMinimumPensionAge');
     let value = 100_000;
     const values = years.map((y) => (value = growDcPot({ crystallised: 0, uncrystallised: value }, dcGrowthRate({ growthRate: null }, y.year, rates), 0).uncrystallised.closing));
+    // the growth rate at each risk level, every year (FAT-171)
+    const byLevel = years.map((y) => RISK_LEVELS.map((riskLevel) => dcGrowthRate({ growthRate: null, riskLevel }, y.year, rates)));
     const access = Array.from({ length: 25 }, (_, i) => pensionAccessFrom(`${1966 + i}-07-01`, null, minimum, 2026, LAST).from);
     const plan: DcPlanFacts = {
       id: 'p', dcPensionId: 'dc', startAge: 60, sortOrder: 0, eventType: 'dc_drawdown',
@@ -344,7 +346,7 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     }));
     // a £10,500 pot as a small pot each year (FAT-160): allowed or not by the limit
     const smallPot = years.map((y) => smallPotBlock(10_500, y, false, 0)?.reason ?? 'ok');
-    return [values, access, income, taxFree, smallPot];
+    return [values, byLevel, access, income, taxFree, smallPot];
   },
   // a year's interest on £10,000 in an account with no rate of its own, every year
   cashAccount: (overrides) => {
@@ -393,11 +395,11 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
   capitalGainsTax: (overrides) =>
     resolve(overrides, LAST).years.map((y) =>
       capitalGainsTax({ gains: [20_000], lossesBroughtForward: 0, taxableIncome: 30_000, basicRateLimit: incomeTaxSettings(y).basicRateLimit }, cgtSettings(y)).tax),
-  // the growth rate of a general investment account with no rate of its own, every year (FAT-89)
+  // the growth rate of an investment with no rate of its own, at each risk level, every year (FAT-89, FAT-171)
   investment: (overrides) => {
     const years = resolve(overrides, LAST).years;
     const rates = ratesFromConfig(years);
-    return years.map((y) => investmentGrowthRate({ growthRate: null }, y.year, rates));
+    return years.map((y) => RISK_LEVELS.map((riskLevel) => investmentGrowthRate({ growthRate: null, riskLevel }, y.year, rates)));
   },
   // a £100,000 bond from 6 April 2020, no rate of its own: each year's allowance added and growth on £100,000 (FAT-93)
   // bond gains on top of pay and interest, onshore and offshore, 1 or 10 years, either side of every savings threshold, every year

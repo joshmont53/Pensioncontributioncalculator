@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { id, isoDate, requiredText, SCENARIO_PLAN_NIL, scenarioPlanId, timestamp } from './common.js';
+import { DEFAULT_RISK_LEVEL } from '../risk.js';
+import { id, isoDate, requiredText, riskLevelInput, SCENARIO_PLAN_NIL, scenarioPlanId, timestamp } from './common.js';
 
 // FAT-67: defined contribution pensions. Several per person per case. Stored
 // as an asset (assets), its one owner (asset_ownership, share 1) and its
@@ -29,6 +30,8 @@ export const AssetSchema = z.object({
   valueAsAt: isoDate,
   growthRate: z.number().nullable(),
   annualCharge: z.number().nullable(),
+  /** 1 to 7 for an investment or DC pension (FAT-171); null for other assets. */
+  riskLevel: z.number().int().nullable().default(null),
   notes: z.string().nullable(),
   scenarioId: scenarioPlanId,
   createdAt: timestamp,
@@ -77,8 +80,11 @@ export const DcPensionSchema = z.object({
   fundValue: z.number(),
   valueAsAt: isoDate,
   crystallisedValue: z.number(),
+  /** Growth a year before charges; null = its risk level's rate (FAT-171). */
   growthRate: z.number().nullable(),
   annualCharge: z.number().nullable(),
+  /** 1 (very cautious) to 7 (very adventurous) (FAT-171): its growth, unless it has its own rate. */
+  riskLevel: z.number().int(),
   tfcRate: z.number().nullable(),
   protectedPensionAge: z.number().int().nullable(),
   /** A guaranteed annuity rate (FAT-173): always lost on a transfer. */
@@ -110,6 +116,7 @@ export const DcPensionSaveSchema = z
       .max(DC_GROWTH_LIMIT, `Growth must be ${DC_GROWTH_LIMIT * 100}% or less`)
       .nullable()
       .default(null),
+    riskLevel: riskLevelInput,
     annualCharge: z
       .number({ error: 'Enter the charge' })
       .min(0, 'The charge can’t be negative')
@@ -145,6 +152,6 @@ export function dcPensionFromRows(a: Asset, owner: Pick<AssetOwnership, 'personI
   return {
     id: a.id, ownerId: a.ownerId, caseId: a.caseId, clientId: a.clientId, personId: owner.personId, provider: a.name, pensionType: d.pensionType,
     fundValue: a.currentValue, valueAsAt: a.valueAsAt, crystallisedValue: d.crystallisedValue, growthRate: a.growthRate, annualCharge: a.annualCharge,
-    tfcRate: d.tfcRate, protectedPensionAge: d.protectedPensionAge, hasGuaranteedAnnuityRate: d.hasGuaranteedAnnuityRate, scenarioId: a.scenarioId, createdAt: a.createdAt, updatedAt: a.updatedAt,
+    riskLevel: a.riskLevel ?? DEFAULT_RISK_LEVEL, tfcRate: d.tfcRate, protectedPensionAge: d.protectedPensionAge, hasGuaranteedAnnuityRate: d.hasGuaranteedAnnuityRate, scenarioId: a.scenarioId, createdAt: a.createdAt, updatedAt: a.updatedAt,
   };
 }

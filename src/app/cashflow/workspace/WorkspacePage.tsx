@@ -304,7 +304,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const pensionsPanel = c && (
     <PensionsPanel
       key={pensionParam ?? ''} caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} caseStartTaxYear={c.startTaxYear} people={data.people}
-      statePensions={data.statePensions} dbPensions={data.dbPensions} annuities={data.annuities} dcPensions={data.dcPensions} contributions={data.contributions} incomes={data.incomes} scenario={scenario} events={data.events} initialOpen={pensionParam}
+      statePensions={data.statePensions} dbPensions={data.dbPensions} annuities={data.annuities} dcPensions={data.dcPensions} contributions={data.contributions} incomes={data.incomes} scenario={scenario} events={data.events} overrides={data.overrides} profiles={data.profiles} initialOpen={pensionParam}
       scenarios={data.scenarios} everyDcPension={loaded.dcPensions} onOpenContribution={openContribution} reload={state.reload}
       addForTransfer={transferFrom != null} onAddedForTransfer={(id) => backToTransfers(id)}
     />
@@ -322,7 +322,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   );
 
   const assetsPanel = c && (
-    <AssetsPanel caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people} cashAccounts={data.cashAccounts} properties={data.properties} incomes={data.incomes} investments={data.investments} subscriptionLots={data.subscriptionLots} bonds={data.bonds} otherAssets={data.otherAssets} dcPensions={data.dcPensions} overrides={data.overrides} scenario={scenario} events={data.events} caseStartTaxYear={c.startTaxYear}
+    <AssetsPanel caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} people={data.people} cashAccounts={data.cashAccounts} properties={data.properties} incomes={data.incomes} investments={data.investments} subscriptionLots={data.subscriptionLots} bonds={data.bonds} otherAssets={data.otherAssets} dcPensions={data.dcPensions} overrides={data.overrides} profiles={data.profiles} scenario={scenario} events={data.events} caseStartTaxYear={c.startTaxYear}
       everyInvestment={loaded.investments} everyCashAccount={loaded.cashAccounts} everyBond={loaded.bonds} everyDcPension={loaded.dcPensions}
       scenarios={data.scenarios} contributions={data.contributions} onOpenContribution={openContribution} onOpenIncome={openIncome}
       liabilities={data.liabilities} onOpenLiability={openLiability}
@@ -350,7 +350,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       return (
         <AddAssetPage
           key={`${c.id}:${scenario.id}`} caseId={c.id} clientId={client.id} clientName={client.name} caseName={c.name} valuationDate={c.valuationDate} caseStartTaxYear={c.startTaxYear}
-          people={data.people} scenario={scenario} scenarios={data.scenarios} overrides={data.overrides}
+          people={data.people} scenario={scenario} scenarios={data.scenarios} overrides={data.overrides} profiles={data.profiles}
           everyInvestment={loaded.investments} everyCashAccount={loaded.cashAccounts} everyBond={loaded.bonds} everyDcPension={loaded.dcPensions} incomes={data.incomes}
           current={{ count: rows.length, total: rows.reduce((t, v) => t + v, 0) }}
           assetsPath={assetsHref} sectionPath={(key) => withChartState(sectionPath(c.id, scenario.id, key))}

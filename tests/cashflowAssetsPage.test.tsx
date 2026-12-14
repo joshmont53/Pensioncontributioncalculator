@@ -61,7 +61,7 @@ describe('the Assets page', () => {
     await screen.findByRole('heading', { level: 1, name: 'Assets' });
     view('Table');
     const table = within(screen.getByRole('table', { name: 'Assets' }));
-    expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Name', 'Type', 'Owner', 'Value', 'Money in or out']);
+    expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Name', 'Type', 'Owner', 'Value', 'Risk level', 'Money in or out']);
     await waitFor(() => expect(fake.repo.viewPreferences.set).toHaveBeenCalledWith('facts.assets', 'table'));
 
     view('Visual');

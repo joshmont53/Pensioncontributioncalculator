@@ -106,6 +106,10 @@ The output contract these rules check is `Projection` in `packages/core/src/cash
   - A VCT, EIS or SEIS subscription after the projection's last year crashed the projection. It's now ignored, with a warning.
   - A drawdown could pay out negative income (the same out-of-market fault).
 
+## Risk levels (FAT-171)
+
+`tests/cashflowRiskLevels.test.tsx`: the scale's names and keys; a plan checked against its owner and a joint plan against the more cautious owner; an investment growing at its level's setting (7% at 6) unless it has its own rate; a DC pension at level 2 growing 3%, then 1% from a per-year override; the forms' level pills, placeholders and the note above the attitude; the Add asset presets and preview; People's attitude saved for the case; the Assets tag, flag, column and spread; and the drill-down's Risk column. `supabase/tests/risk_levels.sql` covers the columns, their checks, the default, saving through the RPCs, and copying in `duplicate_scenario` and `clone_case`. Golden cases are unchanged: level 4's 5% is the old pension and investment return. The sources of projection-032 to 036 now name `economic.riskReturn4`.
+
 ## Live checks against dev
 
 The screen and repository tests use stand-ins for Supabase, so they can't tell whether the real API accepts the app's requests. `tests/live/cashflowLiveQueries.test.ts` runs every repository method against the Supabase project in `.env` (dev), **signed out**. Every table and function refuses a signed-out caller with "permission denied", and nothing is read or written. PostgREST checks the request before that, so any other answer is a bug in the app: an ambiguous or unknown embed (PGRST200/201), a missing column or table, or a function called with the wrong argument names (PGRST202).

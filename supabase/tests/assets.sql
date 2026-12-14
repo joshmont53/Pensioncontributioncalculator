@@ -32,7 +32,7 @@ declare
   det  public.dc_pension_details;
 begin
   -- the reference list is readable, not writable
-  if not exists (select 1 from public.asset_types where code = 'dc_pension' and category = 'pension' and default_growth_key = 'economic.pensionReturn') then
+  if not exists (select 1 from public.asset_types where code = 'dc_pension' and category = 'pension' and default_growth_key is null) then
     raise exception 'FAIL: dc_pension asset type missing';
   end if;
   begin

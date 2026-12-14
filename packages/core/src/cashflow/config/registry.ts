@@ -38,12 +38,15 @@ const taxDefs = TAX_KEYS.map((key): ConfigKeyDef => {
   return { key, kind: 'tax', group: d.group, label: d.label, unit: d.unit as ConfigUnit, ...UNIT_RANGES[d.unit as ConfigUnit] };
 });
 
+/** The Settings group of the economic assumptions without their own. */
+export const ECONOMIC_GROUP = 'Economic assumptions';
+
 const economicDefs = ECONOMIC_KEYS.map((key): ConfigKeyDef => {
   const a = ECONOMIC_ASSUMPTIONS[key];
   return {
     key,
     kind: 'economic',
-    group: 'Economic assumptions',
+    group: a.group ?? ECONOMIC_GROUP,
     label: a.label,
     description: a.description,
     unit: a.unit ?? 'rate',

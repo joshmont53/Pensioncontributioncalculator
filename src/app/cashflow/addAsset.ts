@@ -2,7 +2,8 @@
 // so Vite can hot-reload.
 
 import {
-  canBeWasting, hasNoBaseCost, OTHER_ASSET_KIND_LABELS, resolveYearConfig, taxYearLabel,
+  canBeWasting, DEFAULT_RISK_LEVEL, hasNoBaseCost, isRiskLevel, OTHER_ASSET_KIND_LABELS, resolveYearConfig, RISK_LEVELS, riskReturnKey, taxYearLabel,
+  type RiskLevel,
   type AssumptionOverride, type BondSave, type CashAccountSave, type InvestmentSave, type InvestmentWrapper, type OtherAssetSave, type Person, type PropertySave,
 } from '@calc/core/cashflow';
 import { formatDate, formatMoney, formatPounds } from '../format';
@@ -31,12 +32,12 @@ export interface Product {
 
 /** The product tiles, word for word from the AddAsset board. The presets carry only the type and a name (and a business is projected, as the board's). */
 export const PRODUCTS: Product[] = [
-  { id: 'ssisa', label: 'Stocks and shares ISA', desc: 'Tax-free; £20,000 a year allowance', group: 'Investments', kind: 'inv', preset: { wrapper: 'isa', name: 'Stocks and shares ISA' } },
+  { id: 'ssisa', label: 'Stocks and shares ISA', desc: 'Tax-free; £20,000 a year allowance', group: 'Investments', kind: 'inv', preset: { wrapper: 'isa', name: 'Stocks and shares ISA', riskLevel: '5' } },
   { id: 'lisa', label: 'Lifetime ISA', desc: '25% bonus; 18 to 50; charge before 60', group: 'Investments', kind: 'inv', preset: { wrapper: 'lisa', name: 'Lifetime ISA' } },
   { id: 'gia', label: 'General account', desc: 'Dividends and capital gains taxed', group: 'Investments', kind: 'inv', preset: { wrapper: 'gia', name: 'General account' } },
-  { id: 'vct', label: 'VCT', desc: '30% relief, 5-year hold, tax-free dividends', group: 'Investments', kind: 'inv', preset: { wrapper: 'vct', name: 'VCT holding' } },
-  { id: 'eis', label: 'EIS', desc: 'Relief, CGT deferral, business relief', group: 'Investments', kind: 'inv', preset: { wrapper: 'eis', name: 'EIS portfolio' } },
-  { id: 'seis', label: 'SEIS', desc: '50% relief, 3-year hold', group: 'Investments', kind: 'inv', preset: { wrapper: 'seis', name: 'SEIS holding' } },
+  { id: 'vct', label: 'VCT', desc: '30% relief, 5-year hold, tax-free dividends', group: 'Investments', kind: 'inv', preset: { wrapper: 'vct', name: 'VCT holding', riskLevel: '7' } },
+  { id: 'eis', label: 'EIS', desc: 'Relief, CGT deferral, business relief', group: 'Investments', kind: 'inv', preset: { wrapper: 'eis', name: 'EIS portfolio', riskLevel: '7' } },
+  { id: 'seis', label: 'SEIS', desc: '50% relief, 3-year hold', group: 'Investments', kind: 'inv', preset: { wrapper: 'seis', name: 'SEIS holding', riskLevel: '7' } },
   { id: 'cur', label: 'Current account', desc: 'Day-to-day money', group: 'Cash and savings', kind: 'cash', preset: { accountType: 'current', name: 'Current account' } },
   { id: 'sav', label: 'Savings account', desc: 'Easy access or notice', group: 'Cash and savings', kind: 'cash', preset: { accountType: 'easy_access', name: 'Savings account' } },
   { id: 'fix', label: 'Fixed-term deposit', desc: 'Locked until a date', group: 'Cash and savings', kind: 'cash', preset: { accountType: 'fixed_term', name: 'Fixed-term deposit' } },
@@ -138,6 +139,7 @@ export function checkRows(kind: AssetKind, values: AssetValues, people: Person[]
       {
         title: 'Growth, charges and income',
         rows: [
+          { l: 'Risk level', v: v.riskLevel == null ? '—' : String(v.riskLevel) },
           { l: 'Growth a year', v: rate(v.growthRate) },
           { l: 'Annual charge', v: rate(v.annualCharge) },
           { l: 'Income yield', v: rate(v.yieldRate) },
@@ -232,7 +234,10 @@ export function checkRows(kind: AssetKind, values: AssetValues, people: Person[]
 
 /** The settings the preview grows a blank rate at, in the case's first year (as `bondAllowanceTerms` reads them). */
 export interface PreviewTerms {
+  /** An investment bond's growth (bonds have no risk level). */
   investmentReturn: number;
+  /** Each risk level's growth (FAT-171): an investment with no rate of its own grows at its level's. */
+  riskReturns?: Partial<Record<RiskLevel, number>>;
   cashReturn: number;
   propertyGrowth: number;
   /** A business's growth when projected with no rate of its own (FAT-107). */
@@ -247,6 +252,7 @@ export function previewTerms(year: number, overrides: readonly AssumptionOverrid
   return {
     investmentReturn: Number(v['economic.investmentReturn']), cashReturn: Number(v['economic.cashReturn']), propertyGrowth: Number(v['economic.propertyGrowth']),
     businessGrowth: Number(v['economic.businessGrowth']),
+    riskReturns: Object.fromEntries(RISK_LEVELS.map((l) => [l, Number(v[riskReturnKey(l)])])),
     allowanceRateText, startYear: year,
   };
 }
@@ -291,9 +297,11 @@ export function previewFor(
   const tags: string[] = [];
   if (kind === 'inv') {
     const g = own('growthRate');
-    growth = (g ?? terms.investmentReturn) - charge;
-    note = `${pct(growth)} a year after charges${g == null ? ' (the investment return setting)' : ''}`;
-    tags.push(TAX_TAG[(values as InvestmentSave).wrapper ?? 'gia']);
+    const lv = (values as InvestmentSave).riskLevel;
+    const level: RiskLevel = isRiskLevel(lv) ? lv : DEFAULT_RISK_LEVEL;
+    growth = (g ?? terms.riskReturns?.[level] ?? terms.investmentReturn) - charge;
+    note = `${pct(growth)} a year after charges${g == null ? ` (risk ${level})` : ''}`;
+    tags.push(`Risk ${level}`, TAX_TAG[(values as InvestmentSave).wrapper ?? 'gia']);
   } else if (kind === 'cash') {
     const g = own('interestRate');
     growth = g ?? terms.cashReturn;
@@ -303,7 +311,7 @@ export function previewFor(
   } else if (kind === 'bond') {
     const g = own('growthRate');
     growth = (g ?? terms.investmentReturn) - charge;
-    note = `${pct(growth)} a year after charges${g == null ? ' (the investment return setting)' : ''}`;
+    note = `${pct(growth)} a year after charges${g == null ? ' (the investment bond return setting)' : ''}`;
     const w = (values as BondSave).wrapper;
     tags.push(`${w ? BOND_PILLS[w] : 'Onshore'} bond · ${terms.allowanceRateText} a year tax-deferred`);
   } else if (kind === 'other') {

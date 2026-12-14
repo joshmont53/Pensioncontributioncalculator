@@ -113,6 +113,7 @@ import { settingFlag, settingNumber, settingNumberOrNull } from '../tax/settings
 import { tradingProfit } from '../tax/tradingAllowance.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 import { buildTimeline, type Timeline } from '../timeline.js';
+import { DEFAULT_RISK_LEVEL } from '../risk.js';
 import type { Outgoing } from '../schemas/outgoings.js';
 import { liabilityRepayments, liabilityYear, startLiability, type LiabilityInput, type LiabilityLumpSum, type LiabilityState } from '../liabilities/schedule.js';
 import { LIABILITY_CATEGORY_LABELS } from '../schemas/liabilities.js';
@@ -2556,7 +2557,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
           });
         }
       }
-      const source = f.growthRate == null ? 'the investment return setting' : 'the investment’s own rate';
+      const source = f.growthRate == null ? `the risk ${f.riskLevel ?? DEFAULT_RISK_LEVEL} setting` : 'the investment’s own rate';
       lines.push({
         id: `${year}:asset:${inv.assetId}:growth`, category: 'asset', investmentId: f.id, assetId: inv.assetId, amount: r.growth, label: `Growth: ${f.name}`,
         explanation: `${percent(rate)} (${source}) on ${formatMoney(r.invested)}, ${sold > 0 ? `the value after ${formatMoney(sold)} sold at the start of the year` : 'the value on 6 April'}. A total return: the ${percent(f.yieldRate)} yield is part of it.`,
@@ -2600,7 +2601,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
         transfersIn: tf?.inValue ?? 0, transfersOut: sold + (tf?.outValue ?? 0),
         closing: r.closing + paidIn + bonus, personId: joint ? undefined : inv.owners[0]?.personId, label: f.name,
         investment: {
-          investmentId: f.id, wrapper: f.wrapper, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', chargeRate: charge, yieldRate: f.yieldRate,
+          investmentId: f.id, wrapper: f.wrapper, growthRate: rate, rateSource: f.growthRate == null ? 'setting' : 'own', riskLevel: f.riskLevel ?? DEFAULT_RISK_LEVEL, chargeRate: charge, yieldRate: f.yieldRate,
           // an ISA has no base cost and its sales no gain (FAT-167): the pool arithmetic doesn't apply to it
           incomeTreatment: f.incomeTreatment, openingCost: isa ? 0 : r.openingCost, closingCost: isa ? 0 : r.closingCost,
           sales: isa ? r.sales.map((x) => ({ ...x, cost: 0, gain: 0, ...(lisa ? { charge: saleCharges.get(x.saleId) ?? 0 } : {}) }))
@@ -2848,7 +2849,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
             + ' Taxed as savings income, with top-slicing relief: see the owner’s tax.',
         });
       }
-      const source = f.growthRate == null ? 'the investment return setting' : 'the bond’s own rate';
+      const source = f.growthRate == null ? 'the investment bond return setting' : 'the bond’s own rate';
       if (!r.ended) {
         lines.push({
           id: `${year}:asset:${bd.assetId}:growth`, category: 'asset', bondId: f.id, assetId: bd.assetId, amount: r.growth, label: `Growth: ${f.name}`,
@@ -3573,7 +3574,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
         personId: holder.id, label,
         dcPension: {
           ...parts, dcPensionId: f.id, inheritedFrom: pot.inheritedFrom?.person.id ?? null,
-          growthRate: rate, growthSource: f.growthRate == null ? 'setting' : 'own', chargeRate: charge, accessibleFrom,
+          growthRate: rate, growthSource: f.growthRate == null ? 'setting' : 'own', riskLevel: f.riskLevel ?? DEFAULT_RISK_LEVEL, chargeRate: charge, accessibleFrom,
           ...(moves.entries.has(f.id) && !pot.inheritedFrom ? { transfers: moves.entries.get(f.id) } : {}),
         },
       });
@@ -3591,7 +3592,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
             explanation: `${formatMoney(tr.gross)} left ${tr.otherLabel}${costs ? `; less ${costs}` : ''}, ${formatMoney(tr.arrives)} arrives at the start of the year${tr.monthsOutOfMarket > 0 ? `, out of the market for ${tr.monthsOutOfMarket} month${tr.monthsOutOfMarket === 1 ? '' : 's'} (no growth on it for that time)` : ''}.`,
           });
       }
-      const source = f.growthRate == null ? 'the pension fund return setting' : 'the pot’s own rate';
+      const source = f.growthRate == null ? `the risk ${f.riskLevel ?? DEFAULT_RISK_LEVEL} setting` : 'the pot’s own rate';
       if (year === base && !pot.inheritedFrom) {
         lines.push({
           id: `${year}:note:${holder.id}:dc-value:${f.id}`, category: 'note', personId: holder.id, dcPensionId: f.id, assetId: pot.assetId, amount: 0, label: `DC pension: ${f.provider}`,
@@ -3646,7 +3647,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
           crystallised: { ...zero, transfersIn: moved.crystallised, closing: moved.crystallised },
           uncrystallised: { ...zero, transfersIn: moved.uncrystallised, closing: moved.uncrystallised },
           crystallisedInYear: 0, dcPensionId: pot.facts.id, inheritedFrom: p.person.id,
-          growthRate: d.growthRate, growthSource: d.growthSource, chargeRate: d.chargeRate, accessibleFrom: null,
+          growthRate: d.growthRate, growthSource: d.growthSource, riskLevel: d.riskLevel, chargeRate: d.chargeRate, accessibleFrom: null,
         },
       });
       lines.push({

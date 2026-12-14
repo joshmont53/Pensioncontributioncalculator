@@ -4,7 +4,7 @@ import {
   PersonCreateSchema, Section24BroughtForwardSetSchema, SEXES, statePensionAge, TAX_RESIDENCIES, taxYearLabel, UnusedAnnualAllowanceSetSchema, type UnusedAnnualAllowanceSet,
   type Case, type CasePersonProfile, type PensionAllowancesSet, type PensionProtection, type Person, type PersonCreate, type Sex, type TaxResidency,
 } from '@calc/core/cashflow';
-import { ChoicePills, Field, Input, Label, MoneyInput, PanelSection, Switch, Textarea } from '../../kit';
+import { ChoiceField, ChoicePills, Field, Input, Label, MoneyInput, PanelSection, Switch, Textarea } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
@@ -12,6 +12,7 @@ import { fieldErrors, invalid } from '../formHelpers';
 import { parseMoney } from '../incomes';
 import { SEX_LABELS } from '../labels';
 import { parseAgeAtDeath, type LifeExpectancy } from '../lifeExpectancy';
+import { ATTITUDE_PILLS } from '../riskLevels';
 import { isCertificate, isIp } from '../lumpSumAllowance';
 
 /** The board's short names for the protections (FactPeople). */
@@ -38,6 +39,8 @@ type Fields = {
   capitalLossesBf: string; section24FinanceCostsBf: string;
   /** Unused pension annual allowance 1, 2 and 3 years before the case (FAT-103); blank: not a member then, or none. */
   unusedAa1: string; unusedAa2: string; unusedAa3: string;
+  /** Attitude to risk in this case, 1 to 7 (FAT-171); blank: not recorded. */
+  attitudeToRisk: string;
 };
 type Key = keyof Fields;
 type Errors = Partial<Record<Key, string>>;
@@ -57,6 +60,7 @@ function fromPerson(p: Person | undefined, profile: CasePersonProfile | undefine
     mpaaTriggeredOn: profile?.mpaaTriggeredOn ?? '', smallPotsTaken: String(profile?.smallPotsTaken ?? 0),
     capitalLossesBf: num(profile?.capitalLossesBf), section24FinanceCostsBf: num(profile?.section24FinanceCostsBf),
     unusedAa1: orBlank(profile?.unusedAa1), unusedAa2: orBlank(profile?.unusedAa2), unusedAa3: orBlank(profile?.unusedAa3),
+    attitudeToRisk: profile?.attitudeToRisk == null ? '' : String(profile.attitudeToRisk),
   };
 }
 
@@ -171,6 +175,8 @@ export function PersonPanelForm({ formId, clientId, people, person, caseRecord, 
         if (s24 !== (profile?.section24FinanceCostsBf ?? 0)) await repo.profiles.setSection24BroughtForward({ ...ids(person.id), section24FinanceCostsBf: s24 });
         if (losses !== (profile?.capitalLossesBf ?? 0)) await repo.profiles.setCapitalLossesBroughtForward({ ...ids(person.id), capitalLossesBf: losses });
         if (unused && UNUSED_AA_KEYS.some((k) => unused![k] !== (profile?.[k] ?? null))) await repo.profiles.setUnusedAnnualAllowance(unused);
+        const attitude = fields.attitudeToRisk === '' ? null : Number(fields.attitudeToRisk);
+        if (attitude !== (profile?.attitudeToRisk ?? null)) await repo.profiles.setAttitudeToRisk({ ...ids(person.id), attitudeToRisk: attitude });
       }
       onDone();
     } catch (err) {
@@ -265,6 +271,16 @@ export function PersonPanelForm({ formId, clientId, people, person, caseRecord, 
               </Field>
             )}
           </div>
+        </PanelSection>
+      )}
+
+      {inCase && (
+        <PanelSection title="Attitude to risk in this case">
+          <ChoiceField
+            id="person-attitude" label="Attitude to risk" optional
+            options={[...ATTITUDE_PILLS, { value: '', label: 'Not recorded' }]} value={fields.attitudeToRisk} onChange={(v) => set('attitudeToRisk', v)}
+            hint={`Investments and pensions with a higher risk level are flagged on Assets. Applies to every scenario in ${caseRecord!.name}.`}
+          />
         </PanelSection>
       )}
 

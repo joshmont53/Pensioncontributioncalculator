@@ -47,7 +47,7 @@ const withdrawal = (params: Record<string, unknown>, firstYear: number, bondId: 
 describe('helpers', () => {
   it('summarise a bond and a withdrawal plan', () => {
     expect(bondSummary(makeBond(model, ann.id, { withdrawalsToDate: 10_000 }), [ann, bob]))
-      .toBe('£100,000 (1 June 2026) · started 1 July 2020 · premium £100,000 in 20 segments · £10,000 withdrawn to date · growth at the investment return setting · Ann Smith');
+      .toBe('£100,000 (1 June 2026) · started 1 July 2020 · premium £100,000 in 20 segments · £10,000 withdrawn to date · growth at the investment bond return setting · Ann Smith');
     expect(bondSummary(makeBond(model, ann.id, {
       growthRate: 0.05, annualCharge: 0.01, premiums: [{ date: '2018-03-01', amount: 50_000, segments: 10 }, { date: '2020-07-01', amount: 25_000, segments: 5 }],
       owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }],

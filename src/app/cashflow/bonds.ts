@@ -28,7 +28,7 @@ export function bondAllowanceTerms(year: number, overrides: readonly AssumptionO
 
 /**
  * One line for the list: "£120,000 (1 June 2026) · started 1 July 2020 · premiums £100,000 in 20 segments · £10,000 withdrawn
- * to date · growth at the investment return setting · Ann Smith".
+ * to date · growth at the investment bond return setting · Ann Smith".
  */
 export function bondSummary(b: Pick<Bond, 'value' | 'valueAsAt' | 'premiums' | 'withdrawalsToDate' | 'gainsTaxed' | 'growthRate' | 'annualCharge' | 'owners'>, people: Person[]): string {
   const paid = b.premiums.reduce((t, p) => t + p.amount, 0);
@@ -40,7 +40,7 @@ export function bondSummary(b: Pick<Bond, 'value' | 'valueAsAt' | 'premiums' | '
     b.premiums.length === 0 ? '' : `${b.premiums.length > 1 ? `${b.premiums.length} premiums` : 'premium'} ${formatMoney(paid)} in ${segments} segment${segments === 1 ? '' : 's'}`,
     b.withdrawalsToDate > 0 ? `${formatMoney(b.withdrawalsToDate)} withdrawn to date` : '',
     b.gainsTaxed > 0 ? `${formatMoney(b.gainsTaxed)} of gains already taxed` : '',
-    b.growthRate == null ? 'growth at the investment return setting' : `growth ${pct(b.growthRate)} a year`,
+    b.growthRate == null ? 'growth at the investment bond return setting' : `growth ${pct(b.growthRate)} a year`,
     b.annualCharge ? `${pct(b.annualCharge)} charges` : '',
     ownersText(b, people),
   ].filter(Boolean).join(' · ');

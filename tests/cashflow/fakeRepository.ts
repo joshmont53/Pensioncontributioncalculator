@@ -9,7 +9,7 @@ import { vi } from 'vitest';
 import {
   AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideUpdateSchema, checkOverrideValue,
   type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
-  AgeAtDeathSetSchema, PensionAllowancesSetSchema, Section24BroughtForwardSetSchema, CapitalLossesBroughtForwardSetSchema, UnusedAnnualAllowanceSetSchema, type UnusedAnnualAllowanceSet, type AgeAtDeathSet, type Section24BroughtForwardSet, type CapitalLossesBroughtForwardSet, type CasePersonProfile, type PensionAllowancesSet,
+  AgeAtDeathSetSchema, PensionAllowancesSetSchema, Section24BroughtForwardSetSchema, CapitalLossesBroughtForwardSetSchema, UnusedAnnualAllowanceSetSchema, type UnusedAnnualAllowanceSet, AttitudeToRiskSetSchema, type AttitudeToRiskSet, type AgeAtDeathSet, type Section24BroughtForwardSet, type CapitalLossesBroughtForwardSet, type CasePersonProfile, type PensionAllowancesSet,
   CaseCloneSchema, CaseCreateSchema, CaseUpdateSchema, ClientCreateSchema, ClientUpdateSchema, PersonCreateSchema, PersonUpdateSchema,
   RelationshipCreateSchema, RelationshipUpdateSchema, ScenarioCreateSchema, ScenarioDuplicateSchema, ScenarioUpdateSchema,
   type Case, type CaseClone, type CaseCreate, type CaseUpdate, type Client, type ClientCreate, type ClientOpen, type ViewMode, type ViewPreference, ViewKeySchema, ViewModeSchema, type ClientUpdate, type Person, type PersonCreate, type PersonUpdate,
@@ -80,7 +80,7 @@ export function makeProfile(c: Pick<Case, 'id' | 'clientId'>, personId: string, 
   const t = tick();
   return { id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, ageAtDeath: null,
     lsaUsed: 0, lsdbaUsed: 0, pensionProtection: 'none', protectedAmount: null, protectedLsa: null, protectedLsdba: null, mpaaTriggeredOn: null, smallPotsTaken: 0, section24FinanceCostsBf: 0, capitalLossesBf: 0,
-    unusedAa1: null, unusedAa2: null, unusedAa3: null,
+    unusedAa1: null, unusedAa2: null, unusedAa3: null, attitudeToRisk: null,
     createdAt: t, updatedAt: t, ...over };
 }
 
@@ -116,7 +116,7 @@ export function makeDcPension(c: Pick<Case, 'id' | 'clientId'>, personId: string
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, provider: 'Acme SIPP', pensionType: 'personal', fundValue: 200_000, valueAsAt: '2026-06-01',
-    crystallisedValue: 0, growthRate: null, annualCharge: null, tfcRate: null, protectedPensionAge: null, hasGuaranteedAnnuityRate: false, scenarioId: null, createdAt: t, updatedAt: t, ...over,
+    crystallisedValue: 0, growthRate: null, annualCharge: null, riskLevel: 4, tfcRate: null, protectedPensionAge: null, hasGuaranteedAnnuityRate: false, scenarioId: null, createdAt: t, updatedAt: t, ...over,
   };
 }
 
@@ -187,7 +187,7 @@ export function makeInvestment(c: Pick<Case, 'id' | 'clientId'>, personId: strin
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, name: 'Share portfolio', wrapper: 'gia', value: 100_000, valueAsAt: '2026-06-01',
-    growthRate: null, annualCharge: null, baseCost: 80_000, yieldRate: 0, incomeTreatment: 'reinvest', owners: [{ personId, share: 1 }], notes: null,
+    growthRate: null, annualCharge: null, riskLevel: 4, baseCost: 80_000, yieldRate: 0, incomeTreatment: 'reinvest', owners: [{ personId, share: 1 }], notes: null,
     scenarioId: null, createdAt: t, updatedAt: t, ...over,
   };
 }
@@ -725,6 +725,14 @@ export function fakeRepository(initial: FakeData = {}) {
       /** Upsert of the capital losses brought-forward column only (FAT-91). */
       setCapitalLossesBroughtForward: vi.fn(async (input: CapitalLossesBroughtForwardSet) => {
         const { caseId, clientId, personId, ...v } = check(CapitalLossesBroughtForwardSetSchema, input);
+        const existing = db.profiles.find((p) => p.caseId === caseId && p.personId === personId);
+        if (existing) return patch(db.profiles, existing.id, v);
+        const p = makeProfile({ id: caseId, clientId }, personId, v);
+        db.profiles.push(p);
+        return { ...p };
+      }),
+      setAttitudeToRisk: vi.fn(async (input: AttitudeToRiskSet) => {
+        const { caseId, clientId, personId, ...v } = check(AttitudeToRiskSetSchema, input);
         const existing = db.profiles.find((p) => p.caseId === caseId && p.personId === personId);
         if (existing) return patch(db.profiles, existing.id, v);
         const p = makeProfile({ id: caseId, clientId }, personId, v);

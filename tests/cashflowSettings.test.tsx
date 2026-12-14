@@ -64,7 +64,10 @@ describe('helpers', () => {
     const g = settingGroups();
     expect(g[0]).toMatchObject({ name: 'Economic assumptions', kind: 'economic' });
     expect(g[0].keys).toContain('economic.tripleLockMinimum');
-    expect(g.slice(1).every((x) => x.kind === 'tax')).toBe(true);
+    // the risk levels' growth rates (FAT-171) are economic assumptions of their own
+    expect(g[1]).toMatchObject({ name: 'Risk levels', kind: 'economic' });
+    expect(g[1].keys).toEqual(['economic.riskReturn1', 'economic.riskReturn2', 'economic.riskReturn3', 'economic.riskReturn4', 'economic.riskReturn5', 'economic.riskReturn6', 'economic.riskReturn7']);
+    expect(g.slice(2).every((x) => x.kind === 'tax')).toBe(true);
     expect(g.flatMap((x) => x.keys)).toHaveLength(Object.keys(CONFIG_REGISTRY).length);
   });
 });

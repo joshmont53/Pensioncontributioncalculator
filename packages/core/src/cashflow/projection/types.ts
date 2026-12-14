@@ -318,9 +318,11 @@ export interface InvestmentAssetDetail {
   /** This year's transfers to and from other investments and cash ISAs (FAT-174), in order. */
   transfers?: InvestmentTransferYear[];
   wrapper: InvestmentWrapper;
-  /** The growth rate (a total return) used this year, and where it came from; the charge and yield. */
+  /** The growth rate (a total return) used this year, and where it came from (setting: its risk level's); the charge and yield. */
   growthRate: number;
   rateSource: 'setting' | 'own';
+  /** Its risk level, 1 to 7 (FAT-171). */
+  riskLevel: number;
   chargeRate: number;
   yieldRate: number;
   incomeTreatment: IncomeTreatment;
@@ -380,9 +382,11 @@ export interface DcPensionAssetDetail extends DcPotParts {
   dcPensionId: string;
   /** The person it was inherited from (it passes to the surviving client on death until Phase 8); null for the holder's own. */
   inheritedFrom: string | null;
-  /** Growth rate and charge used this year, and where the rate came from. */
+  /** Growth rate and charge used this year, and where the rate came from (setting: its risk level's). */
   growthRate: number;
   growthSource: 'setting' | 'own';
+  /** Its risk level, 1 to 7 (FAT-171). */
+  riskLevel: number;
   chargeRate: number;
   /** The date money can first be taken (null: not in the projection); inherited pots can be drawn on at any age. */
   accessibleFrom: string | null;

@@ -448,7 +448,7 @@ One-to-one detail tables (PK = FK = `asset_id`, plus `owner_id`):
 | `other_asset_details` | 5 (FAT-107) | project_value, base_cost, is_wasting, business_relief (replaces the planned `business_details` and `tangible_details`; see below) |
 
 **As built (FAT-67,** migrations `20261207010000_assets.sql` and `20261207011000_check_asset_rules_branches.sql`, tests `supabase/tests/assets.sql`**):** the DC pension part only. (A first migration, `20261207000000_dc_pensions.sql`, made a separate `dc_pensions` table; the next one drops it, unused, in favour of this design.)
-- `asset_types` is seeded with one row, `dc_pension` (category pension, growth from `economic.pensionReturn`). Signed-in users can read it; changes ship as migrations.
+- `asset_types` is seeded with one row, `dc_pension` (category pension, growth from `economic.pensionReturn`; since FAT-171 no default key: a pension grows at its risk level's rate). Signed-in users can read it; changes ship as migrations.
 - `assets` as above, plus `client_id`, `value_as_at date not null` (the date of the value; the engine takes it as the value on 6 April of the first tax year) and `annual_charge numeric(9,6)` (0 to 10%, a share of the value after growth; null = none). `growth_rate` is limited to −20% to 20%. `name` is the provider or scheme. There is **no `is_system_reserve` yet**: it comes with the cash reserve (Phase 3c).
 - `asset_ownership` also carries `case_id` and `client_id` (for the clone guard and RLS checks); `share numeric(7,6)` in (0, 1]. Deleting a person who owns an asset is refused.
 - `dc_pension_details`: `pension_type` (default personal), `crystallised_value` (≤ the fund value), `tfc_rate` **nullable** (null = the standard rate; a protected rate in (0, 1], used from FAT-69), `protected_pension_age` 40 to 60. There is no `uncrystallised_value` column: it is the fund value less the crystallised value.
@@ -668,6 +668,12 @@ Migration `20261227000000_protection.sql`; rulings in `docs/superpowers/plans/20
 **`estate_distributions`**: the residuary estate under the will, per deceased person: `deceased_person_id`, `beneficiary_kind`, `beneficiary_person_id` / `beneficiary_name`, `share`, `passes_to_direct_descendant` (calculated from relationships, overridable). **No rows = default: everything to the surviving spouse or civil partner, otherwise equally to children.**
 
 **`lifetime_gifts`**: gifts *already made* before the valuation date (future gifts come from `outgoings` and scenario events): `donor_person_id`, `gift_date`, `amount`, `gift_type` (pet, clt, exempt types), `recipient_person_id` / `recipient_name`.
+
+**As built (FAT-171,** migrations `20261229000000_risk_levels.sql`, `20261229000100_save_dc_pension_gar.sql` and `20261229000200_risk_level_default.sql`, tests `supabase/tests/risk_levels.sql`**):** risk levels and attitude to risk.
+- `assets.risk_level smallint` (1 to 7): set on every investment account (GIA, ISA, Lifetime ISA, VCT, EIS, SEIS) and every DC pension, and null on everything else (`assets_risk_level_where`). Plans saved before FAT-171 were set to 4, Balanced. A row inserted without a level gets 4 (trigger `assets_default_risk_level`), so direct inserts keep working; `save_investment` and `save_dc_pension` take `riskLevel` in `p_asset` (missing: 4). Investment bonds have no level: they still grow at `economic.investmentReturn`, now labelled "Investment bond return".
+- Growth: a plan with no rate of its own grows at its level's setting, `economic.riskReturn1` to `economic.riskReturn7` (defaults 2% to 8%, one point a level), with the usual per-year, case and scenario overrides. `economic.pensionReturn` is retired (its overrides deleted); `asset_types.default_growth_key` is null for the types that now take their level's rate.
+- `case_person_profiles.attitude_to_risk smallint` (1 to 7, nullable: not recorded). Set with `profiles.setAttitudeToRisk` (only that column is written). A plan is flagged when its level is above its owner's attitude; a joint plan is checked against the more cautious owner.
+- `duplicate_scenario` copies a scenario plan's level; `clone_case` copies the levels and the attitudes.
 
 ### 4.5 Scenario decisions: **Phases 6 to 8**
 

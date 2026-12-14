@@ -60,9 +60,9 @@ describe('previewFor', () => {
 
   it('a blank growth uses the setting, less the charge', () => {
     const p = previewFor({ label: 'General account' }, 'inv', gia, [ann, bob], terms, { count: 0, total: 0 });
-    expect(p.note).toBe('Illustrative: 4.6% a year after charges (the investment return setting), before payments in, sales and transfers.');
+    expect(p.note).toBe('Illustrative: 4.6% a year after charges (risk 4), before payments in, sales and transfers.');
     expect(p.bars[1].value).toBeCloseTo(30_000 * 1.046 ** 5, 6);
-    expect(p.tags).toEqual(['CGT and dividend tax']);
+    expect(p.tags).toEqual(['Risk 4', 'CGT and dividend tax']);
   });
 
   it('before a value is typed it reads "Not yet valued"', () => {

@@ -212,6 +212,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          risk_level: number | null
           scenario_id: string | null
           updated_at: string
           value_as_at: string
@@ -230,6 +231,7 @@ export type Database = {
           name: string
           notes?: string | null
           owner_id?: string
+          risk_level?: number | null
           scenario_id?: string | null
           updated_at?: string
           value_as_at: string
@@ -247,6 +249,7 @@ export type Database = {
           name?: string
           notes?: string | null
           owner_id?: string
+          risk_level?: number | null
           scenario_id?: string | null
           updated_at?: string
           value_as_at?: string
@@ -463,6 +466,7 @@ export type Database = {
       case_person_profiles: {
         Row: {
           age_at_death: number | null
+          attitude_to_risk: number | null
           capital_losses_bf: number
           case_id: string
           client_id: string
@@ -487,6 +491,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           age_at_death?: number | null
+          attitude_to_risk?: number | null
           capital_losses_bf?: number
           case_id: string
           client_id: string
@@ -510,6 +515,7 @@ export type Database = {
         }
         Update: {
           age_at_death?: number | null
+          attitude_to_risk?: number | null
           capital_losses_bf?: number
           case_id?: string
           client_id?: string
@@ -2886,6 +2892,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          risk_level: number | null
           scenario_id: string | null
           updated_at: string
           value_as_at: string
@@ -2912,6 +2919,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          risk_level: number | null
           scenario_id: string | null
           updated_at: string
           value_as_at: string
@@ -2943,6 +2951,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          risk_level: number | null
           scenario_id: string | null
           updated_at: string
           value_as_at: string
@@ -2996,6 +3005,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          risk_level: number | null
           scenario_id: string | null
           updated_at: string
           value_as_at: string
@@ -3057,6 +3067,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          risk_level: number | null
           scenario_id: string | null
           updated_at: string
           value_as_at: string
@@ -3130,6 +3141,7 @@ export type Database = {
           name: string
           notes: string | null
           owner_id: string
+          risk_level: number | null
           scenario_id: string | null
           updated_at: string
           value_as_at: string

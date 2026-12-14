@@ -94,6 +94,7 @@ const calls = (r: CashFlowRepository): Calls => ({
     setSection24BroughtForward: () => r.profiles.setSection24BroughtForward({ caseId: ID, clientId: ID, personId: ID2, section24FinanceCostsBf: 1 }),
     setCapitalLossesBroughtForward: () => r.profiles.setCapitalLossesBroughtForward({ caseId: ID, clientId: ID, personId: ID2, capitalLossesBf: 1 }),
     setUnusedAnnualAllowance: () => r.profiles.setUnusedAnnualAllowance({ caseId: ID, clientId: ID, personId: ID2, unusedAa1: 1, unusedAa2: null, unusedAa3: null }),
+    setAttitudeToRisk: () => r.profiles.setAttitudeToRisk({ caseId: ID, clientId: ID, personId: ID2, attitudeToRisk: 4 }),
   },
   incomes: {
     listAll: () => r.incomes.listAll(),

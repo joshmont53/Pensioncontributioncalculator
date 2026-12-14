@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import {
   AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, AssumptionOverrideSchema, AssumptionOverrideUpdateSchema, checkOverrideValue,
   type AssumptionOverride, type AssumptionOverrideClear, type AssumptionOverrideCreate, type AssumptionOverrideUpdate,
-  AgeAtDeathSetSchema, CasePersonProfileSchema, PensionAllowancesSetSchema, Section24BroughtForwardSetSchema, CapitalLossesBroughtForwardSetSchema, UnusedAnnualAllowanceSetSchema, type UnusedAnnualAllowanceSet, type AgeAtDeathSet, type Section24BroughtForwardSet, type CapitalLossesBroughtForwardSet, type CasePersonProfile, type PensionAllowancesSet,
+  AgeAtDeathSetSchema, CasePersonProfileSchema, PensionAllowancesSetSchema, Section24BroughtForwardSetSchema, CapitalLossesBroughtForwardSetSchema, UnusedAnnualAllowanceSetSchema, type UnusedAnnualAllowanceSet, AttitudeToRiskSetSchema, type AttitudeToRiskSet, type AgeAtDeathSet, type Section24BroughtForwardSet, type CapitalLossesBroughtForwardSet, type CasePersonProfile, type PensionAllowancesSet,
   EmploymentDetailsSchema, IncomeSaveSchema, IncomeSchema, RentalDetailsSchema, SelfEmploymentDetailsSchema, type IncomeSave, type IncomeWithDetails,
   CaseCloneSchema, CaseCreateSchema, CaseSchema, CaseUpdateSchema,
   ClientCreateSchema, ClientOpenSchema, ClientSchema, ClientUpdateSchema,
@@ -515,6 +515,19 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
               .single(),
           );
         }),
+      /** Sets a client's attitude to risk (FAT-171); only that column is written. */
+      setAttitudeToRisk: (input: AttitudeToRiskSet): Promise<CasePersonProfile> =>
+        run(async () => {
+          const v = validate(AttitudeToRiskSetSchema, input);
+          return one(
+            CasePersonProfileSchema,
+            await db
+              .from('case_person_profiles')
+              .upsert(snakeize(v) as never, { onConflict: 'case_id,person_id' })
+              .select()
+              .single(),
+          );
+        }),
       /** Sets the capital losses brought forward from before the case (FAT-91); only that column is written. */
       setCapitalLossesBroughtForward: (input: CapitalLossesBroughtForwardSet): Promise<CasePersonProfile> =>
         run(async () => {
@@ -862,7 +875,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
             p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
             p_asset: snakeize({
               caseId: v.caseId, clientId: v.clientId, name: v.provider, currentValue: v.fundValue, valueAsAt: v.valueAsAt,
-              growthRate: v.growthRate, annualCharge: v.annualCharge, scenarioId: v.scenarioId,
+              growthRate: v.growthRate, annualCharge: v.annualCharge, riskLevel: v.riskLevel, scenarioId: v.scenarioId,
             }) as never,
             p_person_id: v.personId,
             p_details: snakeize({ pensionType: v.pensionType, crystallisedValue: v.crystallisedValue, tfcRate: v.tfcRate, protectedPensionAge: v.protectedPensionAge, hasGuaranteedAnnuityRate: v.hasGuaranteedAnnuityRate }) as never,
@@ -1033,7 +1046,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
           const v = validate(InvestmentSaveSchema, input);
           const saved = one(AssetSchema, await db.rpc('save_investment', {
             p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
-            p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.value, valueAsAt: v.valueAsAt, growthRate: v.growthRate, annualCharge: v.annualCharge, notes: v.notes, scenarioId: v.scenarioId }) as never,
+            p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.value, valueAsAt: v.valueAsAt, growthRate: v.growthRate, annualCharge: v.annualCharge, riskLevel: v.riskLevel, notes: v.notes, scenarioId: v.scenarioId }) as never,
             p_owners: v.owners.map((o) => snakeize(o)) as never,
             p_details: snakeize({ wrapper: v.wrapper, baseCost: v.baseCost, yieldRate: v.yieldRate, incomeTreatment: v.incomeTreatment }) as never,
           }));

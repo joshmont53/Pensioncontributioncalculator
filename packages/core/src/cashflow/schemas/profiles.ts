@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { NON_OCCUPATIONAL_SMALL_POTS } from '../dcPension/rules.js';
-import { id, isoDate, timestamp } from './common.js';
+import { attitudeToRiskInput, id, isoDate, timestamp } from './common.js';
 
 export const MIN_AGE_AT_DEATH = 1;
 export const MAX_AGE_AT_DEATH = 125; // not-config: input limit
@@ -44,6 +44,8 @@ export const CasePersonProfileSchema = z.object({
   unusedAa1: z.number().nullable().default(null),
   unusedAa2: z.number().nullable().default(null),
   unusedAa3: z.number().nullable().default(null),
+  /** Attitude to risk, 1 (very cautious) to 7 (very adventurous) (FAT-171); null: not recorded. Plans above it are flagged. */
+  attitudeToRisk: z.number().int().nullable().default(null),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -143,3 +145,12 @@ export const UnusedAnnualAllowanceSetSchema = z.object({
   unusedAa3: unusedAa,
 });
 export type UnusedAnnualAllowanceSet = z.input<typeof UnusedAnnualAllowanceSetSchema>;
+
+/** Sets a client's attitude to risk (FAT-171); null clears it. Only that column is written. */
+export const AttitudeToRiskSetSchema = z.object({
+  caseId: id,
+  clientId: id,
+  personId: id,
+  attitudeToRisk: attitudeToRiskInput,
+});
+export type AttitudeToRiskSet = z.input<typeof AttitudeToRiskSetSchema>;

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_RISK_LEVEL } from '../risk.js';
 
 // Allowed values, defined once. They must match the database check
 // constraints in supabase/migrations (the drift check covers columns, these
@@ -54,3 +55,19 @@ export const taxYear = z
 /** Create forms treat a missing value as empty; updates treat it as unchanged. */
 export type Mode = 'create' | 'update';
 export const isMissing = (mode: Mode, v: unknown) => (mode === 'create' ? v == null : v === null);
+
+/** A plan's risk level (FAT-171), 1 to 7; left out, Balanced (4). */
+export const riskLevelInput = z
+  .number({ error: 'Choose the risk level' })
+  .int('Choose the risk level')
+  .min(1, 'Choose a risk level from 1 to 7') // not-config: the scale
+  .max(7, 'Choose a risk level from 1 to 7') // not-config: the scale
+  .default(DEFAULT_RISK_LEVEL);
+
+/** A client's attitude to risk (FAT-171), 1 to 7; null if not recorded. */
+export const attitudeToRiskInput = z
+  .number({ error: 'Choose the attitude to risk' })
+  .int('Choose the attitude to risk')
+  .min(1, 'Choose an attitude to risk from 1 to 7') // not-config: the scale
+  .max(7, 'Choose an attitude to risk from 1 to 7') // not-config: the scale
+  .nullable();

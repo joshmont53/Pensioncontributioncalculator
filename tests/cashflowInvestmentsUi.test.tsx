@@ -44,7 +44,7 @@ const sale = (params: Record<string, unknown>, firstYear: number, investmentId: 
 describe('helpers', () => {
   it('summarise an investment and a sale', () => {
     expect(investmentSummary(makeInvestment(model, ann.id, { yieldRate: 0.02 }), [ann, bob]))
-      .toBe('£100,000 (1 June 2026) · base cost £80,000 · growth at the investment return setting · 2% yield, reinvested · Ann Smith');
+      .toBe('£100,000 (1 June 2026) · base cost £80,000 · growth at the risk 4 setting · 2% yield, reinvested · Ann Smith');
     expect(investmentSummary(makeInvestment(model, ann.id, { growthRate: 0.06, annualCharge: 0.005, incomeTreatment: 'distribute', yieldRate: 0.03, owners: [{ personId: ann.id, share: 0.5 }, { personId: bob.id, share: 0.5 }] }), [ann, bob]))
       .toBe('£100,000 (1 June 2026) · base cost £80,000 · growth 6% a year · 3% yield, paid out · 0.5% charges · Joint: Ann Smith 50%, Bob Smith 50%');
     expect(saleSummary(sale({ amount: 10_000 }, 2027, 'i'))).toBe('Sell £10,000 in 2027/28');
@@ -62,7 +62,7 @@ describe('the Assets section', () => {
     set('Ann’s share', '60');
     set('Value', '150,000');
     set('Base cost', '90000');
-    expect((screen.getByLabelText(/^Growth a year/) as HTMLInputElement).placeholder).toBe('The investment return setting');
+    expect((screen.getByLabelText(/^Growth a year/) as HTMLInputElement).placeholder).toBe('From risk level 4');
     set(/^Income yield/, '2.5');
     pick('Income', 'Paid out to cash');
     f.save();
@@ -191,7 +191,7 @@ describe('stocks and shares ISAs (FAT-167)', () => {
 
   it('summarises an ISA without a base cost', () => {
     expect(investmentSummary(makeInvestment(model, ann.id, { wrapper: 'isa', baseCost: 0, yieldRate: 0.02 }), [ann, bob]))
-      .toBe('£100,000 (1 June 2026) · tax-free · growth at the investment return setting · 2% yield, reinvested · Ann Smith');
+      .toBe('£100,000 (1 June 2026) · tax-free · growth at the risk 4 setting · 2% yield, reinvested · Ann Smith');
   });
 
   it('shows the yield as tax-free ISA income and a sale with no gain', async () => {

@@ -2,7 +2,7 @@
 // assets (FAT-107), with the
 // short description, owner, value and what happens to each in the open scenario. No components here, so Vite can hot-reload.
 
-import { OTHER_ASSET_KIND_LABELS } from '@calc/core/cashflow';
+import { aboveAttitude, attitudeFor, OTHER_ASSET_KIND_LABELS, RISK_LEVELS, riskLevelText } from '@calc/core/cashflow';
 import type {
   Bond, CashAccount, CashAccountType, Contribution, IncomeTreatment, DcPension, IncomeWithDetails, Investment, InvestmentWrapper, OtherAsset, Person, Property, PropertyUse, Scenario, ScenarioEvent,
 } from '@calc/core/cashflow';
@@ -41,7 +41,16 @@ export interface AssetRow {
   flow: string;
   /** Each owner's share, for "Who owns what". */
   owners: { personId: string; share: number }[];
+  /** The Table's "Risk level" (FAT-171): "Risk 4", "Risk 1" for cash, "Property growth", "Not projected". */
+  risk: string;
+  /** The level it counts at in "by risk level": an investment's own, cash 1; null for the rest. */
+  riskLevel: number | null;
+  /** When it's above its owner's attitude to risk (a joint plan: the more cautious owner's): "Above Ann’s attitude to risk (4, Balanced)". */
+  above: string | null;
 }
+
+/** Cash counts as the lowest risk level, as the Assets board. */
+export const CASH_RISK_LEVEL = 1; // not-config(not a tax figure): the board's "Risk 1" for cash
 
 /** The record panel's type names, as the FactAssets board's tiles. */
 export const ASSET_TYPE_LABELS: Record<AssetKind, string> = { cash: 'Cash account', inv: 'Investment account', bond: 'Investment bond', prop: 'Property', other: 'Other asset' };
@@ -69,11 +78,32 @@ export interface AssetContext {
   incomes: readonly IncomeWithDetails[];
   /** Pensions a transfer can go to, to name them. */
   dcPensions?: readonly DcPension[];
+  /** Each client's attitude to risk, by person id (FAT-171). */
+  attitudes?: ReadonlyMap<string, number | null>;
+}
+
+/** The flag on a plan above its owners' attitude to risk, or null. */
+export function aboveText(level: number | null, ownerIds: readonly string[], ctx: Pick<AssetContext, 'people' | 'attitudes'>): string | null {
+  if (level == null || !ctx.attitudes) return null;
+  const attitude = attitudeFor(ownerIds, ctx.attitudes);
+  if (!aboveAttitude(level, attitude)) return null;
+  const who = ctx.people.find((p) => ownerIds.includes(p.id) && ctx.attitudes!.get(p.id) === attitude);
+  return `Above ${who ? `${who.firstName}’s` : 'the client’s'} attitude to risk (${riskLevelText(attitude!)})`;
 }
 
 function ownerName(owners: { personId: string }[], people: Person[]): string {
   if (owners.length > 1) return 'Joint';
   return people.find((p) => p.id === owners[0]?.personId)?.firstName ?? 'Someone no longer in the household';
+}
+
+/** The Table's "Risk level" column, and the level it counts at. */
+function riskOf(r: AssetRec): { risk: string; riskLevel: number | null } {
+  if (r.kind === 'inv') return { risk: `Risk ${r.record.riskLevel}`, riskLevel: r.record.riskLevel };
+  if (r.kind === 'cash') return { risk: `Risk ${CASH_RISK_LEVEL}`, riskLevel: CASH_RISK_LEVEL };
+  if (r.kind === 'prop') return { risk: r.record.growthRate == null ? 'Property growth' : `${pct(r.record.growthRate)} a year`, riskLevel: null };
+  if (r.kind === 'bond') return { risk: r.record.growthRate == null ? 'Investment bond return' : `${pct(r.record.growthRate)} a year`, riskLevel: null };
+  const o = r.record;
+  return { risk: !o.projectValue ? 'Not projected' : o.growthRate == null ? 'Business growth' : `${pct(o.growthRate)} a year`, riskLevel: null };
 }
 
 function describe(r: AssetRec): { sub: string; typeLabel: string; value: number } {
@@ -93,7 +123,7 @@ function describe(r: AssetRec): { sub: string; typeLabel: string; value: number 
     const i = r.record;
     const income = i.incomeTreatment === 'distribute' ? 'income paid out' : 'income reinvested';
     return {
-      sub: [WRAPPER_PILLS[i.wrapper], income, i.wrapper === 'gia' && i.baseCost != null ? `base cost ${formatMoney(i.baseCost)}` : ''].filter(Boolean).join(' · '),
+      sub: [`Risk ${i.riskLevel}`, WRAPPER_PILLS[i.wrapper], income, i.wrapper === 'gia' && i.baseCost != null ? `base cost ${formatMoney(i.baseCost)}` : ''].filter(Boolean).join(' · '),
       typeLabel: WRAPPER_PILLS[i.wrapper],
       value: i.value,
     };
@@ -131,6 +161,9 @@ export function assetRows(recs: readonly AssetRec[], ctx: AssetContext): AssetRo
   return recs.map((r) => {
     const { sub, typeLabel, value } = describe(r);
     const id = r.record.id;
+    const { risk, riskLevel } = riskOf(r);
+    // cash is the lowest level, so never above an attitude
+    const above = r.kind === 'inv' ? aboveText(riskLevel, r.record.owners.map((o) => o.personId), ctx) : null;
     const s = scenario;
     const newIn = s && 'scenarioId' in r.record && r.record.scenarioId === s.id ? [newInText(s.name)] : [];
     const happens = !s ? [] : [
@@ -148,9 +181,10 @@ export function assetRows(recs: readonly AssetRec[], ctx: AssetContext): AssetRo
       id, kind: r.kind, group: GROUP_OF[r.kind], title: r.record.name, sub, typeLabel,
       value: newIn.length ? 0 : value,
       owner: ownerName(r.record.owners, ctx.people),
-      tags: [...newIn, ...happens],
+      tags: [...newIn, ...(above ? [above] : []), ...happens],
       flow: [...payments, ...happens].join('; ') || '—',
       owners: r.record.owners,
+      risk, riskLevel, above,
     };
   });
 }
@@ -174,4 +208,16 @@ export function ownerTotals(rows: readonly AssetRow[], people: Person[]): { name
   }));
   const joint = rows.filter((r) => r.owners.length > 1).reduce((t, r) => t + r.value, 0);
   return joint > 0 ? [...each, { name: 'Joint', value: joint }] : each;
+}
+
+/**
+ * "Investments and pensions by risk level" (board Assets): today's value at each level 1 to 7, investments at their
+ * level, cash at 1, and the DC pensions given (a pot new in a scenario is nil).
+ */
+export function riskSpread(rows: readonly AssetRow[], dcPensions: readonly { riskLevel: number; fundValue: number; scenarioId?: string | null }[]): { level: number; value: number }[] {
+  return RISK_LEVELS.map((level) => ({
+    level,
+    value: rows.filter((r) => r.riskLevel === level).reduce((t, r) => t + r.value, 0)
+      + dcPensions.filter((d) => d.riskLevel === level && d.scenarioId == null).reduce((t, d) => t + d.fundValue, 0),
+  }));
 }

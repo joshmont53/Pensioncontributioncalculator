@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { INCOME_TREATMENTS, INVESTMENT_WRAPPERS, InvestmentSaveSchema, hasNoBaseCost, isOneOwnerWrapper, isTaxFreeWrapper, isVentureWrapper, type IncomeTreatment, type Investment, type InvestmentSave, type InvestmentWrapper, type Person, type VentureSettings } from '@calc/core/cashflow';
+import { DEFAULT_RISK_LEVEL, INCOME_TREATMENTS, INVESTMENT_WRAPPERS, InvestmentSaveSchema, hasNoBaseCost, isOneOwnerWrapper, isTaxFreeWrapper, isVentureWrapper, type IncomeTreatment, type Investment, type InvestmentSave, type InvestmentWrapper, type Person, type VentureSettings } from '@calc/core/cashflow';
 import { ChoiceField, PanelSection } from '../../kit';
 import { WRAPPER_PILLS, INCOME_PILLS } from '../assetList';
 import { toRepositoryError } from '../data/errors';
 import { fieldErrors } from '../formHelpers';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
 import { ventureTermsText } from '../investments';
+import { aboveAttitudeNote, RISK_PILLS, riskPlaceholder, type RiskTerms } from '../riskLevels';
 import { JOINT, OwnershipFields } from './OwnershipFields';
 import { PanelInput, type BoxKind } from './panelFields';
 import { ScenarioPlanSwitch, type ScenarioPlanTarget } from './ScenarioPlanSwitch';
@@ -18,6 +19,8 @@ type Fields = {
   value: string;
   valueAsAt: string;
   baseCost: string;
+  /** 1 to 7 (FAT-171). */
+  riskLevel: string;
   growthRate: string;
   annualCharge: string;
   yieldRate: string;
@@ -45,6 +48,7 @@ function fromRecord(i: Investment | undefined, people: Person[], valuationDate: 
     value: moneyText(i?.value),
     valueAsAt: i?.valueAsAt ?? valuationDate,
     baseCost: i && hasNoBaseCost(i.wrapper) ? '' : moneyText(i?.baseCost),
+    riskLevel: String(i?.riskLevel ?? DEFAULT_RISK_LEVEL),
     growthRate: percentInput(i?.growthRate ?? null),
     annualCharge: percentInput(i?.annualCharge ?? null),
     yieldRate: i && i.yieldRate > 0 ? percentInput(i.yieldRate) : '',
@@ -56,7 +60,7 @@ function fromRecord(i: Investment | undefined, people: Person[], valuationDate: 
 }
 
 /**
- * Form values → what is saved. Blank growth uses the investment return setting; blank charges and yield are none. A
+ * Form values → what is saved. Blank growth uses the risk level's rate (FAT-171); blank charges and yield are none. A
  * scenario's new account is saved at nil, with that scenario.
  */
 function toSave(f: Fields, people: Person[], caseId: string, clientId: string, notes: string | null, scenarioId: string | null): InvestmentSave {
@@ -74,6 +78,7 @@ function toSave(f: Fields, people: Person[], caseId: string, clientId: string, n
     value: nil ? 0 : (parseMoney(f.value) as number),
     valueAsAt: f.valueAsAt,
     baseCost: hasNoBaseCost(f.wrapper) ? undefined : nil ? 0 : (parseMoney(f.baseCost) as number),
+    riskLevel: Number(f.riskLevel),
     growthRate: parsePercent(f.growthRate) ?? null,
     annualCharge: parsePercent(f.annualCharge) ?? null,
     yieldRate: parsePercent(f.yieldRate) ?? 0,
@@ -100,6 +105,8 @@ interface Props {
   venture?: VentureSettings;
   /** The open scenario: an account added can be new in it. */
   scenario?: ScenarioPlanTarget | null;
+  /** Each risk level's rate and each client's attitude to risk (FAT-171). */
+  risk?: RiskTerms;
   /** A new account's starting fields. */
   preset?: InvestmentPreset;
   /** Told the values as they're typed, unchecked (the Add asset page's live preview). */
@@ -111,7 +118,7 @@ interface Props {
  * holding (FAT-98), as the FactAssets board (FAT-188). Same rules as the asset tables. The account type can't be changed
  * once saved.
  */
-export function InvestmentForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, venture, scenario = null, preset, onChange }: Props) {
+export function InvestmentForm({ formId, caseId, clientId, valuationDate, people, record, onSave, onDone, label, venture, scenario = null, risk, preset, onChange }: Props) {
   const [fields, setFields] = useState<Fields>(() => ({ ...fromRecord(record, people, valuationDate), ...(record ? {} : preset) }));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +141,8 @@ export function InvestmentForm({ formId, caseId, clientId, valuationDate, people
   const oneOwner = isOneOwnerWrapper(fields.wrapper);
   const joint = fields.owner === JOINT && !oneOwner;
   const oneOwnerText = isa ? 'An ISA has one owner' : 'This account has one owner';
+  const ownerIds = joint ? people.slice(0, 2).map((p) => p.id) : fields.owner && fields.owner !== JOINT ? [fields.owner] : [];
+  const aboveNote = aboveAttitudeNote(Number(fields.riskLevel), ownerIds, risk, people);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -193,7 +202,10 @@ export function InvestmentForm({ formId, caseId, clientId, valuationDate, people
 
       <PanelSection title="Growth, charges and income">
         <div className="grid gap-3.5 sm:grid-cols-2">
-          {input('investment-growth', 'growthRate', 'Growth a year', 'pct', { optional: true, placeholder: 'The investment return setting', hint: 'A total return, the yield included.' })}
+          <div className="sm:col-span-2">
+            <ChoiceField id="investment-risk" label="Risk level" options={RISK_PILLS} value={fields.riskLevel} onChange={(v) => set('riskLevel', v)} error={errors.riskLevel} />
+          </div>
+          {input('investment-growth', 'growthRate', 'Growth a year', 'pct', { optional: true, placeholder: riskPlaceholder(Number(fields.riskLevel), risk, false), hint: 'A total return, the yield included.' })}
           {input('investment-charge', 'annualCharge', 'Annual charge', 'pct', { optional: true, hint: 'Platform and fund charges, on the value after growth.' })}
           {input('investment-yield', 'yieldRate', 'Income yield', 'pct', { optional: true, hint: isa ? 'Part of the growth; tax-free in an ISA.' : scheme === 'vct' ? 'Part of the growth; VCT dividends are tax-free.' : 'Part of the growth, taxed as dividends.' })}
           <div className="sm:col-span-2">
@@ -203,6 +215,7 @@ export function InvestmentForm({ formId, caseId, clientId, valuationDate, people
               options={INCOME_TREATMENTS.map((t) => ({ value: t, label: INCOME_PILLS[t] }))} value={fields.incomeTreatment} onChange={(v: IncomeTreatment) => set('incomeTreatment', v)}
             />
           </div>
+          {aboveNote && <p className="rounded-lg bg-surface-muted px-2.5 py-2 text-[12.5px] leading-snug text-ink-2 sm:col-span-2">{aboveNote}</p>}
         </div>
       </PanelSection>
 

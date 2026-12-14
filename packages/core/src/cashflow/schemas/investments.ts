@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { id, isoDate, requiredText, SCENARIO_PLAN_NIL, scenarioPlanId, timestamp } from './common.js';
+import { DEFAULT_RISK_LEVEL } from '../risk.js';
+import { id, isoDate, requiredText, riskLevelInput, SCENARIO_PLAN_NIL, scenarioPlanId, timestamp } from './common.js';
 import type { Asset, AssetOwnership } from './dcPensions.js';
 
 // FAT-89: general investment accounts (GIAs). Several per case, owned by one
@@ -80,10 +81,12 @@ export const InvestmentSchema = z.object({
   wrapper: z.enum(INVESTMENT_WRAPPERS),
   value: z.number(),
   valueAsAt: isoDate,
-  /** Total return a year before charges, the yield included; null = the investment return setting (economic.investmentReturn). */
+  /** Total return a year before charges, the yield included; null = its risk level's rate (FAT-171). */
   growthRate: z.number().nullable(),
   /** Charges a year, as a share of the value after growth; null = none. */
   annualCharge: z.number().nullable(),
+  /** 1 (very cautious) to 7 (very adventurous) (FAT-171): its growth, unless it has its own rate. */
+  riskLevel: z.number().int(),
   /** The section 104 pool's allowable cost on the valuation date (0 for an ISA: no capital gains tax). */
   baseCost: z.number(),
   /** Income a year as a share of the value, part of the growth rate; taxed as dividends (tax-free in an ISA). */
@@ -116,6 +119,7 @@ export const InvestmentSaveSchema = z
     valueAsAt: isoDate,
     growthRate: rate('growth rate', -INVESTMENT_GROWTH_LIMIT, INVESTMENT_GROWTH_LIMIT).nullable().default(null),
     annualCharge: rate('annual charge', 0, INVESTMENT_CHARGE_LIMIT).nullable().default(null),
+    riskLevel: riskLevelInput,
     // an ISA has none (no capital gains tax): left out, it's saved as 0
     baseCost: z.number({ error: 'Enter the base cost' }).min(0, 'The base cost can’t be negative').max(MAX_MONEY, 'The base cost is too large').optional(),
     yieldRate: rate('yield', 0, INVESTMENT_YIELD_LIMIT).default(0),
@@ -142,7 +146,7 @@ export type InvestmentSave = z.input<typeof InvestmentSaveSchema>;
 export function investmentFromRows(a: Asset, owners: readonly Pick<AssetOwnership, 'personId' | 'share'>[], d: InvestmentDetails): Investment {
   return {
     id: a.id, ownerId: a.ownerId, caseId: a.caseId, clientId: a.clientId, name: a.name, wrapper: d.wrapper, value: a.currentValue,
-    valueAsAt: a.valueAsAt, growthRate: a.growthRate, annualCharge: a.annualCharge, baseCost: d.baseCost, yieldRate: d.yieldRate,
+    valueAsAt: a.valueAsAt, growthRate: a.growthRate, annualCharge: a.annualCharge, riskLevel: a.riskLevel ?? DEFAULT_RISK_LEVEL, baseCost: d.baseCost, yieldRate: d.yieldRate,
     incomeTreatment: d.incomeTreatment,
     owners: [...owners].sort((x, y) => y.share - x.share || x.personId.localeCompare(y.personId)).map((o) => ({ personId: o.personId, share: o.share })),
     notes: a.notes, scenarioId: a.scenarioId, createdAt: a.createdAt, updatedAt: a.updatedAt,

@@ -1,4 +1,5 @@
 export * from './taxYear.js';
+export * from './risk.js';
 export {
   SEXES,
   TAX_RESIDENCIES,

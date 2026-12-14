@@ -24,8 +24,9 @@ describe('registry', () => {
   it('has the economic assumptions', () => {
     expect([...ECONOMIC_KEYS].sort()).toEqual([
       'economic.baseRate', 'economic.businessGrowth', 'economic.cashReturn', 'economic.cpi', 'economic.earnings', 'economic.investmentReturn',
-      'economic.pensionReturn', 'economic.propertyGrowth', 'economic.propertySaleCosts', 'economic.rentalGrowth', 'economic.rentalVoidMonths', 'economic.rpi', 'economic.salaryGrowth',
-      'economic.tripleLockMinimum',
+      'economic.propertyGrowth', 'economic.propertySaleCosts', 'economic.rentalGrowth', 'economic.rentalVoidMonths',
+      'economic.riskReturn1', 'economic.riskReturn2', 'economic.riskReturn3', 'economic.riskReturn4', 'economic.riskReturn5', 'economic.riskReturn6', 'economic.riskReturn7',
+      'economic.rpi', 'economic.salaryGrowth', 'economic.tripleLockMinimum',
     ]);
     expect(CONFIG_KEYS).toHaveLength(TAX_KEYS.length + ECONOMIC_KEYS.length);
   });
@@ -51,7 +52,8 @@ describe('economic defaults', () => {
     expect(at('economic.earnings', 2026)).toBe(0.035);
     expect(at('economic.salaryGrowth', 2026)).toBe(0.035);
     expect(at('economic.investmentReturn', 2026)).toBe(0.05);
-    expect(at('economic.pensionReturn', 2026)).toBe(0.05);
+    // risk levels 1 to 7 (FAT-171): 2% to 8%, Balanced at the FCA intermediate rate
+    expect([1, 2, 3, 4, 5, 6, 7].map((n) => at(`economic.riskReturn${n}`, 2026))).toEqual([0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08]);
     expect(at('economic.cashReturn', 2026)).toBe(0.03);
     expect(at('economic.propertyGrowth', 2026)).toBe(0.03);
     expect(at('economic.rentalGrowth', 2026)).toBe(0.03);

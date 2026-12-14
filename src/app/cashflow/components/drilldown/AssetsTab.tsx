@@ -8,6 +8,7 @@ import { ViewSwitch } from '../../../kit';
 import { BondCard, CashAccountCard, DcPotCard, InvestmentCard, OtherAssetCard, PropertyCard, StudentLoanCard } from './assetCards';
 import { Avatar, BAD, Bar, Card, GOOD, Hint, NET_BLUE, Row, Tile, Tiles, TX, type DrillContext } from './parts';
 import { GROUP_FILL } from './SummaryTab';
+import { CASH_RISK_LEVEL } from '../../assetList';
 
 // The Assets & liabilities tab (FAT-190, board DrillAssets): net worth tiles, then every asset and debt at the end of the
 // year grouped by type, in three views. The Visual view keeps each asset's full card.
@@ -20,6 +21,18 @@ function ownerOf(a: AssetYear, name: (id: string) => string): string {
   if (a.dcPension) return name(a.personId!);
   const owners = a.cashAccount?.owners ?? a.investment?.owners ?? a.bond?.owners ?? a.property?.owners ?? a.otherAsset?.owners ?? [];
   return owners.length === 1 ? name(owners[0].personId) : owners.length > 1 ? 'Joint' : '—';
+}
+
+/**
+ * Its risk level (FAT-171), as the DrillAssets board's "Risk": an investment's or DC pension's level, 1 for cash,
+ * "Property" for property; "–" for the rest (bonds and other assets have no level).
+ */
+function riskOf(a: AssetYear): string {
+  const level = a.investment?.riskLevel ?? a.dcPension?.riskLevel;
+  if (level != null) return String(level);
+  if (a.cashAccount || isCashReserve(a)) return String(CASH_RISK_LEVEL);
+  if (a.property) return 'Property';
+  return '–';
 }
 
 /** What an asset is called on this tab: "Ann’s Acme SIPP", "Ann’s cash reserve", "Share portfolio". */
@@ -288,6 +301,7 @@ function CardsView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] })
                     <Row label="Growth" note="after charges" value={signed(m.growth, money)} />
                     <Row label="Paid in" value={signed(m.paidIn, money)} />
                     <Row label="Taken out" value={signed(-m.takenOut, money)} />
+                    <Row label="Risk" value={riskOf(a)} />
                   </div>
                 </article>
               );
@@ -368,10 +382,10 @@ function TableView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] })
   return (
     <Card title="Asset breakdown: how each one moved this year">
       <div className="overflow-x-auto">
-        <table aria-label="Asset breakdown" className="w-full min-w-[860px] border-collapse text-[13px] tabular-nums">
+        <table aria-label="Asset breakdown" className="w-full min-w-[920px] border-collapse text-[13px] tabular-nums">
           <thead style={{ color: TX.hint }}>
             <tr>
-              <th className={`${th} text-left`}>Asset</th><th className={`${th} text-left`}>Owner</th>
+              <th className={`${th} text-left`}>Asset</th><th className={`${th} text-left`}>Owner</th><th className={`${th} text-left`}>Risk</th>
               <th className={th}>Start</th><th className={th}>Growth</th><th className={th}>Paid in</th><th className={th}>Taken out</th><th className={th}>End</th>
               <th className={`${th} w-[120px] text-left`}>Change</th>
             </tr>
@@ -381,7 +395,7 @@ function TableView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] })
               <GroupRows key={g.key} g={g} name={name} money={money} td={td} />
             ))}
             <tr className="font-semibold">
-              <td className={`${td} text-left`} colSpan={2}>Total</td>
+              <td className={`${td} text-left`} colSpan={3}>Total</td>
               <td className={td}>{money(total((m) => m.start))}</td>
               <td className={td}>{signed(total((m) => m.growth), money)}</td>
               <td className={td}>{signed(total((m) => m.paidIn), money)}</td>
@@ -389,11 +403,12 @@ function TableView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] })
               <td className={td}>{money(total((m) => m.end))}</td>
               <td className={td} />
             </tr>
-            <tr><td colSpan={8} className="px-2 pt-4 pb-1 text-left text-[11px] font-semibold uppercase tracking-[.07em]" style={{ color: TX.hint }}>Liabilities</td></tr>
+            <tr><td colSpan={9} className="px-2 pt-4 pb-1 text-left text-[11px] font-semibold uppercase tracking-[.07em]" style={{ color: TX.hint }}>Liabilities</td></tr>
             {year.liabilities.map((l) => (
               <tr key={l.liabilityId}>
                 <td className={`${td} text-left`}>{l.name ?? 'Debt'}</td>
                 <td className={`${td} text-left`}>{payersText(l, name)}</td>
+                <td className={`${td} text-left`}>–</td>
                 <td className={td}>{money(l.opening)}</td>
                 <td className={td}>{signed(l.interest, money)}</td>
                 <td className={td}>–</td>
@@ -407,6 +422,7 @@ function TableView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] })
                 <tr key={loan.loanId}>
                   <td className={`${td} text-left`}>{STUDENT_LOAN_PLAN_LABELS[loan.plan]}</td>
                   <td className={`${td} text-left`}>{name(personId)}</td>
+                  <td className={`${td} text-left`}>–</td>
                   <td className={td}>{money(loan.opening)}</td>
                   <td className={td}>{signed(loan.interest, money)}</td>
                   <td className={td}>–</td>
@@ -415,7 +431,7 @@ function TableView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] })
                   <td className={td} />
                 </tr>
               ))
-              : <tr><td colSpan={8} className={`${td} text-left`} style={{ color: TX.hint }}>None this year.</td></tr>}
+              : <tr><td colSpan={9} className={`${td} text-left`} style={{ color: TX.hint }}>None this year.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -428,7 +444,7 @@ function GroupRows({ g, name, money, td }: { g: AssetGroup; name: (id: string) =
   return (
     <>
       <tr className="bg-surface-muted font-semibold">
-        <td className={`${td} text-left`} colSpan={6}><span className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-[2px]" style={{ background: GROUP_FILL[g.key] }} />{g.label}</span></td>
+        <td className={`${td} text-left`} colSpan={7}><span className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-[2px]" style={{ background: GROUP_FILL[g.key] }} />{g.label}</span></td>
         <td className={td}>{money(g.closing)}</td>
         <td className={td} />
       </tr>
@@ -440,6 +456,7 @@ function GroupRows({ g, name, money, td }: { g: AssetGroup; name: (id: string) =
           <tr key={a.assetId}>
             <td className={`${td} text-left`}>{assetName(a, name)}</td>
             <td className={`${td} text-left`} style={{ color: TX.hint }}>{ownerOf(a, name)}</td>
+            <td className={`${td} text-left`}>{riskOf(a)}</td>
             <td className={td}>{money(m.start)}</td>
             <td className={td}>{signed(m.growth, money)}</td>
             <td className={td}>{signed(m.paidIn, money)}</td>
