@@ -25,10 +25,12 @@ interface Props {
   reload: () => void;
   /** The Life expectancy tab's content; the tab is left out without it (adviser defaults). */
   lifeExpectancy?: ReactNode;
-  /** Adviser defaults: the cases with their own shortfall funding strategy. */
-  ownStrategies?: OwnStrategy[];
+  /** Adviser defaults: loads the cases with their own shortfall funding strategy. */
+  ownStrategies?: () => Promise<OwnStrategy[]>;
   /** In a case: switch Settings to another level (Shortfall funding's level buttons). */
   onLevel?: (level: OverrideLevel) => void;
+  /** In a case: the open scenario's Draw order page. */
+  drawOrderHref?: string;
 }
 
 /** Years in a tax table's columns (as in the mockup), from the year chosen. */
@@ -41,7 +43,7 @@ type Editing = { key: ConfigKey; row?: AssumptionOverride; year?: number } | nul
  * Insurance, Other tax, Life expectancy, Shortfall funding and Overrides. Each setting's value at this level, where
  * it comes from, and this level's overrides; "Year by year" shows the section's settings in the year grid.
  */
-export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload, lifeExpectancy, ownStrategies, onLevel }: Props) {
+export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload, lifeExpectancy, ownStrategies, onLevel, drawOrderHref }: Props) {
   const repo = useRepository();
   const [tab, setTab] = useState<SettingsTab>('economic');
   const [mode, setMode] = useState<'simple' | 'grid'>('simple');
@@ -205,7 +207,7 @@ export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload, li
         {current.id === 'funding' && (
           <FundingSettings
             ctx={ctx} overrides={overrides} firstYear={firstYear} resolved={resolved} reload={reload}
-            ownStrategies={ownStrategies} onLevel={onLevel}
+            ownStrategies={ownStrategies} onLevel={onLevel} drawOrderHref={drawOrderHref}
           />
         )}
 

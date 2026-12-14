@@ -13,6 +13,8 @@ import { CashFlowChart, type AgeRow } from '../components/CashFlowChart';
 import { NetAssetsChart } from '../components/NetAssetsChart';
 import { LifeExpectancyPanel } from '../components/LifeExpectancyPanel';
 import { SettingsPanel } from '../components/SettingsPanel';
+import { drawOrderPath } from '../funding';
+import { DrawOrderPage } from './DrawOrderPage';
 import { YearDrillDown } from '../components/YearDrillDown';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
@@ -40,7 +42,7 @@ import { ScenarioKpis, WarningsTray, YearPanel } from './ScenarioOverview';
 import { laterSection, openingScenario, sectionForPanel, sectionPath, type SectionKey } from './sections';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 
-export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'add-asset' | 'transfers' | 'liabilities' | 'protection' | 'spending' | 'add-spending' | 'section';
+export type WorkspaceView = 'timeline' | 'assumptions' | 'year' | 'draw-order' | 'people' | 'income' | 'pensions' | 'contributions' | 'assets' | 'add-asset' | 'transfers' | 'liabilities' | 'protection' | 'spending' | 'add-spending' | 'section';
 
 interface WorkspaceData {
   /** The address the data was loaded for (see `loadKey`). */
@@ -245,7 +247,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const sectionHref = (key: SectionKey): string | null =>
     c && scenario ? withChartState(sectionPath(c.id, scenario.id, key)) : key === 'people' ? clientPeoplePath(client.id) : null;
   const currentSection: SectionKey | null =
-    view === 'timeline' || view === 'year' ? 'cashflow' : view === 'assumptions' ? null : view === 'section' ? laterSection(sectionParam)?.key ?? null : view === 'add-asset' ? 'assets' : view === 'add-spending' ? 'spending' : view;
+    view === 'timeline' || view === 'year' || view === 'draw-order' ? 'cashflow' : view === 'assumptions' ? null : view === 'section' ? laterSection(sectionParam)?.key ?? null : view === 'add-asset' ? 'assets' : view === 'add-spending' ? 'spending' : view;
   // a scenario in the sidebar always opens its chart; Settings is its own link
   const scenarioHref = (s: Scenario) => (c ? scenarioPath(c.id, s.id) + keepMoney : '');
 
@@ -418,6 +420,24 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
         />
       );
     }
+    if (view === 'draw-order') {
+      const inputs = { caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, statePensions: data.statePensions, dbPensions: data.dbPensions, annuities: data.annuities, dcPensions: data.dcPensions, cashAccounts: data.cashAccounts, properties: data.properties, investments: data.investments, subscriptionLots: data.subscriptionLots, bonds: data.bonds, contributions: data.contributions, studentLoans: data.studentLoans, outgoings: data.outgoings, liabilities: data.liabilities, protectionPolicies: data.protectionPolicies, otherAssets: data.otherAssets, events: data.events, funding: data.funding };
+      return (
+        <DrawOrderPage
+          key={scenario.id}
+          caseRecord={c} scenario={scenario} scenarios={data.scenarios} people={active}
+          plans={{ cashAccounts: data.cashAccounts, dcPensions: data.dcPensions, investments: data.investments, bonds: data.bonds }}
+          properties={data.properties} otherAssets={data.otherAssets} funding={data.funding} overrides={data.overrides}
+          projection={projected?.projection ?? null}
+          endAge={lifeExpectancies(active.filter((p) => p.isClient), data.profiles, c)[0]?.ageAtDeath ?? null}
+          projectWith={(overrides) => { try { return scenarioProjection({ ...inputs, overrides }); } catch { return null; } }}
+          chartHref={scenarioPath(c.id, scenario.id) + keepMoney}
+          pageHref={(id) => drawOrderPath(c.id, id)}
+          yearHref={(y) => yearPath(c.id, scenario.id, y) + keepMoney}
+          reload={state.reload}
+        />
+      );
+    }
     if (view === 'transfers') {
       const years = projected?.projection?.years ?? [];
       const first = years[0]?.year ?? c.startTaxYear;
@@ -505,6 +525,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
             lifeExpectancy={level === 'global' ? undefined : lifeExpectancy}
             reload={state.reload}
             onLevel={setLevel}
+            drawOrderHref={drawOrderPath(c.id, scenario.id)}
           />
         </>
       );

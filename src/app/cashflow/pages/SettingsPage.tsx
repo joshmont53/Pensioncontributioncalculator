@@ -12,8 +12,9 @@ import { cardClass } from '../../kit';
 export default function SettingsPage() {
   const repo = useRepository();
   const state = useLoad<AssumptionOverride[]>(() => repo.overrides.listGlobal(), [repo]);
-  // the cases (and scenarios) with their own shortfall funding strategy, for Shortfall funding (FAT-113)
-  const own = useLoad<OwnStrategy[]>(async () => {
+  // the cases (and scenarios) with their own shortfall funding strategy, for Shortfall funding (FAT-113): loaded when
+  // that section is opened
+  const ownStrategies = async (): Promise<OwnStrategy[]> => {
     const [all, clients, cases, scenarios] = await Promise.all([repo.overrides.listAll(), repo.clients.list(), repo.cases.listAll(), repo.scenarios.listAll()]);
     const rows = all.filter((o) => o.key === 'funding.strategy' && o.scope !== 'global');
     const seen = new Set<string>();
@@ -27,7 +28,7 @@ export default function SettingsPage() {
       const label = [client?.name, c.name, o.scenarioId ? sc.name : null].filter(Boolean).join(' · ');
       return [{ id, label, href: drawOrderPath(c.id, sc.id) }];
     });
-  }, [repo, state.status === 'ready' ? state.data : null]);
+  };
   const crumbs = [{ label: 'Clients', to: '/cash-flow' }, { label: 'Settings' }];
 
   return (
@@ -46,7 +47,7 @@ export default function SettingsPage() {
           firstYear={firstSettingsYear()}
           levelText="Adviser default: applies to every client unless a case or scenario overrides it."
           reload={state.reload}
-          ownStrategies={own.status === 'ready' ? own.data : undefined}
+          ownStrategies={ownStrategies}
         />
       ) : (
         <LoadStatus state={state} />

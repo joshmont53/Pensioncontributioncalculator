@@ -7,6 +7,7 @@ import {
 import { AffixInput, MoneyInput, Switch } from '../../kit';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
+import { useLoad } from '../hooks/useLoad';
 import { STRATEGY_CHOICES, STRATEGY_SHORT, holdBackText, minimumPensionAgeText, strategyStepText } from '../funding';
 import { parseInput, resolveForLevel, rowsAtLevel, type LevelContext } from '../settings';
 
@@ -19,10 +20,12 @@ interface Props {
   firstYear: number;
   resolved: ResolvedConfig;
   reload: () => void;
-  /** Adviser defaults: the cases that set their own strategy. */
-  ownStrategies?: OwnStrategy[];
+  /** Adviser defaults: loads the cases that set their own strategy. */
+  ownStrategies?: () => Promise<OwnStrategy[]>;
   /** In a case, the level buttons switch the whole of Settings to that level. */
   onLevel?: (level: OverrideLevel) => void;
+  /** In a case: the open scenario's Draw order page. */
+  drawOrderHref?: string;
 }
 
 const LEVELS: { id: OverrideLevel; label: string }[] = [
@@ -36,8 +39,10 @@ const box = 'rounded-[14px] border border-line px-5 py-4';
  * and using cash below its floors. Each change is an override at this level for every year; choosing what the
  * level would inherit anyway removes this level's override.
  */
-export function FundingSettings({ ctx, overrides, firstYear, resolved, reload, ownStrategies, onLevel }: Props) {
+export function FundingSettings({ ctx, overrides, firstYear, resolved, reload, ownStrategies: loadOwn, onLevel, drawOrderHref }: Props) {
   const repo = useRepository();
+  const own = useLoad<OwnStrategy[]>(() => (loadOwn ? loadOwn() : Promise.resolve([])), [overrides]);
+  const ownStrategies = own.status === 'ready' ? own.data : [];
   const year = resolved.years[0];
   const [shownLevel, setShownLevel] = useState<OverrideLevel>(ctx.level);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +76,7 @@ export function FundingSettings({ ctx, overrides, firstYear, resolved, reload, o
       : `On a ${shownLevel === 'case' ? 'case' : 'scenario'}’s Draw order page: “Set it for: This ${shownLevel === 'case' ? 'case' : 'scenario'}”.${onLevel ? '' : ' Shown here for reference.'}`;
   const intro = ctx.level === 'global'
     ? 'How a shortfall is paid for when spending and tax are more than income. These are your defaults for every client. A case or a scenario can change the strategy and the plan order on its Draw order page.'
-    : `How a shortfall is paid for when spending and tax are more than income. Set here for ${ctx.level === 'case' ? 'this case' : 'this scenario'}. The plan order is on the scenario’s Draw order page.`;
+    : <>How a shortfall is paid for when spending and tax are more than income. Set here for {ctx.level === 'case' ? 'this case' : 'this scenario'}. The plan order is on the scenario’s {drawOrderHref ? <Link to={drawOrderHref} className="font-medium text-brand hover:text-brand-hover">Draw order page</Link> : 'Draw order page'}.</>;
   const used = ctx.level === 'global'
     ? 'Every case uses this unless it sets its own.'
     : ctx.level === 'case' ? 'Every scenario in this case uses this unless it sets its own.' : 'Used in this scenario only.';
@@ -105,7 +110,7 @@ export function FundingSettings({ ctx, overrides, firstYear, resolved, reload, o
       <section aria-label="Default strategy" className={`mt-4 ${box}`}>
         <h3 className="text-base font-semibold text-ink">{ctx.level === 'global' ? 'Default strategy' : 'Strategy'}</h3>
         <p className="mt-0.5 text-[13px] text-ink-muted">{used}</p>
-        {ownStrategies && ownStrategies.length > 0 && (
+        {ownStrategies.length > 0 && (
           <div className="mt-2 text-[13px] text-ink-muted">
             <p>Cases with their own strategy, each linked to its Draw order page:</p>
             <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
