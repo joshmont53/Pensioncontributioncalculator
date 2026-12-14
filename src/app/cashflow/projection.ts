@@ -104,11 +104,15 @@ export interface ChartRow {
   spendingAndTax: number;
   /**
    * How far the cash reserves fell over the year (FAT-105), stacked on the bar: what was drawn, less what went in (sale
-   * proceeds, a surplus), so money that passes through them isn't counted twice.
+   * proceeds, a surplus), so money that passes through them isn't counted twice. With what the shortfall funding took
+   * from cash accounts (FAT-195), which passes through the reserves too.
    */
   drawn: number;
   /** The shortfall nothing could fund (FAT-105), stacked on the bar in red. */
   unfunded: number;
+  /** Of it, the spending left unpaid (FAT-195): discretionary first, in light red, then essential, in dark red. */
+  unpaidDiscretionary: number;
+  unpaidEssential: number;
   /** For the bars: `inflows` and `drawn`, less anything over take-home income the proceeds couldn't cover (see `netBar`). */
   inflowsBar: number;
   drawnBar: number;
@@ -151,7 +155,9 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
     const net = sum((py) => py.netIncome);
     const intoPlans = (y.household.intoPlans ?? 0) / k;
     const inflows = y.household.capitalInflows / k;
-    const drawn = Math.max(0, y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.opening - a.closing, 0)) / k;
+    const cashIds = new Set(y.assets.flatMap((a) => (a.cashAccount ? [a.cashAccount.cashAccountId] : [])));
+    const fromCash = (y.household.funding?.steps ?? []).filter((x) => cashIds.has(x.planId)).reduce((t, x) => t + x.gross, 0);
+    const drawn = (Math.max(0, y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.opening - a.closing, 0)) + fromCash) / k;
     // anything over take-home income (tax beyond income, or more into plans than net income) is paid from the year's
     // other money: the proceeds, then gifts and payouts, then what was drawn, so the bar never goes below £0
     let over = Math.max(0, intoPlans - net);
@@ -180,9 +186,19 @@ export function chartRows(p: Projection, people: Pick<Person, 'id' | 'firstName'
       drawn,
       drawnBar: takeOff(drawn),
       unfunded: y.household.unfundedShortfall / k,
+      ...unpaidSplit(y, k),
       ...netAssets(y, k),
     };
   });
+}
+
+/** The spending left unpaid (FAT-195): discretionary, then essential; all essential when the engine doesn't split it. */
+function unpaidSplit(y: ProjectionYear, k: number): { unpaidDiscretionary: number; unpaidEssential: number } {
+  const f = y.household.funding;
+  const all = y.household.unfundedShortfall / k;
+  if (!f) return { unpaidDiscretionary: 0, unpaidEssential: all };
+  const disc = Math.min(all, f.unpaidDiscretionary / k);
+  return { unpaidDiscretionary: disc, unpaidEssential: Math.max(0, all - disc) };
 }
 
 /** The year's balance sheet at the end of the year, by the Net assets chart's types (FAT-111); cash ISAs are cash. */
@@ -206,7 +222,7 @@ function netAssets(y: ProjectionYear, k: number) {
  * red, on top in both, so a bar with a gap reaches the spending and tax line.
  */
 export function barRow(r: ChartRow) {
-  return { ...r, moneyIn: r.netBar + r.salesAfterCgt + r.inflowsBar + r.drawnBar + r.taxWithCgt, shortfall: r.unfunded };
+  return { ...r, moneyIn: r.netBar + r.salesAfterCgt + r.inflowsBar + r.drawnBar + r.taxWithCgt, shortfall: r.unfunded, notPaidDiscretionary: r.unpaidDiscretionary, notPaidEssential: r.unpaidEssential };
 }
 
 /** One year's headline figures, for the key figures and the year panel under the chart (FAT-154). */
