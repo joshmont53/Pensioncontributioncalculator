@@ -85,3 +85,5 @@ export * from './projection/project.js';
 export * from './projection/scenarioFacts.js';
 export * from './lumpSumAllowance/index.js';
 export * from './lumpSumAllowance/rules.js';
+export * from './funding/strategies.js';
+export * from './funding/settings.js';

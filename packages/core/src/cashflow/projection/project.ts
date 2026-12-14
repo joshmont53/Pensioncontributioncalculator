@@ -2497,7 +2497,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
                 lines.push({
                   id: `${year}:note:${o.personId}:lisa-charge:${x.saleId}`, category: 'note', personId: o.personId, investmentId: f.id, assetId: inv.assetId, amount: charge,
                   label: `Lifetime ISA withdrawal charge: ${f.name}`,
-                  explanation: `${percent(lisaS.chargeRate)} of the ${formatMoney(amount)} withdrawn, which isn’t for a first home or terminal illness, before age ${lisaS.chargeFreeAge} (${age == null ? 'the date of birth isn’t known' : `${age} on 6 April`}). Paid from the cash reserve the proceeds went into.`, // not-config: the date in words
+                  explanation: `${percent(lisaS.chargeRate)} of the ${formatMoney(amount)} withdrawn, which isn’t for a first home or terminal illness, before age ${lisaS.chargeFreeAge} (${age == null ? 'the date of birth isn’t known' : `${age} on 6 April`}). Paid from the cash reserve the proceeds went into.`, // not-config(not a tax figure): the date in words
                 });
               } else {
                 const why = inherited ? 'it passed on a death, so it’s no longer a Lifetime ISA'
@@ -2867,7 +2867,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       if (!r.ended) {
         lines.push({
           id: `${year}:asset:${bd.assetId}:growth`, category: 'asset', bondId: f.id, assetId: bd.assetId, amount: r.growth, label: `Growth: ${f.name}`,
-          explanation: `${percent(rate)} (${source}) on ${formatMoney(r.invested)}, ${r.withdrawn > 0 ? `the value after ${formatMoney(r.withdrawn)} taken on 6 April` : 'the value on 6 April'}.`, // not-config: the date in words
+          explanation: `${percent(rate)} (${source}) on ${formatMoney(r.invested)}, ${r.withdrawn > 0 ? `the value after ${formatMoney(r.withdrawn)} taken on 6 April` : 'the value on 6 April'}.`, // not-config(not a tax figure): the date in words
         });
       }
       if (r.charges > 0) {

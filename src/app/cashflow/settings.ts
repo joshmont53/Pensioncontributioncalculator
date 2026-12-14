@@ -2,7 +2,7 @@
 // hot-reload the screens.
 
 import {
-  CONFIG_KEYS, CONFIG_REGISTRY, FIRST_TAX_YEAR, ROUNDING_LABELS, checkConfigValue, checkOverrideValue, describeSource, formatConfigBound,
+  CONFIG_KEYS, CONFIG_REGISTRY, FIRST_TAX_YEAR, FUNDING_GROUP, ROUNDING_LABELS, checkConfigValue, checkOverrideValue, describeSource, formatConfigBound,
   formatTaxValue, publishedYearsIn, resolveConfig, ruleRounding, taxYearLabel, taxYearOf,
   type AssumptionOverride, type ConfigKey, type ConfigKeyDef, type ConfigUnit, type ConfigValue, type OverrideLevel,
   type ResolvedConfig, type UprateMethod, type YearConfig,
@@ -12,7 +12,7 @@ export const SETTINGS_PATH = '/cash-flow/settings';
 export const assumptionsPath = (caseId: string, scenarioId: string) => `/cash-flow/cases/${caseId}/scenarios/${scenarioId}/assumptions`;
 
 /** Label for the value box, by unit. */
-export const VALUE_LABELS: Record<ConfigUnit, string> = { rate: 'Value (%)', gbp: 'Value (£)', gbpWeekly: 'Value (£ a week)', age: 'Value (age)', flag: 'Value', months: 'Value (months)' };
+export const VALUE_LABELS: Record<ConfigUnit, string> = { rate: 'Value (%)', gbp: 'Value (£)', gbpWeekly: 'Value (£ a week)', age: 'Value (age)', flag: 'Value', months: 'Value (months)', choice: 'Value' };
 
 /** How many tax years the year picker and "varies" check cover. */
 export const SETTINGS_YEARS = 50;
@@ -86,7 +86,8 @@ const OWN_TAB: Record<string, SettingsTab> = { 'Income tax': 'incomeTax', 'Natio
 
 /** Economic, Income tax, National Insurance, Other tax (every other tax group), Life expectancy, Overrides. */
 export function settingsTabs(): SettingsTabDef[] {
-  const groups = settingGroups();
+  // the shortfall funding settings get their own section with the Draw order work (FAT-113); not on Economic meanwhile
+  const groups = settingGroups().filter((g) => g.name !== FUNDING_GROUP);
   const tabOf = (g: SettingGroup): SettingsTab => (g.kind === 'economic' ? 'economic' : OWN_TAB[g.name] ?? 'otherTax');
   const tab = (id: SettingsTab, label: string): SettingsTabDef => ({ id, label, groups: groups.filter((g) => tabOf(g) === id) });
   return [
@@ -97,7 +98,8 @@ export function settingsTabs(): SettingsTabDef[] {
 
 /** Which tab a setting is on. */
 export function tabOfKey(key: ConfigKey): SettingsTabDef {
-  return settingsTabs().find((t) => t.groups.some((g) => g.keys.includes(key)))!;
+  const tabs = settingsTabs();
+  return tabs.find((t) => t.groups.some((g) => g.keys.includes(key))) ?? tabs[0];
 }
 
 /**

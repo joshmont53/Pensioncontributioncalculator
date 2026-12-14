@@ -177,7 +177,8 @@ export function resolveConfig(input: ResolveConfigInput): ResolvedConfig {
       sources[key] = hit && p.status === 'pinned' ? overrideSource(hit, ruleRate(hit, t.year)) : { kind: 'tax', provenance: p as Exclude<Provenance, { status: 'pinned' }> };
     }
     for (const key of ECONOMIC_KEYS) {
-      values[key] = econ(key, t.year);
+      // a yes/no assumption (shortfall funding, FAT-113) is a boolean, as a tax flag is; the rest are numbers
+      values[key] = ECONOMIC_ASSUMPTIONS[key].unit === 'flag' ? econ(key, t.year) === 1 : econ(key, t.year);
       const hit = overrideFor(key, t.year);
       sources[key] = hit ? overrideSource(hit) : economicSource(key, t.year);
     }

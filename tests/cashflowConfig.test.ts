@@ -27,6 +27,9 @@ describe('registry', () => {
       'economic.propertyGrowth', 'economic.propertySaleCosts', 'economic.rentalGrowth', 'economic.rentalVoidMonths',
       'economic.riskReturn1', 'economic.riskReturn2', 'economic.riskReturn3', 'economic.riskReturn4', 'economic.riskReturn5', 'economic.riskReturn6', 'economic.riskReturn7',
       'economic.rpi', 'economic.salaryGrowth', 'economic.tripleLockMinimum',
+      // the shortfall funding settings (FAT-113)
+      'funding.holdBackBondSurrender', 'funding.holdBackFixedTerm', 'funding.holdBackLisa', 'funding.holdBackVentureCapital',
+      'funding.reserveFloor', 'funding.reserveFloorMonths', 'funding.strategy', 'funding.useCashBelowFloors',
     ]);
     expect(CONFIG_KEYS).toHaveLength(TAX_KEYS.length + ECONOMIC_KEYS.length);
   });

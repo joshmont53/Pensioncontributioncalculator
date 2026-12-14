@@ -67,7 +67,9 @@ describe('helpers', () => {
     // the risk levels' growth rates (FAT-171) are economic assumptions of their own
     expect(g[1]).toMatchObject({ name: 'Risk levels', kind: 'economic' });
     expect(g[1].keys).toEqual(['economic.riskReturn1', 'economic.riskReturn2', 'economic.riskReturn3', 'economic.riskReturn4', 'economic.riskReturn5', 'economic.riskReturn6', 'economic.riskReturn7']);
-    expect(g.slice(2).every((x) => x.kind === 'tax')).toBe(true);
+    // the shortfall funding settings (FAT-113)
+    expect(g[2]).toMatchObject({ name: 'Shortfall funding', kind: 'economic' });
+    expect(g.slice(3).every((x) => x.kind === 'tax')).toBe(true);
     expect(g.flatMap((x) => x.keys)).toHaveLength(Object.keys(CONFIG_REGISTRY).length);
   });
 });
@@ -76,7 +78,8 @@ describe('tabs (FAT-155)', () => {
   it('every setting group is on exactly one tab: Economic, Income tax, National Insurance, the rest under Other tax', () => {
     const tabs = settingsTabs();
     expect(tabs.map((t) => t.label)).toEqual(['Economic', 'Income tax', 'National Insurance', 'Other tax', 'Life expectancy', 'Overrides']);
-    expect(tabs.flatMap((t) => t.groups.map((g) => g.name)).sort()).toEqual(settingGroups().map((g) => g.name).sort());
+    // Shortfall funding gets its own section with the Draw order work (FAT-113); until then it's on no tab
+    expect(tabs.flatMap((t) => t.groups.map((g) => g.name)).sort()).toEqual(settingGroups().map((g) => g.name).filter((n) => n !== 'Shortfall funding').sort());
     expect(tabs[3].groups.map((g) => g.name)).toContain('Capital gains tax');
     expect(tabOfKey('incomeTax.personalAllowance').id).toBe('incomeTax');
     expect(tabOfKey('isa.annualLimit').id).toBe('otherTax');

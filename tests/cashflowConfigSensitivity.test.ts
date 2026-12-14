@@ -42,6 +42,7 @@ function testValue(key: ConfigKey, current: number): number {
   const d = CONFIG_REGISTRY[key];
   switch (d.unit) {
     case 'flag': return 1 - current;
+    case 'choice': return (current + 1) % (d.max + 1);
     case 'age': return current < d.max ? current + 1 : current - 1;
     case 'years': return current < d.max ? current + 1 : current - 1;
     case 'months': { const step = d.integer ? 1 : 1.5; return current + step <= d.max ? current + step : current - step; }
