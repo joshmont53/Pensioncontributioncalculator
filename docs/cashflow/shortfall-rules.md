@@ -64,7 +64,9 @@ The engine works through the steps in order. Within a step, it takes from each p
 
 Cash ISAs count as ISAs, not cash. (Question 3, answered as recommended.)
 
-### Tax Efficient (the default)
+### Standard order (the default; first called Tax Efficient)
+
+Each year's allowances first, then tax-free money, then taxed money. This gives the least tax each year, not always the least over the whole plan: the Draw order page compares every strategy by what matters most to the clients.
 
 1. Cash above what it keeps.
 2. Pension, up to each person's **personal allowance left**.
@@ -95,7 +97,7 @@ Cash ISAs count as ISAs, not cash. (Question 3, answered as recommended.)
 
 ### Preserve Pension
 
-The Tax Efficient order with the pension steps moved to the end:
+The Standard order with the pension steps moved to the end:
 
 1. Cash above what it keeps.
 2. General accounts, up to the CGT exempt amount left.
@@ -111,13 +113,13 @@ The Tax Efficient order with the pension steps moved to the end:
 
 1. Cash above what it keeps.
 2. **Natural income only.** This year's yield from general accounts and ISAs is paid out instead of reinvested, up to what's needed. On a plan already set to pay its yield out, that yield is already income, so this step takes nothing more from it.
-3. Then the Tax Efficient order from its step 2, for whatever is still short.
+3. Then the Standard order from its step 2, for whatever is still short.
 
 (Question 4, answered as recommended.)
 
 ### Equalised
 
-This is the Tax Efficient order with one difference. At each pension step (2, 6 and 8), the draw is shared between the couple so that their taxable incomes for the year are as even as possible. Each person still draws only from their own pots.
+This is the Standard order with one difference. At each pension step (2, 6 and 8), the draw is shared between the couple so that their taxable incomes for the year are as even as possible. Each person still draws only from their own pots.
 
 How it's shared:
 
@@ -125,7 +127,7 @@ How it's shared:
 * After that they draw equally, each within the step's limit.
 * If one person has no pension they can draw, the other draws alone.
 
-For a single client, Equalised is the same as Tax Efficient.
+For a single client, Equalised is the same as the Standard order.
 
 ### Custom
 
@@ -139,6 +141,8 @@ The scenario's own list, plan by plan, from the Draw order page. Each line has:
 A plan can appear more than once, each time with a different limit.
 
 When a scenario switches to Custom, its list starts as a copy of the strategy it had. A new scenario starts with a copy of Base's list. Duplicating a scenario or cloning a case copies its list too.
+
+A scenario using Custom with no list yet (for example when Custom is chosen in Settings) draws in the Standard order, so there is always a full list to reorder. A plan that can be drawn but isn't on the list (added to the case after the list was set) comes at the end, all of it, in the tie-break order (§3), and the Draw order page marks it New. A plan left out is taken off the list; put back, it goes at the end.
 
 ### Where the strategy is set
 
@@ -276,7 +280,7 @@ Their names go into config-keys.md when the engine is built.
 3. **Do cash ISAs and Premium Bonds count as cash or as ISAs?**
    *Recommendation: cash ISAs with ISAs, so their tax-free status is kept for later; Premium Bonds with cash, since they're easy-access and their prizes don't depend on being kept.*
 4. **Natural Yield: what happens when the yield isn't enough?**
-   *Recommendation: fall back to the Tax Efficient order*, rather than leaving spending unpaid.
+   *Recommendation: fall back to the Standard order*, rather than leaving spending unpaid.
 5. **Do tax and debt repayments count as essential when spending is left unpaid?**
    *Recommendation: yes.* They can't be skipped, so they're paid before any essential spending is left unpaid.
 6. **Order within the cash step.**
@@ -291,3 +295,10 @@ Their names go into config-keys.md when the engine is built.
 | Signed off by | Adviser |
 | Date | 14 December 2026 |
 | Answers to the questions | All seven as recommended |
+
+## Changes after sign-off
+
+Agreed with the adviser on 14 December 2026, after testing:
+
+* **Tax Efficient is renamed the Standard order.** It's the least tax each year, not always over the whole plan. The Draw order page ranks every strategy by what matters most: savings lasting longest, least tax over the plan, or most left to pass on.
+* **Custom always has a full list** (§2, Custom): with no list yet it is the Standard order, and plans added since go at the end, marked New. Before, Custom with no list drew only the cash reserves.

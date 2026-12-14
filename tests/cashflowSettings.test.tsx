@@ -398,11 +398,11 @@ describe('Shortfall funding (FAT-113)', () => {
     expect(screen.queryByLabelText('Show values for')).toBeNull();
   });
 
-  it('the default strategy is Tax Efficient, with its order by type of plan; a figure comes from the settings', async () => {
+  it('the default strategy is Standard order, with its order by type of plan; a figure comes from the settings', async () => {
     await openSettings();
     openTab('Shortfall funding');
     const group = screen.getByRole('radiogroup', { name: 'Default strategy' });
-    expect(within(group).getByRole('radio', { name: /^Tax Efficient/ }).getAttribute('aria-checked')).toBe('true');
+    expect(within(group).getByRole('radio', { name: /^Standard order/ }).getAttribute('aria-checked')).toBe('true');
     expect(within(group).getAllByRole('radio')).toHaveLength(7);
     expect(steps()).toEqual([
       '1Cash above what each account and reserve keeps',
@@ -426,7 +426,7 @@ describe('Shortfall funding (FAT-113)', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: /^ISA First/ }).getAttribute('aria-checked')).toBe('true'));
     expect(steps()[1]).toBe('2ISAs tax-free');
     expect(screen.getByRole('tab', { name: 'Overrides (1)' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: /^Tax Efficient/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /^Standard order/ }));
     await waitFor(() => expect(fake.db.overrides).toHaveLength(0));
   });
 
@@ -472,6 +472,16 @@ describe('Shortfall funding (FAT-113)', () => {
     openTab('Shortfall funding');
     const link = await screen.findByRole('link', { name: 'Smith household · Model 2026' });
     expect(link.getAttribute('href')).toBe(`/cash-flow/cases/${model.id}/scenarios/${base.id}/draw-order`);
+  });
+
+  it('Custom: the order is set on each scenario, with the scenarios using it linked', async () => {
+    await openSettings(data({ overrides: [caseRow({ key: 'funding.strategy', value: 6 })] }));
+    openTab('Shortfall funding');
+    fireEvent.click(screen.getByRole('radio', { name: /^Custom/ }));
+    expect(await screen.findByText('Custom: the order is set on each scenario')).toBeTruthy();
+    expect(screen.getByText(/starts from every plan its clients can draw on, in the Standard order/)).toBeTruthy();
+    const using = screen.getByText(/^Using Custom now:/);
+    expect(within(using).getByRole('link', { name: 'Smith household · Model 2026' }).getAttribute('href')).toBe(`/cash-flow/cases/${model.id}/scenarios/${base.id}/draw-order`);
   });
 
   it('in a case: a strategy chosen is the case’s; the level buttons switch Settings to that level', async () => {

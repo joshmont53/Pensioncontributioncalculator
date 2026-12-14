@@ -58,7 +58,7 @@ export interface StepText { what: string; how: string }
 /** A strategy's order by type of plan, in words. */
 export function strategyStepText(strategy: FundingStrategy, year: YearConfig): StepText[] {
   if (strategy === 'custom') {
-    return [{ what: 'Your order', how: 'plan by plan, set on each scenario’s Draw order page. Until a scenario sets one, only the cash reserves are drawn.' }];
+    return [{ what: 'Your order', how: 'plan by plan, set on each scenario’s Draw order page. Each starts from every plan the clients can draw on, in the Standard order.' }];
   }
   const steps = strategySteps(strategy);
   return steps.map((s, i) => {

@@ -1,4 +1,4 @@
-import type { AssumptionOverride } from '@calc/core/cashflow';
+import { strategyFromSetting, type AssumptionOverride } from '@calc/core/cashflow';
 import { CashFlowLayout, LoadStatus } from '../components/CashFlowLayout';
 import type { OwnStrategy } from '../components/FundingSettings';
 import { SettingsPanel } from '../components/SettingsPanel';
@@ -26,7 +26,7 @@ export default function SettingsPage() {
       seen.add(id);
       const client = clients.find((x) => x.id === c.clientId);
       const label = [client?.name, c.name, o.scenarioId ? sc.name : null].filter(Boolean).join(' · ');
-      return [{ id, label, href: drawOrderPath(c.id, sc.id) }];
+      return [{ id, label, href: drawOrderPath(c.id, sc.id), strategy: strategyFromSetting(o.value) }];
     });
   };
   const crumbs = [{ label: 'Clients', to: '/cash-flow' }, { label: 'Settings' }];

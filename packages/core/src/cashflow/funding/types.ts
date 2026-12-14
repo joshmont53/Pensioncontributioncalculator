@@ -23,7 +23,7 @@ export interface FundingCustomLine {
 /** A scenario's shortfall funding choices. The strategy itself is a setting (funding.strategy). */
 export interface ScenarioFunding {
   plans?: readonly FundingPlanChoice[];
-  /** The custom order, used when the strategy is Custom; with none, Custom draws nothing beyond the cash reserves. */
+  /** The custom order, used when the strategy is Custom; with none, Custom is the Standard order. Plans not on it come at the end. */
   custom?: readonly FundingCustomLine[];
 }
 

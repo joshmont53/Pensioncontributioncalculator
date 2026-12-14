@@ -5,8 +5,9 @@ import {
   makeCase, makeCashAccount, makeClient, makeDcPension, makeInvestment, makeOutgoing, makeOverride, makePerson, makeProfile, makeProperty, makeScenario,
   type FakeData,
 } from './cashflow/fakeRepository';
+import type { FundingLimit, ScenarioFundingOrder } from '@calc/core/cashflow';
 import { currentPath, renderCashFlow } from './cashflow/renderCashFlow';
-import { moveRow, orderLines, orderRows, type DrawPlan } from '../src/app/cashflow/drawOrder';
+import { goalCard, isBest, moveRow, newPlans, orderLines, orderRows, rankStrategies, type DrawPlan, type StrategyOutcome } from '../src/app/cashflow/drawOrder';
 
 // FAT-113: a scenario's Draw order page (the DrawOrder board).
 
@@ -60,8 +61,31 @@ describe('the order (helpers)', () => {
     expect(orderLines('isa_first', plans, people, []).map((l) => `${l.planId}:${l.limit}`)).toEqual(['c:all', 'i:all', 'g:all', 'p:all']);
     expect(orderLines('tax_efficient', plans, people, []).map((l) => `${l.planId}:${l.limit}`))
       .toEqual(['c:all', 'p:personalAllowance', 'g:cgtExempt', 'i:all', 'g:all', 'p:basicRate', 'p:all']);
-    // custom: the saved list, for plans still there
-    expect(orderLines('custom', plans, people, [{ planId: 'x', limit: 'all' }, { planId: 'g', limit: 'all' }])).toEqual([{ planId: 'g', limit: 'all' }]);
+    // custom: the saved list, for plans still there, then the plans not on it, all of it, in the tie-break order
+    expect(orderLines('custom', plans, people, [{ planId: 'x', limit: 'all' }, { planId: 'g', limit: 'all' }]).map((l) => `${l.planId}:${l.limit}`))
+      .toEqual(['g:all', 'c:all', 'i:all', 'p:all']);
+    expect(newPlans([{ planId: 'g', limit: 'all' }], plans)).toEqual(new Set(['c', 'p', 'i']));
+    // with no list yet, Custom is the Standard order, and nothing is new
+    expect(orderLines('custom', plans, people, [])).toEqual(orderLines('tax_efficient', plans, people, []));
+    expect(newPlans([], plans).size).toBe(0);
+  });
+
+  it('the strategies ranked by what matters most, with the best for each', () => {
+    const o = (tax: number, unpaidFrom: number | null, estate: number): StrategyOutcome => ({ tax, unpaid: unpaidFrom ? 1_000 : 0, unpaidFrom, estate });
+    const all: ['std' | 'isa' | 'pen', StrategyOutcome][] = [['std', o(316_900, 2075, 212_000)], ['isa', o(303_300, 2074, 236_000)], ['pen', o(281_600, 2073, 168_000)]];
+    const names = { std: 'Standard order', isa: 'ISA First', pen: 'Pension First' };
+    const money = (n: number) => `£${Math.round(n).toLocaleString('en-GB')}`;
+    expect(rankStrategies(all, 'last').map(([k]) => k)).toEqual(['std', 'isa', 'pen']);
+    expect(rankStrategies(all, 'tax').map(([k]) => k)).toEqual(['pen', 'isa', 'std']);
+    expect(rankStrategies(all, 'estate').map(([k]) => k)).toEqual(['isa', 'std', 'pen']);
+    expect(goalCard(all, 'last', (k) => names[k], money)).toEqual({ best: 'Standard order', why: 'All spending paid until 2074/75, a year longer than ISA First.' });
+    expect(goalCard(all, 'tax', (k) => names[k], money).why).toBe('£281,600 of tax and CGT, £21,700 less than ISA First, but savings run out in 2073/74.');
+    expect(goalCard(all, 'estate', (k) => names[k], money).why).toBe('£236,000 left at the end of the plan, £24,000 more than Standard order.');
+    expect(isBest(all[0][1], all.map(([, x]) => x), 'last')).toBe(true);
+    // when every strategy pays all spending, none is "best" at it
+    const paid = all.map(([k, x]): ['std' | 'isa' | 'pen', StrategyOutcome] => [k, { ...x, unpaidFrom: null }]);
+    expect(isBest(paid[0][1], paid.map(([, x]) => x), 'last')).toBe(false);
+    expect(goalCard(paid, 'last', (k) => names[k], money)).toEqual({ best: 'No difference', why: 'Every strategy does the same here.' });
   });
 
   it('moving a row leaves the lines not shown where they were', () => {
@@ -76,9 +100,11 @@ describe('the order (helpers)', () => {
 describe('the Draw order page', () => {
   it('shows the strategy, where it’s set, and the order plan by plan', async () => {
     await open();
-    expect(screen.getByRole('radio', { name: 'Tax Efficient' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Standard order' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('button', { name: 'Adviser default' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByText(/^Tax Efficient: the adviser default/)).toBeTruthy();
+    expect(screen.getByText(/^Standard order: the adviser default/)).toBeTruthy();
+    expect(screen.getByText(/^Uses each year’s allowances first/)).toBeTruthy();
+    expect(screen.getByText(/The least tax each year, not always over the whole plan/)).toBeTruthy();
     // the fixed term is held back until it ends, so isn't in the order
     expect(order()).toEqual([
       'Easy saverAbove what it keeps', 'Acme SIPPUp to the personal allowance left', 'Share portfolioUp to the £3,000 CGT exempt amount', 'Stocks ISAAll of it',
@@ -122,14 +148,19 @@ describe('the Draw order page', () => {
     expect(screen.getAllByLabelText('Draw').length).toBeGreaterThan(0);
   });
 
-  it('leaving out a plan, and putting it back', async () => {
+  it('leaving out a plan, and putting it back at the end', async () => {
     const fake = await open();
     fireEvent.click(screen.getByRole('button', { name: 'Leave out Stocks ISA' }));
     await waitFor(() => expect(fake.db.scenarioFundingPlans).toMatchObject([{ assetId: isa.id, excluded: true }]));
-    await waitFor(() => expect(notDrawn().getByText('You left it out of Base.')).toBeTruthy());
+    // off the order, and listed to put back
+    expect(fake.db.scenarioFundingOrder.some((o) => o.assetId === isa.id)).toBe(false);
+    const leftOut = () => within(screen.getByRole('region', { name: 'Left out' }));
+    await waitFor(() => expect(leftOut().getByText('Stocks ISA')).toBeTruthy());
     expect(order().some((t) => t?.startsWith('Stocks ISA'))).toBe(false);
-    fireEvent.click(notDrawn().getByRole('button', { name: 'Put back: Stocks ISA' }));
+    fireEvent.click(leftOut().getByRole('button', { name: 'Put back at the end: Stocks ISA' }));
     await waitFor(() => expect(fake.db.scenarioFundingPlans).toHaveLength(0));
+    await waitFor(() => expect(order().at(-1)).toBe('Stocks ISAAll of it'));
+    expect(fake.db.scenarioFundingOrder.sort((a, b) => a.position - b.position).at(-1)).toMatchObject({ assetId: isa.id, drawLimit: 'all' });
   });
 
   it('draws on a held-back plan; changes what an account keeps, for this scenario', async () => {
@@ -143,14 +174,80 @@ describe('the Draw order page', () => {
     await waitFor(() => expect(fake.db.scenarioFundingPlans.find((p) => p.assetId === saver.id)?.keepAtLeast).toBe(8_000));
   });
 
-  it('each scenario has its own page; the strategies compared', async () => {
-    await open();
-    const compared = within(screen.getByRole('region', { name: 'Strategies compared' }));
-    expect(compared.getByText('Savings left when Ann is 90')).toBeTruthy();
-    await waitFor(() => expect(compared.getAllByRole('row')).toHaveLength(8));
-    await waitFor(() => expect(compared.queryByText('Working it out…')).toBeNull());
-    expect(compared.getByText('Shown once you change the order')).toBeTruthy();
+  it('each scenario has its own page; which strategy suits it, by what matters most', async () => {
+    const fake = await open();
+    const suits = within(screen.getByRole('region', { name: 'Which strategy suits Base' }));
+    // the six strategies (Custom only once there's a custom order), best first for the goal chosen
+    await waitFor(() => expect(suits.queryAllByText('Working it out…')).toHaveLength(0));
+    expect(suits.getAllByRole('row')).toHaveLength(7);
+    expect(suits.getByRole('radio', { name: /^Savings last longest/ }).getAttribute('aria-checked')).toBe('true');
+    expect(suits.getByText('In use')).toBeTruthy();
+    expect(suits.getByText('Left to pass on, before inheritance tax')).toBeTruthy();
+    fireEvent.click(suits.getByRole('radio', { name: /^Least tax over the plan/ }));
+    const firstRow = () => suits.getAllByRole('row')[1].querySelector('th')?.textContent;
+    const card = suits.getByRole('radio', { name: /^Least tax over the plan/ });
+    await waitFor(() => expect(card.getAttribute('aria-checked')).toBe('true'));
+    expect(card.textContent).toContain(firstRow()?.replace('In use', ''));
+    // a goal only sorts: the strategy changes when one is used
+    expect(fake.db.overrides).toHaveLength(0);
+    fireEvent.click(suits.getByRole('button', { name: 'Use ISA First for Base' }));
+    await waitFor(() => expect(fake.db.overrides[0]).toMatchObject({ scope: 'scenario', key: 'funding.strategy', value: 1 }));
     fireEvent.click(within(screen.getByRole('tablist', { name: 'Scenario' })).getByRole('tab', { name: 'Retire later' }));
     await waitFor(() => expect(currentPath()).toBe(at(later.id)));
+  });
+});
+
+describe('Custom', () => {
+  const customOn = makeOverride({ scope: 'case', caseId: model.id, scenarioId: null, key: 'funding.strategy', value: 6 });
+  const t = '2026-12-01T00:00:00Z';
+  const owner = '00000000-0000-4000-8000-000000000000';
+  const saved = (lines: [string, FundingLimit][]): ScenarioFundingOrder[] => lines.map(([assetId, drawLimit], position) => ({ ownerId: owner, caseId: model.id, scenarioId: base.id, assetId, drawLimit, position, createdAt: t, updatedAt: t }));
+
+  it('chosen in Settings with no order yet, it starts from every plan in the Standard order', async () => {
+    await open(data({ overrides: [customOn] }));
+    expect(screen.getByRole('radio', { name: 'Custom' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText('Custom for Base, started from the Standard order with all 5 plans the clients can draw on.')).toBeTruthy();
+    expect(order()).toEqual([
+      'Easy saverAbove what it keeps', 'Acme SIPPUp to the personal allowance left', 'Share portfolioUp to the £3,000 CGT exempt amount', 'Stocks ISAAll of it',
+      'Share portfolioAll of it', 'Acme SIPPWithin the basic rate band', 'Acme SIPPAll of it',
+    ]);
+    expect(within(screen.getByRole('region', { name: 'Left out' })).getByText(/^Nothing yet/)).toBeTruthy();
+  });
+
+  it('a plan added since the order was set is at the end, marked New, until it’s kept or moved', async () => {
+    const fake = await open(data({ overrides: [customOn], scenarioFundingOrder: saved([[saver.id, 'all'], [fixed.id, 'all'], [sipp.id, 'all'], [isa.id, 'all']]) }));
+    expect(order().at(-1)).toBe('Share portfolioAll of itNew');
+    fireEvent.click(screen.getByRole('button', { name: 'keep it here' }));
+    await waitFor(() => expect(fake.db.scenarioFundingOrder.map((o) => o.assetId)).toContain(gia.id));
+    await waitFor(() => expect(screen.queryByText('New')).toBeNull());
+  });
+
+  it('a plan on several lines: each but its last can be removed as a step; its last leaves it out', async () => {
+    const fake = await open(data({ overrides: [customOn], scenarioFundingOrder: saved([[saver.id, 'all'], [sipp.id, 'personalAllowance'], [isa.id, 'all'], [gia.id, 'all'], [sipp.id, 'all']]) }));
+    expect(screen.getByRole('button', { name: 'Leave out Acme SIPP' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove this step: Acme SIPP' }));
+    await waitFor(() => expect(fake.db.scenarioFundingOrder.filter((o) => o.assetId === sipp.id)).toHaveLength(1));
+    expect(fake.db.scenarioFundingOrder.find((o) => o.assetId === sipp.id)?.drawLimit).toBe('all');
+    expect(fake.db.scenarioFundingPlans).toHaveLength(0);
+  });
+
+  it('adds a step for a plan, with its limit, at the end', async () => {
+    const fake = await open(data({ overrides: [customOn] }));
+    fireEvent.click(screen.getByRole('button', { name: '+ Add a step' }));
+    fireEvent.change(screen.getByLabelText('Plan', { selector: '#add-plan' }), { target: { value: sipp.id } });
+    fireEvent.change(screen.getByLabelText('Draw', { selector: '#add-limit' }), { target: { value: 'basicRate' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add at the end' }));
+    await waitFor(() => expect(fake.db.scenarioFundingOrder.sort((a, b) => a.position - b.position).at(-1)).toMatchObject({ assetId: sipp.id, drawLimit: 'basicRate' }));
+  });
+
+  it('starts again from a strategy, with every plan put back', async () => {
+    const fake = await open(data({
+      overrides: [customOn], scenarioFundingOrder: saved([[gia.id, 'all'], [sipp.id, 'all']]),
+      scenarioFundingPlans: [{ ownerId: owner, caseId: model.id, scenarioId: base.id, assetId: isa.id, excluded: true, putBack: false, keepAtLeast: null, createdAt: t, updatedAt: t }],
+    }));
+    fireEvent.change(screen.getByLabelText('Start again from'), { target: { value: 'isa_first' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    await waitFor(() => expect(fake.db.scenarioFundingPlans).toHaveLength(0));
+    expect(fake.db.scenarioFundingOrder.sort((a, b) => a.position - b.position).map((o) => o.assetId)).toEqual([saver.id, fixed.id, isa.id, gia.id, sipp.id]);
   });
 });

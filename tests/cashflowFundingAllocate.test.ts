@@ -28,7 +28,7 @@ describe('tie-break (§3)', () => {
   });
 });
 
-describe('Tax Efficient (§2)', () => {
+describe('Standard order (§2)', () => {
   const plans = [cash('Savings', 2_000), pot('Ann pension', 'ann', 0, 100_000), gia('Ann GIA', 50_000, 0.5), isa('Ann ISA', 20_000)];
 
   it('cash, then pension up to the allowance left, then the GIA up to the exempt amount, then the ISA', () => {
@@ -87,8 +87,15 @@ describe('the other strategies', () => {
     expect(d).toEqual({ Savings: 1_000, 'Ann GIA': { gross: 0, yield: 400 }, 'Ann ISA': { gross: 0, yield: 100 } });
   });
   it('Custom follows the list, plan by plan, with its limits', () => {
-    const lines = orderForCustom([{ planId: 'Ann ISA', limit: 'all' }, { planId: 'gone', limit: 'all' }, { planId: 'Savings', limit: 'all' }], plans);
+    const lines = orderForCustom([{ planId: 'Ann ISA', limit: 'all' }, { planId: 'gone', limit: 'all' }, { planId: 'Savings', limit: 'all' }], plans, [ann]);
     expect(by(allocate(5_500, lines, [ann], 'custom'))).toEqual({ 'Ann ISA': 5_000, Savings: 500 });
+  });
+  it('Custom with no list yet is the Standard order', () => {
+    expect(orderForCustom([], plans, [ann])).toEqual(orderFor('tax_efficient', plans, [ann]));
+  });
+  it('Custom: a plan not on the list (added since) comes at the end, all of it, in the tie-break order', () => {
+    const lines = orderForCustom([{ planId: 'Ann ISA', limit: 'all' }], plans, [ann]);
+    expect(lines.map((l) => `${l.candidate.planId}:${l.limit}`)).toEqual(['Ann ISA:all', 'Ann GIA:all', 'Ann pension:all', 'Savings:all']);
   });
 });
 

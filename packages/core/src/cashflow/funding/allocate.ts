@@ -83,10 +83,17 @@ export function orderFor(strategy: Exclude<FundingStrategy, 'custom'>, candidate
   return strategySteps(strategy).flatMap((st: FundingStep) => sorted.filter((c) => c.kind === st.kind).map((candidate) => ({ candidate, limit: st.limit })));
 }
 
-/** The order for a custom list: its lines, for the plans that can be drawn. */
-export function orderForCustom(list: readonly { planId: string; limit: FundingLimit }[], candidates: readonly FundingCandidate[]): FundingLine[] {
+/**
+ * The order for a custom list: its lines, for the plans that can be drawn; then any plan that can be drawn but isn't on
+ * the list (added to the case since, or no longer held back), all of it, in the tie-break order. With no list yet,
+ * Custom starts from the Standard order (the tax_efficient steps), so there is always something to reorder.
+ */
+export function orderForCustom(list: readonly { planId: string; limit: FundingLimit }[], candidates: readonly FundingCandidate[], people: readonly FundingPerson[]): FundingLine[] {
+  if (list.length === 0) return orderFor('tax_efficient', candidates, people);
   const byId = new Map(candidates.map((c) => [c.planId, c]));
-  return list.flatMap((l) => { const c = byId.get(l.planId); return c ? [{ candidate: c, limit: l.limit }] : []; });
+  const listed = list.flatMap((l) => { const c = byId.get(l.planId); return c ? [{ candidate: c, limit: l.limit }] : []; });
+  const onList = new Set(list.map((l) => l.planId));
+  return [...listed, ...tieBreak(candidates.filter((c) => !onList.has(c.planId)), people).map((candidate) => ({ candidate, limit: 'all' as const }))];
 }
 
 /** Income tax on the next £1 at a taxable income. */

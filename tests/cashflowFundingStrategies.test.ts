@@ -8,7 +8,7 @@ import {
 const s = (steps: readonly FundingStep[]) => steps.map((x) => (x.limit === 'all' ? x.kind : `${x.kind}:${x.limit}`));
 
 describe('shortfall funding strategies (FAT-113)', () => {
-  it('Tax Efficient', () => {
+  it('Standard order', () => {
     expect(s(strategySteps('tax_efficient'))).toEqual([
       'cash', 'pension:personalAllowance', 'gia:cgtExempt', 'isa', 'gia', 'pension:basicRate', 'bond:bondAllowance', 'bond', 'pension',
     ]);
@@ -22,13 +22,13 @@ describe('shortfall funding strategies (FAT-113)', () => {
     ]);
   });
 
-  it('Natural Yield takes the yield, then follows Tax Efficient from its step 2', () => {
+  it('Natural Yield takes the yield, then follows Standard order from its step 2', () => {
     expect(s(strategySteps('natural_yield'))).toEqual([
       'cash', 'gia:naturalIncome', 'isa:naturalIncome', ...s(strategySteps('tax_efficient')).slice(1),
     ]);
   });
 
-  it('Equalised is the Tax Efficient order with its pension steps shared', () => {
+  it('Equalised is the Standard order order with its pension steps shared', () => {
     expect(strategySteps('equalised')).toEqual(strategySteps('tax_efficient'));
     expect(FUNDING_STRATEGIES.filter(equalisesPensions)).toEqual(['equalised']);
   });
@@ -44,7 +44,7 @@ describe('shortfall funding strategies (FAT-113)', () => {
     }
   });
 
-  it('the strategy setting names a strategy by index, Tax Efficient by default', () => {
+  it('the strategy setting names a strategy by index, Standard order by default', () => {
     for (const id of FUNDING_STRATEGIES) expect(strategyFromSetting(strategySettingValue(id))).toBe(id);
     expect(() => strategyFromSetting(7)).toThrow();
     expect(() => strategyFromSetting(0.5)).toThrow();
@@ -60,6 +60,6 @@ describe('shortfall funding strategies (FAT-113)', () => {
       expect(cfg.values[k]).toBe(true);
     }
     for (const k of FUNDING_KEYS) expect(CONFIG_REGISTRY[k].group).toBe('Shortfall funding');
-    expect(CONFIG_REGISTRY['funding.strategy'].options).toEqual(['Tax Efficient', 'ISA First', 'Pension First', 'Preserve Pension', 'Natural Yield', 'Equalised', 'Custom']);
+    expect(CONFIG_REGISTRY['funding.strategy'].options).toEqual(['Standard order', 'ISA First', 'Pension First', 'Preserve Pension', 'Natural Yield', 'Equalised', 'Custom']);
   });
 });

@@ -429,7 +429,6 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
           plans={{ cashAccounts: data.cashAccounts, dcPensions: data.dcPensions, investments: data.investments, bonds: data.bonds }}
           properties={data.properties} otherAssets={data.otherAssets} funding={data.funding} overrides={data.overrides}
           projection={projected?.projection ?? null}
-          endAge={lifeExpectancies(active.filter((p) => p.isClient), data.profiles, c)[0]?.ageAtDeath ?? null}
           projectWith={(overrides) => { try { return scenarioProjection({ ...inputs, overrides }); } catch { return null; } }}
           chartHref={scenarioPath(c.id, scenario.id) + keepMoney}
           pageHref={(id) => drawOrderPath(c.id, id)}

@@ -12,7 +12,7 @@ import { STRATEGY_CHOICES, STRATEGY_SHORT, holdBackText, minimumPensionAgeText, 
 import { parseInput, resolveForLevel, rowsAtLevel, type LevelContext } from '../settings';
 
 /** A case (or one of its scenarios) with its own strategy, linked to its Draw order page. */
-export interface OwnStrategy { id: string; label: string; href: string }
+export interface OwnStrategy { id: string; label: string; href: string; strategy: FundingStrategy }
 
 interface Props {
   ctx: LevelContext;
@@ -135,6 +135,26 @@ export function FundingSettings({ ctx, overrides, firstYear, resolved, reload, o
             );
           })}
         </div>
+        {strategy === 'custom' ? (
+          <div className="mt-3.5 rounded-[10px] bg-surface-muted px-3.5 py-3">
+            <p className="text-[13.5px] font-semibold text-ink">Custom: the order is set on each scenario</p>
+            <p className="mt-1 text-[13px] leading-normal text-ink-2">
+              A custom order lists a case’s own plans, so it can’t be set here. Each scenario using Custom starts from every plan its clients can draw on, in the Standard order, and you change it on its Draw order page.
+            </p>
+            {ctx.level === 'global' ? (
+              ownStrategies.some((o) => o.strategy === 'custom') && (
+                <p className="mt-2 text-[13px] text-ink-2">
+                  Using Custom now:{' '}
+                  {ownStrategies.filter((o) => o.strategy === 'custom').map((o, i) => (
+                    <span key={o.id}>{i > 0 && ' · '}<Link to={o.href} className="font-medium text-brand hover:text-brand-hover">{o.label}</Link></span>
+                  ))}
+                </p>
+              )
+            ) : drawOrderHref && (
+              <p className="mt-2 text-[13px]"><Link to={drawOrderHref} className="font-medium text-brand hover:text-brand-hover">Open the Draw order page</Link></p>
+            )}
+          </div>
+        ) : (
         <div className="mt-3.5 rounded-[10px] bg-surface-muted px-3.5 py-3">
           <p className="text-[13.5px] font-semibold text-ink">{FUNDING_STRATEGY_LABELS[strategy]}: the order, by type of plan</p>
           <ol aria-label={`${FUNDING_STRATEGY_LABELS[strategy]}: the order`} className="mt-2 grid gap-1.5">
@@ -149,6 +169,7 @@ export function FundingSettings({ ctx, overrides, firstYear, resolved, reload, o
             Within a step, plans are taken in turn: the person with the shortfall first, then by plan name. On a scenario’s Draw order page each step lists the actual plans.
           </p>
         </div>
+        )}
       </section>
 
       <section aria-label="What cash keeps" className={`mt-4 ${box}`}>

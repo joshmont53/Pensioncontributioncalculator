@@ -3,13 +3,14 @@
 // back, and until when, from the projection (each year's funding.heldBack).
 
 import {
-  isTaxFreeWrapper, orderFor, taxYearLabel,
+  isTaxFreeWrapper, orderFor, orderForCustom, taxYearLabel,
   type Bond, type CashAccount, type DcPension, type FundingCandidate, type FundingHeldBackRule, type FundingLimit,
   type FundingPerson, type FundingPlanKind, type FundingStrategy, type Investment, type Person, type Projection, type ScenarioFundingRows,
   type YearConfig,
 } from '@calc/core/cashflow';
 import { formatMoney } from '../format';
 import { WRAPPER_PILLS } from './assetList';
+import { balanceSheet } from './yearSummary';
 
 /** A plan a shortfall can draw on. */
 export interface DrawPlan {
@@ -94,14 +95,21 @@ const tieBreakPeople = (people: Pick<Person, 'id' | 'isClient'>[]): FundingPerso
     personId: p.id, otherTaxable: 0, personalAllowance: 0, basicRateTop: 0, rates: [], aeaLeft: 0, cgtRate: 0, shortfall: all.length - i,
   }));
 
-/** A strategy's order, plan by plan. Custom: the scenario's own list, for plans it still has. */
+/**
+ * A strategy's order, plan by plan, as the engine takes it. Custom: the scenario's own list, for plans it still has,
+ * then any plan not on it at the end; with no list yet, the Standard order.
+ */
 export function orderLines(strategy: FundingStrategy, plans: DrawPlan[], people: Pick<Person, 'id' | 'isClient'>[], custom: OrderLine[]): OrderLine[] {
-  if (strategy === 'custom') {
-    const ids = new Set(plans.map((p) => p.id));
-    return custom.filter((l) => ids.has(l.planId));
-  }
   const candidates: FundingCandidate[] = plans.map((p) => ({ planId: p.id, kind: p.kind, name: p.name, owners: p.owners, available: 1 }));
-  return orderFor(strategy, candidates, tieBreakPeople(people)).map((l) => ({ planId: l.candidate.planId, limit: l.limit }));
+  const lines = strategy === 'custom' ? orderForCustom(custom, candidates, tieBreakPeople(people)) : orderFor(strategy, candidates, tieBreakPeople(people));
+  return lines.map((l) => ({ planId: l.candidate.planId, limit: l.limit }));
+}
+
+/** The plans a custom list doesn't have yet (added to the case since it was set): shown at its end, marked New. */
+export function newPlans(custom: OrderLine[], plans: DrawPlan[]): Set<string> {
+  if (custom.length === 0) return new Set();
+  const on = new Set(custom.map((l) => l.planId));
+  return new Set(plans.filter((p) => !on.has(p.id)).map((p) => p.id));
 }
 
 /** A scenario's saved custom order. */
@@ -166,27 +174,97 @@ export function heldBackPlans(projection: Projection | null): { planId: string; 
   });
 }
 
-/** What a strategy does over the plan, in today's money (the strategies compared). */
+/** What a strategy does over the plan, in today's money (Which strategy suits a scenario). */
 export interface StrategyOutcome {
   /** Income tax and CGT over the plan. */
   tax: number;
-  /** Savings (liquid plans) at the end of the plan, and the age of the first client then. */
-  left: number;
-  /** Spending not paid over the plan, and the first year any is. */
+  /** Spending not paid over the plan, and the first year any is (null: none). */
   unpaid: number;
   unpaidFrom: number | null;
+  /** What's owned less what's owed at the end of the plan, before inheritance tax: what's left to pass on. */
+  estate: number;
 }
 
-export function strategyOutcome(p: Projection, clientId: string | null): StrategyOutcome {
+export function strategyOutcome(p: Projection): StrategyOutcome {
   const years = p.years;
-  const alive = clientId ? years.filter((y) => y.people.find((x) => x.personId === clientId)?.alive) : years;
-  const end = alive[alive.length - 1] ?? years[years.length - 1];
+  const end = years[years.length - 1];
   const today = (amount: number, cpi: number) => amount / (cpi || 1);
   const short = years.find((y) => y.household.unfundedShortfall > 0.5);
   return {
     tax: years.reduce((t, y) => t + today(y.household.tax + y.household.capitalGainsTax, y.cpiIndex), 0),
-    left: end ? today(end.assets.filter((a) => a.liquid).reduce((t, a) => t + a.closing, 0), end.cpiIndex) : 0,
     unpaid: years.reduce((t, y) => t + today(y.household.unfundedShortfall, y.cpiIndex), 0),
     unpaidFrom: short?.year ?? null,
+    estate: end ? today(balanceSheet(end).netEnd, end.cpiIndex) : 0,
   };
+}
+
+/** What matters most to the clients, to choose a strategy by. */
+export type StrategyGoal = 'last' | 'tax' | 'estate';
+
+export const STRATEGY_GOALS: { id: StrategyGoal; label: string }[] = [
+  { id: 'last', label: 'Savings last longest' }, { id: 'tax', label: 'Least tax over the plan' }, { id: 'estate', label: 'Most left to pass on' },
+];
+
+/** A strategy's score for a goal: higher is better. Savings that never run out last longest. */
+export function goalScore(o: StrategyOutcome, goal: StrategyGoal): number {
+  switch (goal) {
+    case 'last': return o.unpaidFrom ?? Number.POSITIVE_INFINITY;
+    case 'tax': return -o.tax;
+    case 'estate': return o.estate;
+  }
+}
+
+/** Two scores the same to the pound (or both never running out). */
+const same = (a: number, b: number) => a === b || Math.abs(a - b) < 0.5;
+
+/** The strategies best first for a goal; ties by savings lasting, then less tax. */
+export function rankStrategies<K extends string>(outcomes: [K, StrategyOutcome][], goal: StrategyGoal): [K, StrategyOutcome][] {
+  return [...outcomes].sort(([, a], [, b]) => {
+    for (const g of [goal, 'last', 'tax'] as StrategyGoal[]) {
+      const x = goalScore(a, g), y = goalScore(b, g);
+      if (!same(x, y)) return y > x ? 1 : -1;
+    }
+    return 0;
+  });
+}
+
+/** Whether an outcome is the best of all for a goal (only when they don't all score the same). */
+export function isBest(o: StrategyOutcome, all: StrategyOutcome[], goal: StrategyGoal): boolean {
+  const scores = all.map((x) => goalScore(x, goal));
+  const top = Math.max(...scores);
+  return all.length > 1 && !scores.every((x) => same(x, top)) && same(goalScore(o, goal), top);
+}
+
+/** "2074/75", the last year all spending is paid; null when it's paid throughout. */
+export const lastPaidYear = (o: StrategyOutcome) => (o.unpaidFrom == null ? null : o.unpaidFrom - 1);
+
+const yearsText = (n: number) => (n === 1 ? 'a year' : `${n} years`);
+
+/**
+ * A goal's card: the best strategies for it, and why, against the next best. `name` gives a strategy's name and
+ * `money` formats an amount.
+ */
+export function goalCard<K extends string>(outcomes: [K, StrategyOutcome][], goal: StrategyGoal, name: (k: K) => string, money: (n: number) => string): { best: string; why: string } {
+  const ranked = rankStrategies(outcomes, goal);
+  if (ranked.length === 0) return { best: '', why: '' };
+  const top = goalScore(ranked[0][1], goal);
+  const best = ranked.filter(([, o]) => same(goalScore(o, goal), top));
+  const next = ranked.find(([, o]) => !same(goalScore(o, goal), top));
+  const o = best[0][1];
+  const names = best.map(([k]) => name(k)).join(' or ');
+  if (!next) return { best: 'No difference', why: 'Every strategy does the same here.' };
+  const [nk, no] = next;
+  switch (goal) {
+    case 'last': {
+      if (o.unpaidFrom == null) return { best: names, why: `All spending paid throughout the plan; ${name(nk)} runs short from ${taxYearLabel(no.unpaidFrom!)}.` };
+      return { best: names, why: `All spending paid until ${taxYearLabel(o.unpaidFrom - 1)}, ${yearsText(o.unpaidFrom - no.unpaidFrom!)} longer than ${name(nk)}.` };
+    }
+    case 'tax': {
+      const longest = Math.max(...outcomes.map(([, x]) => goalScore(x, 'last')));
+      const shortEarlier = o.unpaidFrom != null && o.unpaidFrom < longest;
+      return { best: names, why: `${money(o.tax)} of tax and CGT, ${money(no.tax - o.tax)} less than ${name(nk)}${shortEarlier ? `, but savings run out in ${taxYearLabel(o.unpaidFrom!)}` : ''}.` };
+    }
+    case 'estate':
+      return { best: names, why: `${money(o.estate)} left at the end of the plan, ${money(o.estate - no.estate)} more than ${name(nk)}.` };
+  }
 }

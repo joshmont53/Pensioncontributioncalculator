@@ -19,7 +19,7 @@ const run = (h = richHousehold(), overrides: OverrideRow[] = [], funding?: Scena
 const year = (p: Projection, y: number) => fundingSummary(p, 20).find((x) => x.year === y)!;
 const reserve = (p: Projection, y: number) => p.years.find((x) => x.year === y)!.assets.find((a) => a.assetId.startsWith('cash-reserve:'))!;
 
-describe('Tax Efficient, the default (§2)', () => {
+describe('Standard order, the default (§2)', () => {
   const p = run();
 
   it('2026: pension up to the allowance, the general account up to the exempt amount, the ISA, then the rest of the general account', () => {
@@ -139,8 +139,21 @@ describe('the other strategies (§2)', () => {
     expect(year(p, 2026).draws).toEqual(['sipp:67760']);
   });
 
+  it('Custom with no order set yet draws as the Standard order', () => {
+    const p = run(richHousehold(), [setting('funding.strategy', 6)]);
+    expect(fundingSummary(p, 8)).toEqual(fundingSummary(run(), 8));
+  });
+
+  it('Custom: a plan missing from the order (added since) is drawn after it, all of it', () => {
+    const p = run(richHousehold(), [setting('funding.strategy', 6)], { custom: [{ planId: 'isa', limit: 'all' }] });
+    // all £30,000 of the ISA, then the plans not on the list in the tie-break order: the general account, all of it, so
+    // £31,340 for the other £30,000 and the CGT on its gain; the pension isn't reached
+    expect(year(p, 2026).draws).toEqual(['isa:30000', 'gia:31340']);
+  });
+
   it('Custom: the scenario’s own order, then only the cash kept (§8)', () => {
-    const p = run(richHousehold(), [setting('funding.strategy', 6)], { custom: [{ planId: 'gia', limit: 'all' }] });
+    const left = ['sipp', 'isa', 'lisa', 'vct', 'fixed', 'bond'].map((planId) => ({ planId, excluded: true, putBack: false, keepAtLeast: null }));
+    const p = run(richHousehold(), [setting('funding.strategy', 6)], { custom: [{ planId: 'gia', limit: 'all' }], plans: left });
     // all £60,000 of the general account, less £3,060 of CGT, then that much of the £5,000 she keeps
     expect(year(p, 2026).draws).toEqual(['easy:3060', 'gia:60000']);
     expect(year(p, 2027)).toMatchObject({ draws: ['easy:1940'], unpaid: [15_000, 43_060] });

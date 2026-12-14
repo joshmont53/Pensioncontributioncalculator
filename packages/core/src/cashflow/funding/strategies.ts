@@ -8,7 +8,7 @@ export const FUNDING_STRATEGIES = ['tax_efficient', 'isa_first', 'pension_first'
 export type FundingStrategy = (typeof FUNDING_STRATEGIES)[number];
 
 export const FUNDING_STRATEGY_LABELS: Record<FundingStrategy, string> = {
-  tax_efficient: 'Tax Efficient',
+  tax_efficient: 'Standard order',
   isa_first: 'ISA First',
   pension_first: 'Pension First',
   preserve_pension: 'Preserve Pension',
@@ -65,7 +65,7 @@ export interface FundingStep {
 
 const step = (kind: FundingPlanKind, limit: FundingLimit = 'all'): FundingStep => ({ kind, limit });
 
-/** Tax Efficient (§2), the default. */
+/** The Standard order (§2), the default: each year's allowances first, then tax-free money, then taxed money. */
 const TAX_EFFICIENT: readonly FundingStep[] = [
   step('cash'),
   step('pension', 'personalAllowance'),
@@ -86,9 +86,9 @@ const STEPS: Record<Exclude<FundingStrategy, 'custom'>, readonly FundingStep[]> 
     step('cash'), step('gia', 'cgtExempt'), step('isa'), step('gia'), step('bond', 'bondAllowance'), step('bond'),
     step('pension', 'personalAllowance'), step('pension', 'basicRate'), step('pension'),
   ],
-  // cash, then this year's yield instead of reinvesting it, then the Tax Efficient order from its step 2
+  // cash, then this year's yield instead of reinvesting it, then the Standard order from its step 2
   natural_yield: [step('cash'), step('gia', 'naturalIncome'), step('isa', 'naturalIncome'), ...TAX_EFFICIENT.slice(1)],
-  // the Tax Efficient order; its pension steps are shared between a couple (see equalisesPensions)
+  // the Standard order; its pension steps are shared between a couple (see equalisesPensions)
   equalised: TAX_EFFICIENT,
 };
 

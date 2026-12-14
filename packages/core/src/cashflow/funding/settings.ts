@@ -25,7 +25,7 @@ export const FUNDING_ASSUMPTIONS: Record<FundingKey, EconomicAssumption> = {
     label: 'Shortfall funding strategy',
     description: 'The order plans are drawn on when spending and tax are more than income and the cash reserves above their floors.',
     defaults: [{ from: 2026, value: 0 }],
-    basis: `${SIGNED_OFF}: Tax Efficient`,
+    basis: `${SIGNED_OFF}: the Standard order`,
     unit: 'choice',
     options: FUNDING_STRATEGIES.map((s) => FUNDING_STRATEGY_LABELS[s]),
     min: 0,

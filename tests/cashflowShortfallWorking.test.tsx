@@ -14,7 +14,7 @@ import { projectFunding, richHousehold } from './cashflow/fundingHousehold';
 
 // FAT-116 (board ShortfallWorking) and FAT-195: the year drill-down shows how a shortfall was funded, step by step, from
 // the engine's record of the year's draws. Ann (tests/cashflow/fundingHousehold.ts) has no income and £60,000 of
-// spending; Tax Efficient draws her SIPP, general account and ISA in 2026/27, and leaves spending unpaid from 2031/32.
+// spending; Standard order draws her SIPP, general account and ISA in 2026/27, and leaves spending unpaid from 2031/32.
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
@@ -45,7 +45,7 @@ function open(year: ProjectionYear, tab: string) {
 describe('the working (FAT-116)', () => {
   it('one row per line of the order, each with what it took, the tax on it, what it raised and the gap left', () => {
     const w = shortfallWorking(at(2026), money, name, settings(2026))!;
-    expect(w.strategy).toBe('Tax Efficient');
+    expect(w.strategy).toBe('Standard order');
     expect(w.rows.map((r) => [r.step, r.plan, Math.round(r.taken), Math.round(r.tax), Math.round(r.net)])).toEqual([
       ['Pension up to the personal allowance left', 'Ann’s SIPP', 16760, 0, 16760],
       ['General accounts up to the CGT exempt amount', 'Ann’s General account', 9000, 0, 9000],
@@ -63,7 +63,7 @@ describe('the working (FAT-116)', () => {
     open(at(2026), 'Income detail');
     const s = within(screen.getByRole('region', { name: 'Shortfall' }));
     expect(s.getByText('Spending and tax not covered by regular income. All of it funded from savings; nothing unpaid.')).toBeTruthy();
-    expect(s.getByText('The working, step by step (Tax Efficient)')).toBeTruthy();
+    expect(s.getByText('The working, step by step (Standard order)')).toBeTruthy();
     const rows = within(s.getByRole('table', { name: 'The working, step by step' })).getAllByRole('row');
     expect(rows).toHaveLength(6); // the header, four lines, the total
     expect(within(rows[4]).getByText('£271')).toBeTruthy();

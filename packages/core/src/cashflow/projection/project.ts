@@ -1453,7 +1453,7 @@ class Settler {
     const first = this.firstShort.get(year);
     const people = info.people.map((p) => ({ ...p, shortfall: first?.get(p.personId) ?? p.shortfall }));
     const lines = info.strategy === 'custom'
-      ? orderForCustom(this.scenario.funding?.custom ?? [], info.candidates)
+      ? orderForCustom(this.scenario.funding?.custom ?? [], info.candidates, people)
       : orderFor(info.strategy, info.candidates, people);
     const r = allocate(need, lines, people, info.strategy);
     let yearDraws = r.draws;
