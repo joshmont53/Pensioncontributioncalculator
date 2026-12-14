@@ -6,7 +6,7 @@ import { toRepositoryError } from '../data/errors';
 import { fieldErrors } from '../formHelpers';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
 import { ventureTermsText } from '../investments';
-import { aboveAttitudeNote, RISK_PILLS, riskPlaceholder, type RiskTerms } from '../riskLevels';
+import { aboveAttitudeNote, RISK_PILLS, riskHint, riskPlaceholder, type RiskTerms } from '../riskLevels';
 import { JOINT, OwnershipFields } from './OwnershipFields';
 import { PanelInput, type BoxKind } from './panelFields';
 import { ScenarioPlanSwitch, type ScenarioPlanTarget } from './ScenarioPlanSwitch';
@@ -203,9 +203,9 @@ export function InvestmentForm({ formId, caseId, clientId, valuationDate, people
       <PanelSection title="Growth, charges and income">
         <div className="grid gap-3.5 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <ChoiceField id="investment-risk" label="Risk level" options={RISK_PILLS} value={fields.riskLevel} onChange={(v) => set('riskLevel', v)} error={errors.riskLevel} />
+            <ChoiceField id="investment-risk" label="Risk level" options={RISK_PILLS} value={fields.riskLevel} onChange={(v) => set('riskLevel', v)} error={errors.riskLevel} hint={riskHint(Number(fields.riskLevel), risk, fields.growthRate.trim() !== '')} />
           </div>
-          {input('investment-growth', 'growthRate', 'Growth a year', 'pct', { optional: true, placeholder: riskPlaceholder(Number(fields.riskLevel), risk, false), hint: 'A total return, the yield included.' })}
+          {input('investment-growth', 'growthRate', 'Growth a year', 'pct', { optional: true, placeholder: riskPlaceholder(Number(fields.riskLevel), risk, true), hint: 'A total return, the yield included.' })}
           {input('investment-charge', 'annualCharge', 'Annual charge', 'pct', { optional: true, hint: 'Platform and fund charges, on the value after growth.' })}
           {input('investment-yield', 'yieldRate', 'Income yield', 'pct', { optional: true, hint: isa ? 'Part of the growth; tax-free in an ISA.' : scheme === 'vct' ? 'Part of the growth; VCT dividends are tax-free.' : 'Part of the growth, taxed as dividends.' })}
           <div className="sm:col-span-2">

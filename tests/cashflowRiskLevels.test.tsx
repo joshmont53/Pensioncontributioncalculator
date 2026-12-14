@@ -137,7 +137,8 @@ describe('the forms', () => {
     set('Base cost', '8000');
     expect(screen.queryByText(/is above Ann’s attitude to risk/)).toBeNull();
     pick('Risk level', '6');
-    expect((screen.getByLabelText(/^Growth a year/) as HTMLInputElement).placeholder).toBe('From risk level 6');
+    expect((screen.getByLabelText(/^Growth a year/) as HTMLInputElement).placeholder).toBe('From risk level 6: 7%');
+    expect(screen.getByText('6, Adventurous: grows 7% a year before charges (Settings and assumptions › Risk levels). A growth rate below overrides it.')).toBeTruthy();
     expect(screen.getByText('Risk 6 is above Ann’s attitude to risk (4, Balanced): the plan will be flagged on Assets.')).toBeTruthy();
     f.save();
     await waitFor(() => expect(f.onSave).toHaveBeenCalled());
@@ -155,8 +156,12 @@ describe('the forms', () => {
     const f = renderAssetForm((p) => <DcPensionForm caseId={model.id} clientId={household.id} valuationDate="2026-06-01" people={[ann]} label="Add defined contribution pension" risk={terms} {...p} />);
     expect(pressed('Risk level')).toBe('4');
     expect((screen.getByLabelText(/^Growth a year/) as HTMLInputElement).placeholder).toBe('From risk level 4: 5%');
+    expect(screen.getByText(/^4, Balanced: grows 5% a year before charges/)).toBeTruthy();
     pick('Risk level', '2');
     expect((screen.getByLabelText(/^Growth a year/) as HTMLInputElement).placeholder).toBe('From risk level 2: 3%');
+    set(/^Growth a year/, '4');
+    expect(screen.getByText('2, Cautious would grow 3% a year; this plan uses its own growth rate below.')).toBeTruthy();
+    set(/^Growth a year/, '');
     set('Provider', 'Aviva');
     set('Fund value', '100000');
     set('Annual charge', '0.5');

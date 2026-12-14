@@ -6,7 +6,7 @@ import { DC_PENSION_TYPE_LABELS } from '../dcPensions';
 import { toRepositoryError } from '../data/errors';
 import { fieldErrors } from '../formHelpers';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
-import { aboveAttitudeNote, RISK_PILLS, riskPlaceholder, type RiskTerms } from '../riskLevels';
+import { aboveAttitudeNote, RISK_PILLS, riskHint, riskPlaceholder, type RiskTerms } from '../riskLevels';
 import { ScenarioPlanSwitch, type ScenarioPlanTarget } from './ScenarioPlanSwitch';
 
 type Fields = {
@@ -163,7 +163,7 @@ export function DcPensionForm({ formId, caseId, clientId, valuationDate, people,
       <PanelSection title="Growth, charges and risk">
         <div className="grid gap-3.5 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <ChoiceField id="dc-risk" label="Risk level" options={RISK_PILLS} value={fields.riskLevel} onChange={(v) => set('riskLevel', v)} error={errors.riskLevel} hint="Sets the growth assumption, unless the plan has its own rate" />
+            <ChoiceField id="dc-risk" label="Risk level" options={RISK_PILLS} value={fields.riskLevel} onChange={(v) => set('riskLevel', v)} error={errors.riskLevel} hint={riskHint(Number(fields.riskLevel), risk, fields.growthRate.trim() !== '')} />
           </div>
           {input('dc-growth', 'growthRate', 'Growth a year', 'pct', { optional: true, placeholder: riskPlaceholder(Number(fields.riskLevel), risk, true) })}
           {input('dc-charge', 'annualCharge', 'Annual charge', 'pct')}

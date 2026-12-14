@@ -1,4 +1,4 @@
-import { RISK_LEVELS, RISK_LEVEL_NAMES, aboveAttitude, attitudeFor, resolveYearConfig, riskLevelText, riskReturnKey, type AssumptionOverride, type CasePersonProfile, type Person, type RiskLevel } from '@calc/core/cashflow';
+import { isRiskLevel, RISK_LEVELS, RISK_LEVEL_NAMES, aboveAttitude, attitudeFor, resolveYearConfig, riskLevelText, riskReturnKey, type AssumptionOverride, type CasePersonProfile, type Person, type RiskLevel } from '@calc/core/cashflow';
 
 /**
  * FAT-171: what a form needs to show a plan's risk level. Each level's growth rate in the case's first year (the
@@ -30,6 +30,21 @@ const pct = (r: number) => `${Number((r * 100).toFixed(2))}%`; // not-config: as
 export function riskPlaceholder(level: number, terms: RiskTerms | undefined, withRate: boolean): string {
   const rate = terms && withRate ? terms.rates[level as RiskLevel] : undefined;
   return rate == null || !Number.isFinite(rate) ? `From risk level ${level}` : `From risk level ${level}: ${pct(rate)}`;
+}
+
+/**
+ * Under the Risk level pills: what the chosen level means for growth, and where its rate is set. "4, Balanced: grows
+ * 5% a year before charges (Settings and assumptions › Risk levels). A growth rate below overrides it." With the plan's
+ * own rate: "4, Balanced would grow 5% a year; this plan uses its own growth rate below."
+ */
+export function riskHint(level: number, terms: RiskTerms | undefined, ownRate: boolean): string {
+  if (!isRiskLevel(level)) return '';
+  const rate = terms?.rates[level];
+  const name = `${level}, ${RISK_LEVEL_NAMES[level]}`;
+  if (rate == null || !Number.isFinite(rate)) return `${name}: grows at this level’s rate in Settings and assumptions › Risk levels.`;
+  return ownRate
+    ? `${name} would grow ${pct(rate)} a year; this plan uses its own growth rate below.`
+    : `${name}: grows ${pct(rate)} a year before charges (Settings and assumptions › Risk levels). A growth rate below overrides it.`;
 }
 
 /**
