@@ -63,6 +63,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
     money: (v: number) => formatPounds(v / k),
     name: (id: string) => people.find((p) => p.id === id)?.firstName ?? 'Unknown',
     avatarIndex: (id: string) => Math.max(0, clients.findIndex((c) => c.id === id)),
+    dbPensions, annuities,
   };
   const status = yearStatus(year);
   const later = TABS.find((t) => t.id === tab)!;

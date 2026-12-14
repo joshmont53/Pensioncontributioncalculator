@@ -149,6 +149,7 @@ export const CONFIG_USAGE: Record<ConfigKey, ConfigUse> = {
   'pensions.lumpSumDeathBenefitAllowance': { usedBy: ['dbPension', 'dcPension'], planned: ['Phase 8: lump sum death benefits'] },
   'pensions.reliefBasicAmount': { usedBy: ['pensionContributions'], planned: [] },
   'pensions.normalMinimumPensionAge': { usedBy: ['dbPension', 'dcPension'], planned: [] },
+  'pensions.deathBenefitTaxFreeAge': { usedBy: [], planned: ['Phase 8: income tax on pensions inherited on a death at 75 or over (shown on the drill-down’s pension cards from FAT-110)'] },
   'pensions.pensionTaxAllowanceThreshold': { usedBy: [], planned: ['Phase 4: contribution checks'] },
   'pensions.pensionTaxAllowanceTaperEnd': { usedBy: [], planned: ['Phase 4: contribution checks'] },
   'statePension.newFullWeekly': { usedBy: ['statePension'], planned: [] },

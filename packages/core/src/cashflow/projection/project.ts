@@ -71,6 +71,8 @@ import {
   canAccrueIn, planStatePension, qualifiesForYear, statePensionInYear, statePensionScheme, type SettingLookup, type StatePensionFacts, type StatePensionPlan,
 } from '../statePension/income.js';
 import { mpaaTrigger, type MpaaStatus } from '../dcPension/mpaa.js';
+import { FULL_RATE_YEARS, WEEKS_IN_A_YEAR } from '../statePension/rules.js';
+import { ageOn } from '../household.js';
 import { AllowanceAccount, NO_ALLOWANCE_FACTS, ufplsBarred, type AllowanceFacts } from '../lumpSumAllowance/index.js';
 import { UFPLS_PROTECTED_LUMP_SUM_LIMIT } from '../lumpSumAllowance/rules.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
@@ -121,7 +123,7 @@ import { premiumInYear, dateAtAge, type InForce, type PolicyFacts } from '../pro
 import { policyTitle, POLICY_TYPE_LABELS, PREMIUM_BASIS_LABELS } from '../schemas/protection.js';
 import type { LiabilityChangeParams } from '../schemas/scenarioEvents.js';
 import { spendingSchedule, type SpendingChangeFacts, type SpendingItemYear } from '../spending/spending.js';
-import type { AssetYear, AuditLine, LiabilityYear, ProtectionYear, PropertyAssetDetail, CapitalInflowYear, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
+import type { AssetYear, AuditLine, DcPensionAssetDetail, LiabilityYear, ProtectionYear, PropertyAssetDetail, CapitalInflowYear, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
 
 export type ProjectPerson = Pick<Person, 'id' | 'firstName' | 'lastName' | 'dateOfBirth' | 'sex' | 'taxResidency' | 'isClient' | 'dateOfDeath' | 'archivedAt'>;
 
@@ -466,6 +468,8 @@ interface PotState {
   plans: DcPlanSchedule[];
   crystallised: number;
   uncrystallised: number;
+  /** Tax-free cash taken from it so far in the projection (FAT-110). */
+  taxFreeToDate?: { amount: number; firstYear: number; lastYear: number };
 }
 
 function bandsText(r: IncomeTaxResult): string {
@@ -1273,6 +1277,12 @@ function dcWithdrawalLines(
   return { capped };
 }
 
+/** What a pot's withdrawals took this year (FAT-110), gross, by kind. */
+function drawnSummary(w: DcWithdrawalYear): NonNullable<DcPensionAssetDetail['drawn']> {
+  const sum = (k: string) => w.steps.filter((r) => r.step.kind === k).reduce((t, r) => t + r.amount, 0);
+  return { drawdown: sum('drawdown'), ufpls: sum('ufpls'), smallPot: sum('small_pot'), taxFree: w.taxFree, crystallised: sum('crystallise') };
+}
+
 /** Projects a case under one scenario, year by year. */
 const SHARE_EPSILON = 0.000001; // not-config: an ownership share this small is none
 
@@ -2046,6 +2056,10 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       const account = accounts.get(personId)!;
       const w = withdrawFromPot(now, steps, pot.facts.tfcRate ?? null, (due) => account.take(cfg, year, due));
       draws.set(pot.assetId, w);
+      if (w.taxFree > 0) {
+        const t = pot.taxFreeToDate;
+        pot.taxFreeToDate = { amount: (t?.amount ?? 0) + w.taxFree, firstYear: t?.firstYear ?? year, lastYear: year };
+      }
       const income = dcIncome.get(personId) ?? { taxable: 0, taxFree: 0, lines: [] };
       dcIncome.set(personId, income);
       const d = dcWithdrawalLines(pot, w, year, lines, income);
@@ -3347,7 +3361,10 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       const over = account.overIn.get(year) ?? 0;
       // for the drill-down's lump sum allowance wheel (FAT-103)
       const pyL = people.find((x) => x.personId === p.person.id);
-      if (pyL?.alive) pyL.lumpSumAllowance = { used: account.lsaUsed, of: account.allowances(cfg).lsa, paidThisYear: paid };
+      if (pyL?.alive) {
+        const al = account.allowances(cfg);
+        pyL.lumpSumAllowance = { used: account.lsaUsed, of: al.lsa, paidThisYear: paid, lsdbaUsed: account.lsdbaUsed, lsdbaOf: al.lsdba };
+      }
       if (paid <= 0 && over <= 0) continue;
       const a = account.allowances(cfg);
       lines.push({
@@ -3356,6 +3373,21 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
           + `Used so far, counting ${formatMoney(account.facts.lsaUsed)} and ${formatMoney(account.facts.lsdbaUsed)} before the projection: ${formatMoney(account.lsaUsed)} of the ${formatMoney(a.lsa)} Lump Sum Allowance and ${formatMoney(account.lsdbaUsed)} of the ${formatMoney(a.lsdba)} Lump Sum and Death Benefit Allowance (${a.basis}). `
           + `${formatMoney(account.left(cfg))} left.`,
       });
+    }
+
+    // each living person's State Pension status (FAT-110): qualifying years so far, a year's amount, and when it starts
+    for (const p of plans) {
+      const sp = p.statePension;
+      const py = people.find((x) => x.personId === p.person.id);
+      if (!sp || !py?.alive) continue;
+      const now = statePensionInYear(sp, year, settingsFor, rates, FIRST_TAX_YEAR);
+      // a full year at this year's rates: once paid, its weekly rate; before, as if it had started (no deferral yet)
+      const weekly = now.weeks > 0 ? now.weekly : statePensionInYear({ ...sp, start: `${year - 1}-04-06`, deferredWeeks: 0 }, year, settingsFor, rates, FIRST_TAX_YEAR).weekly;
+      py.statePension = {
+        qualifyingYears: sp.years, fullRateYears: FULL_RATE_YEARS, fromForecast: sp.facts.forecastWeekly != null,
+        annual: weekly * WEEKS_IN_A_YEAR, paidThisYear: now.amount,
+        start: sp.start, startAge: sp.start && p.person.dateOfBirth ? ageOn(p.person.dateOfBirth, sp.start) : null,
+      };
     }
 
     // payments into ISAs, general and cash accounts due this year (FAT-103): each living owner's part, in the order entered
@@ -3576,6 +3608,11 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
           ...parts, dcPensionId: f.id, inheritedFrom: pot.inheritedFrom?.person.id ?? null,
           growthRate: rate, growthSource: f.growthRate == null ? 'setting' : 'own', riskLevel: f.riskLevel ?? DEFAULT_RISK_LEVEL, chargeRate: charge, accessibleFrom,
           ...(moves.entries.has(f.id) && !pot.inheritedFrom ? { transfers: moves.entries.get(f.id) } : {}),
+          pensionType: pot.inheritedFrom ? null : f.pensionType ?? null,
+          minimumPensionAge: pot.inheritedFrom || pot.access.age == null ? null : { age: pot.access.age, protected: pot.access.protected },
+          tfcRate: f.tfcRate ?? null, hasGuaranteedAnnuityRate: f.hasGuaranteedAnnuityRate ?? false,
+          ...(draws.has(pot.assetId) ? { drawn: drawnSummary(draws.get(pot.assetId)!) } : {}),
+          ...(pot.taxFreeToDate ? { taxFreeToDate: { ...pot.taxFreeToDate } } : {}),
         },
       });
       for (const tr of pot.inheritedFrom ? [] : moves.entries.get(f.id) ?? []) {

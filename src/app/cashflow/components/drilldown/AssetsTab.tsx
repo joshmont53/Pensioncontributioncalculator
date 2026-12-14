@@ -8,6 +8,8 @@ import { ViewSwitch } from '../../../kit';
 import { BondCard, CashAccountCard, DcPotCard, InvestmentCard, OtherAssetCard, PropertyCard, StudentLoanCard } from './assetCards';
 import { Avatar, BAD, Bar, Card, GOOD, Hint, NET_BLUE, Row, Tile, Tiles, TX, type DrillContext } from './parts';
 import { GROUP_FILL } from './SummaryTab';
+import { PensionsPanel } from './PensionsPanel';
+import { ExampleArt, ExampleBond, ExampleBusiness, ExampleBuyToLet, ExampleCash, ExampleInterestOnly, ExampleLisa, ExampleLoan, ExampleMortgage, ExampleStudentLoan, ExampleVenture } from './examplePanels';
 import { CASH_RISK_LEVEL } from '../../assetList';
 
 // The Assets & liabilities tab (FAT-190, board DrillAssets): net worth tiles, then every asset and debt at the end of the
@@ -82,7 +84,7 @@ export function AssetsTab({ ctx }: { ctx: DrillContext }) {
         {year.assets.some((a) => a.cashAccount) && 'Cash accounts earn interest on the balance at the start of the year, which stays in the account. '}
         {groups.some((g) => g.key === 'pensions') && 'Pension withdrawals come off at the start of the year; then each pot grows at its rate, less charges. '}
         {groups.some((g) => g.key === 'other') && 'Other assets are held at their value unless projected, and aren’t drawn on in a shortfall; a planned sale is at the start of the year, and the price less sale costs goes to the owners’ cash. '}
-        The draw order (Phase 6) and each plan’s risk level (FAT-171) arrive later.
+        The draw order (Phase 6) arrives later.
       </Hint>
     </div>
   );
@@ -107,102 +109,64 @@ function VisualView({ ctx, groups }: { ctx: DrillContext; groups: AssetGroup[] }
   const living = clients.map((c) => ({ c, p: year.people.find((x) => x.personId === c.id) })).filter((x) => x.p?.alive);
   return (
     <div className="space-y-4">
-      {pensions && (
-        <Card title={pensions.title}>
-          <div className="space-y-6">
-            {[...new Set(pensions.assets.map((a) => a.personId!))].map((id) => {
-              const pots = pensions.assets.filter((a) => a.personId === id);
-              const unc = pots.reduce((t, a) => t + a.dcPension!.uncrystallised.closing, 0);
-              const dd = pots.reduce((t, a) => t + a.dcPension!.crystallised.closing, 0);
-              const py = year.people.find((p) => p.personId === id);
-              const total = unc + dd;
-              return (
-                <div key={id} role="group" aria-label={`${name(id)}’s pensions`}>
-                  <div className="mb-3 flex items-center gap-2">
-                    <Avatar name={name(id)} index={ctx.avatarIndex(id)} size="md" />
-                    <span className="text-[15px] font-semibold">{name(id)}’s pensions</span>
-                    {py?.age != null && <span className="text-[13px]" style={{ color: TX.hint }}>aged {py.age}</span>}
-                  </div>
-                  <div className="mb-3 grid grid-cols-3 gap-2.5">
-                    {[['Total pension wealth', total], ['Uncrystallised', unc], ['In drawdown', dd]].map(([k, v]) => (
-                      <div key={k as string} className="rounded-[10px] bg-surface-muted px-3.5 py-2.5">
-                        <p className="text-xs" style={{ color: TX.hint }}>{k}</p>
-                        <p className="mt-0.5 text-lg font-semibold tabular-nums">{money(v as number)}</p>
-                      </div>
-                    ))}
-                  </div>
-                  {total > 0 && (
-                    <div role="img" aria-label={`Uncrystallised ${money(unc)}, in drawdown ${money(dd)}`} className="mb-3 flex h-3 gap-[2px] overflow-hidden rounded-full">
-                      {unc > 0 && <span style={{ flex: `${unc} 1 0`, background: '#F47230' }} />}
-                      {dd > 0 && <span style={{ flex: `${dd} 1 0`, background: '#FBC9A9' }} />}
-                    </div>
-                  )}
-                  {py?.mpaa && <Hint className="mb-3">The money purchase annual allowance applies from {longDate(py.mpaa.triggeredOn)}.</Hint>}
-                  <div className="grid gap-3 md:grid-cols-2">
-                    {pots.map((a) => <DcPotCard key={a.assetId} asset={a} owner={name(id)} money={money} />)}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <Hint className="mt-4">There’s no lifetime allowance: it was abolished on 6 April 2024. The lump sum allowance and the lump sum and death benefit allowance are on each person’s record; their use each year arrives with the contribution checks in Phase 4.</Hint>
-        </Card>
-      )}
+      {living.length > 0 && <PensionsPanel ctx={ctx} pots={pensions?.assets ?? []} />}
 
-      {bonds && (
-        <Card title={bonds.title}>
-          <div className="space-y-4">
-            {bonds.assets.map((a) => <div key={a.assetId} className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]"><BondCard asset={a} name={name} money={money} /><Segments asset={a} /></div>)}
+      <Card title="Investment bonds and the 5% allowance">
+        <div className="space-y-4">
+          {bonds?.assets.map((a) => <div key={a.assetId} className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]"><BondCard asset={a} name={name} money={money} /><Segments asset={a} /></div>)}
+          {!bonds && <div className="grid gap-3 md:grid-cols-3"><ExampleBond /></div>}
+        </div>
+      </Card>
+
+      <Card title="ISAs and Lifetime ISAs">
+        <div className="grid items-start gap-3 md:grid-cols-3">
+          {isas?.assets.map((a) => (a.cashAccount ? <CashAccountCard key={a.assetId} asset={a} name={name} money={money} /> : <InvestmentCard key={a.assetId} asset={a} name={name} money={money} />))}
+          <IsaAllowance living={living.map(({ c, p }) => ({ who: c.firstName, used: isaUsed(p!), note: isaParts(p!, money) }))} limit={isaLimit} money={money} />
+          {!year.assets.some((a) => a.investment?.wrapper === 'lisa') && <ExampleLisa />}
+        </div>
+      </Card>
+
+      <Card title="General accounts and tax-advantaged shares">
+        <div className="grid items-start gap-3 md:grid-cols-3">
+          {general?.assets.map((a) => <InvestmentCard key={a.assetId} asset={a} name={name} money={money} />)}
+          {!year.assets.some((a) => a.investment && ['vct', 'eis', 'seis'].includes(a.investment.wrapper)) && <ExampleVenture className="md:col-span-2" />}
+        </div>
+      </Card>
+
+      <Card title="Cash and savings">
+        <div className="grid items-start gap-3 md:grid-cols-3">
+          {cash?.assets.map((a) => (a.cashAccount ? <CashAccountCard key={a.assetId} asset={a} name={name} money={money} /> : <ReserveCard key={a.assetId} asset={a} name={name} money={money} />))}
+          {!year.assets.some((a) => a.cashAccount && (a.cashAccount.isCashIsa || a.cashAccount.accountType === 'fixed_term')) && <ExampleCash />}
+        </div>
+      </Card>
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Card title="Property">
+          <div className="space-y-2.5">
+            {property?.assets.map((a) => (
+              <PropertyCard key={a.assetId} asset={a} name={name} money={money} mortgages={mortgagesOn(year, a)} creditRate={section24Rate(year, a)} />
+            ))}
+            {!property?.assets.some((a) => a.property && ['buy_to_let', 'holiday_let'].includes(a.property.propertyUse)) && <ExampleBuyToLet />}
           </div>
         </Card>
-      )}
-
-      {isas && (
-        <Card title={isas.title}>
-          <div className="grid items-start gap-3 md:grid-cols-2">
-            {isas.assets.map((a) => (a.cashAccount ? <CashAccountCard key={a.assetId} asset={a} name={name} money={money} /> : <InvestmentCard key={a.assetId} asset={a} name={name} money={money} />))}
-            <IsaAllowance living={living.map(({ c, p }) => ({ who: c.firstName, used: isaUsed(p!), note: isaParts(p!, money) }))} limit={isaLimit} money={money} />
+        <Card title="Other assets">
+          <div className="space-y-2.5">
+            {other?.assets.map((a) => <OtherAssetCard key={a.assetId} asset={a} name={name} money={money} />)}
+            {!other?.assets.some((a) => a.otherAsset?.kind === 'business') && <ExampleBusiness />}
+            {!other?.assets.some((a) => a.otherAsset?.kind === 'art') && <ExampleArt />}
           </div>
         </Card>
-      )}
+      </div>
 
-      {general && (
-        <Card title={general.title}>
-          <div className="grid items-start gap-3 md:grid-cols-2">{general.assets.map((a) => <InvestmentCard key={a.assetId} asset={a} name={name} money={money} />)}</div>
-        </Card>
-      )}
-
-      {cash && (
-        <Card title={cash.title}>
-          <div className="grid items-start gap-3 md:grid-cols-2">
-            {cash.assets.map((a) => (a.cashAccount ? <CashAccountCard key={a.assetId} asset={a} name={name} money={money} /> : <ReserveCard key={a.assetId} asset={a} name={name} money={money} />))}
-          </div>
-        </Card>
-      )}
-
-      {property && (
-        <Card title={property.title}>
-          <div className="grid items-start gap-3 md:grid-cols-2">{property.assets.map((a) => (
-            <PropertyCard key={a.assetId} asset={a} name={name} money={money} mortgages={mortgagesOn(year, a)} creditRate={section24Rate(year, a)} />
-          ))}</div>
-        </Card>
-      )}
-
-      {other && (
-        <Card title={other.title}>
-          <div className="grid items-start gap-3 md:grid-cols-2">{other.assets.map((a) => <OtherAssetCard key={a.assetId} asset={a} name={name} money={money} />)}</div>
-        </Card>
-      )}
-
-      <Card title="Liabilities" action={<span className="text-[13px] font-semibold tabular-nums">{money(owed)} owed</span>}>
-        {loans.length + debts.length > 0
-          ? (
-            <div className="grid items-start gap-3 md:grid-cols-2">
-              {debts.map((l) => <DebtCard key={l.liabilityId} debt={l} name={name} money={money} />)}
-              {loans.map(({ personId, loan }) => <StudentLoanCard key={loan.loanId} loan={loan} owner={name(personId)} year={year.year} money={money} />)}
-            </div>
-          )
-          : <Hint>No debts recorded.</Hint>}
+      <Card title="Liabilities" action={<span className="text-[15px] font-semibold tabular-nums" style={{ color: owed > 0 ? undefined : GOOD }}>{money(owed)} owed</span>}>
+        <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {debts.map((l) => <DebtCard key={l.liabilityId} debt={l} name={name} money={money} />)}
+          {loans.map(({ personId, loan }) => <StudentLoanCard key={loan.loanId} loan={loan} owner={name(personId)} year={year.year} money={money} />)}
+          {!debts.some((l) => l.category === 'mortgage') && <ExampleMortgage />}
+          {loans.length === 0 && <ExampleStudentLoan />}
+          {!debts.some((l) => l.category === 'mortgage') && <ExampleInterestOnly />}
+          {!debts.some((l) => l.category === 'personal_loan' || l.category === 'car_finance') && <ExampleLoan />}
+        </div>
       </Card>
     </div>
   );

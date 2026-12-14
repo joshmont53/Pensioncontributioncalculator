@@ -83,7 +83,13 @@ export interface PersonYear {
   /** Their share of this year's bond top-ups (FAT-103), paid from cash on 6 April. */
   bondTopUps?: number;
   /** Their Lump Sum Allowance used to date, of their allowance, and the tax-free cash paid this year (FAT-103's wheel). */
-  lumpSumAllowance?: { used: number; of: number; paidThisYear: number };
+  lumpSumAllowance?: {
+    used: number; of: number; paidThisYear: number;
+    /** The Lump Sum and Death Benefit Allowance used to date, of their allowance (FAT-110's drill-down bar). */
+    lsdbaUsed: number; lsdbaOf: number;
+  };
+  /** Their State Pension this year (FAT-110): qualifying years, what it pays a year, and when it starts. */
+  statePension?: StatePensionStatus;
   /** Their pension annual allowance this year (FAT-103), and the charge on any excess (in `tax`). */
   annualAllowance?: AnnualAllowanceYear & { charge: number; chargeBands: AnnualAllowanceCharge['bands']; dbNote: boolean };
   /**
@@ -105,6 +111,22 @@ export interface PersonYear {
    * `taxDetail.capitalGainsTax`. Kept apart from `tax`, so it isn't in net income: it's paid from their cash reserve.
    */
   capitalGainsTax?: number;
+}
+
+/** A person's State Pension at the end of a year (FAT-110), for the drill-down's State Pension panel. */
+export interface StatePensionStatus {
+  /** Qualifying years so far (null: a forecast was entered instead), and the years for the full rate. */
+  qualifyingYears: number | null;
+  fullRateYears: number;
+  /** From the entered forecast, not the years. */
+  fromForecast: boolean;
+  /** A full year's State Pension at this year's rates: what it pays once started, or would pay (any deferral left out before it starts). */
+  annual: number;
+  /** Paid this year. */
+  paidThisYear: number;
+  /** The day it starts (State Pension age plus any deferral), and the age then; null if it started before the projection could say. */
+  start: string | null;
+  startAge: number | null;
 }
 
 /** One owner's share of a bond withdrawal (or a payout after the last owner's death). */
@@ -392,6 +414,17 @@ export interface DcPensionAssetDetail extends DcPotParts {
   accessibleFrom: string | null;
   /** This year's transfers to and from other pots (FAT-173), in order; part of `transfersIn` and `transfersOut`. */
   transfers?: DcTransferYear[];
+  /** The minimum pension age that applies to it (FAT-110), and whether it's the pot's protected age; null for an inherited pot or no date of birth. */
+  minimumPensionAge?: { age: number; protected: boolean } | null;
+  /** The plan type (FAT-110): sipp, personal, workplace and so on; null for an inherited pot. */
+  pensionType?: string | null;
+  /** A protected tax-free cash rate (null: the standard quarter) and a guaranteed annuity rate, for the drill-down (FAT-110). */
+  tfcRate?: number | null;
+  hasGuaranteedAnnuityRate?: boolean;
+  /** What was taken this year (FAT-110), gross: drawdown income, UFPLS, small pot lump sums, and the tax-free cash in them and from crystallising. */
+  drawn?: { drawdown: number; ufpls: number; smallPot: number; taxFree: number; crystallised: number };
+  /** Tax-free cash taken from this pot within the projection so far, and the first and last years it was (FAT-110). */
+  taxFreeToDate?: { amount: number; firstYear: number; lastYear: number };
 }
 
 export interface LiabilityYear {

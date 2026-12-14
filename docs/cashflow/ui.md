@@ -409,6 +409,37 @@ Boards DrillOutflow and CashFlow; rulings in `docs/superpowers/plans/2026-12-13-
 - **Assets**: an investment's line starts "Risk N" (e.g. "Risk 5 · Stocks and shares ISA · income reinvested"; the board drops the account type, kept here because a holding's name may not say it). A plan above its owner's attitude has the tag "Above Ann’s attitude to risk (4, Balanced)". The Table has a *Risk level* column: "Risk N" for investments, "Risk 1" for cash, "Property growth" or the property's rate, "Investment bond return" or the bond's rate, "Not projected", "Business growth" or the asset's rate. The Visual adds *Investments and pensions by risk level* beside *Who owns what*: today's value at each level, cash at 1, DC pensions included, then each client's attitude ("Ann’s attitude to risk: 4, Balanced. Bob’s: 6, Adventurous. Plans above it are flagged.").
 - **Year drill-down › Assets & liabilities**: a *Risk* column in the Table and a *Risk* row on each card in Cards (the level; 1 for cash; "Property"; "–" for bonds, other assets and debts). The investment and pension cards' growth note names the level: "5% (risk 4 setting)".
 
+## Year drill-down: Assets & liabilities Visual (FAT-110)
+
+The Visual view follows the DrillAssets board section by section. Each type the household doesn't have shows the board's own example as a dashed panel tagged "Example", so the adviser can see what the section would hold.
+
+- **Pensions and allowances**: one group per living client, "{Name}’s pensions", aged N.
+  - **Totals**: three tiles. Below them is the *Lump sum allowance used* bar ("£X of £268,275 · N%"), then:
+    - *Tax-free cash still to come from this pot*: 25%, or the pot's protected share, of what is uncrystallised, capped at the allowance left;
+    - *Lump sum allowance left*: "The cap across all their pensions";
+    - the lump sum and death benefit allowance line and bar.
+  - **Each DC pot** gets a card:
+    - **Header**: the plan type and provider ("Personal pension", "Acme SIPP · flexible drawdown"), with the *DC* badge and one of *Partly crystallised*, *Fully crystallised*, *Uncrystallised* or *Empty*.
+    - **Split bar and figures**: an uncrystallised/drawdown bar, with *Uncrystallised*, *In drawdown* and *Tax-free cash taken* (e.g. "£50,000 in 2026/27", or a span of years, or "None").
+    - **Rows**:
+      - *Income drawn this year*, split by kind when it has more than one: drawdown, UFPLS or small pot lump sum;
+      - *Tax-free cash this year*;
+      - transfers, with their costs and months out of the market;
+      - *Paid in this year*;
+      - *Growth this year*: after charges, signed;
+      - *Minimum pension age*: "57, reaches it in 2032", "55, reached in 2021", marked "(protected)" for a protected age;
+      - *If {name} died this year*: under the death-benefit age, it passes tax-free to whoever inherits; at that age or over, it is taxed as the income of whoever inherits.
+  - **State Pension box**: the qualifying years bar (x of 35), or "From the forecast entered"; the rate in today's money; and when it starts or started.
+  - **Annual allowance box**: MPAA used of the limit, and since when (the trigger and its tax year). Without the MPAA, the box shows the allowance used with taper, carry forward and any excess.
+  - **Below the boxes**: the client's DB schemes, annuities and pots with protected tax-free cash, each as a panel, or the board's dashed examples. The section ends with the board's closing note, which takes both allowances from settings and adds who is under or over the death-benefit age.
+- **Other sections**:
+  - Bonds, ISAs, LISA, general investments, venture capital, cash, property, buy-to-let, other assets (business, art) and liabilities (mortgage, interest-only, student loan, loan) keep the board's titles and order.
+  - Missing types show the board's dashed examples.
+  - Real holdings keep the detailed cards from FAT-179/190 rather than the board's compact sub-panels.
+  - The liabilities header reads "£0 owed" in green when there is no debt.
+- **New setting**: `pensions.deathBenefitTaxFreeAge` (75, HMRC PTM073000). It drives the death row and the closing note now; the tax on inherited pensions comes in Phase 8.
+- **Income drawn**: the board splits income into "regular" and "extra". The engine has no such split, so the card splits by kind of withdrawal instead.
+
 ## Numbers
 
 `src/app/format.ts` is the one place that turns numbers, money and dates into

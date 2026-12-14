@@ -218,10 +218,13 @@ describe('in the year drill-down', () => {
     expect(summary.getByText('£70,000')).toBeTruthy();
     expect(summary.getAllByText('+£68,514').map((e) => e.tagName)).toEqual(['P', 'SPAN']); // the headline figure and the last row
     fireEvent.click(screen.getByRole('tab', { name: /Assets & liabilities/ }));
-    const card = within(await screen.findByRole('region', { name: 'Ann’s Acme SIPP' }));
-    // 200,000 − 70,000 = 130,000 × 1.05 = 136,500
-    expect(card.getByText('-£70,000')).toBeTruthy();
-    expect(card.getAllByText('£136,500')).toHaveLength(2); // end of year, all of it crystallised
-    expect(card.getByText('Moved into drawdown this year')).toBeTruthy();
+    const card = within(await screen.findByRole('group', { name: 'Ann’s Acme SIPP' }));
+    // 200,000 − 70,000 = 130,000 × 1.05 = 136,500, all of it crystallised
+    expect(card.getByText('Fully crystallised')).toBeTruthy();
+    // the £70,000 out: £50,000 tax-free cash on crystallising, and £20,000 income
+    expect(card.getByText('Income drawn this year').nextSibling!.textContent).toBe('£20,000');
+    expect(card.getByText('Tax-free cash this year').nextSibling!.textContent).toBe('£50,000');
+    expect(card.getByText('Tax-free cash taken').nextSibling!.textContent).toBe('£50,000 in 2026/27');
+    expect(card.getAllByText('£136,500').length).toBeGreaterThanOrEqual(1);
   });
 });

@@ -166,4 +166,7 @@ export interface DrillContext {
   money: (v: number) => string;
   name: (id: string) => string;
   avatarIndex: (id: string) => number;
+  /** The case's DB pensions and annuities, for the pensions panel (FAT-110). */
+  dbPensions?: readonly import('@calc/core/cashflow').DbPension[];
+  annuities?: readonly import('@calc/core/cashflow').Annuity[];
 }

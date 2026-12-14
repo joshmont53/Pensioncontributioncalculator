@@ -110,6 +110,26 @@ The output contract these rules check is `Projection` in `packages/core/src/cash
 
 `tests/cashflowRiskLevels.test.tsx`: the scale's names and keys; a plan checked against its owner and a joint plan against the more cautious owner; an investment growing at its level's setting (7% at 6) unless it has its own rate; a DC pension at level 2 growing 3%, then 1% from a per-year override; the forms' level pills, placeholders and the note above the attitude; the Add asset presets and preview; People's attitude saved for the case; the Assets tag, flag, column and spread; and the drill-down's Risk column. `supabase/tests/risk_levels.sql` covers the columns, their checks, the default, saving through the RPCs, and copying in `duplicate_scenario` and `clone_case`. Golden cases are unchanged: level 4's 5% is the old pension and investment return. The sources of projection-032 to 036 now name `economic.riskReturn4`.
 
+## Drill-down pensions panel (FAT-110)
+
+`tests/cashflowDrillPensions.test.tsx` covers:
+
+- **Engine output**:
+  - the pot's withdrawals by kind;
+  - tax-free cash to date, with its years;
+  - the lump sum and death benefit allowance used, and its cap;
+  - the State Pension status (qualifying years, annual amount, start date and age, and nothing for a client with no State Pension);
+  - the minimum pension age.
+- **The panel**:
+  - tiles, allowance bars and the tax-free cash still to come (25%, or a protected share, of the uncrystallised value, capped);
+  - the pot card's badges, figures and rows;
+  - the State Pension and annual allowance boxes;
+  - the DB, annuity and protected tax-free cash panels, and their dashed examples;
+  - the closing note.
+- **Other sections**: the dashed examples for the types the household doesn't have.
+
+The DC pension, withdrawal, transfer and Bed and SIPP drill-down tests now read the new pot card.
+
 ## Live checks against dev
 
 The screen and repository tests use stand-ins for Supabase, so they can't tell whether the real API accepts the app's requests. `tests/live/cashflowLiveQueries.test.ts` runs every repository method against the Supabase project in `.env` (dev), **signed out**. Every table and function refuses a signed-out caller with "permission denied", and nothing is read or written. PostgREST checks the request before that, so any other answer is a bug in the app: an ambiguous or unknown embed (PGRST200/201), a missing column or table, or a function called with the wrong argument names (PGRST202).

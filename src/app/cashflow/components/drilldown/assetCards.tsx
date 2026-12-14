@@ -383,7 +383,7 @@ function OtherAssetSaleRows({ sale: s, money }: { sale: NonNullable<NonNullable<
 
 /** A defined contribution pension for the year (FAT-67): the movement, its two parts and when it can be drawn on. */
 /** What a transfer out cost, for its row: "£1,200 exit charge and £600 adviser fee taken from it". */
-function transferCostNote(t: Pick<DcTransferYear, 'exitCharge' | 'adviserFee' | 'feeFrom'> & { block?: boolean; lisaCharge?: number }, money: (v: number) => string): string | undefined {
+export function transferCostNote(t: Pick<DcTransferYear, 'exitCharge' | 'adviserFee' | 'feeFrom'> & { block?: boolean; lisaCharge?: number }, money: (v: number) => string): string | undefined {
   const taken = [
     t.exitCharge > 0 ? `${money(t.exitCharge)} exit charge` : null,
     t.adviserFee > 0 && t.feeFrom === 'transfer' ? `${money(t.adviserFee)} adviser fee` : null,

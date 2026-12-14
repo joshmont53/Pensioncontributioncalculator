@@ -427,6 +427,10 @@ export const TAX_TABLE = {
       seg(2028, 57, L, 'minimumPensionAge', 'From 6 April 2028; some members have a protected lower age'),
     ],
   },
+  'pensions.deathBenefitTaxFreeAge': {
+    group: 'Pensions', label: 'Age at death before which inherited pensions are paid free of income tax', unit: 'age', knownTo: 2027, projection: flat,
+    segments: [seg(2026, 75, L, 'pensionDeathBenefits', 'Death before 75: drawdown and lump sums paid to beneficiaries tax-free (within the LSDBA); at 75 or over, taxed as their income')],
+  },
   'pensions.pensionTaxAllowanceThreshold': {
     group: 'Pensions', label: 'Pension Tax Allowance: income up to which the full credit applies', unit: 'gbp',
     knownTo: 2030, projection: flat,

@@ -80,9 +80,8 @@ describe('in the year drill-down', () => {
     const from = within(await screen.findByRole('region', { name: /^Share portfolio/ }));
     expect(from.getByText('Bed and SIPP into Aviva SIPP')).toBeTruthy();
     expect(from.getByText('-£8,000')).toBeTruthy();
-    const pot = within(screen.getByRole('region', { name: /Aviva SIPP/ }));
-    expect(pot.getByText('Contributions')).toBeTruthy();
-    expect(pot.getByText('+£10,000')).toBeTruthy();
+    const pot = within(screen.getByRole('group', { name: /Aviva SIPP/ }));
+    expect(pot.getByText('Paid in this year').nextSibling!.textContent).toBe('£10,000');
     fireEvent.click(screen.getByRole('tab', { name: /Income detail/ }));
     openWorking(await screen.findByRole('region', { name: 'Tax relief on contributions' }));
     expect(await screen.findByText(/Aviva SIPP, Bed and SIPP from Share portfolio/)).toBeTruthy();
