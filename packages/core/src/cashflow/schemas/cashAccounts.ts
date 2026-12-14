@@ -28,6 +28,10 @@ export const CashDetailsSchema = z.object({
   isCashIsa: z.boolean(),
   /** Premium Bonds (FAT-107): the rate is the prize rate; prizes are tax-free. Absent on rows read before the column existed. */
   isPremiumBonds: z.boolean().default(false),
+  /** Keep at least this much here (FAT-113 §7); absent on rows read before the column existed. */
+  keepAtLeast: z.number().nullable().default(null),
+  /** A fixed term's end (FAT-113 §7): held back from a shortfall until then. */
+  endDate: isoDate.nullable().default(null),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -51,6 +55,10 @@ export const CashAccountSchema = z.object({
   isCashIsa: z.boolean(),
   /** Premium Bonds (FAT-107): tax-free prizes at the rate entered, in one name. */
   isPremiumBonds: z.boolean().default(false),
+  /** Keep at least this much here: a shortfall draws only what's above it until everything else has run out (FAT-113 §7). */
+  keepAtLeast: z.number().nullable().default(null),
+  /** A fixed term's end: held back from a shortfall until then (FAT-113 §7). Null: not known, or not a fixed term. */
+  endDate: isoDate.nullable().default(null),
   /** One owner with share 1, or joint owners whose shares total 1. */
   owners: z.array(CashOwnerSchema).min(1),
   /** The scenario that created it (FAT-172); null for the case's own. */
@@ -77,6 +85,13 @@ export const CashAccountSaveSchema = z
       .default(null),
     isCashIsa: z.boolean().default(false),
     isPremiumBonds: z.boolean().default(false),
+    keepAtLeast: z
+      .number({ error: 'Enter the amount to keep' })
+      .min(0, 'The amount to keep can’t be negative')
+      .max(MAX_MONEY, 'The amount to keep is too large')
+      .nullable()
+      .default(null),
+    endDate: isoDate.nullable().default(null),
     owners: z
       .array(z.object({ personId: id, share: z.number({ error: 'Enter the share' }).gt(0, 'Each share must be more than 0%').max(1, 'A share can’t be more than 100%') }))
       .min(1, 'Choose who owns it'),
@@ -90,6 +105,7 @@ export const CashAccountSaveSchema = z
     if (v.isCashIsa && v.owners.length !== 1) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'A cash ISA has one owner' });
     if (v.isPremiumBonds && v.owners.length !== 1) ctx.addIssue({ code: 'custom', path: ['owners'], message: 'Premium Bonds have one owner' });
     if (v.isPremiumBonds && v.isCashIsa) ctx.addIssue({ code: 'custom', path: ['isPremiumBonds'], message: 'Premium Bonds aren’t a cash ISA' });
+    if (v.endDate != null && v.accountType !== 'fixed_term') ctx.addIssue({ code: 'custom', path: ['endDate'], message: 'Only a fixed term has an end date' });
   });
 export type CashAccountSave = z.input<typeof CashAccountSaveSchema>;
 
@@ -98,6 +114,7 @@ export function cashAccountFromRows(a: Asset, owners: readonly Pick<AssetOwnersh
   return {
     id: a.id, ownerId: a.ownerId, caseId: a.caseId, clientId: a.clientId, name: a.name, accountType: d.accountType, balance: a.currentValue,
     valueAsAt: a.valueAsAt, interestRate: d.interestRate, isCashIsa: d.isCashIsa, isPremiumBonds: d.isPremiumBonds,
+    keepAtLeast: d.keepAtLeast, endDate: d.endDate,
     owners: [...owners].sort((x, y) => y.share - x.share || x.personId.localeCompare(y.personId)).map((o) => ({ personId: o.personId, share: o.share })),
     scenarioId: a.scenarioId, createdAt: a.createdAt, updatedAt: a.updatedAt,
   };

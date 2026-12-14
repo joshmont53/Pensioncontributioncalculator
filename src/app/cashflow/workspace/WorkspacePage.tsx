@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } 
 import {
   CaseSchema, ClientSchema, deathTaxYear, resolveYearConfig, scenarioFacts, taxYearLabel,
   type AssumptionOverride, type Case, type OverrideLevel, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan, type Outgoing, type Liability, type OtherAsset, type ProtectionPolicy,
+  type ScenarioFundingRows,
 } from '@calc/core/cashflow';
 import { Badge, cardClass, ErrorState, LoadingState, Notice, SegmentedControl } from '../../kit';
 import { casePath } from '../cases';
@@ -73,9 +74,11 @@ interface WorkspaceData {
   /** Businesses, cars, art and other assets (FAT-107). */
   otherAssets: OtherAsset[];
   events: ScenarioEvent[];
+  /** The case's shortfall funding choices (FAT-113). */
+  funding: ScenarioFundingRows;
 }
 
-const EMPTY: WorkspaceData = { key: '', client: null, people: [], relationships: [], cases: [], caseRecord: null, scenarios: [], profiles: [], overrides: [], incomes: [], statePensions: [], dbPensions: [], annuities: [], dcPensions: [], cashAccounts: [], properties: [], investments: [], subscriptionLots: [], bonds: [], contributions: [], studentLoans: [], outgoings: [], liabilities: [], protectionPolicies: [], otherAssets: [], events: [] };
+const EMPTY: WorkspaceData = { key: '', client: null, people: [], relationships: [], cases: [], caseRecord: null, scenarios: [], profiles: [], overrides: [], incomes: [], statePensions: [], dbPensions: [], annuities: [], dcPensions: [], cashAccounts: [], properties: [], investments: [], subscriptionLots: [], bonds: [], contributions: [], studentLoans: [], outgoings: [], liabilities: [], protectionPolicies: [], otherAssets: [], events: [], funding: { plans: [], order: [] } };
 
 /**
  * The client workspace (FAT-153), which replaced the separate client, case and scenario pages.
@@ -163,7 +166,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     ]);
     if (!client) return EMPTY;
     if (!caseRecord) return { ...EMPTY, client, people, relationships, cases };
-    const [scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, outgoings, liabilities, protectionPolicies, otherAssets, events] = await Promise.all([
+    const [scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, outgoings, liabilities, protectionPolicies, otherAssets, events, funding] = await Promise.all([
       repo.scenarios.listByCase(caseRecord.id, { includeArchived: true }),
       repo.profiles.listByCase(caseRecord.id),
       repo.overrides.listForCase(caseRecord.id),
@@ -184,8 +187,9 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       repo.protectionPolicies.listByCase(caseRecord.id),
       repo.otherAssets.listByCase(caseRecord.id),
       repo.scenarioEvents.listByCase(caseRecord.id),
+      repo.scenarioFunding.listByCase(caseRecord.id),
     ]);
-    return { key: '', client, people, relationships, cases, caseRecord, scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, outgoings, liabilities, protectionPolicies, otherAssets, events };
+    return { key: '', client, people, relationships, cases, caseRecord, scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, outgoings, liabilities, protectionPolicies, otherAssets, events, funding };
   }
 
   const fresh = state.status === 'ready' && state.data.key === loadKey;
@@ -202,7 +206,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const projected = useMemo(() => {
     if (!c || !scenario) return null;
     try {
-      const p = scenarioProjection({ caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, statePensions: data.statePensions, dbPensions: data.dbPensions, annuities: data.annuities, dcPensions: data.dcPensions, cashAccounts: data.cashAccounts, properties: data.properties, investments: data.investments, subscriptionLots: data.subscriptionLots, bonds: data.bonds, contributions: data.contributions, studentLoans: data.studentLoans, outgoings: data.outgoings, liabilities: data.liabilities, protectionPolicies: data.protectionPolicies, otherAssets: data.otherAssets, events: data.events, overrides: data.overrides });
+      const p = scenarioProjection({ caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, statePensions: data.statePensions, dbPensions: data.dbPensions, annuities: data.annuities, dcPensions: data.dcPensions, cashAccounts: data.cashAccounts, properties: data.properties, investments: data.investments, subscriptionLots: data.subscriptionLots, bonds: data.bonds, contributions: data.contributions, studentLoans: data.studentLoans, outgoings: data.outgoings, liabilities: data.liabilities, protectionPolicies: data.protectionPolicies, otherAssets: data.otherAssets, events: data.events, funding: data.funding, overrides: data.overrides });
       return { projection: p, rows: { nominal: chartRows(p, active, 'nominal'), real: chartRows(p, active, 'real') }, error: null };
     } catch (e) {
       return { projection: null, rows: null, error: e instanceof Error ? e.message : String(e) };

@@ -15,7 +15,12 @@ import {
   DbPensionSaveSchema, DbPensionSchema, type DbPension, type DbPensionSave,
   AnnuitySaveSchema, AnnuitySchema, type Annuity, type AnnuitySave,
   ContributionSaveSchema, ContributionSchema, type Contribution, type ContributionSave,
-  SubscriptionLotSaveSchema, SubscriptionLotSchema, type SubscriptionLot, type SubscriptionLotSave,
+  SubscriptionLotSaveSchema,
+  ScenarioFundingOrderSchema,
+  ScenarioFundingPlanSchema,
+  ScenarioFundingSaveSchema,
+  type ScenarioFundingRows,
+  type ScenarioFundingSave, SubscriptionLotSchema, type SubscriptionLot, type SubscriptionLotSave,
   StudentLoanSaveSchema, StudentLoanSchema, type StudentLoan, type StudentLoanSave,
   OutgoingRowSchema, OutgoingShareSchema, GiftDetailsSchema, OutgoingStepRowSchema, OutgoingSaveSchema, outgoingFromRows, type Outgoing, type OutgoingSave,
   LiabilitySchema, LiabilitySaveSchema, type Liability, type LiabilitySave, ProtectionPolicySchema, ProtectionPolicySaveSchema, type ProtectionPolicy, type ProtectionPolicySave,
@@ -711,6 +716,35 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
         }),
     },
 
+    /**
+     * Shortfall funding choices (FAT-113): each scenario's plan choices and custom order. Read for a case (or every
+     * case, for Home) and saved a scenario at a time, replacing what was there.
+     */
+    scenarioFunding: {
+      /** Every case's choices, for Home's projections; read-only. */
+      listAll: (): Promise<ScenarioFundingRows> =>
+        run(async () => ({
+          plans: rows(ScenarioFundingPlanSchema, await db.from('scenario_funding_plans').select('*').order('created_at').order('asset_id')),
+          order: rows(ScenarioFundingOrderSchema, await db.from('scenario_funding_order').select('*').order('scenario_id').order('position')),
+        })),
+      listByCase: (caseId: string): Promise<ScenarioFundingRows> =>
+        run(async () => ({
+          plans: rows(ScenarioFundingPlanSchema, await db.from('scenario_funding_plans').select('*').eq('case_id', caseId).order('created_at').order('asset_id')),
+          order: rows(ScenarioFundingOrderSchema, await db.from('scenario_funding_order').select('*').eq('case_id', caseId).order('scenario_id').order('position')),
+        })),
+      /** Replaces a scenario's plan choices and custom order, in one transaction. */
+      save: (scenarioId: string, input: ScenarioFundingSave): Promise<void> =>
+        run(async () => {
+          const v = validate(ScenarioFundingSaveSchema, input);
+          const { error } = await db.rpc('save_scenario_funding', {
+            p_scenario_id: scenarioId,
+            p_plans: v.plans.map((x) => snakeize(x)) as never,
+            p_order: v.order.map((x) => snakeize(x)) as never,
+          });
+          if (error) throw fromDatabaseError(error);
+        }),
+    },
+
     /** Student loans (FAT-86): one per plan per person per case. The engine works out the repayments. */
     studentLoans: {
       /** Every case's student loans, for Home's projections; read-only, ordered as listByCase. */
@@ -919,7 +953,7 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
             p_id: id as string, // null creates (the generated type can't say a uuid argument may be null)
             p_asset: snakeize({ caseId: v.caseId, clientId: v.clientId, name: v.name, currentValue: v.balance, valueAsAt: v.valueAsAt, scenarioId: v.scenarioId }) as never,
             p_owners: v.owners.map((o) => snakeize(o)) as never,
-            p_details: snakeize({ accountType: v.accountType, interestRate: v.interestRate, isCashIsa: v.isCashIsa, isPremiumBonds: v.isPremiumBonds }) as never,
+            p_details: snakeize({ accountType: v.accountType, interestRate: v.interestRate, isCashIsa: v.isCashIsa, isPremiumBonds: v.isPremiumBonds, keepAtLeast: v.keepAtLeast, endDate: v.endDate }) as never,
           }));
           const { data, error } = await db.from('assets').select(CASH_ACCOUNT_SELECT).eq('id', saved.id).single();
           if (error) throw fromDatabaseError(error);

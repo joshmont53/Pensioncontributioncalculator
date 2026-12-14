@@ -629,9 +629,11 @@ export type Database = {
           case_id: string
           category: string
           created_at: string
+          end_date: string | null
           interest_rate: number | null
           is_cash_isa: boolean
           is_premium_bonds: boolean
+          keep_at_least: number | null
           owner_id: string
           updated_at: string
         }
@@ -642,9 +644,11 @@ export type Database = {
           case_id: string
           category?: string
           created_at?: string
+          end_date?: string | null
           interest_rate?: number | null
           is_cash_isa?: boolean
           is_premium_bonds?: boolean
+          keep_at_least?: number | null
           owner_id?: string
           updated_at?: string
         }
@@ -654,9 +658,11 @@ export type Database = {
           case_id?: string
           category?: string
           created_at?: string
+          end_date?: string | null
           interest_rate?: number | null
           is_cash_isa?: boolean
           is_premium_bonds?: boolean
+          keep_at_least?: number | null
           owner_id?: string
           updated_at?: string
         }
@@ -2418,6 +2424,121 @@ export type Database = {
           },
         ]
       }
+      scenario_funding_order: {
+        Row: {
+          asset_id: string
+          case_id: string
+          created_at: string
+          draw_limit: string
+          owner_id: string
+          position: number
+          scenario_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          case_id: string
+          created_at?: string
+          draw_limit?: string
+          owner_id?: string
+          position: number
+          scenario_id: string
+          updated_at?: string
+        }
+        Update: {
+          asset_id?: string
+          case_id?: string
+          created_at?: string
+          draw_limit?: string
+          owner_id?: string
+          position?: number
+          scenario_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scenario_funding_order_asset_id_case_id_fkey"
+            columns: ["asset_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "scenario_funding_order_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "scenario_funding_order_scenario_id_case_id_fkey"
+            columns: ["scenario_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "scenarios"
+            referencedColumns: ["id", "case_id"]
+          },
+        ]
+      }
+      scenario_funding_plans: {
+        Row: {
+          asset_id: string
+          case_id: string
+          created_at: string
+          excluded: boolean
+          keep_at_least: number | null
+          owner_id: string
+          put_back: boolean
+          scenario_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset_id: string
+          case_id: string
+          created_at?: string
+          excluded?: boolean
+          keep_at_least?: number | null
+          owner_id?: string
+          put_back?: boolean
+          scenario_id: string
+          updated_at?: string
+        }
+        Update: {
+          asset_id?: string
+          case_id?: string
+          created_at?: string
+          excluded?: boolean
+          keep_at_least?: number | null
+          owner_id?: string
+          put_back?: boolean
+          scenario_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scenario_funding_plans_asset_id_case_id_fkey"
+            columns: ["asset_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "case_id"]
+          },
+          {
+            foreignKeyName: "scenario_funding_plans_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "scenario_funding_plans_scenario_id_case_id_fkey"
+            columns: ["scenario_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "scenarios"
+            referencedColumns: ["id", "case_id"]
+          },
+        ]
+      }
       scenarios: {
         Row: {
           archived_at: string | null
@@ -3194,6 +3315,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      save_scenario_funding: {
+        Args: { p_order: Json; p_plans: Json; p_scenario_id: string }
+        Returns: undefined
       }
       set_assumption_override: {
         Args: {
