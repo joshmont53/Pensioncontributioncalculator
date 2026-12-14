@@ -100,6 +100,10 @@ describe('the order (helpers)', () => {
 describe('the Draw order page', () => {
   it('shows the strategy, where it’s set, and the order plan by plan', async () => {
     await open();
+    // the sidebar's Plan section marks the page open
+    const plan = within(screen.getByRole('navigation', { name: 'Plan' }));
+    expect(plan.getByRole('link', { name: 'Draw order' }).getAttribute('aria-current')).toBe('page');
+    expect(plan.getByRole('link', { name: 'Cash flow' }).getAttribute('aria-current')).toBeNull();
     expect(screen.getByRole('radio', { name: 'Standard order' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('button', { name: 'Adviser default' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText(/^Standard order: the adviser default/)).toBeTruthy();

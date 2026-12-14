@@ -14,7 +14,7 @@ export function openingScenario(scenarios: Scenario[]): Scenario | null {
 // open a page that names when they arrive.
 
 export type SectionKey =
-  | 'cashflow' | 'goals' | 'compare' | 'stress-tests'
+  | 'cashflow' | 'goals' | 'compare' | 'stress-tests' | 'draw-order'
   | 'people' | 'income' | 'pensions' | 'contributions' | 'spending' | 'assets' | 'transfers' | 'liabilities' | 'protection';
 
 /** Fact sections that are built, each with a page of its own. */
@@ -27,6 +27,8 @@ export const SECTIONS: Section[] = [
   { key: 'goals', label: 'Goals', group: 'plan', later: { when: 'Phase 7b', what: 'Goals with a verdict for each scenario: are they met, partly met or missed.' } },
   { key: 'compare', label: 'Compare scenarios', group: 'plan', later: { when: 'Phase 7', what: 'Scenarios side by side: income, wealth, tax and what is left at the end.' } },
   { key: 'stress-tests', label: 'Stress tests', group: 'plan', later: { when: 'Phase 8c', what: 'Market falls, high inflation, early death and care costs, and Monte Carlo runs from each plan’s risk level.' } },
+  // FAT-113: each scenario's order for drawing on savings when spending and tax are more than income
+  { key: 'draw-order', label: 'Draw order', group: 'plan' },
   { key: 'people', label: 'People', group: 'facts' },
   { key: 'income', label: 'Income', group: 'facts' },
   { key: 'pensions', label: 'Pensions', group: 'facts' },

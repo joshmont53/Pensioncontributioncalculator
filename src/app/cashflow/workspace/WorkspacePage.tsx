@@ -247,7 +247,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const sectionHref = (key: SectionKey): string | null =>
     c && scenario ? withChartState(sectionPath(c.id, scenario.id, key)) : key === 'people' ? clientPeoplePath(client.id) : null;
   const currentSection: SectionKey | null =
-    view === 'timeline' || view === 'year' || view === 'draw-order' ? 'cashflow' : view === 'assumptions' ? null : view === 'section' ? laterSection(sectionParam)?.key ?? null : view === 'add-asset' ? 'assets' : view === 'add-spending' ? 'spending' : view;
+    view === 'timeline' || view === 'year' ? 'cashflow' : view === 'assumptions' ? null : view === 'section' ? laterSection(sectionParam)?.key ?? null : view === 'add-asset' ? 'assets' : view === 'add-spending' ? 'spending' : view;
   // a scenario in the sidebar always opens its chart; Settings is its own link
   const scenarioHref = (s: Scenario) => (c ? scenarioPath(c.id, s.id) + keepMoney : '');
 

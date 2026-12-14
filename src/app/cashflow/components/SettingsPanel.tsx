@@ -1,4 +1,3 @@
-import { Link } from 'react-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   CONFIG_REGISTRY, RISK_LEVELS_GROUP, describeShippedUprating, describeSource, describeYears, taxYearLabel,
@@ -117,13 +116,6 @@ export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload, li
         <TabList
           label="Settings" value={current.id} onChange={setTab} orientation="vertical"
           tabs={tabs.map((t) => ({ id: t.id, label: t.id === 'overrides' ? `Overrides (${own.length})` : t.label }))}
-          after={drawOrderHref ? {
-            funding: (
-              <Link to={drawOrderHref} className="ml-3 flex items-center gap-1.5 rounded-[7px] border-l-2 border-line py-1.5 pr-2.5 pl-3 text-[13.5px] text-ink-3 hover:bg-surface-muted hover:text-ink">
-                Draw order<span aria-hidden="true" className="text-ink-muted">→</span>
-              </Link>
-            ),
-          } : undefined}
         />
       </nav>
 
