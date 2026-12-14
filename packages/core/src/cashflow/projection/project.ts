@@ -1697,9 +1697,13 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
         warnings.push(`A new subscription to ${f.name} isn’t used: its owner isn’t a client.`);
       } else if (last < base) {
         warnings.push(`A new subscription to ${f.name} in ${taxYearLabel(last)} is before ${taxYearLabel(base)}, the case’s first year, so it isn’t used. Add it as an existing subscription instead.`);
+      } else if (sub.firstYear > end) {
+        warnings.push(`A new subscription to ${f.name} in ${taxYearLabel(sub.firstYear)} is after ${taxYearLabel(end)}, the projection’s last year, so it isn’t used.`);
       } else {
         if (sub.firstYear < base) warnings.push(`A new subscription to ${f.name} starts in ${taxYearLabel(sub.firstYear)}, before the case’s first year: it’s used from ${taxYearLabel(base)}, at the amount entered.`);
-        const made = newSubscriptionLots({ ...sub, firstYear: Math.max(base, sub.firstYear) }, scheme, personId, base, rates, ventureSettingsFor);
+        // the years after the projection's last aren't modelled (FAT-108)
+        const params = sub.params.endTaxYear != null && sub.params.endTaxYear > end ? { ...sub.params, endTaxYear: end } : sub.params;
+        const made = newSubscriptionLots({ ...sub, params, firstYear: Math.max(base, sub.firstYear) }, scheme, personId, base, rates, ventureSettingsFor);
         pending.push(...made.lots);
         warnings.push(...made.warnings);
       }

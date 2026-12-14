@@ -66,7 +66,8 @@ const NO_FLOWS: DcStartOfYearFlows = { withdrawals: { crystallised: 0, uncrystal
 
 const part = (opening: number, withdrawals: number, moved: number, rate: number, charge: number, transfersIn = 0, transfersOut = 0, outOfMarket = 0): DcPart => {
   const invested = opening - transfersOut + transfersIn - withdrawals + moved;
-  const growth = (invested - outOfMarket) * rate;
+  // what's withdrawn takes its share of the money out of the market with it: never more out than is left (FAT-108)
+  const growth = (invested - Math.min(outOfMarket, Math.max(0, invested))) * rate;
   const charges = (invested + growth) * charge;
   const closing = invested + growth - charges;
   return { opening, growth, charges, contributions: 0, withdrawals, transfersIn, transfersOut, closing };
@@ -79,9 +80,20 @@ const part = (opening: number, withdrawals: number, moved: number, rate: number,
 export function growDcPot(opening: { crystallised: number; uncrystallised: number }, rate: number, charge: number, flows: DcStartOfYearFlows = NO_FLOWS): DcPotParts {
   const moved = flows.crystallisedInYear;
   const t = flows.transfers;
+  // money out of the market stays out wherever it goes (FAT-108): if crystallising takes more than the rest of the
+  // uncrystallised part, the excess went with what moved to the crystallised part, or with the tax-free cash paid out
+  let oomUnc = t?.outOfMarket.uncrystallised ?? 0;
+  let oomCry = t?.outOfMarket.crystallised ?? 0;
+  if (t && oomUnc > 0) {
+    const left = Math.max(0, opening.uncrystallised - t.out.uncrystallised + t.in.uncrystallised - flows.withdrawals.uncrystallised - moved);
+    const excess = Math.max(0, oomUnc - left);
+    const leaving = moved + flows.withdrawals.uncrystallised;
+    oomUnc -= excess;
+    if (leaving > 0) oomCry += (excess * moved) / leaving;
+  }
   return {
-    crystallised: part(opening.crystallised, flows.withdrawals.crystallised, moved, rate, charge, t?.in.crystallised, t?.out.crystallised, t?.outOfMarket.crystallised),
-    uncrystallised: part(opening.uncrystallised, flows.withdrawals.uncrystallised, -moved, rate, charge, t?.in.uncrystallised, t?.out.uncrystallised, t?.outOfMarket.uncrystallised),
+    crystallised: part(opening.crystallised, flows.withdrawals.crystallised, moved, rate, charge, t?.in.crystallised, t?.out.crystallised, oomCry),
+    uncrystallised: part(opening.uncrystallised, flows.withdrawals.uncrystallised, -moved, rate, charge, t?.in.uncrystallised, t?.out.uncrystallised, oomUnc),
     crystallisedInYear: moved,
   };
 }
