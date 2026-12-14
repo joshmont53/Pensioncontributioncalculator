@@ -67,6 +67,30 @@ export interface FundingDrawYear {
 }
 
 /**
+ * One line of the order as the year's draws took it (FAT-116): the step's plan, its limit, what it took and raised.
+ * The net is the engine's own sum for the line, from each person's bands and rates with the rest of their year; the
+ * tax on it is what it took less what it raised. Lines that took nothing (the plan was empty, or its limit used) are
+ * kept, up to the line that closed the gap.
+ */
+export interface FundingStepTaken {
+  planId: string;
+  kind: FundingPlanKind;
+  name: string;
+  /** The line's limit; 'belowFloor' for cash used below what it keeps, when nothing else could pay (§8). */
+  limit: FundingLimit | 'belowFloor';
+  /** Sold, withdrawn or paid out, gross. */
+  gross: number;
+  /** General accounts and ISAs: yield paid out instead of reinvested. */
+  yieldTaken?: number;
+  /** What it raised towards the gap, after tax. */
+  net: number;
+  /** Pensions: the taxable part of what it paid out. */
+  taxable?: number;
+  /** General accounts and bonds: the gain in what it sold or withdrew. */
+  gain?: number;
+}
+
+/**
  * Why a rule keeps a plan out of a year's shortfall funding (§7): a VCT, EIS or SEIS holding in its holding period, a
  * Lifetime ISA before the charge-free age, a fixed term before it ends, a bond kept for a planned surrender, or a pension
  * before its owner can draw it.
@@ -88,4 +112,6 @@ export interface HouseholdFundingYear {
   unpaidEssential: number;
   /** The plans a rule held back this year (§7). */
   heldBack?: FundingHeldBack[];
+  /** The order's lines as taken, in order (FAT-116). */
+  steps?: FundingStepTaken[];
 }

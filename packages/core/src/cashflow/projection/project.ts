@@ -77,7 +77,7 @@ import { AllowanceAccount, NO_ALLOWANCE_FACTS, ufplsBarred, type AllowanceFacts 
 import { UFPLS_PROTECTED_LUMP_SUM_LIMIT } from '../lumpSumAllowance/rules.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
 import { annuityInYear, annuityIsProjected, type AnnuityFacts } from '../annuity/income.js';
-import type { FundingBasis, FundingDrawYear, FundingHeldBack, HouseholdFundingYear, ScenarioFunding } from '../funding/types.js';
+import type { FundingBasis, FundingDrawYear, FundingHeldBack, FundingStepTaken, HouseholdFundingYear, ScenarioFunding } from '../funding/types.js';
 import { allocate, orderFor, orderForCustom, tieBreak, type FundingCandidate, type FundingDraw, type FundingPerson } from '../funding/allocate.js';
 import { fundingBands } from '../funding/bands.js';
 import { strategyFromSetting, type FundingStrategy } from '../funding/strategies.js';
@@ -1356,6 +1356,8 @@ class Settler {
   /** Of each year's need, what the plans could pay: what the draws add to the reserves. */
   private readonly met = new Map<number, number>();
   private draws = new Map<number, FundingDraw[]>();
+  /** Each year's draws as the order's lines took them (FAT-116). */
+  private steps = new Map<number, FundingStepTaken[]>();
   private giveUp = new Set<number>();
   /** Each person's shortfall before any automatic draw (the first run), for the tie-break (§3): stable as the draws settle. */
   private readonly firstShort = new Map<number, Map<string, number>>();
@@ -1365,12 +1367,13 @@ class Settler {
   }
 
   current(): FundingRun {
-    return { draws: this.draws, raised: new Map(this.met), giveUpFloors: this.giveUp };
+    return { draws: this.draws, raised: new Map(this.met), giveUpFloors: this.giveUp, steps: this.steps };
   }
 
   /** Works out the next run's draws and shares from this run; true if they moved. */
   settle(run: ProjectionRun): boolean {
     const draws = new Map<number, FundingDraw[]>();
+    const steps = new Map<number, FundingStepTaken[]>();
     const giveUp = new Set<number>();
     const shares = new Map(this.shares);
     let moved = false;
@@ -1385,7 +1388,7 @@ class Settler {
       const slack = spare - y.household.unfundedShortfall;
       let added = carry;
       if (info) {
-        const r = this.settleDraws(y.year, info, carry, draws, giveUp);
+        const r = this.settleDraws(y.year, info, carry, draws, giveUp, steps);
         added += r.added;
         if (r.moved) moved = true;
       }
@@ -1408,13 +1411,16 @@ class Settler {
       carry = Math.max(0, expected) - spare;
     }
     this.draws = draws;
+    this.steps = steps;
     this.giveUp = giveUp;
     this.shares = shares;
     return moved;
   }
 
   /** One year's draws for the next run, given `carry` more in the reserves; and what they're expected to add. */
-  private settleDraws(year: number, info: YearFundingInfo, carry: number, draws: Map<number, FundingDraw[]>, giveUp: Set<number>): { added: number; moved: boolean } {
+  private settleDraws(
+    year: number, info: YearFundingInfo, carry: number, draws: Map<number, FundingDraw[]>, giveUp: Set<number>, steps: Map<number, FundingStepTaken[]>,
+  ): { added: number; moved: boolean } {
     // the shortfall as if the reserves kept their floors: what the plans (and then the floors) must pay
     const short = info.short + (info.floorsGivenUp ? info.reserveFloors : 0);
     const before = this.need.get(year) ?? 0;
@@ -1433,11 +1439,13 @@ class Settler {
     const r = allocate(need, lines, people, info.strategy);
     let yearDraws = r.draws;
     let left = r.left;
+    const taken = [...r.steps];
     if (left > PENNY && info.useCashBelowFloors) {
       // cash accounts below what they keep, then the reserves below their floors (§8)
       for (const c of tieBreak(info.belowFloors, people)) {
         if (left <= PENNY) break;
         const take = Math.min(left, c.available);
+        taken.push({ planId: c.planId, kind: c.kind, name: c.name, limit: 'belowFloor', gross: take, net: take });
         const d = yearDraws.find((x) => x.planId === c.planId);
         if (d) d.belowFloor += take;
         else yearDraws = [...yearDraws, { planId: c.planId, kind: c.kind, gross: 0, yieldTaken: 0, belowFloor: take }];
@@ -1446,6 +1454,7 @@ class Settler {
       if (left > PENNY) giveUp.add(year);
     }
     draws.set(year, yearDraws);
+    steps.set(year, taken);
     const last = this.draws.get(year) ?? [];
     const same = sameDraws(yearDraws, last) && giveUp.has(year) === this.giveUp.has(year);
     // a year capped by what the plans hold has settled once its draws stop moving
@@ -1478,6 +1487,8 @@ interface FundingRun {
   draws: ReadonlyMap<number, readonly FundingDraw[]>;
   raised: ReadonlyMap<number, number>;
   giveUpFloors: ReadonlySet<number>;
+  /** Each year's draws as the order's lines took them (FAT-116). */
+  steps?: ReadonlyMap<number, readonly FundingStepTaken[]>;
 }
 const NO_FUNDING: FundingRun = { draws: new Map(), raised: new Map(), giveUpFloors: new Set() };
 
@@ -3983,6 +3994,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
     const householdFunding: HouseholdFundingYear = {
       strategy, draws: drawsTaken, reserveFloors: [...nominalFloor].map(([personId, floor]) => ({ personId, floor })), floorsGivenUp: giveUpFloors,
       unpaidDiscretionary, unpaidEssential: Math.max(0, unfundedShortfall - unpaidDiscretionary), heldBack,
+      ...(funding.steps?.get(year) ? { steps: [...funding.steps.get(year)!] } : {}),
     };
 
     // defined contribution pensions: this year's withdrawals, then growth less charges on what's left (contributions from Phase 3f)

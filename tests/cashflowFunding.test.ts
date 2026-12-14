@@ -50,6 +50,26 @@ describe('Tax Efficient, the default (§2)', () => {
     expect(p.years.find((y) => y.year === 2032)!.household.unfundedShortfall).toBeCloseTo(60_000, 0);
   });
 
+  it('records each line of the order as taken, with what it raised after tax, for the year’s working (FAT-116)', () => {
+    const steps = (y: number) => p.years.find((x) => x.year === y)!.household.funding!.steps!
+      .map((s) => [s.name, s.limit, Math.round(s.gross), Math.round(s.net), Math.round(s.taxable ?? s.gain ?? 0)]);
+    expect(steps(2026)).toEqual([
+      ['SIPP', 'personalAllowance', 16760, 16760, 12570],
+      ['General account', 'cgtExempt', 9000, 9000, 3000],
+      ['ISA', 'all', 30000, 30000, 0],
+      ['General account', 'all', 4511, 4240, 1504],
+    ]);
+    // the tax on each step is what it took less what it raised: here the year's £271 of CGT
+    const y26 = p.years.find((x) => x.year === 2026)!;
+    expect(y26.household.funding!.steps!.reduce((t, s) => t + s.gross - s.net, 0)).toBeCloseTo(y26.household.capitalGainsTax, 0);
+    // the general account is empty by its second line; the rest from the basic rate band, its tax the year's income tax
+    expect(steps(2028).slice(2)).toEqual([['General account', 'all', 0, 0, 0], ['SIPP', 'basicRate', 49619, 42176, 37214]]);
+    const y28 = p.years.find((x) => x.year === 2028)!;
+    expect(y28.household.funding!.steps!.reduce((t, s) => t + s.gross - s.net, 0)).toBeCloseTo(y28.household.tax, 0);
+    // cash used below what it keeps is its own line (§8)
+    expect(steps(2031).at(-1)).toEqual(['Easy access', 'belowFloor', 5000, 5000, 0]);
+  });
+
   it('settles without a warning', () => {
     expect(p.warnings.filter((w) => /settle/.test(w))).toEqual([]);
   });

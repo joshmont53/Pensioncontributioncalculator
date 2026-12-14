@@ -7,6 +7,7 @@
 // to the penny (see projection/funding.ts). Pure: every figure comes in.
 
 import { equalisesPensions, strategySteps, type FundingLimit, type FundingPlanKind, type FundingStep, type FundingStrategy } from './strategies.js';
+import type { FundingStepTaken } from './types.js';
 
 const PENNY = 0.005; // not-config(not a tax figure): half a penny, a rounding tolerance
 
@@ -103,8 +104,11 @@ interface PersonDrawn { taxable: number; gains: number }
  */
 export function allocate(
   need: number, lines: readonly FundingLine[], people: readonly FundingPerson[], strategy: FundingStrategy,
-): { draws: FundingDraw[]; left: number } {
+): { draws: FundingDraw[]; left: number; steps: FundingStepTaken[] } {
   const draws = new Map<string, FundingDraw>();
+  /** Each line's step as taken (FAT-116), for the year's working; and the net each pension line raised. */
+  const steps: FundingStepTaken[] = [];
+  const netOf = new Map<FundingLine, number>();
   const drawOf = (c: FundingCandidate) => {
     let d = draws.get(c.planId);
     if (!d) draws.set(c.planId, (d = { planId: c.planId, kind: c.kind, gross: 0, yieldTaken: 0, belowFloor: 0 }));
@@ -164,7 +168,27 @@ export function allocate(
     const t = pensionTake(c, d, room, wanted);
     d.gross += t.gross;
     pd.taxable += t.taxable;
+    netOf.set(line, (netOf.get(line) ?? 0) + t.net);
     return t.net;
+  };
+
+  /** What a line has taken so far, to record its step once it's done. */
+  const before = (l: FundingLine) => {
+    const d = drawOf(l.candidate);
+    return { gross: d.gross, yieldTaken: d.yieldTaken, taxable: drawn.get(l.candidate.owners[0]?.personId ?? '')?.taxable ?? 0, left };
+  };
+  const record = (l: FundingLine, b: ReturnType<typeof before>, net: number) => {
+    const c = l.candidate;
+    const d = drawOf(c);
+    const gross = d.gross - b.gross;
+    const yieldTaken = d.yieldTaken - b.yieldTaken;
+    steps.push({
+      planId: c.planId, kind: c.kind, name: c.name, limit: l.limit, gross, net,
+      ...(yieldTaken > PENNY ? { yieldTaken } : {}),
+      ...(c.kind === 'pension' ? { taxable: (drawn.get(c.owners[0].personId)?.taxable ?? 0) - b.taxable } : {}),
+      ...(c.kind === 'gia' && gross > PENNY ? { gain: gross * (c.gainShare ?? 0) } : {}),
+      ...(c.kind === 'bond' && gross > PENNY ? { gain: Math.max(0, gross - Math.max(0, (c.bond?.allowance ?? 0) - (d.gross - gross))) * (c.bond?.gainShare ?? 0) } : {}),
+    });
   };
 
   for (let i = 0; i < lines.length && left > PENNY; i++) {
@@ -175,12 +199,22 @@ export function allocate(
       const run: FundingLine[] = [];
       while (i < lines.length && lines[i].candidate.kind === 'pension' && lines[i].limit === line.limit) run.push(lines[i++]);
       i--;
+      const at = run.map(before);
       left -= equalise(run, left);
+      run.forEach((l, j) => record(l, at[j], netOf.get(l) ?? 0));
       continue;
     }
+    const at = before(line);
+    step(line);
+    record(line, at, at.left - left);
+  }
+
+  /** Takes what one line can, towards what's left. */
+  function step(line: FundingLine) {
+    const c = line.candidate;
     const d = drawOf(c);
     const roomAll = Math.max(0, c.available - d.gross);
-    if (roomAll <= PENNY && line.limit !== 'naturalIncome') continue;
+    if (roomAll <= PENNY && line.limit !== 'naturalIncome') return;
     switch (c.kind) {
       case 'cash': {
         const g = Math.min(roomAll, left);
@@ -285,5 +319,5 @@ export function allocate(
   }
 
   // cash below its floors, when nothing else can pay (§8): the caller decides whether floors are given up
-  return { draws: [...draws.values()].filter((d) => d.gross > PENNY || d.yieldTaken > PENNY), left: Math.max(0, left) };
+  return { draws: [...draws.values()].filter((d) => d.gross > PENNY || d.yieldTaken > PENNY), left: Math.max(0, left), steps };
 }
