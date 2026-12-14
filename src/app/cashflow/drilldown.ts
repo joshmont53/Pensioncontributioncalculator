@@ -6,6 +6,7 @@
 import { OUTGOING_CATEGORY_LABELS, statePensionScheme, type Annuity, type DividendTaxResult, type PropertyTaxResult, type SavingsTaxResult, type DbPension, type IncomeWithDetails, type Person, type ProjectionYear, type AssetYear } from '@calc/core/cashflow';
 import { formatPounds, formatRate } from '../format';
 import { INCOME_TYPE_LABELS, TAX_TREATMENT, type IncomeKind } from './labels';
+import { pensionDrawn } from './shortfall';
 
 export interface IncomeSourceRow {
   /** The audit line this row shows. */
@@ -31,6 +32,8 @@ export interface IncomeSourceRow {
   propertyId?: string;
   /** The investment a dividend row comes from (FAT-89). */
   investmentId?: string;
+  /** Paid out by the year's draws to cover the shortfall (FAT-116): shown with an Auto mark. */
+  auto?: boolean;
 }
 
 /** How an income rose this year, e.g. "Salary growth 3.5%". */
@@ -173,7 +176,21 @@ function lineRows(
         escalation: escalationText(income, year.economic),
       };
     })
+    .flatMap((r) => withDraws(year, r))
     .sort((a, b) => (order.get(a.personId) ?? 0) - (order.get(b.personId) ?? 0));
+}
+
+/**
+ * A DC pension's row, split in two when the year's draws to cover the shortfall paid out part of it (FAT-116): what its
+ * own withdrawal plan paid, then the draw, marked Auto. The two add up to the engine's line.
+ */
+function withDraws(year: ProjectionYear, r: IncomeSourceRow): IncomeSourceRow[] {
+  if (!r.dcPensionId) return [r];
+  const d = pensionDrawn(year, r.dcPensionId);
+  const auto = Math.min(r.amount, r.incomeType === 'dc_tax_free_cash' ? d.taxFree : d.taxable);
+  if (auto < 0.5) return [r]; // not-config: under 50p is nothing, as the rows show whole pounds
+  const draw: IncomeSourceRow = { ...r, lineId: `${r.lineId}:auto`, amount: auto, escalation: 'Drawn to cover the shortfall', auto: true };
+  return r.amount - auto < 0.5 ? [draw] : [{ ...r, amount: r.amount - auto }, draw];
 }
 
 /**

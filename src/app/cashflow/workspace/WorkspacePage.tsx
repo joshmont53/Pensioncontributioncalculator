@@ -489,6 +489,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
           basis={basis} onBasisChange={setBasis} firstYear={c.startTaxYear} onBack={() => navigate(backToChart(year.year))}
           hasPrevious={years[0]?.year < year.year} hasNext={years[years.length - 1]?.year > year.year}
           onStep={(by) => navigate(yearPath(c.id, scenario.id, year.year + by) + keepMoney, { replace: true })}
+          drawOrderHref={drawOrderPath(c.id, scenario.id)}
         />
       ) : (
         <div className={`${cardClass} p-8 text-sm`}>

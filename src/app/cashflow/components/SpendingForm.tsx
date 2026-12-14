@@ -265,7 +265,7 @@ export function SpendingForm({
             </Field>
             <div className="sm:col-span-2">
               <ChoiceField
-                id="spending-type" label="Type" hint="Discretionary is cut first in a shortfall, from Phase 6."
+                id="spending-type" label="Type" hint="Discretionary is left unpaid first when savings run out."
                 options={[{ value: 'essential', label: 'Essential' }, { value: 'discretionary', label: 'Discretionary' }]}
                 value={fields.isEssential ? 'essential' : 'discretionary'} onChange={(v) => set('isEssential', v === 'essential')}
               />

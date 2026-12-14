@@ -81,7 +81,7 @@ export function AssetsTab({ ctx }: { ctx: DrillContext }) {
         {year.assets.some((a) => a.cashAccount) && 'Cash accounts earn interest on the balance at the start of the year, which stays in the account. '}
         {groups.some((g) => g.key === 'pensions') && 'Pension withdrawals come off at the start of the year; then each pot grows at its rate, less charges. '}
         {groups.some((g) => g.key === 'other') && 'Other assets are held at their value unless projected, and aren’t drawn on in a shortfall; a planned sale is at the start of the year, and the price less sale costs goes to the owners’ cash. '}
-        The draw order (Phase 6) arrives later.
+        In a shortfall, plans are drawn by the scenario’s draw order: each plan’s panel says what was taken and its place in the order.
       </Hint>
     </div>
   );

@@ -55,9 +55,11 @@ interface Props {
   hasPrevious?: boolean;
   hasNext?: boolean;
   onStep?: (by: -1 | 1) => void;
+  /** The scenario's Draw order page (FAT-116). */
+  drawOrderHref?: string;
 }
 
-export function YearDrillDown({ year, people, incomes, dbPensions = [], annuities = [], properties = [], liabilities = [], subscriptionLots = [], years = [], settings = {}, scenarioName, basis, onBasisChange, firstYear, onBack, hasPrevious, hasNext, onStep }: Props) {
+export function YearDrillDown({ year, people, incomes, dbPensions = [], annuities = [], properties = [], liabilities = [], subscriptionLots = [], years = [], settings = {}, scenarioName, basis, onBasisChange, firstYear, onBack, hasPrevious, hasNext, onStep, drawOrderHref }: Props) {
   const [tab, setTab] = useState<Tab>('summary');
   const k = basis === 'real' ? year.cpiIndex : 1;
   const clients = people.filter((p) => p.isClient);
@@ -66,7 +68,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
     money: (v: number) => formatPounds(v / k),
     name: (id: string) => people.find((p) => p.id === id)?.firstName ?? 'Unknown',
     avatarIndex: (id: string) => Math.max(0, clients.findIndex((c) => c.id === id)),
-    dbPensions, annuities, years, liabilities, subscriptionLots, properties,
+    dbPensions, annuities, years, liabilities, subscriptionLots, properties, drawOrderHref,
   };
   const status = yearStatus(year);
   const later = TABS.find((t) => t.id === tab)!;
@@ -96,7 +98,7 @@ export function YearDrillDown({ year, people, incomes, dbPensions = [], annuitie
       <TabList label="Year detail" className="mt-5 mb-5" value={tab} onChange={setTab} tabs={TABS.map((t) => ({ id: t.id, label: t.label }))} />
 
       {tab === 'summary' && <SummaryTab ctx={ctx} />}
-      {tab === 'income' && <IncomeTab ctx={ctx} incomes={incomes} dbPensions={dbPensions} annuities={annuities} />}
+      {tab === 'income' && <IncomeTab ctx={ctx} incomes={incomes} dbPensions={dbPensions} annuities={annuities} onOutflow={() => setTab('outflow')} />}
       {tab === 'outflow' && <OutflowTab ctx={ctx} properties={properties} years={years} />}
       {tab === 'assets' && <AssetsTab ctx={ctx} />}
       {later.later && (

@@ -26,7 +26,7 @@ export function OutflowTab({ ctx, properties = [], years = [] }: { ctx: DrillCon
   const totals = outflowTotals(rows);
   const cats = outflowByCategory(year, rows);
   const most = Math.max(0, ...cats.map((c) => c.amount));
-  const model = madeByModel(year, people);
+  const model = madeByModel(year, people, money, ctx.settings);
   const dc = debtAndCommitments(year, years, people, properties, basis === 'real');
 
   return (
@@ -71,7 +71,7 @@ export function OutflowTab({ ctx, properties = [], years = [] }: { ctx: DrillCon
               </tbody>
             </table>
           )}
-        <Hint className="mt-2.5">A shortfall is funded from the cash reserves. Drawing on other savings, in an order you set, arrives in Phase 6.</Hint>
+        <Hint className="mt-2.5">A shortfall is funded from the cash reserves above their floors, then from the plans by the scenario’s draw order. What nothing can pay is left unpaid: discretionary spending first.</Hint>
       </Card>
 
       <Card title="By category">

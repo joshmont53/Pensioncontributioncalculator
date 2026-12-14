@@ -183,7 +183,8 @@ export function allocate(
     const gross = d.gross - b.gross;
     const yieldTaken = d.yieldTaken - b.yieldTaken;
     steps.push({
-      planId: c.planId, kind: c.kind, name: c.name, limit: l.limit, gross, net,
+      planId: c.planId, kind: c.kind, name: c.name, owners: c.owners.map((o) => o.personId), limit: l.limit, gross, net,
+      ...(gross <= PENNY && yieldTaken <= PENNY && (l.limit === 'naturalIncome' ? Math.max(0, (c.yieldIncome ?? 0) - b.yieldTaken) : Math.max(0, c.available - b.gross)) <= PENNY ? { empty: true } : {}),
       ...(yieldTaken > PENNY ? { yieldTaken } : {}),
       ...(c.kind === 'pension' ? { taxable: (drawn.get(c.owners[0].personId)?.taxable ?? 0) - b.taxable } : {}),
       ...(c.kind === 'gia' && gross > PENNY ? { gain: gross * (c.gainShare ?? 0) } : {}),

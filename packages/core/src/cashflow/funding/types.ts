@@ -76,6 +76,8 @@ export interface FundingStepTaken {
   planId: string;
   kind: FundingPlanKind;
   name: string;
+  /** Its owners: one for a pension. */
+  owners: string[];
   /** The line's limit; 'belowFloor' for cash used below what it keeps, when nothing else could pay (§8). */
   limit: FundingLimit | 'belowFloor';
   /** Sold, withdrawn or paid out, gross. */
@@ -88,6 +90,8 @@ export interface FundingStepTaken {
   taxable?: number;
   /** General accounts and bonds: the gain in what it sold or withdrew. */
   gain?: number;
+  /** Nothing taken: the plan had nothing left (rather than its limit being used). */
+  empty?: boolean;
 }
 
 /**

@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
-import type { ProjectionYear } from '@calc/core/cashflow';
+import { Link } from 'react-router';
+import { FUNDING_STRATEGY_LABELS, type ProjectionYear } from '@calc/core/cashflow';
 import { outflowCategories, outflowNote, yearCash } from '../../drilldown';
 import { yearLeft } from '../../outflow';
-import { allowanceRings, balanceSheet, isCashReserve, owedKinds, moneyFlows, type AssetGroupKey, type FlowPart } from '../../yearSummary';
+import { plansDrawn } from '../../shortfall';
+import { allowanceRings, balanceSheet, isCashReserve, UNPAID_NIL, owedKinds, moneyFlows, type AssetGroupKey, type FlowPart } from '../../yearSummary';
 import { color, SegmentedControl } from '../../../kit';
 import { AllowanceRing, Avatar, BAD, Bar, Card, GOOD, Hint, NET_BLUE, ringPct, Row, TX, type DrillContext } from './parts';
 
@@ -141,6 +143,8 @@ function ShortfallOrSurplus({ ctx }: { ctx: DrillContext }) {
   const left = yearLeft(year);
   const ok = left >= 0;
   const reserves = year.assets.filter(isCashReserve);
+  // under 50p unpaid is the projection settling (FAT-116)
+  const unpaid = h.unfundedShortfall >= UNPAID_NIL;
   const explain = `Net income${cash.inflows > 0 ? ', plus gifts, inheritances and payouts' : ''}${cash.kept > 0 ? `, less interest kept in ${cash.keptIn}` : ''}${cash.paidIn > 0 ? ', less pension contributions paid' : ''}${cash.accountsPaid > 0 ? ', less payments into accounts' : ''}${cash.topUps > 0 ? ', less bond top-ups' : ''}${cgtPaid > 0 ? ', less capital gains tax' : ''}${cash.lisaPaid > 0 ? ', less Lifetime ISA payments' : ''}${cash.lisaCharge > 0 ? ', less the Lifetime ISA withdrawal charge' : ''}${cash.subscribed > 0 ? ', less VCT, EIS and SEIS subscriptions' : ''}, vs total outflows`;
   return (
     <>
@@ -164,16 +168,39 @@ function ShortfallOrSurplus({ ctx }: { ctx: DrillContext }) {
       {cash.subscribed > 0 && <Row label="VCT, EIS and SEIS subscriptions" note="relief is in the tax" value={`-${money(cash.subscribed)}`} />}
       {cash.drawn > 0 && <Row label="From cash reserve" labelColor={GOOD} value={`+${money(cash.drawn)}`} valueColor={GOOD} />}
       <Row
-        label={h.unfundedShortfall > 0 ? 'Unfunded shortfall' : surplus > 0 ? 'Surplus' : '✔ Fully funded'} kind="grand"
-        value={h.unfundedShortfall > 0 ? `-${money(h.unfundedShortfall)}` : surplus > 0 ? `+${money(surplus)}` : '£0'}
-        valueColor={h.unfundedShortfall > 0 ? BAD : GOOD}
+        label={unpaid ? 'Unfunded shortfall' : surplus > 0 ? 'Surplus' : '✔ Fully funded'} kind="grand"
+        value={unpaid ? `-${money(h.unfundedShortfall)}` : surplus > 0 ? `+${money(surplus)}` : '£0'}
+        valueColor={unpaid ? BAD : GOOD}
       />
       {cash.saved > 0 && <Row label="Surplus saved to cash reserve" labelColor={NET_BLUE} value={money(cash.saved)} valueColor={NET_BLUE} />}
       <div className="h-2" />
       <Row label={<span className="font-medium">Cash reserves, end of year</span>} />
       {reserves.map((a) => <Row key={a.assetId} label={`${name(a.assetId.replace('cash-reserve:', ''))}’s cash reserve`} value={money(a.closing)} valueColor={NET_BLUE} />)}
       <Row label="Total" kind="total" value={money(reserves.reduce((t, a) => t + a.closing, 0))} />
-      <Hint className="mt-2.5">A shortfall is funded from the cash reserves. Drawing on other savings, in an order you set, arrives in Phase 6.</Hint>
+      <FundedFrom ctx={ctx} />
+    </>
+  );
+}
+
+/**
+ * The plans drawn to cover the shortfall (FAT-116), one line per plan in the order drawn, then the draw order with a
+ * link to the scenario's Draw order page. Their money is already in the figures above (a pension draw is income, a
+ * sale's proceeds pass through the cash reserves), so these lines say where it came from rather than adding to them.
+ */
+function FundedFrom({ ctx }: { ctx: DrillContext }) {
+  const { year, money, name, settings, drawOrderHref } = ctx;
+  const plans = plansDrawn(year, money, name, settings);
+  const f = year.household.funding;
+  if (!f) return null;
+  const order = <>Draw order: {FUNDING_STRATEGY_LABELS[f.strategy]}{drawOrderHref && <> · <Link to={drawOrderHref} className="font-medium" style={{ color: NET_BLUE }}>See the draw order →</Link></>}</>;
+  if (plans.length === 0) return <Hint className="mt-2.5">A shortfall is funded from the cash reserves above their floors, then from the plans by the scenario’s draw order. {order}</Hint>;
+  return (
+    <>
+      <div className="h-2" />
+      <Row label={<span className="font-medium">Drawn from savings, in order</span>} />
+      {plans.map((p) => <Row key={p.planId} label={`${p.place}. ${p.plan}`} note={p.what.toLowerCase()} value={money(p.amount)} />)}
+      <Row label="Total drawn" kind="total" value={money(plans.reduce((t, p) => t + p.amount, 0))} />
+      <Hint className="mt-2.5">{order}</Hint>
     </>
   );
 }

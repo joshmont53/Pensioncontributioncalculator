@@ -6,6 +6,12 @@ import { Avatar, CAPITAL_PILL, capitalPill, PILLS, TX } from './parts';
 // The income sources table (moved from YearDrillDown.tsx, FAT-190): each income line, then what came in that isn't
 // income: gifts and payouts, asset sales and bond withdrawals.
 
+/** An income the year's draws paid out to cover the shortfall (FAT-116, board ShortfallWorking). */
+const AUTO_ROW = '#F4FBF6';
+export function AutoMark() {
+  return <span className="rounded-[5px] bg-[#DCF2E3] px-[7px] py-px text-[11px] font-semibold text-[#14532D]">Auto</span>;
+}
+
 export function IncomeSourcesTable({ rows, inflows, sales, bondRows, cgtByPerson, basis, firstYear, money, name, avatarIndex }: {
   rows: IncomeSourceRow[]; inflows: IncomeSourceRow[]; sales: CapitalSourceRow[]; bondRows: BondWithdrawalRow[]; cgtByPerson: { personId: string; c: CgtResult }[]; basis: Basis; firstYear: number; money: (v: number) => string; name: (id: string) => string; avatarIndex: (id: string) => number;
 }) {
@@ -24,9 +30,9 @@ export function IncomeSourcesTable({ rows, inflows, sales, bondRows, cgtByPerson
         </thead>
         <tbody style={{ color: TX.pri }}>
           {rows.map((r) => (
-            <tr key={r.lineId}>
+            <tr key={r.lineId} style={r.auto ? { background: AUTO_ROW } : undefined}>
               <td className={td}><span className="inline-flex items-center gap-1.5"><Avatar name={name(r.personId)} index={avatarIndex(r.personId)} />{name(r.personId)}</span></td>
-              <td className={td}>{r.description}</td>
+              <td className={td}><span className="flex flex-wrap items-baseline gap-2">{r.description}{r.auto && <AutoMark />}</span></td>
               <td className={td}>{r.category}</td>
               <td className={`${td} text-right tabular-nums`}>{money(r.amount)}</td>
               <td className={td}><span className={`inline-block whitespace-nowrap rounded-[10px] px-2 py-0.5 text-[10px] ${PILLS[r.treatment.tone]}`}>{r.treatment.label}</span></td>
@@ -149,7 +155,7 @@ export function IncomeSourceCards({ rows, money, name, avatarIndex }: { rows: In
       {rows.map((r) => (
         <li key={r.lineId} aria-label={`${name(r.personId)}: ${r.description}`} className="rounded-[10px] border border-line px-4 py-3.5">
           <div className="flex items-center gap-2"><Avatar name={name(r.personId)} index={avatarIndex(r.personId)} size="md" /><span className="text-xs" style={{ color: TX.hint }}>{r.category}</span></div>
-          <p className="mt-2 text-sm font-medium">{r.description}</p>
+          <p className="mt-2 flex flex-wrap items-baseline gap-2 text-sm font-medium">{r.description}{r.auto && <AutoMark />}</p>
           <p className="mt-1 text-xl font-semibold tabular-nums">{money(r.amount)}</p>
           <p className="mt-1"><span className={`inline-block rounded-[10px] px-2 py-0.5 text-[11px] ${PILLS[r.treatment.tone]}`}>{r.treatment.label}</span></p>
           <p className="mt-1.5 text-xs" style={{ color: TX.hint }}>{r.escalation}</p>

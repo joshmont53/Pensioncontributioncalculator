@@ -6,6 +6,8 @@ import {
 import { bondEncashmentRows } from '../../bonds';
 import { isaUsed } from '../../yearSummary';
 import { Avatar, type DrillContext } from './parts';
+import { DrawnNote } from './ShortfallPanels';
+import { drawnFrom } from '../../shortfall';
 import { Badge, Line, subBox, Track } from './PensionsPanel';
 import { BondCard, CashAccountCard, investmentTransferNote, InvestmentCard, OtherAssetCard, PropertyCard, StudentLoanCard } from './assetCards';
 
@@ -50,8 +52,10 @@ function history(ctx: DrillContext, assetId: string): { year: number; a: AssetYe
 }
 
 /** A panel: the board's ".sub" box, with a title, a line under it and a badge. */
-function Panel({ label, title, sub, badge, tone, children, className = '' }: {
+function Panel({ label, title, sub, badge, tone, children, className = '', drawn }: {
   label: string; title: ReactNode; sub?: ReactNode; badge?: ReactNode; tone?: Parameters<typeof Badge>[0]['tone']; children?: ReactNode; className?: string;
+  /** What the shortfall funding took from it this year (FAT-116). */
+  drawn?: ReactNode;
 }) {
   return (
     <div role="group" aria-label={label} className={`${subBox} ${className}`}>
@@ -60,6 +64,7 @@ function Panel({ label, title, sub, badge, tone, children, className = '' }: {
         {badge && <Badge tone={tone}>{badge}</Badge>}
       </div>
       {children}
+      {drawn}
     </div>
   );
 }
@@ -186,6 +191,7 @@ export function BondPanel({ ctx, asset: a }: { ctx: DrillContext; asset: AssetYe
         </div>
         <p className={`mt-2.5 text-xs leading-normal text-[#6B7280]`}>{bondNote(a, money)}</p>
         <Working><BondCard asset={a} name={name} money={money} /></Working>
+        <DrawnNote ctx={ctx} planId={b.bondId} />
       </div>
       <BondSegments ctx={ctx} asset={a} />
     </div>
@@ -271,7 +277,7 @@ export function IsaPanel({ ctx, asset: a }: { ctx: DrillContext; asset: AssetYea
   const net = a.growth - a.charges;
   const paidIn = a.contributions;
   return (
-    <Panel label={a.label!} title={a.label} sub={`Risk ${v.riskLevel} · tax-free growth and withdrawals`} badge={a.closing < 0.5 && a.opening > 0.5 ? 'Emptied this year' : a.opening < 0.5 && a.closing > 0.5 ? 'New this year' : undefined} tone={a.closing < 0.5 ? 'amber' : 'green'}>
+    <Panel drawn={<DrawnNote ctx={ctx} planId={a.investment!.investmentId} />} label={a.label!} title={a.label} sub={`Risk ${v.riskLevel} · tax-free growth and withdrawals`} badge={a.closing < 0.5 && a.opening > 0.5 ? 'Emptied this year' : a.opening < 0.5 && a.closing > 0.5 ? 'New this year' : undefined} tone={a.closing < 0.5 ? 'amber' : 'green'}>
       <Big value={money(a.closing)} note={`from ${money(a.opening)}`} />
       <Split label={`Start ${money(a.opening)}, growth ${money(Math.max(0, net))}, paid in ${money(paidIn + movedIn)}, taken out ${money(takenOut + moved)}`}
         parts={[{ value: a.opening, fill: GREEN }, { value: Math.max(0, net), fill: LIGHT_GREEN }, { value: paidIn + movedIn, fill: BLUE }, { value: takenOut + moved, fill: HATCH }]} />
@@ -300,7 +306,7 @@ export function LisaPanel({ ctx, asset: a }: { ctx: DrillContext; asset: AssetYe
   const sold = v.sales.reduce((t, x) => t + x.sold, 0);
   const charged = v.sales.reduce((t, x) => t + (x.charge ?? 0), 0);
   return (
-    <Panel label={a.label!} title={a.label} sub={`${owner ? `${name(owner)}’s · ` : ''}Risk ${v.riskLevel}`}>
+    <Panel drawn={<DrawnNote ctx={ctx} planId={a.investment!.investmentId} />} label={a.label!} title={a.label} sub={`${owner ? `${name(owner)}’s · ` : ''}Risk ${v.riskLevel}`}>
       <Big value={money(a.closing)} size="text-lg" />
       <div className="mt-1">
         <Line k="Paid in this year" v={`${money(v.paidIn)} of ${money(limit)}`} />
@@ -383,7 +389,7 @@ export function GeneralPanel({ ctx, asset: a }: { ctx: DrillContext; asset: Asse
   const sub = `Risk ${v.riskLevel} · dividends and gains taxed`;
   if (sales.length > 0) {
     return (
-      <Panel label={a.label!} title={a.label} sub={sub} badge={a.closing < 0.5 ? 'Sold this year' : 'Part sold this year'} tone="amber">
+      <Panel drawn={<DrawnNote ctx={ctx} planId={a.investment!.investmentId} />} label={a.label!} title={a.label} sub={sub} badge={a.closing < 0.5 ? 'Sold this year' : 'Part sold this year'} tone="amber">
         <Big value={money(a.closing)} note={`sold for ${money(sold)}`} />
         <p className={`${kText} mt-2.5`}>What the sale was made of</p>
         <Split label={`Sale ${money(sold)}: base cost ${money(cost)}, ${gain < 0 ? `loss ${money(-gain)}` : `gain ${money(gain)}`}`}
@@ -406,7 +412,7 @@ export function GeneralPanel({ ctx, asset: a }: { ctx: DrillContext; asset: Asse
     );
   }
   return (
-    <Panel label={a.label!} title={a.label} sub={sub} badge={a.opening < 0.5 && a.closing > 0.5 ? 'New this year' : undefined} tone="green">
+    <Panel drawn={<DrawnNote ctx={ctx} planId={a.investment!.investmentId} />} label={a.label!} title={a.label} sub={sub} badge={a.opening < 0.5 && a.closing > 0.5 ? 'New this year' : undefined} tone="green">
       <Big value={money(a.closing)} note={`from ${money(a.opening)}`} />
       <Split label={`Start ${money(a.opening)}, growth ${money(Math.max(0, net))}, taken out ${money(v.paidOut + moved)}`}
         parts={[{ value: a.opening, fill: GREEN }, { value: Math.max(0, net), fill: LIGHT_GREEN }, { value: a.contributions, fill: BLUE }, { value: v.paidOut + moved, fill: HATCH }]} />
@@ -516,9 +522,10 @@ export function CashAccountPanel({ ctx, asset: a }: { ctx: DrillContext; asset: 
   const ids = c.owners.map((o) => o.personId);
   const psa = savingsAllowance(year, ids, money, name);
   const each = c.owners.length === 2 && Math.abs(c.owners[0].share - c.owners[1].share) < 1e-6 ? `: ${money(a.growth / 2)} each` : ''; // not-config: two equal owners
-  const death = passesOn(a.transfersOut - (c.transfers ?? []).filter((t) => t.direction === 'out').reduce((t, x) => t + x.gross, 0));
+  // what the shortfall funding took (FAT-116) leaves the account too, but isn't a death
+  const death = passesOn(a.transfersOut - (c.transfers ?? []).filter((t) => t.direction === 'out').reduce((t, x) => t + x.gross, 0) - drawnFrom(year, c.cashAccountId));
   return (
-    <Panel label={a.label!} title={a.label} sub={`${ownersLine(c.owners, name)} · ${ACCESS[c.accountType]}`}>
+    <Panel drawn={<DrawnNote ctx={ctx} planId={a.cashAccount!.cashAccountId} />} label={a.label!} title={a.label} sub={`${ownersLine(c.owners, name)} · ${ACCESS[c.accountType]}`}>
       <Big value={money(a.closing)} note={`from ${money(a.opening)}`} />
       <div className="mt-2">
         {transferLines(c.transfers ?? [], money)}
@@ -537,7 +544,7 @@ export function PremiumBondsPanel({ ctx, asset: a }: { ctx: DrillContext; asset:
   const c = a.cashAccount!;
   const valued = a.opening > 0.5 || a.closing > 0.5;
   return (
-    <Panel label={a.label!} title={a.label} sub={`${ownersLine(c.owners, name)} · tax-free prizes`} badge={valued ? undefined : 'Not valued'} tone="red">
+    <Panel drawn={<DrawnNote ctx={ctx} planId={a.cashAccount!.cashAccountId} />} label={a.label!} title={a.label} sub={`${ownersLine(c.owners, name)} · tax-free prizes`} badge={valued ? undefined : 'Not valued'} tone="red">
       {valued
         ? (
           <>

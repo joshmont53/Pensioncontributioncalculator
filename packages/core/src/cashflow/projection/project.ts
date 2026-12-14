@@ -1445,7 +1445,7 @@ class Settler {
       for (const c of tieBreak(info.belowFloors, people)) {
         if (left <= PENNY) break;
         const take = Math.min(left, c.available);
-        taken.push({ planId: c.planId, kind: c.kind, name: c.name, limit: 'belowFloor', gross: take, net: take });
+        taken.push({ planId: c.planId, kind: c.kind, name: c.name, owners: c.owners.map((o) => o.personId), limit: 'belowFloor', gross: take, net: take });
         const d = yearDraws.find((x) => x.planId === c.planId);
         if (d) d.belowFloor += take;
         else yearDraws = [...yearDraws, { planId: c.planId, kind: c.kind, gross: 0, yieldTaken: 0, belowFloor: take }];
