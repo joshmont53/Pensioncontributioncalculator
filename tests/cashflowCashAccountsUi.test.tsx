@@ -69,6 +69,32 @@ describe('the Assets section', () => {
     });
   });
 
+  it('keeps at least an amount; a fixed term has an end date (FAT-113)', async () => {
+    const f = renderAssetForm((p) => <CashAccountForm {...asset} {...p} />);
+    set('Name', 'Bond account');
+    set('Balance', '30,000');
+    pick('Owner', 'Ann');
+    expect(screen.queryByLabelText(/^Term ends/)).toBeNull();
+    pick('Account type', 'Fixed term');
+    set(/^Term ends/, '2029-01-01');
+    set(/^Keep at least this much here/, '£5,000');
+    f.save();
+    await waitFor(() => expect(f.onSave).toHaveBeenCalled());
+    expect(f.saved()).toMatchObject({ accountType: 'fixed_term', endDate: '2029-01-01', keepAtLeast: 5_000 });
+  });
+
+  it('a blank Keep at least is none; changing from a fixed term drops its end date', async () => {
+    const record = makeCashAccount(model, ann.id, { accountType: 'fixed_term', endDate: '2029-01-01', keepAtLeast: 2_000 });
+    const f = renderAssetForm((p) => <CashAccountForm {...asset} record={record} {...p} />);
+    expect((screen.getByLabelText(/^Term ends/) as HTMLInputElement).value).toBe('2029-01-01');
+    expect((screen.getByLabelText(/^Keep at least this much here/) as HTMLInputElement).value).toBe('2000');
+    set(/^Keep at least this much here/, '');
+    pick('Account type', 'Easy access');
+    f.save();
+    await waitFor(() => expect(f.onSave).toHaveBeenCalled());
+    expect(f.saved()).toMatchObject({ accountType: 'easy_access', endDate: null, keepAtLeast: null });
+  });
+
   it('adds a cash ISA with the setting’s rate; a blank rate is the setting; an ISA has one owner', async () => {
     const f = renderAssetForm((p) => <CashAccountForm {...asset} {...p} />);
     set('Name', 'Marcus ISA');
