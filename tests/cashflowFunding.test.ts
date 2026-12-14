@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkInvariants, formatViolations, type OverrideRow, type Projection, type ScenarioChoice, type ScenarioDecisions } from '@calc/core/cashflow';
 import { makeLiability } from './cashflow/fakeRepository';
-import { coupleHousehold, fundingSummary, projectFunding, richHousehold, smallHousehold } from './cashflow/fundingHousehold';
+import { coupleHousehold, fundingSummary, investorHousehold, lastPlanHousehold, projectFunding, richHousehold, smallHousehold } from './cashflow/fundingHousehold';
 
 // The shortfall funding in the engine (FAT-114, FAT-115, FAT-195), to the signed-off rules in
 // docs/cashflow/shortfall-rules.md. Ann's household (tests/cashflow/fundingHousehold.ts) has £60,000 a year of
@@ -68,6 +68,59 @@ describe('Tax Efficient, the default (§2)', () => {
     expect(y28.household.funding!.steps!.reduce((t, s) => t + s.gross - s.net, 0)).toBeCloseTo(y28.household.tax, 0);
     // cash used below what it keeps is its own line (§8)
     expect(steps(2031).at(-1)).toEqual(['Easy access', 'belowFloor', 5000, 5000, 0]);
+  });
+
+  it('settles without a warning', () => {
+    expect(p.warnings.filter((w) => /settle/.test(w))).toEqual([]);
+  });
+});
+
+describe('a year with no income (§2)', () => {
+  const p = run(investorHousehold());
+  const steps = (y: number) => p.years.find((x) => x.year === y)!.household.funding!.steps!
+    .map((s) => [s.name, s.limit, Math.round(s.gross), Math.round(s.gain ?? 0)]);
+
+  it('the general account is sold up to the CGT exempt amount before the ISA, though there are no other gains', () => {
+    // £9,000 of the £60,000 bought for £40,000 is a £3,000 gain: the exempt amount, so no CGT; the ISA pays the rest
+    expect(steps(2026)).toEqual([['General account', 'cgtExempt', 9000, 3000], ['ISA', 'all', 21000, 0]]);
+    expect(p.years[0].people[0].capitalGainsTax ?? 0).toBeCloseTo(0, 2);
+    // and every year after, while there's a gain to use it on
+    for (const y of [2027, 2028, 2029, 2030, 2031, 2032]) expect(steps(y)[0]).toEqual(['General account', 'cgtExempt', expect.any(Number), 3000]);
+  });
+});
+
+describe('the last year of a plan (§2)', () => {
+  const p = run(lastPlanHousehold());
+  const y = (n: number) => p.years.find((x) => x.year === n)!;
+
+  it('draws only what the year needs, and the next year takes what’s left', () => {
+    // 2034/35 needs £46,866 after tax: the pension pays it and keeps the rest, rather than all £98,214 being drawn
+    // into the reserve to be spent the year after
+    expect(reserve(p, 2034).closing).toBeCloseTo(0, 0);
+    expect(y(2034).assets.find((a) => a.assetId === 'dc-pension:sipp')!.closing).toBeCloseTo(48_598, -1);
+    expect(y(2034).household.unfundedShortfall).toBeCloseTo(0, 0);
+    // 2035/36 draws the rest; £3,713 can't be paid
+    expect(y(2035).assets.find((a) => a.assetId === 'dc-pension:sipp')!.closing).toBeCloseTo(0, 0);
+    expect(y(2035).household.unfundedShortfall).toBeCloseTo(3_713, -1);
+  });
+
+  it('in every year it draws on plans, nothing is left over in the reserve', () => {
+    for (const h of [lastPlanHousehold(), investorHousehold(), richHousehold()]) {
+      const q = run(h);
+      for (const x of q.years) {
+        if ((x.household.funding?.draws ?? []).every((d) => d.gross <= 0.01)) continue;
+        expect([x.year, Math.round(reserve(q, x.year).closing)]).toEqual([x.year, 0]);
+      }
+    }
+  });
+
+  it('a draw is recorded as what was taken, never more than the plan held', () => {
+    for (const x of p.years) {
+      for (const d of x.household.funding?.draws ?? []) {
+        const a = x.assets.find((z) => z.assetId.endsWith(`:${d.planId}`));
+        if (a) expect(d.gross).toBeLessThanOrEqual(a.opening + a.growth + 0.01);
+      }
+    }
   });
 
   it('settles without a warning', () => {

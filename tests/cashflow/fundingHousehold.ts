@@ -85,6 +85,48 @@ export function smallHousehold(): { facts: CaseFacts; events: ScenarioChoice[] }
   };
 }
 
+/**
+ * Ann, with no income and no pension she can draw: a £150,000 ISA and a £60,000 general account bought for £40,000, both
+ * growing at 5%, and £30,000 of essential spending rising with prices. With no income at all, the general account is
+ * still sold up to the CGT exempt amount before the ISA.
+ */
+export function investorHousehold(): { facts: CaseFacts; events: ScenarioChoice[] } {
+  return {
+    facts: {
+      caseRecord: { id: FUNDING_CASE, startTaxYear: 2026, valuationDate: valueAsAt },
+      people: [ann],
+      profiles: [{ personId: 'ann', ageAtDeath: 95 }],
+      incomes: [],
+      investments: [
+        { id: 'isa', name: 'ISA', wrapper: 'isa', value: 150_000, valueAsAt, growthRate: 0.05, annualCharge: 0, baseCost: 0, yieldRate: 0, incomeTreatment: 'reinvest', owners: [{ personId: 'ann', share: 1 }] },
+        { id: 'gia', name: 'General account', wrapper: 'gia', value: 60_000, valueAsAt, growthRate: 0.05, annualCharge: 0, baseCost: 40_000, yieldRate: 0, incomeTreatment: 'reinvest', owners: [{ personId: 'ann', share: 1 }] },
+      ],
+      outgoings: [makeOutgoing(c, { id: 'bills', amount: 30_000, escalationType: 'cpi', isEssential: true })],
+    },
+    events: [],
+  };
+}
+
+/**
+ * Ann, with no income: a £200,000 SIPP, a £100,000 ISA and a £60,000 general account bought for £40,000, all growing
+ * at 5%, and £40,000 of essential spending rising with prices. The pension runs out in 2035/36, the last year of a plan.
+ */
+export function lastPlanHousehold(): { facts: CaseFacts; events: ScenarioChoice[] } {
+  const h = investorHousehold();
+  return {
+    facts: {
+      ...h.facts,
+      dcPensions: [{
+        id: 'sipp', personId: 'ann', provider: 'SIPP', fundValue: 200_000, valueAsAt, crystallisedValue: 0, growthRate: 0.05, annualCharge: 0,
+        protectedPensionAge: null, pensionType: 'sipp',
+      }],
+      investments: h.facts.investments!.map((i) => (i.id === 'isa' ? { ...i, value: 100_000 } : i)),
+      outgoings: [makeOutgoing(c, { id: 'bills', amount: 40_000, escalationType: 'cpi', isEssential: true })],
+    },
+    events: [],
+  };
+}
+
 export function projectFunding(h: { facts: CaseFacts; events: ScenarioChoice[] }, overrides: OverrideRow[] = [], funding?: ScenarioDecisions['funding']): Projection {
   return project(h.facts, { id: FUNDING_SCEN, caseId: FUNDING_CASE, events: h.events, ...(funding ? { funding } : {}) }, { overrides: [NO_RESERVE_INTEREST, ...overrides] });
 }

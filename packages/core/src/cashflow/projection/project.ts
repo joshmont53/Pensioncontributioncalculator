@@ -731,7 +731,7 @@ function personYear(
     // no input and no income: the allowance is all unused (carried forward if a member)
     const aaYear = aaFor(0, 0, 0);
     return {
-      py: withLoans({ personId, age, alive: true, grossIncome: 0, tax: 0, netIncome: 0 }, sl), earnings: NO_EARNINGS,
+      py: withLoans({ personId, age, alive: true, grossIncome: 0, tax: 0, netIncome: 0, fundingBasis: noIncomeFundingBasis(cfg) }, sl), earnings: NO_EARNINGS,
       section24CarriedForward: section24Bf + rental.financeCosts, contributions: contrib, giftAid, studentLoanStates: sl?.states ?? loans.states,
       capitalLossesCarriedForward: capital.lossesBroughtForward, annualAllowanceCarriedOut: aaYear?.carriedOut ?? aa?.carriedIn.filter((c) => c.year > year - CARRY_FORWARD_YEARS) ?? [],
     };
@@ -1339,6 +1339,25 @@ const withoutFundingInfo = ({ funding: _, ...rest }: ProjectionRun): Projection 
 const SETTLE_RUNS = 80; // not-config(not a tax figure): a limit on the work, not a rate
 
 /**
+ * The tax position of someone with no income and no gains this year, for the shortfall funding limits (FAT-114): the
+ * whole personal allowance, basic rate band and CGT exempt amount are there to use. Without it, a year with no income
+ * would never sell to the exempt amount, as there'd be no gains until something was sold.
+ */
+function noIncomeFundingBasis(cfg: Parameters<typeof incomeTaxSettings>[0]): FundingBasis {
+  const it = incomeTaxSettings(cfg);
+  const c = cgtSettings(cfg);
+  return {
+    taxableIncome: 0, fromDraws: 0,
+    personalAllowance: it.personalAllowance, fullPersonalAllowance: it.personalAllowance,
+    personalAllowanceIncomeLimit: it.personalAllowanceIncomeLimit, adjustedNetIncome: 0,
+    basicRateLimit: it.basicRateLimit, additionalRateThreshold: it.additionalRateThreshold,
+    basicRate: it.basicRate, higherRate: it.higherRate, additionalRate: it.additionalRate,
+    gains: 0, gainsFromDraws: 0,
+    annualExemptAmount: c.annualExemptAmount, cgtBasicRate: c.basicRate, cgtHigherRate: c.higherRate,
+  };
+}
+
+/**
  * Settles each year's automatic draws (FAT-114): the net still to find from the plans is corrected each run by what was
  * still short (or drawn too much), then shared between the plans by the strategy. What the plans can't pay comes from
  * cash below its floors, if the setting allows (§8), and the rest is left unpaid.
@@ -1457,10 +1476,15 @@ class Settler {
     steps.set(year, taken);
     const last = this.draws.get(year) ?? [];
     const same = sameDraws(yearDraws, last) && giveUp.has(year) === this.giveUp.has(year);
-    // a year capped by what the plans hold has settled once its draws stop moving
-    const moved = (Math.abs(short) > SETTLED || !same) && !(left > PENNY && same);
+    // a year capped by what the plans hold has settled once its draws stop moving and it's still short; a year with
+    // money over hasn't settled, however its draws look: it has drawn more than it needs
+    const capped = left > PENNY;
+    const moved = !same || short < -SETTLED || (short > SETTLED && !capped);
     // what the plans were asked for, less what they couldn't pay, against the same in this run
     const met = need - Math.max(0, left);
+    // the need is never more than the plans could pay: asking for more, while the years before still draw on the same
+    // plans, would build up a need that empties them once those years settle (the last year of a plan)
+    if (capped) this.need.set(year, met);
     const added = met - (this.met.get(year) ?? 0);
     this.met.set(year, met);
     return { added, moved };
@@ -2783,6 +2807,11 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       /** A Lifetime ISA's withdrawal charge on each sale (FAT-97), for the year record. */
       const saleCharges = new Map<string, number>();
       for (const x of r.sales) {
+        // a draw to cover the shortfall is recorded as what was sold, not what was asked for
+        if (x.saleId === `${AUTO_DRAW}${f.id}`) {
+          const d = drawsTaken.find((t) => t.planId === f.id);
+          if (d) d.gross = x.sold;
+        }
         if (x.capped && !saleCapWarned.has(x.saleId)) {
           saleCapWarned.add(x.saleId);
           warnings.push(`A sale from ${f.name} asks for ${formatMoney(x.requested)} in ${taxYearLabel(year)}, but only ${formatMoney(x.sold)} is left${x.sold > 0 ? ', so that’s sold' : ''}.`);
