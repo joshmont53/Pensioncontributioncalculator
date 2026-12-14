@@ -1,6 +1,6 @@
 # Shortfall funding: the rules (FAT-113, for adviser sign-off)
 
-Status: **draft, awaiting adviser sign-off.** No engine code is written until this is signed off.
+Status: **signed off by the adviser on 14 December 2026**, with every question answered as recommended.
 
 This is how the engine will pay for a year whose spending and tax are more than its income. It covers:
 
@@ -38,13 +38,13 @@ The engine then draws from the client's plans, in the order the strategy gives, 
 * debt repayments;
 * the other payments that already come out of the cash reserve: capital gains tax, the Lifetime ISA charge and adviser fees.
 
-**What a draw doesn't pay for:** contributions the clients choose to make. These include personal pension contributions, ISA subscriptions and VCT, EIS and SEIS subscriptions. The FAT-105 rule stands: they're paid only from what's left, and cut back when nothing is. (Question 1.)
+**What a draw doesn't pay for:** contributions the clients choose to make. These include personal pension contributions, ISA subscriptions and VCT, EIS and SEIS subscriptions. The FAT-105 rule stands: they're paid only from what's left, and cut back when nothing is. (Question 1, answered as recommended.)
 
 **When in the year:**
 
 * Draws come off at the start of the year, before growth. That's how planned pension withdrawals and sales are already taken.
 * The money drawn doesn't grow that year, and the rest of the plan does.
-* Any yield or interest the plan pays that year is worked out on what's left, so the solver repeats the calculation until the figures settle. (Question 2.)
+* Any yield or interest the plan pays that year is worked out on what's left, so the solver repeats the calculation until the figures settle. (Question 2, answered as recommended.)
 
 **Where the money goes:** into the owner's cash reserve, then out to pay the shortfall. For a joint plan it goes into each owner's reserve by their share, as sales already do.
 
@@ -62,7 +62,7 @@ The engine works through the steps in order. Within a step, it takes from each p
 * cash accounts above their "Keep at least" amount;
 * Premium Bonds.
 
-Cash ISAs count as ISAs, not cash. (Question 3.)
+Cash ISAs count as ISAs, not cash. (Question 3, answered as recommended.)
 
 ### Tax Efficient (the default)
 
@@ -113,7 +113,7 @@ The Tax Efficient order with the pension steps moved to the end:
 2. **Natural income only.** This year's yield from general accounts and ISAs is paid out instead of reinvested, up to what's needed. On a plan already set to pay its yield out, that yield is already income, so this step takes nothing more from it.
 3. Then the Tax Efficient order from its step 2, for whatever is still short.
 
-(Question 4.)
+(Question 4, answered as recommended.)
 
 ### Equalised
 
@@ -233,7 +233,7 @@ When no step can take any more:
 
 1. **Cash below its floors.** If "Use cash below its floors before leaving spending unpaid" is on (the default), cash accounts are drawn below their "Keep at least" amounts, then the reserves below their floors, down to £0.
 2. **Discretionary spending is left unpaid first**, then essential spending.
-3. Tax and debt repayments count as essential. (Question 5.)
+3. Tax and debt repayments count as essential. (Question 5, answered as recommended.)
 
 Whatever is unpaid shows in red on the chart, split into discretionary (light red) and essential (dark red), in the hover card and in the year's detail (FAT-195).
 
@@ -267,7 +267,7 @@ Their names go into config-keys.md when the engine is built.
 
 ---
 
-## Questions for sign-off
+## Questions (answered as recommended, 14 December 2026)
 
 1. **Should draws pay for contributions the clients choose?** For example, should the engine sell ISA holdings so a personal pension contribution can still be made?
    *Recommendation: no.* Keep the FAT-105 rule: chosen contributions come only from what's left, and a contribution funded by a sale is a Bed and SIPP or ISA the adviser sets up.
@@ -288,6 +288,6 @@ Their names go into config-keys.md when the engine is built.
 
 | | |
 | --- | --- |
-| Signed off by | |
-| Date | |
-| Answers to the questions | |
+| Signed off by | Adviser |
+| Date | 14 December 2026 |
+| Answers to the questions | All seven as recommended |
