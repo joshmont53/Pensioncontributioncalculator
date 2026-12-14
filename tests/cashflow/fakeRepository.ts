@@ -663,6 +663,14 @@ export function fakeRepository(initial: FakeData = {}) {
         const v = check(ScenarioCreateSchema, input);
         const sc = makeScenario(v.caseId, { ...v, isBase: false });
         db.scenarios.push(sc);
+        // like the scenarios_copy_base_funding trigger (FAT-113): Base's choices on the case's own plans
+        const base = db.scenarios.find((x) => x.caseId === v.caseId && x.isBase);
+        const casePlans = new Set([...db.dcPensions, ...db.cashAccounts, ...db.investments, ...db.bonds].filter((x) => x.scenarioId == null).map((x) => x.id));
+        if (base) {
+          for (const f of db.scenarioFundingPlans.filter((x) => x.scenarioId === base.id && casePlans.has(x.assetId))) db.scenarioFundingPlans.push({ ...f, scenarioId: sc.id });
+          db.scenarioFundingOrder.filter((x) => x.scenarioId === base.id && casePlans.has(x.assetId)).sort((a, b) => a.position - b.position)
+            .forEach((f, k) => db.scenarioFundingOrder.push({ ...f, scenarioId: sc.id, position: k }));
+        }
         return { ...sc };
       }),
       update: vi.fn(async (id: string, values: ScenarioUpdate) => patch(db.scenarios, id, check(ScenarioUpdateSchema, values) as Partial<Scenario>)),

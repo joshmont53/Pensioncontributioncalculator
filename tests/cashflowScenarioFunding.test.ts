@@ -80,6 +80,15 @@ describe('funding choices in the fake repository', () => {
     expect(await f.repo.scenarioFunding.listByCase(model.id)).toEqual({ plans: [], order: [] });
   });
 
+  it('a new scenario starts with Base’s choices and order, on the case’s own plans', async () => {
+    const f = fake();
+    await f.repo.scenarioFunding.save(base.id, { plans: [{ assetId: isa.id, excluded: true }], order: [{ assetId: saver.id }, { assetId: isa.id, drawLimit: 'cgtExempt' }] });
+    const created = await f.repo.scenarios.create({ caseId: model.id, name: 'From scratch' });
+    const rows = await f.repo.scenarioFunding.listByCase(model.id);
+    expect(rows.plans.filter((p) => p.scenarioId === created.id).map((p) => p.assetId)).toEqual([isa.id]);
+    expect(rows.order.filter((o) => o.scenarioId === created.id).map((o) => [o.position, o.assetId])).toEqual([[0, saver.id], [1, isa.id]]);
+  });
+
   it('a duplicated scenario’s choices go with it, onto its copy of its own plan', async () => {
     const f = fake();
     await f.repo.scenarioFunding.save(spend.id, { plans: [{ assetId: isa.id, excluded: true }, { assetId: own.id, keepAtLeast: 100 }] });

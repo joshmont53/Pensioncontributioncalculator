@@ -120,11 +120,25 @@ begin
     raise exception 'FAIL: clone_case left a choice on the old case''s plan';
   end if;
 
+  -- a new scenario made from scratch starts with Base's choices and order on the case's own plans
+  perform public.save_scenario_funding(base,
+    jsonb_build_array(jsonb_build_object('asset_id', fixed.id, 'put_back', true)),
+    jsonb_build_array(jsonb_build_object('asset_id', kept.id), jsonb_build_object('asset_id', isa.id, 'draw_limit', 'cgtExempt')));
+  insert into public.scenarios (case_id, name, is_base, sort_order) values (c.id, 'From scratch', false, 9) returning * into s2;
+  if (select count(*) from public.scenario_funding_plans where scenario_id = s2.id and asset_id = fixed.id and put_back) <> 1
+     or (select array_agg(asset_id order by position) from public.scenario_funding_order where scenario_id = s2.id) is distinct from array[kept.id, isa.id] then
+    raise exception 'FAIL: a new scenario didn''t start with Base''s choices';
+  end if;
+
   -- deleting a plan deletes the choices about it
   delete from public.assets where id = isa.id;
   if exists (select 1 from public.scenario_funding_plans where asset_id = isa.id) then raise exception 'FAIL: a choice outlived its plan'; end if;
 end;
 $$;
+
+-- what A has, to check B changes none of it
+select set_config('test.plans', (select count(*) from public.scenario_funding_plans)::text, true),
+       set_config('test.order', (select count(*) from public.scenario_funding_order)::text, true);
 
 -- User B sees nothing and can't change A's
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-0000000001f2","role":"authenticated"}', true);
@@ -171,7 +185,9 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-0000000001f1","role":"authenticated"}', true);
 do $$
 begin
-  if (select count(*) from public.scenario_funding_plans where keep_at_least = 1) <> 0 or (select count(*) from public.scenario_funding_order) <> 4 then
+  if (select count(*) from public.scenario_funding_plans where keep_at_least = 1) <> 0
+     or (select count(*) from public.scenario_funding_plans) <> current_setting('test.plans')::bigint
+     or (select count(*) from public.scenario_funding_order) <> current_setting('test.order')::bigint then
     raise exception 'FAIL: B changed or deleted A''s choices';
   end if;
 end;
