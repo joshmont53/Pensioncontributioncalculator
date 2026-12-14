@@ -90,5 +90,8 @@
     "Their balance sheet at 5 April 2028: the account £86,528 and the reserves £83,688.208 and £32,823.712, £203,039.92 in all, nothing owed. The joint account counts once, at its whole value: each owner's share of it is only for their tax."
   ],
   "source": "Cash accounts (FAT-73): interest on the balance on 6 April at the account's own rate, kept in the account, each owner's share by the shares recorded (income from jointly held property is split by beneficial interest; ITA 2007 ss836, 837 for a married couple's declared unequal shares). Savings income is taxed after non-savings income (ITA 2007 s16): starting rate band £5,000 reduced by non-savings taxable income (ss7, 12), personal savings allowance £1,000 / £500 / £0 by the highest band reached (ss12A, 12B), then the savings rates (2026/27: 20%, 40%, 45%; 2027/28 onwards: 24%, 44%, 49%, Budget 2026; docs/cashflow/tax-tables.md). Income tax: personal allowance £12,570, basic rate band £37,700, frozen to 2030/31 (ITA 2007 ss10, 35). Class 1: primary threshold £12,570, 8% to £50,270, 2% above (SSCBA 1992 s8).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-14"
+  }
 }

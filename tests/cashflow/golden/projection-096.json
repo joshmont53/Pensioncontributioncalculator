@@ -75,5 +75,8 @@
     "No capital gains tax: nothing is sold. Her balance sheet at 5 April 2028: the GIA £153,015 and the reserve £82,330.25, £235,345.25 in all, nothing owed."
   ],
   "source": "General investment accounts (FAT-89): the growth rate is a total return on the value on 6 April, the yield is part of it; paid out, it leaves the account and is the owners' dividend income (ITTOIA 2005 s383); the section 104 pool's cost only changes on sales and reinvested income (TCGA 1992 s104; HMRC CG57707). Dividends are taxed last (ITA 2007 s16): the £500 dividend allowance (s13A, still counting towards the bands), then the ordinary rate 10.75% and upper rate 35.75% (s8; Budget 2025, from 2026/27). Income tax: personal allowance £12,570, basic rate band £37,700, frozen to 2030/31 (ITA 2007 ss10, 35). Class 1: primary threshold £12,570, 8% to £50,270, 2% above (SSCBA 1992 s8).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-14"
+  }
 }

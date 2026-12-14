@@ -48,5 +48,8 @@
     "The car is never sold, so there is no gain; a car is exempt from capital gains tax anyway (TCGA 1992 s263). Losing value isn't a loss for tax, and it costs no cash: it only lowers net worth, to £14,739 at 5 April 2029."
   ],
   "source": "Other assets (FAT-107, rulings 13 December 2026): held at value unless its value is projected; then it grows at its own rate (negative for things that lose value) on its value on 6 April. Never drawn on to fund a shortfall (not liquid). A car is exempt from capital gains tax (TCGA 1992 s263).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-14"
+  }
 }
