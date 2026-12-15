@@ -94,5 +94,8 @@
     "The ISA closes at £30,000 − £20,281.79 − £291.55 = £9,426.67, the same as the Standard order: the yield is paid instead of the same amount of capital. Her assets (£196,573.33 + £34,000 + £9,426.67) are £240,000, as with the Standard order, since nothing is taxed. Before FAT-117 the year recorded £900 of yield paid and the £291.55 actually paid out was lost."
   ],
   "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Natural Yield (question 4: fall back to the Standard order). ISA income is tax-free (ITTOIA 2005 s694).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
 }

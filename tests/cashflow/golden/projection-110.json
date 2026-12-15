@@ -91,5 +91,8 @@
     "The SIPP closes at £165,310.59. The ISA (its yield reinvested) and the general account aren't touched."
   ],
   "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Pension First. An UFPLS is 25% tax-free and 75% taxed as pension income (FA 2004 Sch 29 para 4A; PTM063300), within the Lump Sum Allowance of £268,275; a taxable draw triggers the MPAA (FA 2004 s227G). Income tax 2026/27 (rUK): personal allowance £12,570, basic rate 20% to £50,270, higher rate 40% (ITA 2007 ss10, 35; docs/cashflow/tax-tables.md).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
 }

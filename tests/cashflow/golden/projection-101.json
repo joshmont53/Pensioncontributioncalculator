@@ -73,5 +73,8 @@
     "The account closes at £76,982.42 with a base cost of £50,000 − £11,508.79 = £38,491.21."
   ],
   "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Standard order steps 3 and 5, §4. CGT 2026/27: annual exempt amount £3,000, 18% within the basic rate band and 24% above it (TCGA 1992 ss1H, 1K); a sale's cost is its share of the section 104 pool (TCGA 1992 s42). Income tax 2026/27 (rUK): personal allowance £12,570, basic rate 20% to £50,270, higher rate 40% (ITA 2007 ss10, 35; docs/cashflow/tax-tables.md).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
 }

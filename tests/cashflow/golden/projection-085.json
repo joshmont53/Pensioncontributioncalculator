@@ -94,5 +94,8 @@
     "The shortfall (FAT-117, re-worked after the Phase 6 rules): Ann has no income and no cash, so the £500 fee is paid by drawing on her plans (rules §1: draws pay adviser fees), in the Standard order. Her only plan left is the new bond. Its £5,940 allowance is unused, so £500 is withdrawn within it, untaxed, and the new bond closes at £118,800 − £500 = £118,300. Nothing is left unpaid. Before FAT-117 every bond was held back as if a surrender were planned, so the fee was left unpaid."
   ],
   "source": "Hand calculation. A full surrender is a chargeable event (ITTOIA 2005 ss484, 491); an onshore bond's gain is treated as having paid basic rate tax (s530); the 5% withdrawal allowance builds up from the premium's first policy year (s507). Personal allowance £12,570, starting rate for savings £5,000 and personal savings allowance £1,000 for 2026/27. Design agreed for FAT-168 and FAT-175, 11 Dec 2026.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
 }

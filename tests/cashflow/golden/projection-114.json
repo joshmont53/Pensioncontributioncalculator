@@ -81,5 +81,8 @@
     "Net: Ann £30,000 + £9,983.53 − £4,983.53 = £35,000; Bob £49,983.53 − £4,983.53 = £45,000; together £80,000. Before FAT-117 the incomes were levelled only to within £1."
   ],
   "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Equalised, §3 ties. An UFPLS is 25% tax-free and 75% taxed as pension income (FA 2004 Sch 29 para 4A; PTM063300), within the Lump Sum Allowance of £268,275; a taxable draw triggers the MPAA (FA 2004 s227G). Income tax 2026/27 (rUK): personal allowance £12,570, basic rate 20% to £50,270, higher rate 40% (ITA 2007 ss10, 35; docs/cashflow/tax-tables.md).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
 }

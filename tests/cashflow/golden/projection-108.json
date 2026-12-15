@@ -95,5 +95,8 @@
     "The ISA's 3% yield on the £9,426.67 left is reinvested, and with 0% growth that's part of the return, so it closes at £9,426.67. The SIPP closes at £196,573.33 and the general account at £34,000."
   ],
   "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Standard order. An UFPLS is 25% tax-free and 75% taxed as pension income (FA 2004 Sch 29 para 4A; PTM063300), within the Lump Sum Allowance of £268,275; a taxable draw triggers the MPAA (FA 2004 s227G). CGT 2026/27: annual exempt amount £3,000, 18% within the basic rate band and 24% above it (TCGA 1992 ss1H, 1K); a sale's cost is its share of the section 104 pool (TCGA 1992 s42).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
 }

@@ -109,5 +109,8 @@
     "Across the six strategies the year's tax is: Standard order £0, ISA First £0, Pension First £4,689.41, Preserve Pension £0, Natural Yield £0, and this Custom order £2,373.63."
   ],
   "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Custom. CGT 2026/27: annual exempt amount £3,000, 18% within the basic rate band and 24% above it (TCGA 1992 ss1H, 1K); a sale's cost is its share of the section 104 pool (TCGA 1992 s42).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
 }

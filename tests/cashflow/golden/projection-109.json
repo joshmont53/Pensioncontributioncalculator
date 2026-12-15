@@ -86,5 +86,8 @@
     "ISA First: cash (none), then ISAs. The £30,000 ISA pays the £30,000 shortfall exactly, tax-free, so nothing else is drawn. With nothing left in the ISA, there's no yield."
   ],
   "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 ISA First.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
 }

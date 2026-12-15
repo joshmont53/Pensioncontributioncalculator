@@ -80,5 +80,8 @@
     "His reserve's floor is £25,000 × 6 ÷ 12 = £12,500. The reserve is empty and the sale pays only the shortfall."
   ],
   "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §7 (held back until the end of the holding period). VCT relief is withdrawn on a disposal within 5 years (ITA 2007 s266); gains on VCT shares are exempt (TCGA 1992 s151A).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
 }

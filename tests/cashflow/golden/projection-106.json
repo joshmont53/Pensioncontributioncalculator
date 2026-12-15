@@ -55,5 +55,8 @@
     "The account's floor was enough, so the cash reserves' floors weren't given up."
   ],
   "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §7 (a cash account's \"Keep at least\"), §8 step 1 (cash below its floors when nothing else can pay).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
 }

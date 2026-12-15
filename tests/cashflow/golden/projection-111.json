@@ -88,5 +88,8 @@
     "No tax. The ISA closes at £6,000 (its yield reinvested), the general account at £34,000, and the SIPP is untouched at £200,000."
   ],
   "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Preserve Pension. CGT 2026/27: annual exempt amount £3,000, 18% within the basic rate band and 24% above it (TCGA 1992 ss1H, 1K); a sale's cost is its share of the section 104 pool (TCGA 1992 s42).",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
 }

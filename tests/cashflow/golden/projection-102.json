@@ -70,5 +70,8 @@
     "With no discretionary spending, the £6,000 left unpaid is essential, and shows as dark red on the chart. He owns nothing at the end of the year."
   ],
   "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Standard order, §8 When everything runs out.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
 }

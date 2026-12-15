@@ -54,5 +54,8 @@
     "2027/28: the £2,000 above the floor is drawn. The £20,000 he keeps isn't touched, so £6,000 is left unpaid, all of it discretionary. The account closes at £20,000."
   ],
   "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §8, and the setting in §10.",
-  "signedOff": null
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
 }
