@@ -1,0 +1,85 @@
+{
+  "id": "projection-114",
+  "title": "Equalised (FAT-117): Ann's £30,000 DB pension and Bob's nothing; the couple's pension draws are shared so their taxable incomes end level at £37,487.65 each",
+  "phase": "6",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "strategy": "equalised",
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1961-05-01"
+      },
+      {
+        "key": "bob",
+        "dateOfBirth": "1960-08-01"
+      }
+    ],
+    "incomes": [],
+    "dbPensions": [
+      {
+        "id": "db",
+        "person": "ann",
+        "annualPension": 30000,
+        "pensionAsAt": "2026-04-06",
+        "inPayment": true,
+        "normalRetirementAge": 60
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "annsipp",
+        "person": "ann",
+        "pensionType": "sipp",
+        "fundValue": 200000,
+        "growthRate": 0,
+        "annualCharge": 0
+      },
+      {
+        "id": "bobsipp",
+        "person": "bob",
+        "pensionType": "sipp",
+        "fundValue": 200000,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "outgoings": [
+      {
+        "amount": 80000
+      }
+    ]
+  },
+  "expected": {
+    "bobsipp.personalAllowance.gross": 16760,
+    "bobsipp.basicRate.gross": 33223.53,
+    "annsipp.basicRate.gross": 9983.53,
+    "bobsipp.autoDrawn": 49983.53,
+    "annsipp.autoDrawn": 9983.53,
+    "annsipp.taxable": 7487.65,
+    "bobsipp.taxable": 37487.65,
+    "ann.taxableIncome": 24917.65,
+    "bob.taxableIncome": 24917.65,
+    "ann.totalTax": 4983.53,
+    "bob.totalTax": 4983.53,
+    "household.netIncome": 80000,
+    "household.unfundedShortfall": 0,
+    "ann.reserveFloor": 20000,
+    "bob.reserveFloor": 20000
+  },
+  "workings": [
+    "Ann (born 1 May 1961, 64) has a £30,000 DB pension in payment. Bob (born 1 August 1960, 65) has no income. Each has a £200,000 SIPP, none taken, at 0%. They spend £80,000 a year, all essential, shared equally: £40,000 each. The strategy is Equalised: the Standard order, with each pension step shared so their taxable incomes are as even as possible.",
+    "Ann's tax without a draw: (£30,000 − £12,570) × 20% = £3,486, so £26,514 net and £13,486 short. Bob is £40,000 short. Together £53,486, from pooled cash. Each reserve's floor is £40,000 × 6 ÷ 12 = £20,000, and both reserves are empty.",
+    "Step 2, pension up to the personal allowance left: Bob has the lower income, so he draws first. His taxable £12,570 needs an UFPLS of £16,760 (25% tax-free). Ann's allowance is used by her DB pension. £36,726 is still to pay.",
+    "Step 6, within the basic rate band: Bob's £12,570 is still below Ann's £30,000, so he draws until they're level. That's £17,430 more taxable, an UFPLS of £23,240, with £3,486 of tax, raising £19,754. £16,972 is still to pay.",
+    "Then they draw equally. Each £1 of taxable income is £1.3333 gross, taxed 20p, so it raises £1.1333. 2 × 1.1333t = £16,972 gives t = £7,487.65 each, gross £9,983.53 each.",
+    "Bob: £16,760 + £23,240 + £9,983.53 = £49,983.53 drawn, of which £37,487.65 is taxable. Ann: £9,983.53, of which £7,487.65 is taxable. Each has £37,487.65 of income, so £24,917.65 is taxable after the allowance and the tax is £4,983.53 each. The whole basic rate band isn't used, so the total, £9,967.06, is what the Standard order would pay. Equalising changes who pays it, not how much.",
+    "Net: Ann £30,000 + £9,983.53 − £4,983.53 = £35,000; Bob £49,983.53 − £4,983.53 = £45,000; together £80,000. Before FAT-117 the incomes were levelled only to within £1."
+  ],
+  "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Equalised, §3 ties. An UFPLS is 25% tax-free and 75% taxed as pension income (FA 2004 Sch 29 para 4A; PTM063300), within the Lump Sum Allowance of £268,275; a taxable draw triggers the MPAA (FA 2004 s227G). Income tax 2026/27 (rUK): personal allowance £12,570, basic rate 20% to £50,270, higher rate 40% (ITA 2007 ss10, 35; docs/cashflow/tax-tables.md).",
+  "signedOff": null
+}

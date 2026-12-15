@@ -1,0 +1,113 @@
+{
+  "id": "projection-113",
+  "title": "Every strategy on one household (FAT-117), 6 of 6: Custom, general account first. Iris's whole shortfall from her general account, with £2,373.63 of CGT",
+  "phase": "6",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "strategy": "custom",
+    "people": [
+      {
+        "key": "iris",
+        "dateOfBirth": "1961-04-02"
+      }
+    ],
+    "incomes": [],
+    "dbPensions": [
+      {
+        "id": "db",
+        "person": "iris",
+        "annualPension": 10000,
+        "pensionAsAt": "2026-04-06",
+        "inPayment": true,
+        "normalRetirementAge": 60
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "sipp",
+        "person": "iris",
+        "pensionType": "sipp",
+        "fundValue": 200000,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "investments": [
+      {
+        "id": "isa",
+        "wrapper": "isa",
+        "value": 30000,
+        "growthRate": 0,
+        "annualCharge": 0,
+        "yieldRate": 0.03,
+        "owners": [
+          {
+            "person": "iris",
+            "share": 1
+          }
+        ]
+      },
+      {
+        "id": "gia",
+        "value": 40000,
+        "baseCost": 20000,
+        "growthRate": 0,
+        "annualCharge": 0,
+        "owners": [
+          {
+            "person": "iris",
+            "share": 1
+          }
+        ]
+      }
+    ],
+    "outgoings": [
+      {
+        "amount": 40000
+      }
+    ],
+    "funding": {
+      "custom": [
+        {
+          "plan": "gia",
+          "limit": "all"
+        },
+        {
+          "plan": "isa",
+          "limit": "all"
+        },
+        {
+          "plan": "sipp",
+          "limit": "all"
+        }
+      ]
+    }
+  },
+  "expected": {
+    "gia.all.gross": 32373.63,
+    "gia.all.net": 30000,
+    "gia.gain": 16186.81,
+    "iris.annualExemptAmountUsed": 3000,
+    "iris.taxableGains": 13186.81,
+    "iris.capitalGainsTax": 2373.63,
+    "gia.closing": 7626.37,
+    "isa.autoDrawn": 0,
+    "sipp.autoDrawn": 0,
+    "isa.closing": 30000,
+    "sipp.closing": 200000,
+    "household.unfundedShortfall": 0
+  },
+  "workings": [
+    "Iris (born 2 April 1961, 65) has a £10,000 defined benefit pension, which is under her personal allowance, so £2,570 of the allowance is left. She has a £200,000 SIPP (none taken), a £30,000 stocks and shares ISA yielding 3% and reinvesting it, and a £40,000 general account with a £20,000 base cost (each £1 sold is half gain). Nothing grows (0%, the yield being part of the return). She spends £40,000 a year, all essential, so her shortfall is £30,000. Her reserve's floor is £20,000 (6 months); the reserve is empty.",
+    "Custom, the scenario's own order: the general account (all of it), then the ISA, then the SIPP.",
+    "General account: each £1 sold is 50p of gain. The first £3,000 of gain is exempt, and the rest is taxed at 18%, since her taxable income is £0 and the whole basic rate band is left. A sale S costs 0.18 × (0.5S − £3,000) = 0.09S − £540, so it raises 0.91S + £540. Setting that to £30,000 gives S = £29,460 ÷ 0.91 = £32,373.63.",
+    "Gain £16,186.81. Less £3,000 exempt leaves £13,186.81 at 18% = £2,373.63. Net £32,373.63 − £2,373.63 = £30,000. The ISA and SIPP aren't reached. The account closes at £7,626.37.",
+    "Across the six strategies the year's tax is: Standard order £0, ISA First £0, Pension First £4,689.41, Preserve Pension £0, Natural Yield £0, and this Custom order £2,373.63."
+  ],
+  "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Custom. CGT 2026/27: annual exempt amount £3,000, 18% within the basic rate band and 24% above it (TCGA 1992 ss1H, 1K); a sale's cost is its share of the section 104 pool (TCGA 1992 s42).",
+  "signedOff": null
+}

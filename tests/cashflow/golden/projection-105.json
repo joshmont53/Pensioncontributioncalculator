@@ -1,0 +1,84 @@
+{
+  "id": "projection-105",
+  "title": "A VCT held back in its holding period, drawn once it ends (FAT-117): Gus, 69, subscribed £30,000 on 1 March 2022; it's held back in 2026/27 and pays the shortfall in 2027/28",
+  "phase": "6",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "gus",
+        "dateOfBirth": "1957-11-30"
+      }
+    ],
+    "incomes": [],
+    "cashAccounts": [
+      {
+        "id": "easy",
+        "owners": [
+          {
+            "person": "gus",
+            "share": 1
+          }
+        ],
+        "balance": 20000,
+        "interestRate": 0
+      }
+    ],
+    "investments": [
+      {
+        "id": "vct",
+        "wrapper": "vct",
+        "value": 30000,
+        "growthRate": 0,
+        "annualCharge": 0,
+        "owners": [
+          {
+            "person": "gus",
+            "share": 1
+          }
+        ]
+      }
+    ],
+    "subscriptionLots": [
+      {
+        "investment": "vct",
+        "subscriptionDate": "2022-03-01",
+        "amount": 30000,
+        "reliefRate": 0.3,
+        "claimTaxYear": 2021
+      }
+    ],
+    "outgoings": [
+      {
+        "amount": 25000
+      }
+    ]
+  },
+  "expected": {
+    "vct.opening": 30000,
+    "vct.heldBack": 0,
+    "vct.cgtExempt.gross": 25000,
+    "vct.sold": 25000,
+    "vct.closing": 5000,
+    "gus.ventureReliefWithdrawn": 0,
+    "gus.capitalGainsTax": 0,
+    "easy.opening": 0,
+    "household.unfundedShortfall": 0,
+    "household.autoDrawn": 25000,
+    "gus.reserveFloor": 12500
+  },
+  "workings": [
+    "Gus (born 30 November 1957) has no income. He has £20,000 in an easy access account and a VCT worth £30,000, bought for £30,000 on 1 March 2022 with 30% relief. Nothing grows. He spends £25,000 a year, all essential. The strategy is the Standard order.",
+    "A VCT's holding period is 5 years (setting), so it ends on 1 March 2027. \"Hold back VCT, EIS and SEIS in their holding period\" is on by default.",
+    "2026/27: draws are taken on 6 April 2026, inside the holding period, so the VCT is held back. The cash account pays its £20,000 and £5,000 of essential spending is left unpaid. The VCT opens 2027/28 still at £30,000.",
+    "2027/28: on 6 April 2027 the holding period is over, so the VCT is drawn with the general accounts. The cash account is empty. VCT shares are exempt from CGT, so the sale has no gain to count and is taken in full at step 3, \"general accounts up to the CGT exempt amount\" (§4: a plan with no gain can be drawn in full in this step). £25,000 is sold, which pays the whole year. The relief isn't withdrawn on a sale after 5 years. It closes at £5,000.",
+    "His reserve's floor is £25,000 × 6 ÷ 12 = £12,500. The reserve is empty and the sale pays only the shortfall."
+  ],
+  "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §7 (held back until the end of the holding period). VCT relief is withdrawn on a disposal within 5 years (ITA 2007 s266); gains on VCT shares are exempt (TCGA 1992 s151A).",
+  "signedOff": null
+}

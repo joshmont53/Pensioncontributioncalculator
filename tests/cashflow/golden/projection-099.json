@@ -1,0 +1,81 @@
+{
+  "id": "projection-099",
+  "title": "Funded from an ISA, then the pension (FAT-117, ISA First): Ann, 64, retired, spends £40,000 a year; her £50,000 ISA runs out in 2027/28 and her SIPP pays the rest as an UFPLS",
+  "phase": "6",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "startTaxYear": 2026,
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "strategy": "isa_first",
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1962-05-01"
+      }
+    ],
+    "incomes": [],
+    "investments": [
+      {
+        "id": "isa",
+        "wrapper": "isa",
+        "value": 50000,
+        "growthRate": 0,
+        "annualCharge": 0,
+        "owners": [
+          {
+            "person": "ann",
+            "share": 1
+          }
+        ]
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "sipp",
+        "person": "ann",
+        "pensionType": "sipp",
+        "fundValue": 300000,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "outgoings": [
+      {
+        "amount": 40000
+      }
+    ]
+  },
+  "expected": {
+    "isa.opening": 10000,
+    "isa.all.gross": 10000,
+    "isa.closing": 0,
+    "sipp.all.gross": 32336.47,
+    "sipp.all.net": 30000,
+    "sipp.autoDrawn": 32336.47,
+    "sipp.taxFreeCash": 8084.12,
+    "sipp.taxable": 24252.35,
+    "sipp.closing": 267663.53,
+    "ann.taxableIncome": 11682.35,
+    "ann.incomeTax": 2336.47,
+    "ann.totalTax": 2336.47,
+    "ann.netIncome": 30000,
+    "ann.mpaaTriggered": 1,
+    "household.autoDrawn": 42336.47,
+    "household.unfundedShortfall": 0,
+    "ann.reserveFloor": 20000,
+    "ann.cashReserve": 0
+  },
+  "workings": [
+    "Ann (born 1 May 1962) has no income, a £50,000 stocks and shares ISA and a £300,000 SIPP, none of it taken; nothing grows (both at 0%) and her cash reserve earns nothing. She spends £40,000 a year, all essential. The strategy is ISA First: cash, ISAs, general accounts, bonds, then pension.",
+    "Her cash reserve's floor is the higher of £0 and 6 months of essential spending: £40,000 × 6 ÷ 12 = £20,000. The reserve starts empty and draws pay only the year's shortfall, so it stays at £0.",
+    "2026/27: no cash, so the ISA pays the whole £40,000, tax-free. £10,000 is left.",
+    "2027/28: the ISA's last £10,000 first, which leaves £30,000 to raise from the pension. Ann is 64, so the pot can be drawn. It has no crystallised money, so the draw is an UFPLS: a quarter tax-free and three quarters taxable. With no other income, a gross draw G is taxed at 20% on 0.75G − £12,570. Its net is G − 0.2 × (0.75G − £12,570) = 0.85G + £2,514. Setting that to £30,000 gives G = £27,486 ÷ 0.85 = £32,336.47.",
+    "Tax-free part £32,336.47 ÷ 4 = £8,084.12. Taxable £24,252.35, which is below £50,270, so all of it is at the basic rate: (£24,252.35 − £12,570) = £11,682.35 × 20% = £2,336.47. Net £32,336.47 − £2,336.47 = £30,000.",
+    "The taxable draw triggers the MPAA. The SIPP closes at £300,000 − £32,336.47 = £267,663.53. In all, £42,336.47 was drawn in the year and nothing was left unpaid."
+  ],
+  "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 ISA First, §6 Pensions. An UFPLS is 25% tax-free and 75% taxed as pension income (FA 2004 Sch 29 para 4A; PTM063300), within the Lump Sum Allowance of £268,275; a taxable draw triggers the MPAA (FA 2004 s227G). Income tax 2026/27 (rUK): personal allowance £12,570, basic rate 20% to £50,270, higher rate 40% (ITA 2007 ss10, 35; docs/cashflow/tax-tables.md).",
+  "signedOff": null
+}
