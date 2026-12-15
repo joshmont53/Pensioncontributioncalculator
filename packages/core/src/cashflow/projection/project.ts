@@ -1491,6 +1491,14 @@ class Settler {
   }
 }
 
+/** A Natural Yield line as paid (FAT-117): the yield paid out, which the plan's capital draws in the same year can lower. */
+function naturalIncomeAsPaid(st: FundingStepTaken, paidOut: ReadonlyMap<string, number>): FundingStepTaken {
+  const paid = paidOut.get(st.planId);
+  if (st.limit !== 'naturalIncome' || paid == null || st.yieldTaken == null || paid >= st.yieldTaken - PENNY) return { ...st };
+  const { yieldTaken: _asked, ...rest } = st;
+  return { ...rest, net: paid, ...(paid > PENNY ? { yieldTaken: paid } : {}) };
+}
+
 /**
  * Contributions cut back are paid again only from more than this left over: each top-up leaves a little less over, so
  * pennies would take many runs to settle.
@@ -2674,6 +2682,8 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
     for (const [personId, made] of invMoves.pensionContributions) for (const c of made) saleProceeds.set(personId, (saleProceeds.get(personId) ?? 0) + c.net);
     /** Each owner's investment income that stays in the accounts (reinvested). */
     const reinvestedIncome = new Map<string, number>();
+    /** Yield Natural Yield paid out of each reinvesting account this year, as paid (FAT-117). */
+    const yieldPaidOut = new Map<string, number>();
     /** Each owner's share of this year's sales, with the gains (taxed from FAT-91). */
     const capitalGains = new Map<string, CapitalGainYear[]>([...invMoves.gains].map(([k, v]) => [k, [...v]]));
     /** Each owner's share of this year's ISA sales (FAT-167): tax-free, no gain; a Lifetime ISA's with any charge (FAT-97). */
@@ -2737,7 +2747,6 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
         }
       }
       const autoInv = autoDraws.get(f.id);
-      if (autoInv && autoInv.yieldTaken > PENNY) for (const o of inv.owners) noteDrawIncome(o.personId, autoInv.yieldTaken * o.share);
       if (autoInv && autoInv.gross > PENNY && inv.owners.every((o) => living(o.personId))) {
         due = [...due, { saleId: `${AUTO_DRAW}${f.id}`, all: false, amount: autoInv.gross }];
         drawsTaken.push({ planId: f.id, kind: isTaxFreeWrapper(f.wrapper) ? 'isa' : 'gia', name: f.name, gross: autoInv.gross, ...(autoInv.yieldTaken > PENNY ? { yieldTaken: autoInv.yieldTaken } : {}) });
@@ -2901,6 +2910,14 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
           });
         }
       }
+      // Natural Yield (FAT-117): the yield is worked out on what's left after this year's sales, the automatic ones
+      // included, so what's paid out can be less than the draw asked for; the year records what was paid out
+      if (reinvest && autoInv && autoInv.yieldTaken > PENNY) {
+        for (const o of inv.owners) noteDrawIncome(o.personId, r.paidOut * o.share);
+        const d = drawsTaken.find((t) => t.planId === f.id);
+        if (d) d.yieldTaken = r.paidOut;
+        yieldPaidOut.set(f.id, r.paidOut);
+      }
       // income: each living owner's share is their dividend income (in an ISA, tax-free income)
       if (r.income > 0) {
         for (const [k, o] of inv.owners.entries()) {
@@ -2911,7 +2928,8 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
           // VCT dividends are tax-free too (ITTOIA 2005 s709); EIS and SEIS dividends are taxed
           if (isa || venture === 'vct') inc.isaIncome = (inc.isaIncome ?? 0) + amount;
           else inc.dividends = (inc.dividends ?? 0) + amount;
-          if (reinvest) reinvestedIncome.set(o.personId, (reinvestedIncome.get(o.personId) ?? 0) + amount);
+          // what Natural Yield paid out of a reinvesting account comes to the owners; only the rest stays in it
+          if (reinvest) reinvestedIncome.set(o.personId, (reinvestedIncome.get(o.personId) ?? 0) + r.reinvested * o.share);
           inc.lines.push({
             id: `${year}:income:${isa ? 'isa-income' : 'investment-income'}:${f.id}:${o.personId}`, category: 'income', personId: o.personId, investmentId: f.id, assetId: inv.assetId,
             amount, label: `${isa ? 'ISA income' : venture === 'vct' ? 'Tax-free dividends' : 'Dividends'}: ${f.name}`,
@@ -4023,7 +4041,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
     const householdFunding: HouseholdFundingYear = {
       strategy, draws: drawsTaken, reserveFloors: [...nominalFloor].map(([personId, floor]) => ({ personId, floor })), floorsGivenUp: giveUpFloors,
       unpaidDiscretionary, unpaidEssential: Math.max(0, unfundedShortfall - unpaidDiscretionary), heldBack,
-      ...(funding.steps?.get(year) ? { steps: [...funding.steps.get(year)!] } : {}),
+      ...(funding.steps?.get(year) ? { steps: funding.steps.get(year)!.map((st) => naturalIncomeAsPaid(st, yieldPaidOut)) } : {}),
     };
 
     // defined contribution pensions: this year's withdrawals, then growth less charges on what's left (contributions from Phase 3f)

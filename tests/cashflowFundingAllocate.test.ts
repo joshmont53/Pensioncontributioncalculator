@@ -111,4 +111,15 @@ describe('Equalised (§2)', () => {
     expect(d['Bob pot']).toBeCloseTo(1_000, 0);
     expect(r.left).toBeCloseTo(0, 6);
   });
+
+  it('levels the two taxable incomes to the penny, not to within £1 (FAT-117)', () => {
+    const a = person('ann', 0);
+    const b = person('bob', 30_000);
+    // uncrystallised pots: each £1 of taxable income raises more than £1 net, so the lower income closes most of the gap each round
+    const lines = orderFor('equalised', [pot('Ann pot', 'ann', 0, 200_000), pot('Bob pot', 'bob', 0, 200_000)], [a, b]);
+    const r = allocate(40_000, lines, [a, b], 'equalised');
+    const taxable = (id: string) => r.steps.filter((x) => x.planId === id).reduce((t, x) => t + (x.taxable ?? 0), 0);
+    expect(0 + taxable('Ann pot')).toBeCloseTo(30_000 + taxable('Bob pot'), 2);
+    expect(r.left).toBeCloseTo(0, 6);
+  });
 });

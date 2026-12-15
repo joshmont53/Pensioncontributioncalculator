@@ -160,6 +160,34 @@ describe('the other strategies (§2)', () => {
   });
 });
 
+describe('Natural Yield on an account that reinvests (FAT-117)', () => {
+  // Ann's £150,000 ISA yields 3% and reinvests it. Natural Yield pays the yield out; the Standard order's steps then
+  // draw the same ISA's capital, which leaves less to yield on
+  const h = investorHousehold();
+  h.facts.investments = h.facts.investments!.map((i) => (i.id === 'isa' ? { ...i, yieldRate: 0.03 } : i));
+  const p = run(h, [setting('funding.strategy', 4)]);
+  const y = p.years.find((x) => x.year === 2026)!;
+  const isa = y.assets.find((a) => a.assetId === 'investment:isa')!;
+  const draw = y.household.funding!.draws.find((d) => d.planId === 'isa')!;
+  const sold = isa.investment!.sales.reduce((t, x) => t + x.sold, 0);
+
+  it('records the yield paid out, 3% of what was left after the sales, not what the step asked for', () => {
+    expect(sold).toBeGreaterThan(0);
+    expect(draw.yieldTaken).toBeCloseTo(0.03 * (isa.opening - sold), 6);
+    expect(isa.withdrawals).toBeCloseTo(draw.yieldTaken!, 6);
+    const step = y.household.funding!.steps!.find((x) => x.planId === 'isa' && x.limit === 'naturalIncome')!;
+    expect(step.net).toBeCloseTo(draw.yieldTaken!, 6);
+  });
+
+  it('the yield paid out leaves the ISA and pays the year: nothing is lost', () => {
+    expect(isa.closing).toBeCloseTo((isa.opening - sold) * 1.05 - draw.yieldTaken!, 6);
+    // £30,000 of spending, no income: the lines of the order raise exactly that, with nothing unpaid or left over
+    expect(y.household.funding!.steps!.reduce((t, x) => t + x.net, 0)).toBeCloseTo(30_000, 2);
+    expect(y.household.unfundedShortfall).toBeCloseTo(0, 2);
+    expect(reserve(p, 2026).closing).toBeCloseTo(0, 2);
+  });
+});
+
 describe('plans held back, and the scenario’s choices (§7)', () => {
   it('a VCT in its holding period, until January 2029; then drawn', () => {
     const p = run();

@@ -310,8 +310,9 @@ export function allocate(
       const open = run.filter((l) => roomFor(l) > PENNY && pensionTake(l.candidate, drawOf(l.candidate), roomFor(l), Number.POSITIVE_INFINITY).gross > PENNY);
       if (open.length === 0) break;
       const lowest = Math.min(...open.map(income));
-      const low = open.filter((l) => income(l) <= lowest + 1);
-      const higher = open.filter((l) => income(l) > lowest + 1).map(income);
+      // level to the penny (FAT-117): each slice closes most of the gap, so a few rounds get there
+      const low = open.filter((l) => income(l) <= lowest + PENNY);
+      const higher = open.filter((l) => income(l) > lowest + PENNY).map(income);
       const even = (wanted - got) / low.length;
       // the lower income takes until it reaches the next one up (about that much, net); once level, they share evenly
       const slice = higher.length > 0 ? Math.min(Math.min(...higher) - lowest, even) : even;
