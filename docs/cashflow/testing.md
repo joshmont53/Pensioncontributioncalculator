@@ -176,7 +176,7 @@ The golden harness takes the strategy, discretionary spending, "Keep at least", 
 
 `tests/cashflowFundingProperties.test.ts` runs 120 seeded households: FAT-108's, with essential and discretionary spending and random funding choices (every strategy and a random Custom order, floors, fixed terms, the held-back switches, plans left out or put back). It checks:
 
-- **Validity**: every engine invariant holds (no negative assets, cash conserved) and every household settles.
+- **Validity**: every engine invariant holds (no negative assets, cash conserved) and every household settles, and seed 241, which swung either side of covered, settles too.
 - **Draws**: never more than a plan held; a plan left out, or held back, is never drawn.
 - **Exact cover**: a year that draws ends with the reserves no higher than their floors (a couple's together), and a year with spending unpaid has used all the cash it was allowed to. A client's final year is left out, since what passes on a death comes at the end of it.
 - **Discretionary first**: essential spending is never left unpaid while discretionary spending is paid.
@@ -191,6 +191,7 @@ The golden cases and property tests found these, fixed with regression tests:
 - Income ending exactly at the top of the basic rate band flipped the personal savings allowance between £1,000 and £500 from run to run, so the year never settled and showed a small unpaid amount.
 - The settling now takes a secant step where each £1 asked for raises more or less than £1 (a bond past its allowance), rather than swinging either side for many runs.
 - The Summary and Outflow tabs counted reinvested investment income as money left for the cash reserve (`tests/cashflowKeptIncome.test.ts`).
+- One household in 300 (seed 241) never settled. Its cash account drawn in 2044–2047 moves each next year's balance, and 2044's tax steps at a band's edge, so no need left the year short by exactly nothing, and it swung either side without end. After three quarters of the runs (past the 56 any other household needs), a year that has swung from short to covered keeps the draws that covered it, if they leave no more than half a percent of its need over. Seed 241 now settles £1 to £15 over its floors in those years.
 
 ## Net assets chart (FAT-111)
 

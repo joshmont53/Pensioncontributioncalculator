@@ -1326,7 +1326,7 @@ export function project(facts: CaseFacts, scenario: ScenarioDecisions, settings:
   let run = projectOnce(facts, scenario, settings, new Map());
   const settler = new Settler(scenario, run);
   for (let i = 1; i < SETTLE_RUNS; i++) {
-    if (!settler.settle(run)) return withoutFundingInfo(run);
+    if (!settler.settle(run, i > SETTLE_RUNS * LATE_SHARE)) return withoutFundingInfo(run);
     run = projectOnce(facts, scenario, settings, settler.shares, settler.current());
   }
   const r = withoutFundingInfo(run);
@@ -1337,6 +1337,8 @@ const withoutFundingInfo = ({ funding: _, ...rest }: ProjectionRun): Projection 
 
 /** At most this many runs to settle the shortfall funding and the contributions that can be paid; a run takes a few milliseconds. */
 const SETTLE_RUNS = 80; // not-config(not a tax figure): a limit on the work, not a rate
+/** The share of the runs after which a year that keeps swinging either side of covered keeps the draws that covered it. */
+const LATE_SHARE = 0.75; // not-config(not a tax figure): a limit on the work, not a rate
 
 /**
  * The tax position of someone with no income and no gains this year, for the shortfall funding limits (FAT-114): the
@@ -1391,8 +1393,11 @@ class Settler {
     return { draws: this.draws, raised: new Map(this.met), giveUpFloors: this.giveUp, steps: this.steps };
   }
 
-  /** Works out the next run's draws and shares from this run; true if they moved. */
-  settle(run: ProjectionRun): boolean {
+  /**
+   * Works out the next run's draws and shares from this run; true if they moved. `late`: past three quarters of the runs, when a year
+   * that's covered keeps the draws that covered it (FAT-117).
+   */
+  settle(run: ProjectionRun, late = false): boolean {
     const draws = new Map<number, FundingDraw[]>();
     const steps = new Map<number, FundingStepTaken[]>();
     const giveUp = new Set<number>();
@@ -1409,7 +1414,7 @@ class Settler {
       const slack = spare - y.household.unfundedShortfall;
       let added = carry;
       if (info) {
-        const r = this.settleDraws(y.year, info, carry, draws, giveUp, steps);
+        const r = this.settleDraws(y.year, info, carry, draws, giveUp, steps, late);
         added += r.added;
         if (r.moved) moved = true;
       }
@@ -1441,10 +1446,22 @@ class Settler {
   /** One year's draws for the next run, given `carry` more in the reserves; and what they're expected to add. */
   private settleDraws(
     year: number, info: YearFundingInfo, carry: number, draws: Map<number, FundingDraw[]>, giveUp: Set<number>, steps: Map<number, FundingStepTaken[]>,
+    late: boolean,
   ): { added: number; moved: boolean } {
     // the shortfall as if the reserves kept their floors: what the plans (and then the floors) must pay
     const short = info.short + (info.floorsGivenUp ? info.reserveFloors : 0);
     const before = this.need.get(year) ?? 0;
+    const kept = this.draws.get(year);
+    // late on, a year that has swung from short to covered, with no more than a sliver over, keeps its draws: the same
+    // draws cover it again. Where a need's tax lands on a band's edge, or a cash account's draw moves the next year's,
+    // no need leaves it short by nothing, and asking again swings either side of it without end (FAT-117)
+    const swung = (this.tried.get(year)?.short ?? 0) > SETTLED;
+    if (late && swung && kept && kept.length > 0 && short - carry < -SETTLED && carry - short <= KEPT_OVER * before) {
+      draws.set(year, kept);
+      steps.set(year, this.steps.get(year) ?? []);
+      if (this.giveUp.has(year)) giveUp.add(year);
+      return { added: 0, moved: false };
+    }
     // each run corrects the need by what was still short (or drawn too much): right when each £1 more asked for raises
     // £1 more. Where it doesn't (a bond past its allowance, a pension into a higher band), the last two runs give the
     // slope, and a secant step gets there in a few runs rather than swinging either side for many (FAT-117)
@@ -1526,6 +1543,8 @@ const SETTLED = 0.01; // not-config(not a tax figure): a penny, a rounding toler
  */
 const SLOPE_MIN = 0.05; // not-config(not a tax figure): a limit on the settling, not an assumption
 const SLOPE_MAX = 20; // not-config(not a tax figure): a limit on the settling, not an assumption
+/** Late in the settling, the most over a year's need its draws may leave and still be kept: a sliver of it. */
+const KEPT_OVER = 0.005; // not-config(not a tax figure): a limit on the settling, not an assumption
 
 const sameDraws = (a: readonly FundingDraw[], b: readonly FundingDraw[]) => a.length === b.length
   && a.every((x) => { const y = b.find((z) => z.planId === x.planId); return !!y && Math.abs(x.gross - y.gross) <= SETTLED && Math.abs(x.yieldTaken - y.yieldTaken) <= SETTLED && Math.abs(x.belowFloor - y.belowFloor) <= SETTLED; });

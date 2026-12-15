@@ -199,6 +199,21 @@ describe('shortfall funding on random households (FAT-117)', { timeout: 600_000 
     });
   });
 
+  it('settles where a year swings either side of covered: it keeps the draws that covered it (seed 241)', () => {
+    // a cash account drawn in 2044–2047 moves each next year's, and 2044's tax steps at a band's edge: no need leaves
+    // it short by nothing, so it swung either side without end and the projection didn't settle
+    const { p } = run(241);
+    expect(p.warnings.filter((w) => /settle/i.test(w))).toEqual([]);
+    for (const [i, y] of p.years.entries()) {
+      if (!drew(y) || finalYear(p, i)) continue;
+      const floors = sum(y.household.funding?.reserveFloors ?? [], (x) => x.floor);
+      const over = Math.max(0, sum(reserves(y), (a) => a.closing) - floors);
+      const drawn = sum(y.household.funding?.draws ?? [], (d) => d.gross + (d.yieldTaken ?? 0) + (d.belowFloor ?? 0));
+      // covered, with no more than a sliver over (KEPT_OVER: half a percent of the need)
+      expect(y.household.unfundedShortfall > PENNY || over <= 0.005 * drawn + PENNY, `${y.year}: £${over.toFixed(2)} over`).toBe(true);
+    }
+  });
+
   it('exact cover: a year with spending unpaid has used all the cash it could', () => {
     every((seed) => {
       const { h, p } = run(seed);
