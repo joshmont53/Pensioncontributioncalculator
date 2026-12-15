@@ -161,7 +161,7 @@ function ChangeForm({ caseId, scenario, liability, years, event, onSave, onCance
       {paid && (
         <ChoiceField
           id="liability-change-paid-from" label="Paid from"
-          hint={paidFrom === 'investments' ? 'The draw order comes in Phase 6; until then it’s paid from cash.' : undefined}
+          hint={paidFrom === 'investments' ? 'Drawn from the plans by the scenario’s draw order, even with cash there.' : undefined}
           options={LIABILITY_PAID_FROM.map((p) => ({ value: p, label: LIABILITY_PAID_FROM_LABELS[p] }))}
           value={paidFrom} onChange={setPaidFrom}
         />

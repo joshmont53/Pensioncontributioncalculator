@@ -1,0 +1,87 @@
+{
+  "id": "projection-104",
+  "title": "A pension step stopping at the personal allowance left and coming back in the basic rate band (FAT-117, Standard order): Fay, 62, earns £5,000 and draws from crystallised money",
+  "phase": "6",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "people": [
+      {
+        "key": "fay",
+        "dateOfBirth": "1964-01-12"
+      }
+    ],
+    "incomes": [
+      {
+        "person": "fay",
+        "type": "employment",
+        "amount": 5000
+      }
+    ],
+    "investments": [
+      {
+        "id": "isa",
+        "wrapper": "isa",
+        "value": 8000,
+        "growthRate": 0,
+        "annualCharge": 0,
+        "owners": [
+          {
+            "person": "fay",
+            "share": 1
+          }
+        ]
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "sipp",
+        "person": "fay",
+        "pensionType": "sipp",
+        "fundValue": 200000,
+        "crystallisedValue": 200000,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "outgoings": [
+      {
+        "amount": 40000
+      }
+    ]
+  },
+  "expected": {
+    "sipp.personalAllowance.gross": 7570,
+    "sipp.personalAllowance.net": 7570,
+    "isa.all.gross": 8000,
+    "sipp.basicRate.gross": 24287.5,
+    "sipp.basicRate.net": 19430,
+    "sipp.autoDrawn": 31857.5,
+    "sipp.taxable": 31857.5,
+    "sipp.taxFreeCash": 0,
+    "fay.taxableIncome": 24287.5,
+    "fay.incomeTax": 4857.5,
+    "fay.nationalInsurance": 0,
+    "fay.totalTax": 4857.5,
+    "fay.netIncome": 32000,
+    "sipp.closing": 168142.5,
+    "fay.mpaaTriggered": 1,
+    "household.unfundedShortfall": 0
+  },
+  "workings": [
+    "Fay (born 12 January 1964) earns £5,000 a year, below the National Insurance primary threshold. She has a £200,000 SIPP, all of it already in drawdown (crystallised, so every £1 drawn is taxable), and an £8,000 ISA, both at 0% growth. She spends £40,000 a year. The strategy is the Standard order. Her shortfall is £40,000 − £5,000 = £35,000.",
+    "Step 2, pension up to the personal allowance left: £12,570 − £5,000 = £7,570, so £7,570 is drawn with no tax. £27,430 is still to pay.",
+    "Step 3: she has no general account. Step 4, ISAs: all £8,000, tax-free. £19,430 is still to pay.",
+    "Step 6, pension within the basic rate band: each £1 is taxed at 20% and raises 80p, so G = £19,430 ÷ 0.8 = £24,287.50. Her income is then £5,000 + £7,570 + £24,287.50 = £36,857.50, under £50,270.",
+    "The pension was drawn in two steps, £7,570 and £24,287.50, which is £31,857.50 in all, every £1 taxable. Tax: (£36,857.50 − £12,570) × 20% = £4,857.50. Net: £5,000 + £31,857.50 − £4,857.50 = £32,000, and with the ISA's £8,000 that's the £40,000 spent.",
+    "The SIPP closes at £168,142.50, and the taxable draw triggers the MPAA."
+  ],
+  "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Standard order steps 2 and 6, §4 (limits), §6 (crystallised money first, all taxable). Income tax 2026/27 (rUK): personal allowance £12,570, basic rate 20% to £50,270, higher rate 40% (ITA 2007 ss10, 35; docs/cashflow/tax-tables.md).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
+}

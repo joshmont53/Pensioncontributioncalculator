@@ -11,6 +11,7 @@ import {
   capitalGainsTax, cgtSettings, bondGainsTax, mainRatesAsPropertyRates,
   investmentTransfersForYear, liabilityYear, startLiability, type LiabilityFacts, yearlyPremium, project, cashReserveId, otherAssetGrowth, otherAssetSale,
 } from '@calc/core/cashflow';
+import { fundingSummary, projectFunding, richHousehold, smallHousehold } from './cashflow/fundingHousehold';
 
 // FAT-53: no hard-coded values. Every setting, changed at every level, must
 // change what the resolver hands to the calculations; economic assumptions must
@@ -42,6 +43,7 @@ function testValue(key: ConfigKey, current: number): number {
   const d = CONFIG_REGISTRY[key];
   switch (d.unit) {
     case 'flag': return 1 - current;
+    case 'choice': return (current + 1) % (d.max + 1);
     case 'age': return current < d.max ? current + 1 : current - 1;
     case 'years': return current < d.max ? current + 1 : current - 1;
     case 'months': { const step = d.integer ? 1 : 1.5; return current + step <= d.max ? current + step : current - step; }
@@ -364,6 +366,11 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     }, { id: SCEN, caseId: CASE }, { overrides });
     return p.years.filter((y) => y.year <= LAST).map((y) => y.assets.find((a) => a.assetId === cashReserveId('p'))?.growth ?? 0);
   },
+  // the shortfall funding (FAT-114, FAT-115): Ann's draws from plans of every kind, and Bob's from the cash he keeps
+  shortfallFunding: (overrides) => [
+    fundingSummary(projectFunding(richHousehold(), overrides), 10),
+    fundingSummary(projectFunding(smallHousehold(), overrides), 3),
+  ],
   // a business with no rate of its own, every year, and the gain on art sold for £9,000 at a cost of £1,000 (FAT-107)
   otherAsset: (overrides) => {
     const years = resolve(overrides, LAST).years;

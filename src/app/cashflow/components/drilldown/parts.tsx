@@ -175,6 +175,8 @@ export interface DrillContext {
   liabilities?: readonly import('@calc/core/cashflow').Liability[];
   subscriptionLots?: readonly import('@calc/core/cashflow').SubscriptionLot[];
   properties?: readonly PropertyFacts[];
+  /** The scenario's Draw order page (FAT-116), linked from the shortfall's funding. */
+  drawOrderHref?: string;
 }
 
 /** What the drill-down needs of a property: its name and, for the gain if sold, its base cost. */

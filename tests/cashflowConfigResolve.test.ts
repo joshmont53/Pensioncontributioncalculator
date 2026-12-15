@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, CONFIG_KEYS, ECONOMIC_KEYS, canHaveUpratingRule, describeShippedUprating,
+  AssumptionOverrideClearSchema, AssumptionOverrideCreateSchema, CONFIG_KEYS, CONFIG_REGISTRY, ECONOMIC_KEYS, canHaveUpratingRule, describeShippedUprating,
   publishedYearsIn, describeSource, economicDefault, inheritedLevels, resolveConfig, resolveTaxYears, resolveYearConfig,
   type AssumptionOverride,
 } from '@calc/core/cashflow';
@@ -32,7 +32,8 @@ describe('with no overrides', () => {
     for (const y of r.years) {
       const t = tax.find((x) => x.year === y.year)!;
       for (const [k, v] of Object.entries(t.values)) expect(y.values[k as never], `${k} ${y.year}`).toEqual(v);
-      for (const k of ECONOMIC_KEYS) expect(y.values[k]).toBe(economicDefault(k, y.year));
+      // a yes/no assumption (FAT-113) resolves to a boolean
+      for (const k of ECONOMIC_KEYS) expect(y.values[k]).toBe(CONFIG_REGISTRY[k].unit === 'flag' ? economicDefault(k, y.year) === 1 : economicDefault(k, y.year));
     }
     expect(Object.keys(r.years[0].values).sort()).toEqual([...CONFIG_KEYS].sort());
     expect(r.ignored).toEqual([]);

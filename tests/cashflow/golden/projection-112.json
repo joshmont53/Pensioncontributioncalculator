@@ -1,0 +1,101 @@
+{
+  "id": "projection-112",
+  "title": "Every strategy on one household (FAT-117), 5 of 6: Natural Yield. Iris's ISA yield is paid out first; the rest as the Standard order, and the ISA capital drawn leaves £291.55 of yield",
+  "phase": "6",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "strategy": "natural_yield",
+    "people": [
+      {
+        "key": "iris",
+        "dateOfBirth": "1961-04-02"
+      }
+    ],
+    "incomes": [],
+    "dbPensions": [
+      {
+        "id": "db",
+        "person": "iris",
+        "annualPension": 10000,
+        "pensionAsAt": "2026-04-06",
+        "inPayment": true,
+        "normalRetirementAge": 60
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "sipp",
+        "person": "iris",
+        "pensionType": "sipp",
+        "fundValue": 200000,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "investments": [
+      {
+        "id": "isa",
+        "wrapper": "isa",
+        "value": 30000,
+        "growthRate": 0,
+        "annualCharge": 0,
+        "yieldRate": 0.03,
+        "owners": [
+          {
+            "person": "iris",
+            "share": 1
+          }
+        ]
+      },
+      {
+        "id": "gia",
+        "value": 40000,
+        "baseCost": 20000,
+        "growthRate": 0,
+        "annualCharge": 0,
+        "owners": [
+          {
+            "person": "iris",
+            "share": 1
+          }
+        ]
+      }
+    ],
+    "outgoings": [
+      {
+        "amount": 40000
+      }
+    ]
+  },
+  "expected": {
+    "isa.naturalIncome.gross": 291.55,
+    "isa.naturalIncome.net": 291.55,
+    "sipp.personalAllowance.gross": 3426.67,
+    "gia.cgtExempt.gross": 6000,
+    "isa.all.gross": 20281.79,
+    "isa.all.net": 20281.79,
+    "iris.isaIncome": 291.55,
+    "isa.closing": 9426.67,
+    "iris.totalTax": 0,
+    "sipp.closing": 196573.33,
+    "gia.closing": 34000,
+    "household.unfundedShortfall": 0,
+    "household.assets": 240000
+  },
+  "workings": [
+    "Iris (born 2 April 1961, 65) has a £10,000 defined benefit pension, which is under her personal allowance, so £2,570 of the allowance is left. She has a £200,000 SIPP (none taken), a £30,000 stocks and shares ISA yielding 3% and reinvesting it, and a £40,000 general account with a £20,000 base cost (each £1 sold is half gain). Nothing grows (0%, the yield being part of the return). She spends £40,000 a year, all essential, so her shortfall is £30,000. Her reserve's floor is £20,000 (6 months); the reserve is empty.",
+    "Natural Yield: cash, then this year's yield from general accounts and ISAs, paid out instead of reinvested, then the Standard order from its step 2. The general account has no yield. The ISA's 3% yield is on what's left in it after the year's sales, the automatic ones included.",
+    "From the Standard order: the pension to her allowance, £3,426.67, and the general account to the CGT exempt amount, £6,000. No tax on either. The ISA pays the rest, part as yield and part as capital.",
+    "If X of the ISA's capital is sold, its yield is 3% × (£30,000 − X), all of it paid out. The two must make £30,000 − £3,426.67 − £6,000 = £20,573.33: X + £900 − 0.03X = £20,573.33, so X = £19,673.33 ÷ 0.97 = £20,281.79, and the yield is 3% × £9,718.21 = £291.55.",
+    "The ISA closes at £30,000 − £20,281.79 − £291.55 = £9,426.67, the same as the Standard order: the yield is paid instead of the same amount of capital. Her assets (£196,573.33 + £34,000 + £9,426.67) are £240,000, as with the Standard order, since nothing is taxed. Before FAT-117 the year recorded £900 of yield paid and the £291.55 actually paid out was lost."
+  ],
+  "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Natural Yield (question 4: fall back to the Standard order). ISA income is tax-free (ITTOIA 2005 s694).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "id": "projection-107",
+  "title": "The same cash floor kept when the option is off (FAT-117): Hal's £20,000 stays put in 2027/28 and £6,000 of his discretionary spending is left unpaid",
+  "phase": "6",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "settings": {
+      "economic.cashReturn": 0,
+      "funding.useCashBelowFloors": 0
+    },
+    "startTaxYear": 2026,
+    "people": [
+      {
+        "key": "hal",
+        "dateOfBirth": "1955-06-06"
+      }
+    ],
+    "incomes": [],
+    "cashAccounts": [
+      {
+        "id": "easy",
+        "owners": [
+          {
+            "person": "hal",
+            "share": 1
+          }
+        ],
+        "balance": 30000,
+        "interestRate": 0,
+        "keepAtLeast": 20000
+      }
+    ],
+    "outgoings": [
+      {
+        "amount": 8000,
+        "essential": false
+      }
+    ]
+  },
+  "expected": {
+    "easy.opening": 22000,
+    "easy.all.gross": 2000,
+    "easy.belowFloor": 0,
+    "easy.autoDrawn": 2000,
+    "easy.closing": 20000,
+    "household.unfundedShortfall": 6000,
+    "household.unpaidDiscretionary": 6000,
+    "household.unpaidEssential": 0
+  },
+  "workings": [
+    "Projection-106's household, with \"Use cash below its floors before leaving spending unpaid\" turned off (funding.useCashBelowFloors 0 for the case).",
+    "2026/27 is the same: £8,000 is drawn from above the £20,000 floor, and the account closes at £22,000.",
+    "2027/28: the £2,000 above the floor is drawn. The £20,000 he keeps isn't touched, so £6,000 is left unpaid, all of it discretionary. The account closes at £20,000."
+  ],
+  "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §8, and the setting in §10.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
+}

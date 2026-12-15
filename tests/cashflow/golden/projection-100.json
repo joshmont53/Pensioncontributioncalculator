@@ -1,0 +1,73 @@
+{
+  "id": "projection-100",
+  "title": "A draw crossing into the higher rate band (FAT-117, Pension First): Bob, 61, has a £40,000 DB pension and spends £60,000; his SIPP pays the £25,486 shortfall, partly at 40%",
+  "phase": "6",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "strategy": "pension_first",
+    "people": [
+      {
+        "key": "bob",
+        "dateOfBirth": "1964-09-10"
+      }
+    ],
+    "incomes": [],
+    "dbPensions": [
+      {
+        "id": "db",
+        "person": "bob",
+        "annualPension": 40000,
+        "pensionAsAt": "2026-04-06",
+        "inPayment": true,
+        "normalRetirementAge": 60
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "sipp",
+        "person": "bob",
+        "pensionType": "sipp",
+        "fundValue": 250000,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "outgoings": [
+      {
+        "amount": 60000
+      }
+    ]
+  },
+  "expected": {
+    "bob.dbPension": 40000,
+    "sipp.all.gross": 33474.29,
+    "sipp.all.net": 25486,
+    "sipp.taxFreeCash": 8368.57,
+    "sipp.taxable": 25105.71,
+    "bob.taxableIncome": 52535.71,
+    "bob.basicRateTax": 7540,
+    "bob.higherRateTax": 5934.29,
+    "bob.incomeTax": 13474.29,
+    "bob.totalTax": 13474.29,
+    "bob.netIncome": 60000,
+    "sipp.closing": 216525.71,
+    "bob.mpaaTriggered": 1,
+    "household.unfundedShortfall": 0
+  },
+  "workings": [
+    "Bob (born 10 September 1964) has a £40,000 defined benefit pension in payment and a £250,000 SIPP, none of it taken, at 0% growth. He spends £60,000 a year. The strategy is Pension First: cash, then pension.",
+    "Without the draw: tax on the DB pension is (£40,000 − £12,570) × 20% = £5,486, leaving £34,514 net. The shortfall is £60,000 − £34,514 = £25,486. He has no cash, so the SIPP pays it as an UFPLS.",
+    "Bob's taxable income is already £40,000. The basic rate band ends at £50,270, so £10,270 more is taxed at 20% and the rest at 40%. A gross draw G adds 0.75G of taxable income. If 0.75G is more than £10,270, the tax is £10,270 × 20% + (0.75G − £10,270) × 40% = 0.3G − £2,054. The net is G − (0.3G − £2,054) = 0.7G + £2,054. Setting that to £25,486 gives G = £23,432 ÷ 0.7 = £33,474.29; its taxable 0.75G = £25,105.71 is more than £10,270, as assumed.",
+    "Tax-free £8,368.57 and taxable £25,105.71. Taxable income: £40,000 + £25,105.71 − £12,570 = £52,535.71. Basic rate: £37,700 × 20% = £7,540. Higher rate: £14,835.71 × 40% = £5,934.29. Total tax £13,474.29, of which the draw added £13,474.29 − £5,486 = £7,988.29.",
+    "Net: £40,000 + £33,474.29 − £13,474.29 = £60,000, exactly the spending. Adjusted net income is £65,105.71, under £100,000, so the allowance isn't tapered. The SIPP closes at £216,525.71 and the MPAA is triggered."
+  ],
+  "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Pension First, §5 exact tax, §6. An UFPLS is 25% tax-free and 75% taxed as pension income (FA 2004 Sch 29 para 4A; PTM063300), within the Lump Sum Allowance of £268,275; a taxable draw triggers the MPAA (FA 2004 s227G). Income tax 2026/27 (rUK): personal allowance £12,570, basic rate 20% to £50,270, higher rate 40% (ITA 2007 ss10, 35; docs/cashflow/tax-tables.md).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
+}

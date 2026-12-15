@@ -141,16 +141,18 @@ describe('moving money', () => {
     expect(potYear(p, 2026, 'sipp').growth).toBeCloseTo(3_750, 9);
   });
 
-  it('a fee from cash comes off the reserve, and every invariant holds even when it can’t be paid', () => {
+  it('a fee from cash comes off the reserve; with no other money, it’s paid by drawing on the pension, and every invariant holds', () => {
     const p = run(facts([pot('old'), newPlan('sipp')]), [transfer('old', 'sipp', 2026, { amount: 'all', adviserFee: { basis: 'amount', value: 3_000 }, feeFrom: 'cash' })]);
     const y = yr(p, 2026);
     expect(y.household).toMatchObject({ adviserFeesFromCash: 3_000, adviserFees: 0 });
     expect(y.household.outgoings).toBe(3_000);
     expect(y.people.find((x) => x.personId === 'p1')!.adviserFeesFromCash).toBe(3_000);
     expect(potYear(p, 2026, 'sipp').transfersIn).toBe(100_000);
-    // no income and an empty reserve: the fee is an unfunded shortfall
-    expect(y.household.unfundedShortfall).toBe(3_000);
-    expect(y.assets.find((a) => a.assetId === cashReserveId('p1'))!.closing).toBe(0);
+    // no income and an empty reserve: the fee is a shortfall, paid by drawing on the SIPP (FAT-115), the tax on it included
+    expect(y.household.unfundedShortfall).toBeCloseTo(0, 6);
+    expect(y.household.funding!.draws.map((d) => d.planId)).toEqual(['sipp']);
+    expect(y.household.funding!.draws[0].gross).toBeGreaterThanOrEqual(3_000);
+    expect(y.assets.find((a) => a.assetId === cashReserveId('p1'))!.closing).toBeCloseTo(0, 6);
   });
 
   it('two transfers asking for more than the pot: the second takes what’s left, with a warning', () => {

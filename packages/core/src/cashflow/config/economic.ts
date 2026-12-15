@@ -4,11 +4,13 @@
 // (assumption_overrides); the resolver (FAT-50) applies those on top.
 
 import { RISK_LEVEL_NAMES, RISK_RETURN_KEYS, type RiskReturnKey } from '../risk.js';
+import { FUNDING_ASSUMPTIONS, FUNDING_KEYS, type FundingKey } from '../funding/settings.js';
 
 export const ECONOMIC_KEYS = [
   'economic.cpi', 'economic.rpi', 'economic.earnings', 'economic.salaryGrowth', 'economic.investmentReturn',
   ...RISK_RETURN_KEYS, 'economic.cashReturn', 'economic.propertyGrowth', 'economic.rentalGrowth', 'economic.businessGrowth',
   'economic.tripleLockMinimum', 'economic.rentalVoidMonths', 'economic.propertySaleCosts', 'economic.baseRate',
+  ...FUNDING_KEYS,
 ] as const;
 export type EconomicKey = (typeof ECONOMIC_KEYS)[number];
 
@@ -23,8 +25,10 @@ export interface EconomicAssumption {
   basis: string;
   /** Its group in Settings (default: Economic assumptions). */
   group?: string;
-  /** Not a yearly rate (the default): months a year, with its own range. */
-  unit?: 'months';
+  /** Not a yearly rate (the default): months, a £ amount, yes or no (1 or 0), or one of a list (its index). */
+  unit?: 'months' | 'gbp' | 'flag' | 'choice';
+  /** A choice's options, by index. */
+  options?: readonly string[];
   min?: number;
   max?: number;
 }
@@ -122,6 +126,7 @@ export const ECONOMIC_ASSUMPTIONS: Record<EconomicKey, EconomicAssumption> = {
     basis: 'Adviser assumption (FAT-101, 2026-12-12): about the Bank Rate in 2026; review against the Bank of England',
     min: 0,
   },
+  ...FUNDING_ASSUMPTIONS,
 };
 /**
  * Growth for each risk level (FAT-171), for investments and DC pensions without their own rate: 2% for level 1

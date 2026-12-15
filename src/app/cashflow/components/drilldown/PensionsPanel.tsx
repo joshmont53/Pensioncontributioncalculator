@@ -5,6 +5,7 @@ import { DC_PENSION_TYPE_LABELS } from '../../dcPensions';
 import { dbStartAge, indexationText } from '../../dbPensions';
 import { Avatar, capClass, TX, type DrillContext } from './parts';
 import { transferCostNote } from './assetCards';
+import { DrawnNote } from './ShortfallPanels';
 
 // The Assets & liabilities tab's "Pensions and allowances" panel (FAT-110), as the DrillAssets board: for each living
 // client, their pensions' tiles, the lump sum allowances, each DC pot, the State Pension and the annual allowance; then
@@ -250,6 +251,7 @@ function PotCard({ ctx, asset: a, py, who, deathAge }: { ctx: DrillContext; asse
         <Line k="Minimum pension age" v={minimum} />
         <Line k={`If ${who} died this year`} v={death} last />
       </div>
+      <DrawnNote ctx={ctx} planId={d.dcPensionId} />
       {tfc == null && <p className={`${kText} mt-1.5`}>Tax-free cash taken before {taxYearLabel(ctx.firstYear)} counts in the lump sum allowance used above, not here.</p>}
     </div>
   );

@@ -1,0 +1,98 @@
+{
+  "id": "projection-110",
+  "title": "Every strategy on one household (FAT-117), 3 of 6: Pension First. Iris's SIPP pays all £30,000 as an UFPLS, with £4,689.41 of income tax",
+  "phase": "6",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "strategy": "pension_first",
+    "people": [
+      {
+        "key": "iris",
+        "dateOfBirth": "1961-04-02"
+      }
+    ],
+    "incomes": [],
+    "dbPensions": [
+      {
+        "id": "db",
+        "person": "iris",
+        "annualPension": 10000,
+        "pensionAsAt": "2026-04-06",
+        "inPayment": true,
+        "normalRetirementAge": 60
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "sipp",
+        "person": "iris",
+        "pensionType": "sipp",
+        "fundValue": 200000,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "investments": [
+      {
+        "id": "isa",
+        "wrapper": "isa",
+        "value": 30000,
+        "growthRate": 0,
+        "annualCharge": 0,
+        "yieldRate": 0.03,
+        "owners": [
+          {
+            "person": "iris",
+            "share": 1
+          }
+        ]
+      },
+      {
+        "id": "gia",
+        "value": 40000,
+        "baseCost": 20000,
+        "growthRate": 0,
+        "annualCharge": 0,
+        "owners": [
+          {
+            "person": "iris",
+            "share": 1
+          }
+        ]
+      }
+    ],
+    "outgoings": [
+      {
+        "amount": 40000
+      }
+    ]
+  },
+  "expected": {
+    "sipp.all.gross": 34689.41,
+    "sipp.all.net": 30000,
+    "sipp.taxFreeCash": 8672.35,
+    "sipp.taxable": 26017.06,
+    "iris.taxableIncome": 23447.06,
+    "iris.incomeTax": 4689.41,
+    "iris.totalTax": 4689.41,
+    "sipp.closing": 165310.59,
+    "isa.closing": 30000,
+    "gia.closing": 40000,
+    "household.unfundedShortfall": 0
+  },
+  "workings": [
+    "Iris (born 2 April 1961, 65) has a £10,000 defined benefit pension, which is under her personal allowance, so £2,570 of the allowance is left. She has a £200,000 SIPP (none taken), a £30,000 stocks and shares ISA yielding 3% and reinvesting it, and a £40,000 general account with a £20,000 base cost (each £1 sold is half gain). Nothing grows (0%, the yield being part of the return). She spends £40,000 a year, all essential, so her shortfall is £30,000. Her reserve's floor is £20,000 (6 months); the reserve is empty.",
+    "Pension First: cash (none), then the pension, all of it as needed. A gross UFPLS G adds 0.75G of taxable income, and the first £2,570 of it is covered by her allowance. Tax 20% × (0.75G − £2,570), so the net is G − 0.15G + £514 = 0.85G + £514. Setting that to £30,000 gives G = £29,486 ÷ 0.85 = £34,689.41.",
+    "Tax-free £8,672.35 and taxable £26,017.06. Taxable income £10,000 + £26,017.06 − £12,570 = £23,447.06, all at 20% = £4,689.41. Net £34,689.41 − £4,689.41 = £30,000.",
+    "The SIPP closes at £165,310.59. The ISA (its yield reinvested) and the general account aren't touched."
+  ],
+  "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Pension First. An UFPLS is 25% tax-free and 75% taxed as pension income (FA 2004 Sch 29 para 4A; PTM063300), within the Lump Sum Allowance of £268,275; a taxable draw triggers the MPAA (FA 2004 s227G). Income tax 2026/27 (rUK): personal allowance £12,570, basic rate 20% to £50,270, higher rate 40% (ITA 2007 ss10, 35; docs/cashflow/tax-tables.md).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
+}

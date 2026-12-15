@@ -8,7 +8,7 @@ export function taxYearOf(isoDate: string): number {
   const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]); // not-config(not a tax figure): date part
-  return month > 4 || (month === 4 && day >= 6) ? year : year - 1; // not-config: tax year starts 6 April
+  return month > 4 || (month === 4 && day >= 6) ? year : year - 1; // not-config(not a tax figure): tax year starts 6 April
 }
 
 /** 2026 → "2026/27"; 2099 → "2099/00". */

@@ -79,11 +79,11 @@ describe('mortgages and loans in the projection (FAT-101)', () => {
     expect(debtIn(moved, 2030, m.id)!.opening).toBeGreaterThan(0);
   });
 
-  it('paying off in a scenario; from investments is paid from cash until Phase 6, with a warning', () => {
+  it('paying off in a scenario; from investments by the draw order, with no warning now it’s drawn (FAT-115)', () => {
     const m = mortgage();
     const p = run([m], [change(downsize, m.id, 2030, { change: 'pay_off', paidFrom: 'investments' })], downsize);
     expect(debtIn(p, 2030, m.id)!.detail!.cleared).toBe('change');
-    expect(p.warnings).toContain('Mortgage on the family home: paying from investments by the draw order comes in Phase 6, so it’s paid from cash for now.');
+    expect(p.warnings.filter((w) => /draw order/.test(w))).toEqual([]);
     // the base scenario doesn't see it
     expect(debtIn(run([m], [change(downsize, m.id, 2030, { change: 'pay_off', paidFrom: 'cash' })]), 2030, m.id)!.detail!.cleared).toBeUndefined();
   });

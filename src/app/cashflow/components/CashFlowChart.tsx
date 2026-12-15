@@ -14,11 +14,17 @@ const SALES_COLOR = color.seriesCapital;
 /** Gifts, inheritances and protection payouts: capital too, stacked above the sales (FAT-99). */
 const INFLOW_COLOR = color.seriesInflow;
 const INFLOW_LABEL = 'Gifts, inheritances and payouts';
-/** Drawn from the cash reserves (FAT-105): money in for the year, in slate. */
+/** Drawn from savings (FAT-105, FAT-195): the cash reserves and cash accounts, money in for the year, in slate. */
 const DRAWN_COLOR = color.seriesCash;
-const DRAWN_LABEL = 'Drawn from cash savings';
-/** The shortfall nothing could fund, in red, on top of the bar (FAT-105). */
-const UNFUNDED_COLOR = '#DC2626';
+const DRAWN_LABEL = 'Drawn from savings';
+/**
+ * Spending nothing could pay, on top of the bar (FAT-195): red only ever means that. Discretionary spending is left
+ * unpaid first, in light red, then essential, in dark red.
+ */
+const DISCRETIONARY_COLOR = '#F09595';
+const ESSENTIAL_COLOR = '#A32D2D';
+const DISCRETIONARY_LABEL = 'Discretionary not paid';
+const ESSENTIAL_LABEL = 'Essential not paid';
 /** The line for spending and tax, in ink, as on the board. */
 const SPEND_COLOR = color.ink;
 const AXIS_TEXT = color.inkMuted;
@@ -160,10 +166,16 @@ export function ChartTooltip({ active, payload }: { active?: boolean; payload?: 
             <dd className="text-right tabular-nums">{formatPounds(r.drawn)}</dd>
           </>
         )}
-        {r.unfunded > 0 && (
+        {r.unpaidDiscretionary > 0 && (
           <>
-            <dt className="flex items-center gap-1.5 font-semibold"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: UNFUNDED_COLOR }} />Shortfall</dt>
-            <dd className="text-right font-semibold tabular-nums">{formatPounds(r.unfunded)}</dd>
+            <dt className="flex items-center gap-1.5 font-semibold"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: DISCRETIONARY_COLOR }} />{DISCRETIONARY_LABEL}</dt>
+            <dd className="text-right font-semibold tabular-nums">{formatPounds(r.unpaidDiscretionary)}</dd>
+          </>
+        )}
+        {r.unpaidEssential > 0 && (
+          <>
+            <dt className="flex items-center gap-1.5 font-semibold"><span aria-hidden className="inline-block size-2 rounded-sm" style={{ background: ESSENTIAL_COLOR }} />{ESSENTIAL_LABEL}</dt>
+            <dd className="text-right font-semibold tabular-nums">{formatPounds(r.unpaidEssential)}</dd>
           </>
         )}
       </dl>
@@ -236,7 +248,8 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
         {!simple && anyInflows && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: INFLOW_COLOR }} />{INFLOW_LABEL} (not income)</li>}
         {!simple && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: TAX_COLOR }} />{taxLabel}</li>}
         {!simple && anyDrawn && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: DRAWN_COLOR }} />{DRAWN_LABEL}</li>}
-        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: UNFUNDED_COLOR }} />Shortfall, not funded</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: DISCRETIONARY_COLOR }} />{DISCRETIONARY_LABEL}</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block size-2.5 rounded-sm" style={{ background: ESSENTIAL_COLOR }} />{ESSENTIAL_LABEL}</li>
         <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-0.5 w-3" style={{ background: SPEND_COLOR }} />Spending and tax</li>
       </ul>
 
@@ -265,8 +278,10 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />}
             {!simple && <Bar dataKey="taxWithCgt" name={taxLabel} stackId="cash" fill={TAX_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />}
-            {/* the shortfall always last, so on top of the bar, in both views */}
-            <Bar dataKey="shortfall" name="Shortfall, not funded" stackId="cash" fill={UNFUNDED_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
+            {/* spending not paid always last, so on top of the bar, in both views: discretionary, then essential */}
+            <Bar dataKey="notPaidDiscretionary" name={DISCRETIONARY_LABEL} stackId="cash" fill={DISCRETIONARY_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
+              cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
+            <Bar dataKey="notPaidEssential" name={ESSENTIAL_LABEL} stackId="cash" fill={ESSENTIAL_COLOR} maxBarSize={24} stroke={color.surface} strokeWidth={1}
               cursor="pointer" onClick={(d: { payload?: ChartRow }) => select(d.payload)} isAnimationActive={false} />
             <Line dataKey="spendingAndTax" name="Spending and tax" type={columnSteps} stroke={SPEND_COLOR} strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} />
           </ComposedChart>
@@ -296,7 +311,8 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
               {anyInflows && <Th scope="col" num>{INFLOW_LABEL}</Th>}
               <Th scope="col" num>Spending and tax</Th>
               <Th scope="col" num>{DRAWN_LABEL}</Th>
-              <Th scope="col" num>Shortfall, not funded</Th>
+              <Th scope="col" num>{DISCRETIONARY_LABEL}</Th>
+              <Th scope="col" num>{ESSENTIAL_LABEL}</Th>
             </tr>
           </thead>
           <tbody>
@@ -315,7 +331,8 @@ export function CashFlowChart({ rows, firstYear, selectedYear, onSelectYear, bas
                 {anyInflows && <Td num className="py-1.5">{r.inflows > 0 ? formatPounds(r.inflows) : '—'}</Td>}
                 <Td num className="py-1.5">{formatPounds(r.spendingAndTax)}</Td>
                 <Td num className="py-1.5">{r.drawn > 0 ? formatPounds(r.drawn) : '—'}</Td>
-                <Td num className="py-1.5">{r.unfunded > 0 ? formatPounds(r.unfunded) : '—'}</Td>
+                <Td num className="py-1.5">{r.unpaidDiscretionary > 0 ? formatPounds(r.unpaidDiscretionary) : '—'}</Td>
+                <Td num className="py-1.5">{r.unpaidEssential > 0 ? formatPounds(r.unpaidEssential) : '—'}</Td>
               </Tr>
             ))}
           </tbody>

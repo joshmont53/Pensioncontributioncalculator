@@ -144,8 +144,8 @@ describe('the chart on the scenario screen', () => {
     const y = engine().years[0];
     expect(row('2026/27').getAllByRole('cell').map((c) => c.textContent)).toEqual([
       'Ann 45, Bob 48', formatPounds(y.household.externalIncome), formatPounds(y.household.tax), formatPounds(y.household.externalIncome - y.household.tax),
-      // spending and tax (no spending: the tax), nothing drawn, no shortfall (FAT-105)
-      formatPounds(y.household.outgoings + y.household.tax), '—', '—',
+      // spending and tax (no spending: the tax), nothing drawn, nothing unpaid (FAT-105, FAT-195)
+      formatPounds(y.household.outgoings + y.household.tax), '—', '—', '—',
     ]);
     // Ann £60,000 salary: income tax £11,432 + NI £3,210.60; Bob £18,000: income tax £1,086
     expect(row('2026/27').getAllByRole('cell')[2].textContent).toBe('£15,729');
@@ -246,6 +246,6 @@ describe('the chart on the scenario screen', () => {
     await screen.findByRole('heading', { name: 'Cash flow' });
     expect(screen.queryByRole('region', { name: 'Projection warnings' })).toBeNull();
     showTable();
-    expect(row('2026/27').getAllByRole('cell').slice(1).map((c) => c.textContent)).toEqual(['£0', '£0', '£0', '£0', '—', '—']);
+    expect(row('2026/27').getAllByRole('cell').slice(1).map((c) => c.textContent)).toEqual(['£0', '£0', '£0', '£0', '—', '—', '—']);
   });
 });

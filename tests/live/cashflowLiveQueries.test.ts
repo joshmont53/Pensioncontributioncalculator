@@ -177,6 +177,11 @@ const calls = (r: CashFlowRepository): Calls => ({
     save: () => r.cashAccounts.save(null, { caseId: ID, clientId: ID, name: 'Live check', balance: 1, valueAsAt: '2026-11-01', owners: [{ personId: ID2, share: 1 }] }),
     delete: () => r.cashAccounts.delete(ID),
   },
+  scenarioFunding: {
+    listAll: () => r.scenarioFunding.listAll(),
+    listByCase: () => r.scenarioFunding.listByCase(ID),
+    save: () => r.scenarioFunding.save(ID, { plans: [], order: [] }),
+  },
   properties: {
     listAll: () => r.properties.listAll(),
     listByCase: () => r.properties.listByCase(ID),
@@ -266,6 +271,13 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
     })],
     ['otherAssets.save (art, a wasting asset, FAT-107)', () => repo.otherAssets.save(ID, {
       caseId: ID, clientId: ID, kind: 'art', name: 'Live check', value: 1, valueAsAt: '2026-11-01', isWasting: true, owners: [{ personId: ID2, share: 1 }],
+    })],
+    ['cashAccounts.save (a fixed term with Keep at least and its end date, FAT-113)', () => repo.cashAccounts.save(ID, {
+      caseId: ID, clientId: ID, name: 'Live check', accountType: 'fixed_term', balance: 1, valueAsAt: '2026-11-01', keepAtLeast: 1, endDate: '2029-01-01', owners: [{ personId: ID2, share: 1 }],
+    })],
+    ['scenarioFunding.save (plans left out, put back and kept, and a custom order, FAT-113)', () => repo.scenarioFunding.save(ID, {
+      plans: [{ assetId: ID, excluded: true }, { assetId: ID2, putBack: true, keepAtLeast: 1 }],
+      order: [{ assetId: ID, drawLimit: 'cgtExempt' }, { assetId: ID2 }],
     })],
     ['cashAccounts.save (Premium Bonds, FAT-107)', () => repo.cashAccounts.save(ID, {
       caseId: ID, clientId: ID, name: 'Live check', balance: 1, valueAsAt: '2026-11-01', interestRate: 0.036, isPremiumBonds: true, owners: [{ personId: ID2, share: 1 }],

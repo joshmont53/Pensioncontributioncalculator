@@ -93,7 +93,7 @@ describe('the outflows, from the engine', () => {
       const total = (what: string) => m.filter((r) => r.what === what).reduce((t, r) => t + r.amount, 0);
       expect(total('Cash used')).toBeCloseTo(reserves(y).reduce((t, a) => t + a.withdrawals, 0), 6);
       expect(total('Surplus saved')).toBeCloseTo(reserves(y).reduce((t, a) => t + a.contributions, 0), 6);
-      expect(total('Shortfall, not funded')).toBeCloseTo(y.household.unfundedShortfall, 6);
+      expect(total('Discretionary not paid') + total('Essential not paid')).toBeCloseTo(y.household.unfundedShortfall, 6);
       expect(total('Income tax') + total('National Insurance') + total('Student loan repayments')).toBeCloseTo(y.household.tax, 6);
     }
     const car = madeByModel(at(2030), people);
@@ -174,11 +174,12 @@ describe('the main chart’s figures', () => {
     await screen.findByRole('list', { name: 'Key' });
     expect(within(screen.getByRole('group', { name: 'Detail' })).getByRole('button', { name: 'Detailed' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(within(screen.getByRole('group', { name: 'Detail' })).getByRole('button', { name: 'Simple' }));
-    expect(key().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Money in', 'Shortfall, not funded', 'Spending and tax']);
+    expect(key().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Money in', 'Discretionary not paid', 'Essential not paid', 'Spending and tax']);
     fireEvent.click(within(screen.getByRole('group', { name: 'Detail' })).getByRole('button', { name: 'Detailed' }));
     expect(key().getByText('Net income')).toBeTruthy();
-    expect(key().getByText('Drawn from cash savings')).toBeTruthy();
-    expect(key().getByText('Shortfall, not funded')).toBeTruthy();
+    expect(key().getByText('Drawn from savings')).toBeTruthy();
+    expect(key().getByText('Discretionary not paid')).toBeTruthy();
+    expect(key().getByText('Essential not paid')).toBeTruthy();
   });
 
   it('both views draw the same bars: money in is the Detailed parts added up, the shortfall on top', () => {
@@ -188,8 +189,9 @@ describe('the main chart’s figures', () => {
       // money in is income before tax, less what goes straight into plans, plus every inflow and what was drawn from
       // cash, CGT counted once (paid from the sales)
       if (r.net >= r.intoPlans) expect(b.moneyIn).toBeCloseTo(r.gross - r.intoPlans + Math.max(0, r.sales) + r.inflows + r.drawn, 4);
-      // only what nothing could fund is red
+      // only what nothing could fund is red: discretionary, then essential (FAT-195)
       expect(b.shortfall).toBeCloseTo(r.unfunded, 6);
+      expect(b.notPaidDiscretionary + b.notPaidEssential).toBeCloseTo(r.unfunded, 6);
     }
   });
 
@@ -207,16 +209,17 @@ describe('the main chart’s figures', () => {
   it('the key and the table show them', async () => {
     renderCashFlow(`/cash-flow/cases/${model.id}/scenarios/${base.id}`, data());
     const key = within(await screen.findByRole('list', { name: 'Key' }));
-    for (const k of ['Drawn from cash savings', 'Shortfall, not funded', 'Spending and tax']) expect(key.getByText(k)).toBeTruthy();
+    for (const k of ['Drawn from savings', 'Discretionary not paid', 'Essential not paid', 'Spending and tax']) expect(key.getByText(k)).toBeTruthy();
     expect(screen.queryByText(/arrives with the Outflow tab/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show figures as a table' }));
     const table = within(screen.getByRole('table', { name: 'Cash flow figures' }));
     const heads = table.getAllByRole('columnheader').map((h) => h.textContent);
-    expect(heads.slice(-3)).toEqual(['Spending and tax', 'Drawn from cash savings', 'Shortfall, not funded']);
+    expect(heads.slice(-4)).toEqual(['Spending and tax', 'Drawn from savings', 'Discretionary not paid', 'Essential not paid']);
     const row2030 = table.getByRole('button', { name: taxYearLabel(2030) }).closest('tr')!;
     const cells = within(row2030).getAllByRole('cell').map((c) => c.textContent);
     const r = chartRows(projection, people, 'nominal').find((x) => x.year === 2030)!;
-    expect(cells.slice(-3)).toEqual([formatPounds(r.spendingAndTax), formatPounds(r.drawn), r.unfunded > 0 ? formatPounds(r.unfunded) : '—']);
+    const or = (v: number) => (v > 0 ? formatPounds(v) : '—');
+    expect(cells.slice(-4)).toEqual([formatPounds(r.spendingAndTax), formatPounds(r.drawn), or(r.unpaidDiscretionary), or(r.unpaidEssential)]);
   });
 });
 

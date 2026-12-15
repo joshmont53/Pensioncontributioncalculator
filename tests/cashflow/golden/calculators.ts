@@ -7,6 +7,7 @@ import { computeTax, DEFAULT_CONFIG } from '@calc/core';
 import {
   bondAssetId, bondGainsTax, BOND_WRAPPERS, INVESTMENT_WRAPPERS, isOneOwnerWrapper, isVentureWrapper, mainRatesAsPropertyRates, stackedIncomeTax, CASH_ACCOUNT_TYPES, cashAccountAssetId, investmentAssetId, propertyAssetId, CONTRIBUTION_BASES, CONTRIBUTION_FREQUENCIES, CONTRIBUTION_METHODS, cashReserveId, DB_INDEXATION_TYPES, DC_PENSION_TYPES, DC_WITHDRAWAL_TYPES, dcPensionAssetId, ESCALATION_TYPES, PROPERTY_USES, FREQUENCIES, INCOME_TYPES, incomeTax, incomeTaxSettings, OTHER_ASSET_KINDS, otherAssetId, project, resolveYearConfig, SEXES, STUDENT_LOAN_PLANS,
   REPAYMENT_TYPES, TAX_FREE_CASH_CHOICES, TAX_RESIDENCIES, taxYearLabel, type Outgoing, type ScenarioChoice,
+  FUNDING_LIMITS, FUNDING_STRATEGIES, strategySettingValue, type ScenarioFunding,
 } from '@calc/core/cashflow';
 import type { GoldenCalculator } from './harness';
 
@@ -223,6 +224,10 @@ const ProjectionYearInput = z.object({
     /** Null: the cash interest setting. */
     interestRate: z.number().nullable().default(null),
     isCashIsa: z.boolean().default(false),
+    /** "Keep at least this much here" (FAT-113): a shortfall draws only above it. */
+    keepAtLeast: z.number().min(0).nullable().default(null),
+    /** A fixed term's end (FAT-113): held back from a shortfall until then. */
+    endDate: z.iso.date().nullable().default(null),
   })).default([]),
   /**
    * Pension contributions (FAT-82) and Gift Aid donations (FAT-83). `pot` names a DC pension (none for Gift Aid);
@@ -276,7 +281,21 @@ const ProjectionYearInput = z.object({
   outgoings: z.array(z.object({
     amount: z.number().gt(0),
     escalation: z.enum(['none', 'cpi']).default('none'),
+    /** Discretionary spending is left unpaid before essential when savings run out (FAT-195). */
+    essential: z.boolean().default(true),
   })).default([]),
+  /** The shortfall funding strategy (FAT-113): sets the funding.strategy setting for the case. Null: the Standard order. */
+  strategy: z.enum(FUNDING_STRATEGIES).nullable().default(null),
+  /**
+   * The scenario's draw order choices (FAT-113): plans left out, held-back plans put back, a cash account's floor for
+   * this scenario, and the Custom order, plan by plan with each line's limit.
+   */
+  funding: z.object({
+    plans: z.array(z.object({
+      plan: z.string(), excluded: z.boolean().default(false), putBack: z.boolean().default(false), keepAtLeast: z.number().min(0).nullable().default(null),
+    })).default([]),
+    custom: z.array(z.object({ plan: z.string(), limit: z.enum(FUNDING_LIMITS) })).nullable().default(null),
+  }).nullable().default(null),
   /**
    * A business, car, art or other asset (FAT-107, FAT-112); `id` names it in output lines ("<id>.closing"). Held at its
    * value unless `projectValue`: then it grows at `growthRate` (negative for things that lose value).
@@ -477,7 +496,7 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
   });
   const outgoings: Outgoing[] = v.outgoings.map((o, n) => ({
     id: `outgoing-${n + 1}`, ownerId: 'golden', caseId: 'case', clientId: 'case', kind: 'regular', description: `Spending ${n + 1}`, category: 'living_costs',
-    isEssential: true, personId: null, amount: o.amount, frequency: 'annual', everyYears: null, startKind: 'now', startTaxYear: null, startAge: null,
+    isEssential: o.essential, personId: null, amount: o.amount, frequency: 'annual', everyYears: null, startKind: 'now', startTaxYear: null, startAge: null,
     startAgePersonId: null, endKind: 'never', endTaxYear: null, endAge: null, endAgePersonId: null, escalationType: o.escalation, escalationRate: null,
     survivorShare: null, gift: null, steps: [], createdAt: `${start}-04-06T00:00:00Z`, updatedAt: `${start}-04-06T00:00:00Z`,
   }));
@@ -530,6 +549,16 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
     const { type, dbPension, ...params } = c;
     return { id: `choice-${n + 1}`, eventType: type, statePensionId: null, dbPensionId: dbPension, params };
   });
+  const planIds = [...dcPensions, ...cashAccounts, ...investments, ...bonds].map((x) => x.id);
+  const plan = (what: string, id: string) => {
+    if (!planIds.includes(id)) throw new Error(`${what}: no plan "${id}"`);
+    return id;
+  };
+  const funding: ScenarioFunding | undefined = v.funding ? {
+    plans: v.funding.plans.map((x) => ({ planId: plan('Funding choice', x.plan), excluded: x.excluded, putBack: x.putBack, keepAtLeast: x.keepAtLeast })),
+    ...(v.funding.custom ? { custom: v.funding.custom.map((x) => ({ planId: plan('Custom order', x.plan), limit: x.limit })) } : {}),
+  } : undefined;
+  const settings: Record<string, number> = { ...(v.strategy ? { 'funding.strategy': strategySettingValue(v.strategy) } : {}), ...v.settings };
   const projection = project(
     {
       caseRecord: { id: 'case', startTaxYear: start, valuationDate: `${start}-06-01` }, people, profiles: v.people.map((p) => ({
@@ -540,9 +569,9 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
       outgoings, otherAssets,
     },
     // the base has none of the scenario's choices, and none of the plans it creates (theirs is 'scenario')
-    asBase ? { id: 'base', caseId: 'case', isBase: true, events: [] } : { id: 'scenario', caseId: 'case', isBase: events.length === 0, events },
+    asBase ? { id: 'base', caseId: 'case', isBase: true, events: [] } : { id: 'scenario', caseId: 'case', isBase: events.length === 0, events, ...(funding ? { funding } : {}) },
     {
-      overrides: Object.entries(v.settings).map(([key, value]) => ({
+      overrides: Object.entries(settings).map(([key, value]) => ({
         id: `setting-${key}`, scope: 'case' as const, caseId: 'case', scenarioId: null, key, value, fromTaxYear: null, toTaxYear: null, note: null, uprateBy: null,
       })),
     },
@@ -870,6 +899,32 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
   out['household.adviserFeesFromCash'] = y.household.adviserFeesFromCash;
   out['household.netIncome'] = y.people.reduce((t, p) => t + p.netIncome, 0);
   out['household.cashReserves'] = y.assets.filter((a) => a.assetId.startsWith('cash-reserve:')).reduce((t, a) => t + a.closing, 0);
+  // shortfall funding (FAT-115, FAT-195): each plan's automatic draws, gross and what they raised after tax; the
+  // reserves' floors; and the spending left unpaid, discretionary first
+  const f = y.household.funding;
+  for (const id of planIds) {
+    out[`${id}.autoDrawn`] = (f?.draws ?? []).filter((d) => d.planId === id).reduce((t, d) => t + d.gross, 0);
+    out[`${id}.autoDrawnNet`] = (f?.steps ?? []).filter((d) => d.planId === id).reduce((t, d) => t + d.net, 0);
+    /** 1 if a rule held the plan back from this year's shortfall (§7). */
+    out[`${id}.heldBack`] = (f?.heldBack ?? []).some((h) => h.planId === id) ? 1 : 0;
+    /** A cash account's draw from below what it keeps (§8). */
+    out[`${id}.belowFloor`] = (f?.draws ?? []).find((d) => d.planId === id)?.belowFloor ?? 0;
+    // each line of the order that drew on the plan, by its limit (FAT-116): e.g. "sipp.personalAllowance.gross"; the
+    // yield a Natural Yield line paid out is its gross
+    for (const st of (f?.steps ?? []).filter((x) => x.planId === id)) {
+      const key = `${id}.${st.limit}`;
+      out[`${key}.gross`] = (out[`${key}.gross`] ?? 0) + (st.limit === 'naturalIncome' ? st.yieldTaken ?? 0 : st.gross);
+      out[`${key}.net`] = (out[`${key}.net`] ?? 0) + st.net;
+    }
+  }
+  for (const p of people) {
+    out[`${p.id}.reserveFloor`] = f?.reserveFloors.find((x) => x.personId === p.id)?.floor ?? 0;
+  }
+  out['household.autoDrawn'] = (f?.draws ?? []).reduce((t, d) => t + d.gross, 0);
+  out['household.unpaidDiscretionary'] = f?.unpaidDiscretionary ?? 0;
+  out['household.unpaidEssential'] = f?.unpaidEssential ?? 0;
+  /** 1 if the cash reserves' floors were given up: nothing else could pay, cash accounts below what they keep included (§8). */
+  out['household.floorsGivenUp'] = f?.floorsGivenUp ? 1 : 0;
   if (v.compareBase && !asBase) {
     for (const [k, x] of Object.entries(projectionYear(input, taxYear, true))) out[`base.${k}`] = x;
   }

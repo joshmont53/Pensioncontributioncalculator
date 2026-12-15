@@ -4,7 +4,7 @@
 
 Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
 
-145 settings.
+153 settings.
 
 ## Economic assumptions
 
@@ -30,6 +30,14 @@ Every value below can be overridden as an adviser default, for a case, or for a 
 | `economic.rentalVoidMonths` | Rental void months | 0 months from 2026/27 | Adviser assumption (agreed 2026-12-08): no void unless the adviser enters one | 0 months to 12 months | Rental income |
 | `economic.propertySaleCosts` | Property sale costs | 2% from 2026/27 | Adviser assumption (agreed 2026-12-09) | 0% to 20% | Property sales |
 | `economic.baseRate` | Bank of England base rate | 3.75% from 2026/27 | Adviser assumption (FAT-101, 2026-12-12): about the Bank Rate in 2026; review against the Bank of England | 0% to 20% | Mortgages and loans |
+| `funding.strategy` | Shortfall funding strategy | 0 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14): the Standard order | 0 to 6, whole | Shortfall funding |
+| `funding.reserveFloor` | Cash reserve floor | £0 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | £0 to £100,000,000 | Shortfall funding |
+| `funding.reserveFloorMonths` | Cash reserve floor: months of essential spending | 6 months from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 months to 120 months | Shortfall funding |
+| `funding.useCashBelowFloors` | Use cash below its floors before leaving spending unpaid | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Shortfall funding |
+| `funding.holdBackVentureCapital` | Hold back VCT, EIS and SEIS in their holding period | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Shortfall funding |
+| `funding.holdBackLisa` | Hold back Lifetime ISAs before the charge-free age | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Shortfall funding |
+| `funding.holdBackFixedTerm` | Hold back fixed-term accounts until they end | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Shortfall funding |
+| `funding.holdBackBondSurrender` | Hold back a bond with a surrender planned | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Shortfall funding |
 
 ## Tax figures
 

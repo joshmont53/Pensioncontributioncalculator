@@ -34,7 +34,7 @@ export function Field({ id, label, error, hint, optional = false, children }: { 
 }
 
 /** A box with a unit inside it, before or after the figure (the facts boards: "£ 150,000", "0.6 %"). */
-const AffixInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { prefix?: string; suffix?: string }>(function AffixInput({ className, prefix, suffix, ...props }, ref) {
+export const AffixInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { prefix?: string; suffix?: string }>(function AffixInput({ className, prefix, suffix, ...props }, ref) {
   return (
     <div className={cn(
       'flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 focus-within:border-brand focus-within:ring-[3px] focus-within:ring-brand/20',

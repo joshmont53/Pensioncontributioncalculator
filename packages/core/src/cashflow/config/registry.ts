@@ -7,8 +7,8 @@ import { TAX_KEYS, TAX_TABLE, type TaxKey, type TaxUnit } from '../taxTables/dat
 import { ECONOMIC_ASSUMPTIONS, ECONOMIC_KEYS, ECONOMIC_MAX_RATE, ECONOMIC_MIN_RATE, type EconomicKey } from './economic.js';
 
 export type ConfigKey = TaxKey | EconomicKey;
-/** Tax units, and months (an economic assumption: rental void months). */
-export type ConfigUnit = TaxUnit | 'months';
+/** Tax units, months (rental void months), and a choice from a list (the shortfall funding strategy, by index). */
+export type ConfigUnit = TaxUnit | 'months' | 'choice';
 
 export interface ConfigKeyDef {
   key: ConfigKey;
@@ -20,6 +20,8 @@ export interface ConfigKeyDef {
   max: number;
   integer: boolean;
   description?: string;
+  /** A choice's options, by index. */
+  options?: readonly string[];
 }
 
 /** Allowed override range by unit (tax keys). */
@@ -31,6 +33,7 @@ export const UNIT_RANGES: Record<ConfigUnit, { min: number; max: number; integer
   flag: { min: 0, max: 1, integer: true },
   years: { min: 1, max: 100, integer: true }, // not-config: override range limit
   months: { min: 0, max: 120, integer: true }, // not-config: override range limit (tax keys; rental void months has its own 0 to 12)
+  choice: { min: 0, max: 0, integer: true }, // each choice setting has its own range: its options
 };
 
 const taxDefs = TAX_KEYS.map((key): ConfigKeyDef => {
@@ -52,7 +55,8 @@ const economicDefs = ECONOMIC_KEYS.map((key): ConfigKeyDef => {
     unit: a.unit ?? 'rate',
     min: a.min ?? ECONOMIC_MIN_RATE,
     max: a.max ?? ECONOMIC_MAX_RATE,
-    integer: false,
+    integer: a.unit === 'flag' || a.unit === 'choice',
+    ...(a.options ? { options: a.options } : {}),
   };
 });
 
@@ -69,6 +73,7 @@ const money = (n: number) => `£${n.toLocaleString('en-GB')}`;
 export function formatConfigBound(unit: ConfigUnit, n: number): string {
   if (unit === 'months') return `${n} ${n === 1 ? 'month' : 'months'}`;
   if (unit === 'years') return `${n} ${n === 1 ? 'year' : 'years'}`;
+  if (unit === 'choice') return String(n);
   return unit === 'rate' ? pct(n) : unit === 'gbp' || unit === 'gbpWeekly' ? money(n) : String(n);
 }
 

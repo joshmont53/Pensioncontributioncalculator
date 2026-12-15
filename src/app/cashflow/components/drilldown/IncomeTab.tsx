@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { CircleCheck, Maximize2 } from 'lucide-react';
 import { taxYearLabel, taxYearOf, type ProjectionYear } from '@calc/core/cashflow';
-import { bondWithdrawalRows, capitalSourceRows, incomeSourceRows, inflowRows, outflowNote, yearCash, type IncomeSourceRow } from '../../drilldown';
+import { bondWithdrawalRows, capitalSourceRows, incomeSourceRows, inflowRows, keptLabel, outflowNote, yearCash, type IncomeSourceRow } from '../../drilldown';
 import { allowanceRings } from '../../yearSummary';
 import { useViewPreference } from '../../hooks/useViewPreference';
 import { formatRate } from '../../../format';
@@ -10,16 +10,19 @@ import { TaxBandChart } from '../TaxBandChart';
 import { IncomeSourceCards, IncomeSourcesTable, IncomeSourceVisual, notIncomeNote } from './IncomeSources';
 import { AllowanceRing, Avatar, BAD, Card, GOOD, Hint, NEAR, OVER, Row, Tile, Tiles, TX, type DrillContext } from './parts';
 import { AnnualAllowanceRows, GiftAidRows, PensionContributionRows, TaxCards } from './taxWorking';
+import { ShortfallPanels } from './ShortfallPanels';
 
-// The Income detail tab (FAT-190, board DrillIncome): the headline figures, the income sources in three views, the tax
+// The Income detail tab (FAT-190, board DrillIncome; in a shortfall year, how it was funded first, FAT-116): the headline figures, the income sources in three views, the tax
 // bands, the tax and relief cards with their working, the year against the spending target, the ISA allowance and net
 // income.
 
 /** Income tax alone: the tax less National Insurance and student loan repayments, so bond gains and venture relief are in it. */
 const incomeTaxOf = (p: ProjectionYear['people'][number]) => p.tax - (p.taxDetail?.nationalInsurance.total ?? 0) - (p.taxDetail?.studentLoan?.total ?? 0);
 
-export function IncomeTab({ ctx, incomes, dbPensions, annuities }: {
+export function IncomeTab({ ctx, incomes, dbPensions, annuities, onOutflow }: {
   ctx: DrillContext;
+  /** Opens the Outflow detail tab, from the system-made transactions (FAT-116). */
+  onOutflow?: () => void;
   incomes: Parameters<typeof incomeSourceRows>[1];
   dbPensions: Parameters<typeof incomeSourceRows>[3];
   annuities: Parameters<typeof incomeSourceRows>[4];
@@ -43,6 +46,8 @@ export function IncomeTab({ ctx, incomes, dbPensions, annuities }: {
 
   return (
     <div role="tabpanel" aria-label="Income detail" className="space-y-4">
+      <ShortfallPanels ctx={ctx} onOutflow={onOutflow} />
+
       <Tiles>
         <Tile label="Gross income" value={money(cash.gross)} note={earners.length ? earners.map((p) => `${name(p!.personId)} ${money(p!.grossIncome)}`).join(' · ') : 'No income this year'} />
         <Tile label="Income tax" value={money(incomeTax)} note={extra.length ? `Plus ${extra.join(' and ')}` : 'No National Insurance or capital gains tax'} />
@@ -192,7 +197,7 @@ function ReliefCard({ ctx }: { ctx: DrillContext }) {
   );
 }
 
-/** The year against what's spent: the surplus or shortfall after tax. Its working comes with shortfall funding (Phase 6). */
+/** The year against what's spent: the surplus or shortfall after tax. A shortfall's working is at the top of the tab (FAT-116). */
 function SpendingTargetCard({ year, money }: { year: ProjectionYear; money: (v: number) => string }) {
   const h = year.household;
   const cash = yearCash(year);
@@ -218,14 +223,14 @@ function SpendingTargetCard({ year, money }: { year: ProjectionYear; money: (v: 
       {cash.lisaCharge > 0 && <Row label="Lifetime ISA withdrawal charge" value={`−${money(cash.lisaCharge)}`} />}
       {cash.subscribed > 0 && <Row label="VCT, EIS and SEIS subscriptions" note="relief is in the tax" value={`−${money(cash.subscribed)}`} />}
       <Row label={ok ? 'Surplus' : 'Shortfall'} kind="grand" value={`${ok ? '+' : '−'}${money(Math.abs(leftWithKept))}`} valueColor={ok ? GOOD : BAD} />
-      {cash.kept > 0 && <Row label={`Of which interest kept in ${cash.keptIn}`} value={money(cash.kept)} dim />}
+      {cash.kept > 0 && <Row label={`Of which ${keptLabel(cash).replace(/^./, (c) => c.toLowerCase())}`} value={money(cash.kept)} dim />}
       {leftWithKept > 0 && (
         <div className="mt-3 rounded-lg border border-[rgba(99,153,34,.3)] bg-[#EAF3DE] px-4 py-3.5 text-[12.5px] leading-[1.65] text-[#173404]">
           <strong className="mb-1 flex items-center gap-1.5 text-[13px]"><CircleCheck className="size-3.5" aria-hidden /> Surplus — {money(leftWithKept)}</strong>
-          {cash.inflows > 0 ? 'Net income, with gifts, inheritances and payouts,' : 'Net income'} is {money(leftWithKept)} a year ({money(leftWithKept / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cash.accountsPaid > 0 ? ' and payments into accounts' : ''}{cash.topUps > 0 ? ' and bond top-ups' : ''}{cgtPaid > 0 ? ' and capital gains tax' : ''}{cash.lisaPaid > 0 ? ' and Lifetime ISA payments' : ''}{cash.lisaCharge > 0 ? ' and the Lifetime ISA withdrawal charge' : ''}{cash.subscribed > 0 ? ' and VCT, EIS and SEIS subscriptions' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in ${cash.keptIn === 'cash accounts' ? 'the cash accounts' : cash.keptIn}; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
+          {cash.inflows > 0 ? 'Net income, with gifts, inheritances and payouts,' : 'Net income'} is {money(leftWithKept)} a year ({money(leftWithKept / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cash.accountsPaid > 0 ? ' and payments into accounts' : ''}{cash.topUps > 0 ? ' and bond top-ups' : ''}{cgtPaid > 0 ? ' and capital gains tax' : ''}{cash.lisaPaid > 0 ? ' and Lifetime ISA payments' : ''}{cash.lisaCharge > 0 ? ' and the Lifetime ISA withdrawal charge' : ''}{cash.subscribed > 0 ? ' and VCT, EIS and SEIS subscriptions' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it ${cash.reinvested > 0.005 ? `is ${keptLabel(cash).replace(/^./, (c) => c.toLowerCase())}` : `is interest that stays in ${cash.keptIn === 'cash accounts' ? 'the cash accounts' : cash.keptIn}`}; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
         </div>
       )}
-      <Hint className="mt-2.5">The full working, with how a shortfall is funded, arrives with shortfall funding in Phase 6.</Hint>
+      <Hint className="mt-2.5">In a shortfall year, how it was funded, step by step, is at the top of this tab.</Hint>
     </Card>
   );
 }

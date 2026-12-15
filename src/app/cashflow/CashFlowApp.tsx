@@ -29,6 +29,7 @@ export function CashFlowRoutes() {
         <Route path="cases/:caseId/scenarios/:scenarioId/assets" element={<WorkspacePage view="assets" />} />
         <Route path="cases/:caseId/scenarios/:scenarioId/assets/new" element={<WorkspacePage view="add-asset" />} />
         <Route path="cases/:caseId/scenarios/:scenarioId/transfers" element={<WorkspacePage view="transfers" />} />
+        <Route path="cases/:caseId/scenarios/:scenarioId/draw-order" element={<WorkspacePage view="draw-order" />} />
         <Route path="cases/:caseId/scenarios/:scenarioId/liabilities" element={<WorkspacePage view="liabilities" />} />
         <Route path="cases/:caseId/scenarios/:scenarioId/protection" element={<WorkspacePage view="protection" />} />
         <Route path="cases/:caseId/scenarios/:scenarioId/spending" element={<WorkspacePage view="spending" />} />

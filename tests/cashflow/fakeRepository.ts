@@ -29,6 +29,7 @@ import {
   BondSaveSchema, type Bond, type BondSave,
   ScenarioEventSaveSchema, type ScenarioEvent, type ScenarioEventSave,
   OtherAssetSaveSchema, type OtherAsset, type OtherAssetSave,
+  ScenarioFundingSaveSchema, type ScenarioFundingOrder, type ScenarioFundingPlan, type ScenarioFundingRows, type ScenarioFundingSave,
 } from '@calc/core/cashflow';
 import { RepositoryError, toRepositoryError } from '../../src/app/cashflow/data/errors';
 import type { CashFlowRepository } from '../../src/app/cashflow/data/repository';
@@ -124,7 +125,7 @@ export function makeCashAccount(c: Pick<Case, 'id' | 'clientId'>, personId: stri
   const t = tick();
   return {
     id: newId(), ownerId: OWNER, caseId: c.id, clientId: c.clientId, name: 'Easy saver', accountType: 'easy_access', balance: 20_000, valueAsAt: '2026-06-01',
-    interestRate: null, isCashIsa: false, isPremiumBonds: false, owners: [{ personId, share: 1 }], scenarioId: null, createdAt: t, updatedAt: t, ...over,
+    interestRate: null, isCashIsa: false, isPremiumBonds: false, keepAtLeast: null, endDate: null, owners: [{ personId, share: 1 }], scenarioId: null, createdAt: t, updatedAt: t, ...over,
   };
 }
 
@@ -280,6 +281,8 @@ export interface FakeData {
   investments?: Investment[];
   bonds?: Bond[];
   scenarioEvents?: ScenarioEvent[];
+  scenarioFundingPlans?: ScenarioFundingPlan[];
+  scenarioFundingOrder?: ScenarioFundingOrder[];
   clientOpens?: ClientOpen[];
   viewPreferences?: ViewPreference[];
 }
@@ -389,6 +392,8 @@ export function fakeRepository(initial: FakeData = {}) {
     investments: [...(initial.investments ?? [])],
     bonds: [...(initial.bonds ?? [])],
     scenarioEvents: [...(initial.scenarioEvents ?? [])],
+    scenarioFundingPlans: [...(initial.scenarioFundingPlans ?? [])],
+    scenarioFundingOrder: [...(initial.scenarioFundingOrder ?? [])],
     clientOpens: [...(initial.clientOpens ?? [])],
     viewPreferences: [...(initial.viewPreferences ?? [])],
   };
@@ -559,8 +564,11 @@ export function fakeRepository(initial: FakeData = {}) {
           db.dcPensions.push(copy);
           newPension.set(p.id, copy.id);
         }
+        const newCash = new Map<string, string>();
         for (const a of db.cashAccounts.filter((x) => x.caseId === src.id)) {
-          db.cashAccounts.push(makeCashAccount(c, a.owners[0].personId, { ...a, id: newId(), caseId: c.id, owners: a.owners.map((o) => ({ ...o })) }));
+          const copy = makeCashAccount(c, a.owners[0].personId, { ...a, id: newId(), caseId: c.id, owners: a.owners.map((o) => ({ ...o })) });
+          db.cashAccounts.push(copy);
+          newCash.set(a.id, copy.id);
         }
         const newProperty = new Map<string, string>();
         for (const a of db.properties.filter((x) => x.caseId === src.id)) {
@@ -627,6 +635,14 @@ export function fakeRepository(initial: FakeData = {}) {
             caseId: c.id, scenarioId: newScenario.get(e.scenarioId)!,
           }));
         }
+        // shortfall funding choices (FAT-113), on the copied scenarios and plans
+        const newAsset = (id: string) => newCash.get(id) ?? newPension.get(id) ?? newInvestment.get(id) ?? newBond.get(id);
+        for (const f of db.scenarioFundingPlans.filter((x) => x.caseId === src.id && newScenario.has(x.scenarioId) && newAsset(x.assetId))) {
+          db.scenarioFundingPlans.push({ ...f, caseId: c.id, scenarioId: newScenario.get(f.scenarioId)!, assetId: newAsset(f.assetId)! });
+        }
+        for (const f of db.scenarioFundingOrder.filter((x) => x.caseId === src.id && newScenario.has(x.scenarioId) && newAsset(x.assetId))) {
+          db.scenarioFundingOrder.push({ ...f, caseId: c.id, scenarioId: newScenario.get(f.scenarioId)!, assetId: newAsset(f.assetId)! });
+        }
         return { ...c };
       }),
     },
@@ -647,6 +663,14 @@ export function fakeRepository(initial: FakeData = {}) {
         const v = check(ScenarioCreateSchema, input);
         const sc = makeScenario(v.caseId, { ...v, isBase: false });
         db.scenarios.push(sc);
+        // like the scenarios_copy_base_funding trigger (FAT-113): Base's choices on the case's own plans
+        const base = db.scenarios.find((x) => x.caseId === v.caseId && x.isBase);
+        const casePlans = new Set([...db.dcPensions, ...db.cashAccounts, ...db.investments, ...db.bonds].filter((x) => x.scenarioId == null).map((x) => x.id));
+        if (base) {
+          for (const f of db.scenarioFundingPlans.filter((x) => x.scenarioId === base.id && casePlans.has(x.assetId))) db.scenarioFundingPlans.push({ ...f, scenarioId: sc.id });
+          db.scenarioFundingOrder.filter((x) => x.scenarioId === base.id && casePlans.has(x.assetId)).sort((a, b) => a.position - b.position)
+            .forEach((f, k) => db.scenarioFundingOrder.push({ ...f, scenarioId: sc.id, position: k }));
+        }
         return { ...sc };
       }),
       update: vi.fn(async (id: string, values: ScenarioUpdate) => patch(db.scenarios, id, check(ScenarioUpdateSchema, values) as Partial<Scenario>)),
@@ -683,6 +707,9 @@ export function fakeRepository(initial: FakeData = {}) {
         for (const e of db.scenarioEvents.filter((x) => x.scenarioId === src.id)) {
           db.scenarioEvents.push(makeScenarioEvent(sc, { ...e, id: newId(), scenarioId: sc.id, dcPensionId: to(e.dcPensionId), investmentId: to(e.investmentId), bondId: to(e.bondId), assetId: to(e.assetId), targetAssetId: to(e.targetAssetId) }));
         }
+        // shortfall funding choices (FAT-113), on its copies of its own plans
+        for (const f of db.scenarioFundingPlans.filter((x) => x.scenarioId === src.id)) db.scenarioFundingPlans.push({ ...f, scenarioId: sc.id, assetId: to(f.assetId)! });
+        for (const f of db.scenarioFundingOrder.filter((x) => x.scenarioId === src.id)) db.scenarioFundingOrder.push({ ...f, scenarioId: sc.id, assetId: to(f.assetId)! });
         return { ...sc };
       }),
       setBase: vi.fn(async (id: string) => {
@@ -853,6 +880,26 @@ export function fakeRepository(initial: FakeData = {}) {
         const i = db.contributions.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.contributions.splice(i, 1);
+      }),
+    },
+    scenarioFunding: {
+      listAll: vi.fn(async (): Promise<ScenarioFundingRows> => ({ plans: db.scenarioFundingPlans.map((x) => ({ ...x })), order: db.scenarioFundingOrder.map((x) => ({ ...x })) })),
+      listByCase: vi.fn(async (caseId: string): Promise<ScenarioFundingRows> => ({
+        plans: db.scenarioFundingPlans.filter((x) => x.caseId === caseId).map((x) => ({ ...x })),
+        order: db.scenarioFundingOrder.filter((x) => x.caseId === caseId).sort((a, b) => a.position - b.position).map((x) => ({ ...x })),
+      })),
+      /** Replaces the scenario's choices, like save_scenario_funding: a choice that changes nothing isn't kept. */
+      save: vi.fn(async (scenarioId: string, input: ScenarioFundingSave) => {
+        const v = check(ScenarioFundingSaveSchema, input);
+        const sc = db.scenarios.find((x) => x.id === scenarioId);
+        if (!sc) throw new RepositoryError('not_found', 'Scenario not found.');
+        const t = tick();
+        db.scenarioFundingPlans = db.scenarioFundingPlans.filter((x) => x.scenarioId !== scenarioId);
+        db.scenarioFundingOrder = db.scenarioFundingOrder.filter((x) => x.scenarioId !== scenarioId);
+        for (const p of v.plans.filter((x) => x.excluded || x.putBack || x.keepAtLeast != null)) {
+          db.scenarioFundingPlans.push({ ownerId: OWNER, caseId: sc.caseId, scenarioId, assetId: p.assetId, excluded: p.excluded, putBack: p.putBack, keepAtLeast: p.keepAtLeast, createdAt: t, updatedAt: t });
+        }
+        v.order.forEach((o, k) => db.scenarioFundingOrder.push({ ownerId: OWNER, caseId: sc.caseId, scenarioId, position: k, assetId: o.assetId, drawLimit: o.drawLimit, createdAt: t, updatedAt: t }));
       }),
     },
     subscriptionLots: {

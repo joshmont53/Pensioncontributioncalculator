@@ -31,6 +31,10 @@ type Fields = {
   firstShare: string;
   /** A new plan in the open scenario (FAT-172): no balance of its own, its money comes from transfers. */
   scenarioPlan: boolean;
+  /** Keep at least this much here (FAT-113): blank for none. */
+  keepAtLeast: string;
+  /** A fixed term's end (FAT-113): held back from a shortfall until then. */
+  endDate: string;
 };
 /** A new account's starting fields, from the Add asset page's product (FAT-188). */
 export type CashAccountPreset = Partial<Fields>;
@@ -50,6 +54,8 @@ function fromRecord(a: CashAccount | undefined, people: Person[], valuationDate:
     owner: joint ? JOINT : a?.owners[0]?.personId ?? (people.length === 1 ? people[0].id : ''),
     firstShare: first ? percentInput(first.share) : '50',
     scenarioPlan: a?.scenarioId != null,
+    keepAtLeast: a?.keepAtLeast != null ? String(a.keepAtLeast) : '',
+    endDate: a?.endDate ?? '',
   };
 }
 
@@ -68,6 +74,8 @@ function toSave(f: Fields, people: Person[], caseId: string, clientId: string, s
     interestRate: parsePercent(f.interestRate) ?? null,
     isCashIsa: f.tax === 'isa',
     isPremiumBonds: f.tax === 'pb',
+    keepAtLeast: f.keepAtLeast.trim() ? (parseMoney(f.keepAtLeast) as number) : null,
+    endDate: f.accountType === 'fixed_term' && f.endDate ? f.endDate : null,
     owners,
     scenarioId,
   };
@@ -162,6 +170,7 @@ export function CashAccountForm({ formId, caseId, clientId, valuationDate, peopl
           </div>
           {!fields.scenarioPlan && input('cash-balance', 'balance', 'Balance', 'money', { hint: 'Used as the balance at the start of the first tax year.' })}
           {!fields.scenarioPlan && input('cash-as-at', 'valueAsAt', 'As at', 'date')}
+          {fields.accountType === 'fixed_term' && input('cash-end-date', 'endDate', 'Term ends', 'date', { optional: true, hint: 'Held back from a shortfall until then.' })}
           {input('cash-rate', 'interestRate', 'Interest a year', 'pct', { optional: true, hint: pb ? 'The prize rate. Blank: the cash interest setting.' : 'Gross (AER). Blank: the cash interest setting.' })}
         </div>
       </PanelSection>
@@ -172,6 +181,12 @@ export function CashAccountForm({ formId, caseId, clientId, valuationDate, peopl
           share={fields.firstShare} onShare={(v) => set('firstShare', v)} errors={errors}
           hint={isa ? 'A cash ISA has one owner.' : pb ? 'Premium Bonds have one owner.' : 'The interest is split by the owners’ shares and taxed on each.'}
         />
+      </PanelSection>
+
+      <PanelSection title="Reserve">
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          {input('cash-keep', 'keepAtLeast', 'Keep at least this much here', 'money', { optional: true, hint: 'The floor the shortfall draw order won’t go below.' })}
+        </div>
       </PanelSection>
 
       {scenario && (!record || fields.scenarioPlan) && (

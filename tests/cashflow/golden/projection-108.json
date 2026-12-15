@@ -1,0 +1,102 @@
+{
+  "id": "projection-108",
+  "title": "Every strategy on one household (FAT-117), 1 of 6: the Standard order. Iris's pension to her allowance, her general account to the CGT exempt amount, then her ISA; no tax",
+  "phase": "6",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "strategy": "tax_efficient",
+    "people": [
+      {
+        "key": "iris",
+        "dateOfBirth": "1961-04-02"
+      }
+    ],
+    "incomes": [],
+    "dbPensions": [
+      {
+        "id": "db",
+        "person": "iris",
+        "annualPension": 10000,
+        "pensionAsAt": "2026-04-06",
+        "inPayment": true,
+        "normalRetirementAge": 60
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "sipp",
+        "person": "iris",
+        "pensionType": "sipp",
+        "fundValue": 200000,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "investments": [
+      {
+        "id": "isa",
+        "wrapper": "isa",
+        "value": 30000,
+        "growthRate": 0,
+        "annualCharge": 0,
+        "yieldRate": 0.03,
+        "owners": [
+          {
+            "person": "iris",
+            "share": 1
+          }
+        ]
+      },
+      {
+        "id": "gia",
+        "value": 40000,
+        "baseCost": 20000,
+        "growthRate": 0,
+        "annualCharge": 0,
+        "owners": [
+          {
+            "person": "iris",
+            "share": 1
+          }
+        ]
+      }
+    ],
+    "outgoings": [
+      {
+        "amount": 40000
+      }
+    ]
+  },
+  "expected": {
+    "sipp.personalAllowance.gross": 3426.67,
+    "sipp.personalAllowance.net": 3426.67,
+    "sipp.taxFreeCash": 856.67,
+    "sipp.taxable": 2570,
+    "gia.cgtExempt.gross": 6000,
+    "iris.annualExemptAmountUsed": 3000,
+    "isa.all.gross": 20573.33,
+    "iris.totalTax": 0,
+    "iris.capitalGainsTax": 0,
+    "sipp.closing": 196573.33,
+    "gia.closing": 34000,
+    "isa.closing": 9426.67,
+    "household.autoDrawn": 30000,
+    "household.unfundedShortfall": 0
+  },
+  "workings": [
+    "Iris (born 2 April 1961, 65) has a £10,000 defined benefit pension, which is under her personal allowance, so £2,570 of the allowance is left. She has a £200,000 SIPP (none taken), a £30,000 stocks and shares ISA yielding 3% and reinvesting it, and a £40,000 general account with a £20,000 base cost (each £1 sold is half gain). Nothing grows (0%, the yield being part of the return). She spends £40,000 a year, all essential, so her shortfall is £30,000. Her reserve's floor is £20,000 (6 months); the reserve is empty.",
+    "Step 2, pension up to the personal allowance left: an UFPLS whose taxable three quarters is £2,570, so £2,570 ÷ 0.75 = £3,426.67 gross (£856.67 tax-free). No tax. £26,573.33 is still to pay.",
+    "Step 3, general account up to the CGT exempt amount: £6,000 sold with a £3,000 gain. No tax. £20,573.33 is still to pay.",
+    "Step 4, ISA: £20,573.33, tax-free. The year is paid, and no tax is due.",
+    "The ISA's 3% yield on the £9,426.67 left is reinvested, and with 0% growth that's part of the return, so it closes at £9,426.67. The SIPP closes at £196,573.33 and the general account at £34,000."
+  ],
+  "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Standard order. An UFPLS is 25% tax-free and 75% taxed as pension income (FA 2004 Sch 29 para 4A; PTM063300), within the Lump Sum Allowance of £268,275; a taxable draw triggers the MPAA (FA 2004 s227G). CGT 2026/27: annual exempt amount £3,000, 18% within the basic rate band and 24% above it (TCGA 1992 ss1H, 1K); a sale's cost is its share of the section 104 pool (TCGA 1992 s42).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
+}

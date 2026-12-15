@@ -5,6 +5,8 @@ import { assetActiveInYear, yearCash } from './drilldown';
 // from the engine's year; nothing here is worked out afresh, only added up and grouped.
 
 const NIL = 0.005; // not-config: under half a penny is nothing
+/** Spending left unpaid under 50p is the projection settling, not a shortfall: figures are shown in whole pounds. */
+export const UNPAID_NIL = 0.5; // not-config: rounding to the pound
 
 // ------------------------------------------------------------------ the year's status
 
@@ -13,7 +15,7 @@ export type StatusTone = 'good' | 'bad' | 'plain';
 /** The badge beside the year: "Shortfall, funded from savings", "Surplus, saved". */
 export function yearStatus(year: ProjectionYear): { label: string; tone: StatusTone } {
   const cash = yearCash(year);
-  if (year.household.unfundedShortfall > NIL) return { label: 'Shortfall, not all funded', tone: 'bad' };
+  if (year.household.unfundedShortfall >= UNPAID_NIL) return { label: 'Shortfall, not all funded', tone: 'bad' };
   if (cash.drawn > NIL) return { label: 'Shortfall, funded from savings', tone: 'bad' };
   if (cash.saved > NIL) return { label: 'Surplus, saved', tone: 'good' };
   return { label: 'Balanced', tone: 'plain' };

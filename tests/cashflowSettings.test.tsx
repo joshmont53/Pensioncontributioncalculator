@@ -67,7 +67,9 @@ describe('helpers', () => {
     // the risk levels' growth rates (FAT-171) are economic assumptions of their own
     expect(g[1]).toMatchObject({ name: 'Risk levels', kind: 'economic' });
     expect(g[1].keys).toEqual(['economic.riskReturn1', 'economic.riskReturn2', 'economic.riskReturn3', 'economic.riskReturn4', 'economic.riskReturn5', 'economic.riskReturn6', 'economic.riskReturn7']);
-    expect(g.slice(2).every((x) => x.kind === 'tax')).toBe(true);
+    // the shortfall funding settings (FAT-113)
+    expect(g[2]).toMatchObject({ name: 'Shortfall funding', kind: 'economic' });
+    expect(g.slice(3).every((x) => x.kind === 'tax')).toBe(true);
     expect(g.flatMap((x) => x.keys)).toHaveLength(Object.keys(CONFIG_REGISTRY).length);
   });
 });
@@ -75,8 +77,10 @@ describe('helpers', () => {
 describe('tabs (FAT-155)', () => {
   it('every setting group is on exactly one tab: Economic, Income tax, National Insurance, the rest under Other tax', () => {
     const tabs = settingsTabs();
-    expect(tabs.map((t) => t.label)).toEqual(['Economic', 'Income tax', 'National Insurance', 'Other tax', 'Life expectancy', 'Overrides']);
+    // Shortfall funding (FAT-113) comes before Overrides
+    expect(tabs.map((t) => t.label)).toEqual(['Economic', 'Income tax', 'National Insurance', 'Other tax', 'Life expectancy', 'Shortfall funding', 'Overrides']);
     expect(tabs.flatMap((t) => t.groups.map((g) => g.name)).sort()).toEqual(settingGroups().map((g) => g.name).sort());
+    expect(tabOfKey('funding.strategy').id).toBe('funding');
     expect(tabs[3].groups.map((g) => g.name)).toContain('Capital gains tax');
     expect(tabOfKey('incomeTax.personalAllowance').id).toBe('incomeTax');
     expect(tabOfKey('isa.annualLimit').id).toBe('otherTax');
@@ -376,5 +380,117 @@ describe('tax tables and the Overrides tab (FAT-155)', () => {
     fireEvent.click(within(screen.getByRole('region', { name: 'Set at this level (This case)' })).getByRole('button', { name: 'Remove Personal allowance override: 2026/27 only' }));
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Overrides (0)' })).toBeTruthy());
     expect(fake.db.overrides).toHaveLength(1);
+  });
+});
+
+describe('Shortfall funding (FAT-113)', () => {
+  const steps = () => within(screen.getByRole('list', { name: /: the order$/ })).getAllByRole('listitem').map((li) => li.textContent);
+
+  it('Settings is a list on the left, with Shortfall funding before Overrides', async () => {
+    await openSettings();
+    const list = screen.getByRole('tablist', { name: 'Settings' });
+    expect(list.getAttribute('aria-orientation')).toBe('vertical');
+    expect(within(list).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Economic', 'Income tax', 'National Insurance', 'Other tax', 'Shortfall funding', 'Overrides (0)']);
+    openTab('Shortfall funding');
+    expect(screen.getByRole('heading', { name: 'Shortfall funding' })).toBeTruthy();
+    // its own layout: no year picker or Year by year
+    expect(screen.queryByRole('group', { name: 'View' })).toBeNull();
+    expect(screen.queryByLabelText('Show values for')).toBeNull();
+  });
+
+  it('the default strategy is Standard order, with its order by type of plan; a figure comes from the settings', async () => {
+    await openSettings();
+    openTab('Shortfall funding');
+    const group = screen.getByRole('radiogroup', { name: 'Default strategy' });
+    expect(within(group).getByRole('radio', { name: /^Standard order/ }).getAttribute('aria-checked')).toBe('true');
+    expect(within(group).getAllByRole('radio')).toHaveLength(7);
+    expect(steps()).toEqual([
+      '1Cash above what each account and reserve keeps',
+      '2Pensions up to each person’s personal allowance left: no income tax',
+      '3General accounts up to the £3,000 CGT exempt amount: no CGT',
+      '4ISAs tax-free',
+      '5General accounts the rest: the gain part pays CGT',
+      '6Pensions within each person’s basic rate band',
+      '7Bonds up to the 5% allowance: tax-deferred',
+      '8Bonds the rest: gains taxed as income, with top-slicing relief',
+      '9Pensions the rest, at higher rates',
+    ]);
+  });
+
+  it('choosing a strategy saves it for every year; choosing the shipped one again removes the override', async () => {
+    const fake = await openSettings();
+    openTab('Shortfall funding');
+    fireEvent.click(screen.getByRole('radio', { name: /^ISA First/ }));
+    await waitFor(() => expect(fake.db.overrides).toHaveLength(1));
+    expect(fake.db.overrides[0]).toMatchObject({ scope: 'global', key: 'funding.strategy', value: 1, fromTaxYear: null, toTaxYear: null });
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^ISA First/ }).getAttribute('aria-checked')).toBe('true'));
+    expect(steps()[1]).toBe('2ISAs tax-free');
+    expect(screen.getByRole('tab', { name: 'Overrides (1)' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /^Standard order/ }));
+    await waitFor(() => expect(fake.db.overrides).toHaveLength(0));
+  });
+
+  it('the Overrides list names a strategy', async () => {
+    await openSettings(data({ overrides: [makeOverride({ key: 'funding.strategy', value: 2 })] }));
+    openTab('Overrides');
+    expect(within(screen.getByRole('listitem', { name: 'Shortfall funding strategy' })).getByText('All years: Pension First')).toBeTruthy();
+  });
+
+  it('what cash keeps: £ and months, checked and saved when the box is left', async () => {
+    const fake = await openSettings();
+    openTab('Shortfall funding');
+    const floor = screen.getByLabelText('Cash reserve: keep at least');
+    expect((floor as HTMLInputElement).value).toBe('0');
+    fireEvent.change(floor, { target: { value: '£10,000' } });
+    fireEvent.blur(floor);
+    await waitFor(() => expect(fake.db.overrides.find((o) => o.key === 'funding.reserveFloor')?.value).toBe(10_000));
+    const months = screen.getByLabelText('Or months of essential spending');
+    expect((months as HTMLInputElement).value).toBe('6');
+    fireEvent.change(months, { target: { value: '500' } });
+    fireEvent.blur(months);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/between 0 months and 120 months/);
+    expect(fake.db.overrides.some((o) => o.key === 'funding.reserveFloorMonths')).toBe(false);
+  });
+
+  it('held back: four switches and two that always apply; the switches save', async () => {
+    const fake = await openSettings();
+    openTab('Shortfall funding');
+    const held = within(screen.getByRole('region', { name: 'Held back' }));
+    expect(held.getAllByRole('switch')).toHaveLength(4);
+    expect(held.getAllByText('Always')).toHaveLength(2);
+    expect(held.getByText('Lifetime ISAs before 60')).toBeTruthy();
+    expect(held.getByText(/5 years for a VCT, 3 for EIS and SEIS/)).toBeTruthy();
+    fireEvent.click(held.getByRole('switch', { name: 'Lifetime ISAs before 60' }));
+    await waitFor(() => expect(fake.db.overrides.find((o) => o.key === 'funding.holdBackLisa')?.value).toBe(0));
+    const savingsOut = within(screen.getByRole('region', { name: 'When savings run out' }));
+    fireEvent.click(savingsOut.getByRole('switch'));
+    await waitFor(() => expect(fake.db.overrides.find((o) => o.key === 'funding.useCashBelowFloors')?.value).toBe(0));
+  });
+
+  it('lists the cases with their own strategy, linked to their Draw order page', async () => {
+    await openSettings(data({ overrides: [caseRow({ key: 'funding.strategy', value: 3 })] }));
+    openTab('Shortfall funding');
+    const link = await screen.findByRole('link', { name: 'Smith household · Model 2026' });
+    expect(link.getAttribute('href')).toBe(`/cash-flow/cases/${model.id}/scenarios/${base.id}/draw-order`);
+  });
+
+  it('Custom: the order is set on each scenario, with the scenarios using it linked', async () => {
+    await openSettings(data({ overrides: [caseRow({ key: 'funding.strategy', value: 6 })] }));
+    openTab('Shortfall funding');
+    fireEvent.click(screen.getByRole('radio', { name: /^Custom/ }));
+    expect(await screen.findByText('Custom: the order is set on each scenario')).toBeTruthy();
+    expect(screen.getByText(/starts from every plan its clients can draw on, in the Standard order/)).toBeTruthy();
+    const using = screen.getByText(/^Using Custom now:/);
+    expect(within(using).getByRole('link', { name: 'Smith household · Model 2026' }).getAttribute('href')).toBe(`/cash-flow/cases/${model.id}/scenarios/${base.id}/draw-order`);
+  });
+
+  it('in a case: a strategy chosen is the case’s; the level buttons switch Settings to that level', async () => {
+    const fake = await openAssumptions();
+    openTab('Shortfall funding');
+    expect(screen.getByRole('button', { name: 'A case' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: /^Pension First/ }));
+    await waitFor(() => expect(fake.db.overrides[0]).toMatchObject({ scope: 'case', caseId: model.id, scenarioId: null, key: 'funding.strategy', value: 2 }));
+    fireEvent.click(screen.getByRole('button', { name: 'A scenario' }));
+    await waitFor(() => expect(currentSearch()).toBe('?level=scenario'));
   });
 });

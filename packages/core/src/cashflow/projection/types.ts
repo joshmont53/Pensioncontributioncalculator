@@ -1,3 +1,4 @@
+import type { FundingBasis, HouseholdFundingYear } from '../funding/types.js';
 import type { BondTransferYear } from '../transfers/bondTransfers.js';
 import type { OtherAssetSaleResult } from '../other/assets.js';
 import type { OtherAssetKind } from '../schemas/otherAssets.js';
@@ -54,6 +55,8 @@ export interface PersonYear {
   netIncome: number;
   /** How the tax was worked out (people with income; FAT-61's tax-band visual reads this). */
   taxDetail?: PersonTaxDetail;
+  /** Their tax position for the shortfall funding limits (FAT-114). */
+  fundingBasis?: FundingBasis;
   /** Set from the tax year the money purchase annual allowance is triggered (FAT-70), for Phase 4's contribution checks. */
   mpaa?: MpaaStatus;
   /** Each student loan still running at the start of the year: interest, repayment, write-off and balance (FAT-87). */
@@ -169,6 +172,8 @@ export interface BondGainShare {
   previousExcessDate: string | null;
   /** N for top-slicing relief (s536): complete years, at least 1 (FAT-95). */
   years: number;
+  /** Of `gain`, the part from a withdrawal to cover a shortfall (FAT-115): the excess up to what that withdrawal took. */
+  fromDraws?: number;
 }
 
 export interface CapitalGainYear {
@@ -488,6 +493,8 @@ export interface HouseholdYear {
   newBorrowing: number;
   /** Shortfall that no asset could fund (≥ 0); shown in red. */
   unfundedShortfall: number;
+  /** Shortfall funding (FAT-115): the automatic draws, the reserves' floors and the spending left unpaid (FAT-195). */
+  funding?: HouseholdFundingYear;
   /**
    * Money that goes straight into plans and never reaches the bank (FAT-105): net pay pension contributions and the
    * interest and investment income left in their accounts. Income, but not there to spend.

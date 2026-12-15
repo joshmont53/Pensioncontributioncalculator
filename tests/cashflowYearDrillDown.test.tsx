@@ -287,7 +287,7 @@ describe('the restyled tabs (FAT-190)', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    // the relief card has its working too; the spending target card waits for Phase 6
+    // the relief card has its working too; the spending target card has none: a shortfall's working is at the top of the tab
     fireEvent.click(card('Tax relief on contributions').getByRole('button', { name: 'Show working ▾' }));
     expect(card('Tax relief on contributions').getByText('No pension contributions this year.')).toBeTruthy();
     expect(card('Against the spending target').queryByRole('button', { name: 'Show working ▾' })).toBeNull();

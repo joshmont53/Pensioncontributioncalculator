@@ -157,6 +157,42 @@ The test checks:
 
   The same holds over the whole projection. A copy with one flow left out fails on the first household.
 
+## Phase 6 golden cases and the shortfall funding on random households (FAT-117)
+
+Golden cases `projection-099` to `projection-114` (phase 6), worked by hand to the signed-off rules (`docs/cashflow/shortfall-rules.md`):
+
+- **099**: a retiree funded from an ISA, then the pension (ISA First), the pension as an UFPLS.
+- **100**: a pension draw crossing into the higher rate band (Pension First, on top of a £40,000 DB pension).
+- **101**: a general account sold up to the CGT exempt amount, then more at 18%.
+- **102**: everything runs out with a gap left: essential spending unpaid.
+- **103**: savings run out with discretionary spending left unpaid first.
+- **104**: a pension step stopping at the personal allowance left and coming back in the basic rate band.
+- **105**: a VCT held back in its holding period, drawn once it ends.
+- **106, 107**: a cash account's "Keep at least" kept, then used when "Use cash below its floors" is on; and kept, with spending unpaid, when it's off.
+- **108 to 113**: each strategy on the same household (Standard order, ISA First, Pension First, Preserve Pension, Natural Yield, Custom).
+- **114**: Equalised: a couple's pension draws shared so their taxable incomes end level.
+
+The golden harness takes the strategy, discretionary spending, "Keep at least", a fixed term's end and the scenario's draw order choices. It reports each plan's draws (`<plan>.autoDrawn`, and by line of the order, e.g. `sipp.personalAllowance.gross`), what was held back, the reserves' floors, and the spending left unpaid.
+
+`tests/cashflowFundingProperties.test.ts` runs 120 seeded households: FAT-108's, with essential and discretionary spending and random funding choices (every strategy and a random Custom order, floors, fixed terms, the held-back switches, plans left out or put back). It checks:
+
+- **Validity**: every engine invariant holds (no negative assets, cash conserved) and every household settles, and seed 241, which swung either side of covered, settles too.
+- **Draws**: never more than a plan held; a plan left out, or held back, is never drawn.
+- **Exact cover**: a year that draws ends with the reserves no higher than their floors (a couple's together), and a year with spending unpaid has used all the cash it was allowed to. A client's final year is left out, since what passes on a death comes at the end of it.
+- **Discretionary first**: essential spending is never left unpaid while discretionary spending is paid.
+- **Determinism**: the same household gives the same projection, and its input isn't changed.
+
+The golden cases and property tests found these, fixed with regression tests:
+
+- Natural Yield on an account that reinvests: the yield paid out was lost (it left the account but never reached the cash reserve), and the year recorded the yield asked for rather than what was paid.
+- Equalised levelled the incomes to within £1, not a penny.
+- A general account sale that starts within the CGT exempt amount was costed as tax-free throughout, so its line of the order showed no tax.
+- Every investment bond was held back as if a surrender were planned, so bonds were never drawn by default.
+- Income ending exactly at the top of the basic rate band flipped the personal savings allowance between £1,000 and £500 from run to run, so the year never settled and showed a small unpaid amount.
+- The settling now takes a secant step where each £1 asked for raises more or less than £1 (a bond past its allowance), rather than swinging either side for many runs.
+- The Summary and Outflow tabs counted reinvested investment income as money left for the cash reserve (`tests/cashflowKeptIncome.test.ts`).
+- One household in 300 (seed 241) never settled. Its cash account drawn in 2044–2047 moves each next year's balance, and 2044's tax steps at a band's edge, so no need left the year short by exactly nothing, and it swung either side without end. After three quarters of the runs (past the 56 any other household needs), a year that has swung from short to covered keeps the draws that covered it, if they leave no more than half a percent of its need over. Seed 241 now settles £1 to £15 over its floors in those years.
+
 ## Net assets chart (FAT-111)
 
 `tests/cashflowNetAssetsChart.test.tsx` covers:

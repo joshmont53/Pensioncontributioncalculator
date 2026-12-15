@@ -5,17 +5,17 @@ import { laterSection, SECTIONS, sectionForPanel, sectionPath } from '../src/app
 
 describe('sidebar sections', () => {
   it("the sidebar lists Plan then Facts in the board's order", () => {
-    expect(SECTIONS.filter((s) => s.group === 'plan').map((s) => s.label)).toEqual(['Cash flow', 'Goals', 'Compare scenarios', 'Stress tests']);
+    expect(SECTIONS.filter((s) => s.group === 'plan').map((s) => s.label)).toEqual(['Cash flow', 'Goals', 'Compare scenarios', 'Stress tests', 'Draw order']);
     expect(SECTIONS.filter((s) => s.group === 'facts').map((s) => s.label)).toEqual([
       'People', 'Income', 'Pensions', 'Contributions', 'Spending', 'Assets', 'Transfers', 'Liabilities', 'Protection',
     ]);
-    expect(SECTIONS.findIndex((s) => s.group === 'facts')).toBe(4); // Plan first
+    expect(SECTIONS.findIndex((s) => s.group === 'facts')).toBe(5); // Plan first
   });
 
   it('placeholders name their phase', () => {
     const when = Object.fromEntries(SECTIONS.map((s) => [s.key, s.later?.when ?? null]));
     expect(when).toEqual({
-      cashflow: null, goals: 'Phase 7b', compare: 'Phase 7', 'stress-tests': 'Phase 8c',
+      cashflow: null, goals: 'Phase 7b', compare: 'Phase 7', 'stress-tests': 'Phase 8c', 'draw-order': null,
       people: null, income: null, pensions: null, contributions: null, spending: null, assets: null,
       transfers: null, liabilities: null, protection: null,
     });
@@ -25,6 +25,7 @@ describe('sidebar sections', () => {
     expect(sectionPath('c1', 's1', 'cashflow')).toBe('/cash-flow/cases/c1/scenarios/s1');
     expect(sectionPath('c1', 's1', 'income')).toBe('/cash-flow/cases/c1/scenarios/s1/income');
     expect(sectionPath('c1', 's1', 'stress-tests')).toBe('/cash-flow/cases/c1/scenarios/s1/stress-tests');
+    expect(sectionPath('c1', 's1', 'draw-order')).toBe('/cash-flow/cases/c1/scenarios/s1/draw-order');
   });
 
   it('laterSection finds placeholders only', () => {

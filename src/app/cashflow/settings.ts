@@ -2,7 +2,7 @@
 // hot-reload the screens.
 
 import {
-  CONFIG_KEYS, CONFIG_REGISTRY, FIRST_TAX_YEAR, ROUNDING_LABELS, checkConfigValue, checkOverrideValue, describeSource, formatConfigBound,
+  CONFIG_KEYS, CONFIG_REGISTRY, FIRST_TAX_YEAR, FUNDING_GROUP, ROUNDING_LABELS, checkConfigValue, checkOverrideValue, describeSource, formatConfigBound,
   formatTaxValue, publishedYearsIn, resolveConfig, ruleRounding, taxYearLabel, taxYearOf,
   type AssumptionOverride, type ConfigKey, type ConfigKeyDef, type ConfigUnit, type ConfigValue, type OverrideLevel,
   type ResolvedConfig, type UprateMethod, type YearConfig,
@@ -12,7 +12,7 @@ export const SETTINGS_PATH = '/cash-flow/settings';
 export const assumptionsPath = (caseId: string, scenarioId: string) => `/cash-flow/cases/${caseId}/scenarios/${scenarioId}/assumptions`;
 
 /** Label for the value box, by unit. */
-export const VALUE_LABELS: Record<ConfigUnit, string> = { rate: 'Value (%)', gbp: 'Value (£)', gbpWeekly: 'Value (£ a week)', age: 'Value (age)', flag: 'Value', months: 'Value (months)' };
+export const VALUE_LABELS: Record<ConfigUnit, string> = { rate: 'Value (%)', gbp: 'Value (£)', gbpWeekly: 'Value (£ a week)', age: 'Value (age)', flag: 'Value', months: 'Value (months)', choice: 'Value' };
 
 /** How many tax years the year picker and "varies" check cover. */
 export const SETTINGS_YEARS = 50;
@@ -25,6 +25,12 @@ export const LEVEL_LABELS: Record<OverrideLevel, string> = { global: 'Adviser de
 
 /** A resolved value in its unit: "2.5%", "£12,570", "£241.30/wk", "Yes". */
 export const formatSetting = (value: ConfigValue, unit: ConfigUnit) => formatTaxValue(value, unit);
+
+/** An override's stored value in words: a flag as Yes or No, a choice by its name (the funding strategy). */
+export function overrideValueText(def: ConfigKeyDef, value: number): string {
+  if (def.unit === 'choice') return def.options?.[value] ?? String(value);
+  return formatSetting(def.unit === 'flag' ? value === 1 : value, def.unit);
+}
 
 /** The value as typed into the override box: rates in %, money in £, flags as yes/no. */
 export function toInput(unit: ConfigUnit, value: number): string {
@@ -51,6 +57,7 @@ export function parseInput(def: ConfigKeyDef, text: string): { value: number } |
 /** "Allowed: -20% to 20%". */
 export function allowedText(def: ConfigKeyDef): string {
   if (def.unit === 'flag') return 'Yes or no';
+  if (def.unit === 'choice') return 'One of the list';
   const f = (n: number) => (def.unit === 'rate' ? `${Number((n * 100).toFixed(4))}%` : def.unit === 'age' ? String(n) : def.unit === 'months' ? `${n} months` : def.unit === 'years' ? `${n} years` : `£${n.toLocaleString('en-GB')}`);
   return `Allowed: ${f(def.min)} to ${f(def.max)}${def.integer ? ', whole numbers' : ''}`;
 }
@@ -74,30 +81,37 @@ export function settingGroups(): SettingGroup[] {
 }
 
 /** The Settings tabs (FAT-155, as in the mockup). The settings tabs hold groups; Life expectancy and Overrides are their own. */
-export type SettingsTab = 'economic' | 'incomeTax' | 'ni' | 'otherTax' | 'life' | 'overrides';
+export type SettingsTab = 'economic' | 'incomeTax' | 'ni' | 'otherTax' | 'life' | 'funding' | 'overrides';
 export interface SettingsTabDef {
   id: SettingsTab;
   label: string;
   /** The setting groups on this tab, in order (none for Life expectancy and Overrides). */
   groups: SettingGroup[];
+  /** Has its own layout, without the year picker or the Year by year grid (Shortfall funding). */
+  ownLayout?: boolean;
 }
 
 const OWN_TAB: Record<string, SettingsTab> = { 'Income tax': 'incomeTax', 'National Insurance': 'ni' };
 
-/** Economic, Income tax, National Insurance, Other tax (every other tax group), Life expectancy, Overrides. */
+/**
+ * Economic, Income tax, National Insurance, Other tax (every other tax group), Life expectancy, Shortfall funding
+ * (FAT-113, its own layout), Overrides.
+ */
 export function settingsTabs(): SettingsTabDef[] {
   const groups = settingGroups();
-  const tabOf = (g: SettingGroup): SettingsTab => (g.kind === 'economic' ? 'economic' : OWN_TAB[g.name] ?? 'otherTax');
+  const tabOf = (g: SettingGroup): SettingsTab =>
+    g.name === FUNDING_GROUP ? 'funding' : g.kind === 'economic' ? 'economic' : OWN_TAB[g.name] ?? 'otherTax';
   const tab = (id: SettingsTab, label: string): SettingsTabDef => ({ id, label, groups: groups.filter((g) => tabOf(g) === id) });
   return [
     tab('economic', 'Economic'), tab('incomeTax', 'Income tax'), tab('ni', 'National Insurance'), tab('otherTax', 'Other tax'),
-    { id: 'life', label: 'Life expectancy', groups: [] }, { id: 'overrides', label: 'Overrides', groups: [] },
+    { id: 'life', label: 'Life expectancy', groups: [] }, { ...tab('funding', 'Shortfall funding'), ownLayout: true }, { id: 'overrides', label: 'Overrides', groups: [] },
   ];
 }
 
 /** Which tab a setting is on. */
 export function tabOfKey(key: ConfigKey): SettingsTabDef {
-  return settingsTabs().find((t) => t.groups.some((g) => g.keys.includes(key)))!;
+  const tabs = settingsTabs();
+  return tabs.find((t) => t.groups.some((g) => g.keys.includes(key))) ?? tabs[0];
 }
 
 /**

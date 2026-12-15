@@ -6,6 +6,8 @@ import { OUTGOING_CATEGORY_LABELS, STUDENT_LOAN_PLAN_LABELS, taxYearLabel, type 
 import { formatPounds } from '../format';
 import { yearCash } from './drilldown';
 import { liabilityTitle, repaymentOutgoings } from './liabilities';
+import { plansDrawn } from './shortfall';
+import { UNPAID_NIL } from './yearSummary';
 
 type Named = Pick<Person, 'id' | 'firstName'>;
 type Places = readonly { id: string; name: string }[];
@@ -85,17 +87,21 @@ export function outflowByCategory(year: ProjectionYear, rows: readonly OutflowRo
 /** "Made by the model this year": what the engine moved to fund a shortfall or keep a surplus, and the tax it paid. */
 export interface ModelRow { key: string; what: string; from: string; to: string; amount: number; why: string }
 
-export function madeByModel(year: ProjectionYear, people: readonly Named[]): ModelRow[] {
+export function madeByModel(year: ProjectionYear, people: readonly Named[], money: (v: number) => string = formatPounds, settings: Record<string, unknown> = {}): ModelRow[] {
   const name = (id: string) => people.find((p) => p.id === id)?.firstName ?? 'Someone';
-  const rows: ModelRow[] = [];
+  // the plans drawn to cover the shortfall (FAT-116), in the order drawn
+  const rows: ModelRow[] = plansDrawn(year, money, name, settings).map((d) => ({ key: `plan:${d.planId}`, what: d.what, from: d.plan, to: 'Cash', amount: d.amount, why: d.why }));
   for (const a of year.assets.filter((x) => x.assetId.startsWith('cash-reserve:'))) {
     const who = name(a.assetId.replace('cash-reserve:', ''));
     if (a.withdrawals > NOTHING) rows.push({ key: `drawn:${a.assetId}`, what: 'Cash used', from: `${who}’s cash reserve`, to: 'Spending', amount: a.withdrawals, why: 'Shortfall funding: income after tax didn’t cover the outflows' });
     if (a.contributions > NOTHING) rows.push({ key: `saved:${a.assetId}`, what: 'Surplus saved', from: 'Cash', to: `${who}’s cash reserve`, amount: a.contributions, why: 'Income left after tax and outflows' });
   }
-  if (year.household.unfundedShortfall > NOTHING) {
-    rows.push({ key: 'unfunded', what: 'Shortfall, not funded', from: '—', to: 'Spending', amount: year.household.unfundedShortfall, why: 'The cash reserves ran out' });
-  }
+  // what nothing could pay: discretionary spending first, then essential (FAT-195)
+  const f = year.household.funding;
+  const discretionary = Math.min(year.household.unfundedShortfall, f?.unpaidDiscretionary ?? 0);
+  const essential = year.household.unfundedShortfall - discretionary;
+  if (discretionary + essential >= UNPAID_NIL && discretionary > NOTHING) rows.push({ key: 'unpaid:discretionary', what: 'Discretionary not paid', from: '—', to: 'Spending', amount: discretionary, why: 'Savings ran out, so discretionary spending is left unpaid first' });
+  if (discretionary + essential >= UNPAID_NIL && essential > NOTHING) rows.push({ key: 'unpaid:essential', what: 'Essential not paid', from: '—', to: 'Spending', amount: essential, why: discretionary > NOTHING ? 'Savings ran out, and all the discretionary spending was already unpaid' : 'Savings ran out' });
   for (const py of year.people) {
     const who = name(py.personId);
     const lines = year.lines.filter((l) => l.category === 'tax' && l.personId === py.personId);

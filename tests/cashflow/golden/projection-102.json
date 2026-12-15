@@ -1,0 +1,77 @@
+{
+  "id": "projection-102",
+  "title": "Everything runs out, with a gap left (FAT-117): Dan, 67, spends £30,000 with £4,000 in cash and a £20,000 ISA; £6,000 of essential spending is left unpaid",
+  "phase": "6",
+  "calculator": "projection.year",
+  "taxYear": 2026,
+  "input": {
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "people": [
+      {
+        "key": "dan",
+        "dateOfBirth": "1958-07-14"
+      }
+    ],
+    "incomes": [],
+    "cashAccounts": [
+      {
+        "id": "easy",
+        "owners": [
+          {
+            "person": "dan",
+            "share": 1
+          }
+        ],
+        "balance": 4000,
+        "interestRate": 0
+      }
+    ],
+    "investments": [
+      {
+        "id": "isa",
+        "wrapper": "isa",
+        "value": 20000,
+        "growthRate": 0,
+        "annualCharge": 0,
+        "owners": [
+          {
+            "person": "dan",
+            "share": 1
+          }
+        ]
+      }
+    ],
+    "outgoings": [
+      {
+        "amount": 30000
+      }
+    ]
+  },
+  "expected": {
+    "easy.all.gross": 4000,
+    "isa.all.gross": 20000,
+    "easy.closing": 0,
+    "isa.closing": 0,
+    "household.autoDrawn": 24000,
+    "household.unfundedShortfall": 6000,
+    "household.unpaidEssential": 6000,
+    "household.unpaidDiscretionary": 0,
+    "household.floorsGivenUp": 1,
+    "dan.reserveFloor": 15000,
+    "dan.cashReserve": 0,
+    "household.assets": 0
+  },
+  "workings": [
+    "Dan (born 14 July 1958) has no income, £4,000 in an easy access account with no \"Keep at least\" amount, and a £20,000 ISA at 0% growth. He spends £30,000 a year, all essential. The strategy is the Standard order.",
+    "Step 1, cash: all £4,000 of the account. Step 4, ISAs: all £20,000. Neither is taxed. £24,000 is drawn and £6,000 is still unpaid.",
+    "Nothing is left to draw. His cash reserve's floor is £30,000 × 6 ÷ 12 = £15,000, but the reserve is empty, so giving it up (\"Use cash below its floors\" is on) pays nothing.",
+    "With no discretionary spending, the £6,000 left unpaid is essential, and shows as dark red on the chart. He owns nothing at the end of the year."
+  ],
+  "source": "Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Standard order, §8 When everything runs out.",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-15"
+  }
+}

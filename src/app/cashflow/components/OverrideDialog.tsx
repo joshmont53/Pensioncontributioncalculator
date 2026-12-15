@@ -147,7 +147,12 @@ export function OverrideDialog({ open, onOpenChange, def, existing, levelText, c
           error={valueError ?? undefined}
           hint={isRule ? 'Allowed: -20% to 20% a year' : allowedText(def)}
         >
-          {def.unit === 'flag' ? (
+          {def.unit === 'choice' && def.options ? (
+            <NativeSelect id="override-value" value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={valueError ? true : undefined}>
+              <option value="">Choose…</option>
+              {def.options.map((o, i) => <option key={o} value={String(i)}>{o}</option>)}
+            </NativeSelect>
+          ) : def.unit === 'flag' ? (
             <NativeSelect id="override-value" value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={valueError ? true : undefined}>
               <option value="">Choose…</option>
               <option value="yes">Yes</option>
