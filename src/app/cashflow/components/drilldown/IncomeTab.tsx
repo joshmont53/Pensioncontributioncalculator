@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { CircleCheck, Maximize2 } from 'lucide-react';
 import { taxYearLabel, taxYearOf, type ProjectionYear } from '@calc/core/cashflow';
-import { bondWithdrawalRows, capitalSourceRows, incomeSourceRows, inflowRows, outflowNote, yearCash, type IncomeSourceRow } from '../../drilldown';
+import { bondWithdrawalRows, capitalSourceRows, incomeSourceRows, inflowRows, keptLabel, outflowNote, yearCash, type IncomeSourceRow } from '../../drilldown';
 import { allowanceRings } from '../../yearSummary';
 import { useViewPreference } from '../../hooks/useViewPreference';
 import { formatRate } from '../../../format';
@@ -223,11 +223,11 @@ function SpendingTargetCard({ year, money }: { year: ProjectionYear; money: (v: 
       {cash.lisaCharge > 0 && <Row label="Lifetime ISA withdrawal charge" value={`−${money(cash.lisaCharge)}`} />}
       {cash.subscribed > 0 && <Row label="VCT, EIS and SEIS subscriptions" note="relief is in the tax" value={`−${money(cash.subscribed)}`} />}
       <Row label={ok ? 'Surplus' : 'Shortfall'} kind="grand" value={`${ok ? '+' : '−'}${money(Math.abs(leftWithKept))}`} valueColor={ok ? GOOD : BAD} />
-      {cash.kept > 0 && <Row label={`Of which interest kept in ${cash.keptIn}`} value={money(cash.kept)} dim />}
+      {cash.kept > 0 && <Row label={`Of which ${keptLabel(cash).replace(/^./, (c) => c.toLowerCase())}`} value={money(cash.kept)} dim />}
       {leftWithKept > 0 && (
         <div className="mt-3 rounded-lg border border-[rgba(99,153,34,.3)] bg-[#EAF3DE] px-4 py-3.5 text-[12.5px] leading-[1.65] text-[#173404]">
           <strong className="mb-1 flex items-center gap-1.5 text-[13px]"><CircleCheck className="size-3.5" aria-hidden /> Surplus — {money(leftWithKept)}</strong>
-          {cash.inflows > 0 ? 'Net income, with gifts, inheritances and payouts,' : 'Net income'} is {money(leftWithKept)} a year ({money(leftWithKept / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cash.accountsPaid > 0 ? ' and payments into accounts' : ''}{cash.topUps > 0 ? ' and bond top-ups' : ''}{cgtPaid > 0 ? ' and capital gains tax' : ''}{cash.lisaPaid > 0 ? ' and Lifetime ISA payments' : ''}{cash.lisaCharge > 0 ? ' and the Lifetime ISA withdrawal charge' : ''}{cash.subscribed > 0 ? ' and VCT, EIS and SEIS subscriptions' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it is interest that stays in ${cash.keptIn === 'cash accounts' ? 'the cash accounts' : cash.keptIn}; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
+          {cash.inflows > 0 ? 'Net income, with gifts, inheritances and payouts,' : 'Net income'} is {money(leftWithKept)} a year ({money(leftWithKept / 12)} a month) more than outgoings{cash.paidIn > 0 ? ' and pension contributions' : ''}{cash.accountsPaid > 0 ? ' and payments into accounts' : ''}{cash.topUps > 0 ? ' and bond top-ups' : ''}{cgtPaid > 0 ? ' and capital gains tax' : ''}{cash.lisaPaid > 0 ? ' and Lifetime ISA payments' : ''}{cash.lisaCharge > 0 ? ' and the Lifetime ISA withdrawal charge' : ''}{cash.subscribed > 0 ? ' and VCT, EIS and SEIS subscriptions' : ''}{cash.kept > 0 ? `. ${money(cash.kept)} of it ${cash.reinvested > 0.005 ? `is ${keptLabel(cash).replace(/^./, (c) => c.toLowerCase())}` : `is interest that stays in ${cash.keptIn === 'cash accounts' ? 'the cash accounts' : cash.keptIn}`}; the rest is saved to the cash reserve.` : ', and is saved to the cash reserve.'}
         </div>
       )}
       <Hint className="mt-2.5">In a shortfall year, how it was funded, step by step, is at the top of this tab.</Hint>

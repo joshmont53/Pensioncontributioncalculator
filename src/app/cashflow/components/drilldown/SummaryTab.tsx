@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import { Link } from 'react-router';
 import { FUNDING_STRATEGY_LABELS, type ProjectionYear } from '@calc/core/cashflow';
-import { outflowCategories, outflowNote, yearCash } from '../../drilldown';
+import { keptLabel, outflowCategories, outflowNote, yearCash } from '../../drilldown';
 import { yearLeft } from '../../outflow';
 import { plansDrawn } from '../../shortfall';
 import { allowanceRings, balanceSheet, isCashReserve, UNPAID_NIL, owedKinds, moneyFlows, type AssetGroupKey, type FlowPart } from '../../yearSummary';
@@ -145,7 +145,7 @@ function ShortfallOrSurplus({ ctx }: { ctx: DrillContext }) {
   const reserves = year.assets.filter(isCashReserve);
   // under 50p unpaid is the projection settling (FAT-116)
   const unpaid = h.unfundedShortfall >= UNPAID_NIL;
-  const explain = `Net income${cash.inflows > 0 ? ', plus gifts, inheritances and payouts' : ''}${cash.kept > 0 ? `, less interest kept in ${cash.keptIn}` : ''}${cash.paidIn > 0 ? ', less pension contributions paid' : ''}${cash.accountsPaid > 0 ? ', less payments into accounts' : ''}${cash.topUps > 0 ? ', less bond top-ups' : ''}${cgtPaid > 0 ? ', less capital gains tax' : ''}${cash.lisaPaid > 0 ? ', less Lifetime ISA payments' : ''}${cash.lisaCharge > 0 ? ', less the Lifetime ISA withdrawal charge' : ''}${cash.subscribed > 0 ? ', less VCT, EIS and SEIS subscriptions' : ''}, vs total outflows`;
+  const explain = `Net income${cash.inflows > 0 ? ', plus gifts, inheritances and payouts' : ''}${cash.kept > 0 ? `, less ${keptLabel(cash).replace(/^./, (c) => c.toLowerCase())}` : ''}${cash.paidIn > 0 ? ', less pension contributions paid' : ''}${cash.accountsPaid > 0 ? ', less payments into accounts' : ''}${cash.topUps > 0 ? ', less bond top-ups' : ''}${cgtPaid > 0 ? ', less capital gains tax' : ''}${cash.lisaPaid > 0 ? ', less Lifetime ISA payments' : ''}${cash.lisaCharge > 0 ? ', less the Lifetime ISA withdrawal charge' : ''}${cash.subscribed > 0 ? ', less VCT, EIS and SEIS subscriptions' : ''}, vs total outflows`;
   return (
     <>
       <p className="text-[22px] font-semibold tabular-nums" style={{ color: ok ? GOOD : BAD }}>{ok ? '+' : '-'}{money(Math.abs(left))}</p>
@@ -158,7 +158,7 @@ function ShortfallOrSurplus({ ctx }: { ctx: DrillContext }) {
       {cash.inflows > 0 && <Row label="Gifts, inheritances and payouts" note="not income" labelColor={GOOD} value={`+${money(cash.inflows)}`} valueColor={GOOD} />}
       <div className="h-2" />
       <Row label="Total outflows" note={outflowNote(h)} value={`-${money(h.outgoings)}`} />
-      {cash.kept > 0 && <Row label={`Interest kept in ${cash.keptIn}`} value={`-${money(cash.kept)}`} />}
+      {cash.kept > 0 && <Row label={keptLabel(cash)} value={`-${money(cash.kept)}`} />}
       {cash.paidIn > 0 && <Row label="Pension contributions paid" value={`-${money(cash.paidIn)}`} />}
       {cash.accountsPaid > 0 && <Row label="Payments into accounts" note="ISAs, general and cash accounts" value={`-${money(cash.accountsPaid)}`} />}
       {cash.topUps > 0 && <Row label="Bond top-ups" value={`-${money(cash.topUps)}`} />}

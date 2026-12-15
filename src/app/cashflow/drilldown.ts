@@ -401,13 +401,20 @@ export function outflowNote(h: OutflowFigures): string {
   return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; keptIn: string; paidIn: number; accountsPaid: number; topUps: number; lisaPaid: number; lisaCharge: number; subscribed: number; inflows: number; saved: number; drawn: number } {
+export function yearCash(year: ProjectionYear): { gross: number; tax: number; net: number; kept: number; keptIn: string; reinvested: number; paidIn: number; accountsPaid: number; topUps: number; lisaPaid: number; lisaCharge: number; subscribed: number; inflows: number; saved: number; drawn: number } {
   const gross = year.people.reduce((t, p) => t + p.grossIncome, 0);
   const reserves = year.assets.filter((a) => a.assetId.startsWith('cash-reserve:'));
   // interest kept in cash accounts and, from FAT-109, in the cash reserves
   const inAccounts = year.lines.filter((l) => l.category === 'income' && l.cashAccountId).reduce((t, l) => t + l.amount, 0);
   const inReserves = year.lines.filter((l) => l.category === 'income' && l.assetId?.startsWith('cash-reserve:')).reduce((t, l) => t + l.amount, 0);
-  const kept = inAccounts + inReserves;
+  // investment income reinvested (FAT-117): income, but it stays in the ISA or account; each owner's income line × the
+  // share of the year's yield that wasn't paid out
+  const investments = new Map(year.assets.flatMap((a) => (a.investment ? [[a.investment.investmentId, a.investment] as const] : [])));
+  const reinvested = year.lines.filter((l) => l.category === 'income' && l.investmentId).reduce((t, l) => {
+    const i = investments.get(l.investmentId!);
+    return t + (i && i.income > 0 ? l.amount * (i.reinvested / i.income) : 0);
+  }, 0);
+  const kept = inAccounts + inReserves + reinvested;
   // where it stays, for the drill-down's words: "cash accounts", "the cash reserve" or both
   const keptIn = inReserves > 0.005 ? (inAccounts > 0.005 ? 'cash accounts and the cash reserve' : 'the cash reserve') : 'cash accounts'; // not-config: under half a penny is nothing
   const saved = reserves.reduce((t, a) => t + a.contributions, 0);
@@ -416,7 +423,7 @@ export function yearCash(year: ProjectionYear): { gross: number; tax: number; ne
   const accountsPaid = year.people.reduce((t, p) => t + (p.accountPayments ?? []).reduce((u, x) => u + x.paid, 0), 0);
   const topUps = year.people.reduce((t, p) => t + (p.bondTopUps ?? 0), 0);
   return {
-    gross, tax: year.household.tax, net: gross - year.household.tax, kept, keptIn,
+    gross, tax: year.household.tax, net: gross - year.household.tax, kept, keptIn, reinvested,
     // paid into pensions (and from Phase 4 other savings) from take-home pay: what goes into assets other than the reserves, less what employers, providers
     // and the LISA bonus add (FAT-82), less the Lifetime ISA payments, which are shown apart (FAT-97)
     paidIn: Math.max(0, year.household.assetContributions - saved - year.household.externalContributions - lisaPaid - year.household.ventureSubscriptions - accountsPaid - topUps),
@@ -429,6 +436,16 @@ export function yearCash(year: ProjectionYear): { gross: number; tax: number; ne
     saved,
     drawn: reserves.reduce((t, a) => t + a.withdrawals, 0),
   };
+}
+
+/**
+ * What the year's kept income is, for the Summary and Income tabs: interest kept in cash accounts or the cash reserve,
+ * investment income reinvested (FAT-117), or both.
+ */
+export function keptLabel(cash: Pick<ReturnType<typeof yearCash>, 'kept' | 'keptIn' | 'reinvested'>): string {
+  const interest = cash.kept - cash.reinvested > 0.005; // not-config: under half a penny is nothing
+  if (cash.reinvested <= 0.005) return `Interest kept in ${cash.keptIn}`; // not-config: under half a penny is nothing
+  return interest ? `Interest kept in ${cash.keptIn} and investment income reinvested` : 'Investment income reinvested';
 }
 
 /** "Ann aged 45, Bob aged 48": living clients this year. */
