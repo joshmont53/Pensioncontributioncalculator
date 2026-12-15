@@ -258,13 +258,19 @@ export function allocate(
         if (line.limit === 'cgtExempt') {
           room = gainShare <= 0 ? roomAll : Math.min(roomAll, ...owners.map((o) => aeaRoom(o) / (gainShare * o.o.share)));
         }
-        const taxPerPound = gainShare <= 0 ? 0 : owners.reduce((t, o) => t + (aeaRoom(o) > PENNY ? 0 : gainShare * o.o.share * (o.p?.cgtRate ?? 0)), 0);
-        const perPound = 1 - taxPerPound;
-        const g = Math.min(room, perPound > 0 ? left / perPound : room);
-        if (g <= 0) break;
-        d.gross += g;
-        for (const o of owners) if (o.pd) o.pd.gains += g * gainShare * o.o.share;
-        left -= g * perPound;
+        // in slices, each with one rate: up to the next owner's exempt amount running out, tax-free for those with some
+        // left (FAT-117: a sale that starts within the exempt amount and goes past it is taxed on the part past it)
+        for (let slice = 0; slice <= owners.length && room > PENNY && left > PENNY; slice++) {
+          const taxPerPound = gainShare <= 0 ? 0 : owners.reduce((t, o) => t + (aeaRoom(o) > PENNY ? 0 : gainShare * o.o.share * (o.p?.cgtRate ?? 0)), 0);
+          const perPound = 1 - taxPerPound;
+          const edges = gainShare <= 0 ? [] : owners.filter((o) => aeaRoom(o) > PENNY).map((o) => aeaRoom(o) / (gainShare * o.o.share));
+          const g = Math.min(room, ...edges, perPound > 0 ? left / perPound : room);
+          if (!(g > 0)) break;
+          d.gross += g;
+          for (const o of owners) if (o.pd) o.pd.gains += g * gainShare * o.o.share;
+          left -= g * perPound;
+          room -= g;
+        }
         break;
       }
       case 'bond': {

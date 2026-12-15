@@ -72,6 +72,16 @@ describe('Standard order (§2)', () => {
     const r = allocate(10_000, orderFor('tax_efficient', [cash('Savings', 4_000)], [ann]), [ann], 'tax_efficient');
     expect(r.left).toBeCloseTo(6_000, 6);
   });
+
+  it('a general account sale that starts within the CGT exempt amount is taxed on the part past it (FAT-117)', () => {
+    // Custom, the general account first, all of it: half of each £1 is gain; the first £6,000 uses the £3,000 exempt
+    // amount, the rest is taxed at 18% (9p a £1): £6,000 + 0.91 × (S − £6,000) = £30,000, so S = £32,373.63
+    const r = allocate(30_000, orderForCustom([{ planId: 'GIA', limit: 'all' }], [gia('GIA', 40_000, 0.5)], [ann]), [ann], 'custom');
+    expect(by(r).GIA).toBeCloseTo(32_373.63, 2);
+    expect(r.steps[0].net).toBeCloseTo(30_000, 6);
+    expect(r.steps[0].gain).toBeCloseTo(16_186.81, 2);
+    expect(r.left).toBeCloseTo(0, 6);
+  });
 });
 
 describe('the other strategies', () => {

@@ -218,6 +218,14 @@ describe('plans held back, and the scenario’s choices (§7)', () => {
     expect((off.years[0].household.funding?.heldBack ?? []).map((h) => h.planId).sort()).toEqual(['lisa', 'vct']);
   });
 
+  it('a bond with no surrender planned isn’t held back, and is drawn when its turn comes (FAT-117)', () => {
+    // Ann's household without the 2035/36 surrender: the bond is never held back, so it's drawn once the plans before it run out
+    const h = richHousehold();
+    const p = run({ ...h, events: [] });
+    for (const y of p.years) expect((y.household.funding?.heldBack ?? []).filter((b) => b.planId === 'bond'), `${y.year}`).toEqual([]);
+    expect(p.years.some((y) => (y.household.funding?.draws ?? []).some((d) => d.planId === 'bond' && d.gross > 0))).toBe(true);
+  });
+
   it('a held-back plan the scenario puts back is drawn', () => {
     const p = run(richHousehold(), [], { plans: [{ planId: 'fixed', putBack: true }] });
     expect(year(p, 2026).draws).toContain('fixed:30000');

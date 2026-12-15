@@ -1372,6 +1372,8 @@ class Settler {
   /** Of each year's chosen contributions, the share to pay: 1 when not in the map. */
   shares = new Map<number, number>();
   private readonly need = new Map<number, number>();
+  /** Each year's last need and what it left short (less the carry), for the next run's secant step (FAT-117). */
+  private readonly tried = new Map<number, { need: number; short: number }>();
   /** Of each year's need, what the plans could pay: what the draws add to the reserves. */
   private readonly met = new Map<number, number>();
   private draws = new Map<number, FundingDraw[]>();
@@ -1443,7 +1445,17 @@ class Settler {
     // the shortfall as if the reserves kept their floors: what the plans (and then the floors) must pay
     const short = info.short + (info.floorsGivenUp ? info.reserveFloors : 0);
     const before = this.need.get(year) ?? 0;
-    const need = Math.max(0, before + short - carry);
+    // each run corrects the need by what was still short (or drawn too much): right when each £1 more asked for raises
+    // £1 more. Where it doesn't (a bond past its allowance, a pension into a higher band), the last two runs give the
+    // slope, and a secant step gets there in a few runs rather than swinging either side for many (FAT-117)
+    const gap = short - carry;
+    let need = Math.max(0, before + gap);
+    const tried = this.tried.get(year);
+    if (tried && Math.abs(before - tried.need) > SETTLED) {
+      const slope = (gap - tried.short) / (before - tried.need);
+      if (slope < -SLOPE_MIN && slope > -SLOPE_MAX) need = Math.max(0, before - gap / slope);
+    }
+    this.tried.set(year, { need: before, short: gap });
     this.need.set(year, need);
     if (need <= SETTLED) {
       const added = -(this.met.get(year) ?? 0);
@@ -1507,6 +1519,13 @@ const TOP_UP_MIN = 1; // not-config(not a tax figure): a tolerance for settling 
 
 /** A year's draws have settled when what's still short (or drawn too much) is within a penny. */
 const SETTLED = 0.01; // not-config(not a tax figure): a penny, a rounding tolerance
+
+/**
+ * The secant step is used only for a slope between these: what's still short falls by between 5p and £20 for each £1
+ * more asked for. Outside them (a plan running out, a band's edge) the plain step is safer.
+ */
+const SLOPE_MIN = 0.05; // not-config(not a tax figure): a limit on the settling, not an assumption
+const SLOPE_MAX = 20; // not-config(not a tax figure): a limit on the settling, not an assumption
 
 const sameDraws = (a: readonly FundingDraw[], b: readonly FundingDraw[]) => a.length === b.length
   && a.every((x) => { const y = b.find((z) => z.planId === x.planId); return !!y && Math.abs(x.gross - y.gross) <= SETTLED && Math.abs(x.yieldTaken - y.yieldTaken) <= SETTLED && Math.abs(x.belowFloor - y.belowFloor) <= SETTLED; });
@@ -3148,9 +3167,14 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       if (!surrender && `${year}-04-06` >= start && bd.owners.length > 0 && bd.owners.every((o) => living(o.personId))) {
         const probe = bondYear(f, { value: bd.value, allowance: bd.allowance, segments: bd.seg }, year, due, { growth: rate, charge }, allowanceSettings, outOfMarket);
         const left = probe.ended ? 0 : Math.max(0, probe.opening - probe.withdrawn);
-        const kept = year < (bondSurrenderYear.get(f.id) ?? Number.POSITIVE_INFINITY) && holdBack('funding.holdBackBondSurrender', f.id);
+        // only a bond whose surrender this scenario plans (FAT-117: a bond with none was held back every year)
+        const surrenderYear = bondSurrenderYear.get(f.id);
+        const kept = surrenderYear != null && year < surrenderYear && holdBack('funding.holdBackBondSurrender', f.id);
         if (kept) heldBack.push({ planId: f.id, rule: 'bondSurrender' });
-        if (!fundingChoices.get(f.id)?.excluded && !kept && left > PENNY) {
+        // a bond whose last life assured dies this year ends then and is paid out at the end of the year: like a pension in
+        // its holder's death year (§6), it isn't drawn on that year (FAT-117)
+        const endsOnDeath = bd.owners.every((o) => { const q = clientsById.get(o.personId); return !q || !isAlive(q, year + 1); });
+        if (!fundingChoices.get(f.id)?.excluded && !kept && !endsOnDeath && left > PENNY) {
           candidates.push({
             planId: f.id, kind: 'bond', name: f.name, owners: bd.owners.map((o) => ({ personId: o.personId, share: o.share })), available: left,
             // an onshore bond's gain comes with basic rate tax treated as paid: roughly half the tax of an offshore one's

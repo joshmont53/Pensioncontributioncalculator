@@ -29,6 +29,9 @@ import type { YearConfig } from '../config/resolve.js';
 import { sliceBands, taxBands, type BandSlice, type IncomeTaxResult, type IncomeTaxSettings, type TaxBandName } from './incomeTax.js';
 import { settingNumber } from './settings.js';
 
+/** Half a penny: income at a band's edge to within this is at the edge. */
+const EDGE = 0.005; // not-config(not a tax figure): a rounding tolerance
+
 export interface SavingsTaxSettings {
   /** The starting rate limit for savings, in taxable income. */
   startingRateLimit: number;
@@ -118,7 +121,9 @@ export function savingsTax(input: SavingsTaxInput, s: IncomeTaxSettings, ss: Sav
 
   // 3. the savings allowance, by the highest band any income reaches (savings and dividends included)
   const top = from + taxable + above;
-  const tier: TaxBandName = top > bands[2].from ? 'additional' : top > bands[1].from ? 'higher' : 'basic';
+  // over a band's start by more than half a penny (FAT-117): income that reaches a band's edge exactly, as a draw within
+  // the basic rate band does, is still in the band below, whatever floating point leaves over
+  const tier: TaxBandName = top > bands[2].from + EDGE ? 'additional' : top > bands[1].from + EDGE ? 'higher' : 'basic';
   const allowance = { basic: ss.allowanceBasic, higher: ss.allowanceHigher, additional: ss.allowanceAdditional }[tier];
   const nil = Math.min(allowance, taxable - starting);
 

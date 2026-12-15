@@ -34,6 +34,9 @@ import type { StackedIncomeTaxResult } from './stacked.js';
 import type { DividendTaxSettings } from './dividends.js';
 import type { PropertyTaxSettings } from './property.js';
 
+/** Half a penny: income at a band's edge to within this is at the edge. */
+const EDGE = 0.005; // not-config(not a tax figure): a rounding tolerance
+
 export interface BondGainForTax {
   gain: number;
   /** N: complete years for top-slicing (at least 1). */
@@ -78,7 +81,9 @@ export function gainsSliceTax(gains: number, other: StackedIncomeTaxResult, s: I
   const starting = Math.min(taxable, available);
   // the savings allowance by the highest band any income reaches, less what the interest used
   const top = o.from + taxable;
-  const tier: TaxBandName = top > bands[2].from ? 'additional' : top > bands[1].from ? 'higher' : 'basic';
+  // over a band's start by more than half a penny (FAT-117): income that reaches a band's edge exactly, as a draw within
+  // the basic rate band does, is still in the band below, whatever floating point leaves over
+  const tier: TaxBandName = top > bands[2].from + EDGE ? 'additional' : top > bands[1].from + EDGE ? 'higher' : 'basic';
   const allowance = { basic: ss.allowanceBasic, higher: ss.allowanceHigher, additional: ss.allowanceAdditional }[tier];
   const nil = Math.min(Math.max(0, allowance - o.psaUsed), taxable - starting);
   const slices = sliceBands(bands, o.from + starting + nil, taxable - starting - nil);
