@@ -1,0 +1,77 @@
+{
+  "id": "projection-116",
+  "title": "Annuity bought at 70 (FAT-200): Ann's £200,000 SIPP pays £50,000 tax-free cash and buys £8,850 a year rising with RPI; the year after, £9,115.50 is paid and taxed with her other annuity",
+  "phase": "7",
+  "calculator": "projection.year",
+  "taxYear": 2028,
+  "input": {
+    "startTaxYear": 2026,
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1957-04-01"
+      }
+    ],
+    "incomes": [],
+    "annuities": [
+      {
+        "id": "old",
+        "person": "ann",
+        "annualAmount": 10000,
+        "amountAsAt": "2026-04-06"
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "sipp",
+        "person": "ann",
+        "pensionType": "sipp",
+        "fundValue": 200000,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "scenarioChoices": [
+      {
+        "type": "dc_annuity",
+        "pot": "sipp",
+        "age": 70,
+        "params": {
+          "increase": "rpi"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "sipp.bought.taxYear": 2027,
+    "sipp.bought.used": 200000,
+    "sipp.bought.taxFreeCash": 50000,
+    "sipp.bought.charge": 0,
+    "sipp.bought.purchasePrice": 150000,
+    "sipp.bought.rate": 0.059,
+    "sipp.bought.annualAmount": 8850,
+    "sipp.bought.firstYearAmount": 8850,
+    "sipp.closing": 0,
+    "sipp.autoDrawn": 0,
+    "ann.annuity": 19115.5,
+    "ann.taxableIncome": 6545.5,
+    "ann.totalTax": 1309.1,
+    "household.netIncome": 17806.4
+  },
+  "workings": [
+    "Ann was born on 1 April 1957. She is 70 on 6 April 2027, so an annuity bought at 70 is bought at the start of 2027/28. Her £200,000 SIPP is uncrystallised, at 0% with no charge, so it holds £200,000 on that day. She also has a £10,000 level annuity in payment, and no spending.",
+    "The purchase (2027/28): all of the pot, with the most tax-free cash: 25% of £200,000 = £50,000, within her £268,275 lump sum allowance, paid to her cash. The other £150,000 buys the annuity. No charge.",
+    "The rate: none was entered and the annuity rises with RPI, so it's Settings' rising rate at 70: 5.9%. £150,000 × 5.9% = £8,850 a year, paid monthly in advance, so all £8,850 is paid in 2027/28.",
+    "2028/29: it rises once by RPI, 3% that year: £8,850 × 1.03 = £9,115.50. With her other annuity, £10,000, she has £19,115.50 of pension income, all taxable through PAYE and none of it NI-able.",
+    "Income tax: (£19,115.50 − £12,570) × 20% = £6,545.50 × 20% = £1,309.10. Net £19,115.50 − £1,309.10 = £17,806.40.",
+    "The pot is empty after the purchase and nothing more is drawn from it. A lifetime annuity doesn't trigger the money purchase annual allowance."
+  ],
+  "source": "FAT-200 design, approved 20 December 2026: tax-free cash up to 25% of the uncrystallised money used, within the lump sum allowance (FA 2004 Sch 29 para 1; ss 637P–637R ITEPA 2003 as amended by FA 2024); the purchase price × the annuity rate from Settings (rising, age 70: 5.9%); a lifetime annuity is taxed as pension income (ITEPA 2003 s579A) and doesn't trigger the MPAA (FA 2004 s227G; PTM056520). RPI 3% for 2028/29 (economic.rpi). Income tax 2028/29 (rUK): personal allowance £12,570, basic rate 20% (ITA 2007 ss10, 35; docs/cashflow/tax-tables.md).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-20"
+  }
+}

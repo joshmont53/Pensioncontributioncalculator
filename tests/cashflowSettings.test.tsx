@@ -69,7 +69,10 @@ describe('helpers', () => {
     expect(g[1].keys).toEqual(['economic.riskReturn1', 'economic.riskReturn2', 'economic.riskReturn3', 'economic.riskReturn4', 'economic.riskReturn5', 'economic.riskReturn6', 'economic.riskReturn7']);
     // the shortfall funding settings (FAT-113)
     expect(g[2]).toMatchObject({ name: 'Shortfall funding', kind: 'economic' });
-    expect(g.slice(3).every((x) => x.kind === 'tax')).toBe(true);
+    // the annuity rates by age (FAT-200), level then rising
+    expect(g[3]).toMatchObject({ name: 'Annuity rates', kind: 'economic' });
+    expect(g[3].keys).toHaveLength(14);
+    expect(g.slice(4).every((x) => x.kind === 'tax')).toBe(true);
     expect(g.flatMap((x) => x.keys)).toHaveLength(Object.keys(CONFIG_REGISTRY).length);
   });
 });

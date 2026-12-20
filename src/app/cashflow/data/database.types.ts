@@ -1154,6 +1154,7 @@ export type Database = {
           client_id: string
           created_at: string
           description: string | null
+          end_at_retirement: boolean
           end_tax_year: number | null
           escalation_rate: number | null
           escalation_type: string
@@ -1173,6 +1174,7 @@ export type Database = {
           client_id: string
           created_at?: string
           description?: string | null
+          end_at_retirement?: boolean
           end_tax_year?: number | null
           escalation_rate?: number | null
           escalation_type: string
@@ -1191,6 +1193,7 @@ export type Database = {
           client_id?: string
           created_at?: string
           description?: string | null
+          end_at_retirement?: boolean
           end_tax_year?: number | null
           escalation_rate?: number | null
           escalation_type?: string
@@ -1993,9 +1996,10 @@ export type Database = {
           owner_id: string
           payout_to: string | null
           policy_type: string
-          premium_amount: number
+          premium_amount: number | null
           premium_basis: string
           premium_frequency: string
+          premium_paid_by: string
           salary_multiple: number | null
           start_date: string | null
           updated_at: string
@@ -2027,9 +2031,10 @@ export type Database = {
           owner_id?: string
           payout_to?: string | null
           policy_type: string
-          premium_amount: number
+          premium_amount?: number | null
           premium_basis: string
           premium_frequency: string
+          premium_paid_by?: string
           salary_multiple?: number | null
           start_date?: string | null
           updated_at?: string
@@ -2060,9 +2065,10 @@ export type Database = {
           owner_id?: string
           payout_to?: string | null
           policy_type?: string
-          premium_amount?: number
+          premium_amount?: number | null
           premium_basis?: string
           premium_frequency?: string
+          premium_paid_by?: string
           salary_multiple?: number | null
           start_date?: string | null
           updated_at?: string
@@ -2532,6 +2538,69 @@ export type Database = {
           },
           {
             foreignKeyName: "scenario_funding_plans_scenario_id_case_id_fkey"
+            columns: ["scenario_id", "case_id"]
+            isOneToOne: false
+            referencedRelation: "scenarios"
+            referencedColumns: ["id", "case_id"]
+          },
+        ]
+      }
+      scenario_retirement_ages: {
+        Row: {
+          case_id: string
+          client_id: string
+          created_at: string
+          owner_id: string
+          person_id: string
+          retirement_age: number
+          scenario_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          case_id: string
+          client_id: string
+          created_at?: string
+          owner_id?: string
+          person_id: string
+          retirement_age: number
+          scenario_id: string
+          updated_at?: string
+        }
+        Update: {
+          case_id?: string
+          client_id?: string
+          created_at?: string
+          owner_id?: string
+          person_id?: string
+          retirement_age?: number
+          scenario_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scenario_retirement_ages_case_id_client_id_fkey"
+            columns: ["case_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "scenario_retirement_ages_case_id_owner_id_fkey"
+            columns: ["case_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id", "owner_id"]
+          },
+          {
+            foreignKeyName: "scenario_retirement_ages_person_id_client_id_fkey"
+            columns: ["person_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "client_id"]
+          },
+          {
+            foreignKeyName: "scenario_retirement_ages_scenario_id_case_id_fkey"
             columns: ["scenario_id", "case_id"]
             isOneToOne: false
             referencedRelation: "scenarios"
@@ -3093,6 +3162,7 @@ export type Database = {
           client_id: string
           created_at: string
           description: string | null
+          end_at_retirement: boolean
           end_tax_year: number | null
           escalation_rate: number | null
           escalation_type: string
@@ -3301,9 +3371,10 @@ export type Database = {
           owner_id: string
           payout_to: string | null
           policy_type: string
-          premium_amount: number
+          premium_amount: number | null
           premium_basis: string
           premium_frequency: string
+          premium_paid_by: string
           salary_multiple: number | null
           start_date: string | null
           updated_at: string
@@ -3355,6 +3426,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      set_retirement_age: {
+        Args: { p_age: number; p_person_id: string; p_scenario_id: string }
+        Returns: undefined
       }
       set_view_preference: {
         Args: { p_view: string; p_view_key: string }

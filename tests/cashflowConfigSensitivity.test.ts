@@ -5,7 +5,7 @@ import {
   canHaveUpratingRule, checkConfigValue, cpiDeflator, escalationFactors, ratesFromConfig, resolveConfig, ESCALATION_RATE_KEYS,
   incomeTax, incomeTaxSettings, savingsTax, savingsTaxSettings, stackedIncomeTax, dividendTaxSettings, settingFlag, nationalInsurance, nationalInsuranceSettings, settingNumber, tradingProfit,
   planStatePension, qualifiesForYear, statePensionInYear, type StatePensionFacts,
-  dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, dcGrowthRate, RISK_LEVELS, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
+  dbPensionInYear, planDbPension, type DbPensionFacts, AllowanceAccount, NO_ALLOWANCE_FACTS, withdrawFromPot, smallPotBlock, annuityInYear, type AnnuityFacts, priceAnnuity, type DcAnnuityParams, dcGrowthRate, RISK_LEVELS, growDcPot, pensionAccessFrom, scheduleDcPlan, dcStepsForYear, type DcPlanFacts, cashInterestRate, cashInterest,
   propertyGrowthRate, investmentGrowthRate, saleCostsRate, privateResidenceRelief, disposalDate, rentalInYear, propertyReliefs, propertyTaxSettings, section24Relief, pensionContributionsYear, settingNumberOrNull, type ContributionFacts, giftAidYear, lisaContributionsYear, lisaSettings, lisaWithdrawalCharge, ventureSettings, reliefForYear, sellFromLots, type VentureLot, studentLoanSettings, studentLoansForYear, studentLoanBalanceSettings, initialStudentLoanStates, type StudentLoanFacts, type StudentLoanStates,
   type AssumptionOverride, type ConfigConsumer, type ConfigKey, type EconomicKey, type OverrideLevel, type TaxKeyDef, type UprateMethod,
   capitalGainsTax, cgtSettings, bondGainsTax, mainRatesAsPropertyRates,
@@ -324,6 +324,16 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
     });
     return years.map((y) => [annuityInYear(a('cpi'), y.year, rates, 2026).amount, annuityInYear(a('rpi'), y.year, rates, 2026).amount]);
   },
+  // £100,000 buying a level and a rising annuity each year, at every age from 50 to 90 (FAT-200)
+  annuityPurchase: (overrides) => {
+    const years = resolve(overrides, LAST).years;
+    const rates = ratesFromConfig(years);
+    const params = (increase: 'none' | 'rpi'): DcAnnuityParams => ({
+      portion: 'all', portionAmount: null, portionPercent: null, taxFreeCash: 'none', taxFreeCashAmount: null, increase, increaseRate: null, rate: null,
+      provider: null, frequency: 'monthly', timing: 'advance', guaranteeYears: 0, jointLifePersonId: null, jointLifeRate: null, charge: 'none', chargeAmount: null, chargePercent: null,
+    });
+    return years.map((y) => Array.from({ length: 41 }, (_, i) => [priceAnnuity(100_000, params('none'), 50 + i, y.year, rates).annualAmount, priceAnnuity(100_000, params('rpi'), 50 + i, y.year, rates).annualAmount]));
+  },
   // a DC pot growing at its risk level's rate (Balanced) each year, the rate at every level, when people born each year from 1966 to 1990 can first draw on it,
   // drawdown income rising with CPI each year (FAT-68), and £400,000 crystallised each year by someone with most of their
   // Lump Sum Allowance used, and by someone with most of their Lump Sum and Death Benefit Allowance used (FAT-69)
@@ -341,7 +351,7 @@ const PROBES: Record<ConfigConsumer, (overrides: Row[]) => unknown> = {
       params: { crystallise: 'none', crystalliseAmount: null, annualIncome: 10_000, endAge: null, increase: 'cpi', increaseRate: null },
     };
     const schedule = scheduleDcPlan(plan, '1966-01-01', { from: '2026-04-06', age: 55, protected: false }, 2026, LAST, 'x', []);
-    const income = years.map((y) => dcStepsForYear([schedule], y.year, rates).map((s) => (s.kind === 'small_pot' ? 0 : s.amount)));
+    const income = years.map((y) => dcStepsForYear([schedule], y.year, rates).map((s) => (s.kind === 'small_pot' || s.kind === 'annuity' ? 0 : s.amount)));
     const taxFree = years.map((y) => [{ lsaUsed: 250_000 }, { lsdbaUsed: 1_000_000 }].map((used) => {
       const account = new AllowanceAccount({ ...NO_ALLOWANCE_FACTS, ...used });
       return withdrawFromPot({ crystallised: 0, uncrystallised: 400_000 }, [{ kind: 'crystallise', planId: 'p', amount: 'all' }], null, (due) => account.take(y, y.year, due)).taxFree;

@@ -4,7 +4,7 @@
 
 import type {
   AssumptionOverride, Case, CasePersonProfile, Client, ClientOpen, IncomeWithDetails, Person, Projection, Scenario, StatePension, DbPension, Annuity, DcPension, CashAccount, Property, Investment, SubscriptionLot, Bond, Contribution, StudentLoan, Outgoing, Liability, OtherAsset, ScenarioEvent,
-  type ScenarioFundingRows,
+  type ScenarioFundingRows, type ScenarioRetirementAge,
 } from '@calc/core/cashflow';
 import { currentCase, peopleText } from './clientsTable';
 import { scenarioProjection } from './projection';
@@ -46,6 +46,8 @@ export interface HomeData {
   events?: ScenarioEvent[];
   /** Shortfall funding choices (FAT-113). */
   funding?: ScenarioFundingRows;
+  /** Retirement ages (FAT-199), every case's. */
+  retirementAges?: ScenarioRetirementAge[];
   overrides: AssumptionOverride[];
 }
 
@@ -100,6 +102,7 @@ export function clientProjections(d: HomeData, today: string): ClientProjection[
         otherAssets: (d.otherAssets ?? []).filter((x) => x.caseId === kase.id),
         events: (d.events ?? []).filter((x) => x.caseId === kase.id),
         ...(d.funding ? { funding: d.funding } : {}),
+        ...(d.retirementAges ? { retirement: { ages: d.retirementAges.filter((r) => r.caseId === kase.id), baseScenarioId: scenario.id } } : {}),
         overrides: d.overrides.filter((o) => o.scope === 'global' || o.caseId === kase.id),
       });
     } catch (e) {

@@ -61,6 +61,8 @@ export interface DcStartOfYearFlows {
    * money arriving × the months out of the market ÷ 12, which earns no growth.
    */
   transfers?: { in: { crystallised: number; uncrystallised: number }; out: { crystallised: number; uncrystallised: number }; outOfMarket: { crystallised: number; uncrystallised: number } };
+  /** Paid out of each part to buy an annuity (FAT-200): a transfer out, not a withdrawal (the member gets an annuity, not cash). */
+  annuityPurchase?: { crystallised: number; uncrystallised: number };
 }
 
 const NO_FLOWS: DcStartOfYearFlows = { withdrawals: { crystallised: 0, uncrystallised: 0 }, crystallisedInYear: 0 };
@@ -86,15 +88,15 @@ export function growDcPot(opening: { crystallised: number; uncrystallised: numbe
   let oomUnc = t?.outOfMarket.uncrystallised ?? 0;
   let oomCry = t?.outOfMarket.crystallised ?? 0;
   if (t && oomUnc > 0) {
-    const left = Math.max(0, opening.uncrystallised - t.out.uncrystallised + t.in.uncrystallised - flows.withdrawals.uncrystallised - moved);
+    const left = Math.max(0, opening.uncrystallised - t.out.uncrystallised + t.in.uncrystallised - flows.withdrawals.uncrystallised - (flows.annuityPurchase?.uncrystallised ?? 0) - moved);
     const excess = Math.max(0, oomUnc - left);
     const leaving = moved + flows.withdrawals.uncrystallised;
     oomUnc -= excess;
     if (leaving > 0) oomCry += (excess * moved) / leaving;
   }
   return {
-    crystallised: part(opening.crystallised, flows.withdrawals.crystallised, moved, rate, charge, t?.in.crystallised, t?.out.crystallised, oomCry),
-    uncrystallised: part(opening.uncrystallised, flows.withdrawals.uncrystallised, -moved, rate, charge, t?.in.uncrystallised, t?.out.uncrystallised, oomUnc),
+    crystallised: part(opening.crystallised, flows.withdrawals.crystallised, moved, rate, charge, t?.in.crystallised, (t?.out.crystallised ?? 0) + (flows.annuityPurchase?.crystallised ?? 0), oomCry),
+    uncrystallised: part(opening.uncrystallised, flows.withdrawals.uncrystallised, -moved, rate, charge, t?.in.uncrystallised, (t?.out.uncrystallised ?? 0) + (flows.annuityPurchase?.uncrystallised ?? 0), oomUnc),
     crystallisedInYear: moved,
   };
 }

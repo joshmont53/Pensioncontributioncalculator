@@ -30,6 +30,7 @@ import {
   ScenarioEventSaveSchema, type ScenarioEvent, type ScenarioEventSave,
   OtherAssetSaveSchema, type OtherAsset, type OtherAssetSave,
   ScenarioFundingSaveSchema, type ScenarioFundingOrder, type ScenarioFundingPlan, type ScenarioFundingRows, type ScenarioFundingSave,
+  RetirementAgeSaveSchema, type RetirementAgeSave, type ScenarioRetirementAge,
 } from '@calc/core/cashflow';
 import { RepositoryError, toRepositoryError } from '../../src/app/cashflow/data/errors';
 import type { CashFlowRepository } from '../../src/app/cashflow/data/repository';
@@ -161,7 +162,7 @@ export function makeIncome(
   const id = rest.id ?? newId();
   return {
     ownerId: OWNER, caseId: c.id, clientId: c.clientId, personId, incomeType: 'employment', description: null, amount: 50_000,
-    frequency: 'annual', startTaxYear: null, endTaxYear: null, escalationType: 'salary', escalationRate: null, certainty: 'confirmed',
+    frequency: 'annual', startTaxYear: null, endTaxYear: null, endAtRetirement: false, escalationType: 'salary', escalationRate: null, certainty: 'confirmed',
     updatedAt: t, ...rest, id, createdAt: rest.createdAt ?? t,
     employment: employment
       ? { incomeId: id, ownerId: OWNER, incomeType: 'employment', employmentBasis: 'paye', bonusAmount: 0, isDirector: false, createdAt: t, updatedAt: t, ...employment }
@@ -283,6 +284,7 @@ export interface FakeData {
   scenarioEvents?: ScenarioEvent[];
   scenarioFundingPlans?: ScenarioFundingPlan[];
   scenarioFundingOrder?: ScenarioFundingOrder[];
+  retirementAges?: ScenarioRetirementAge[];
   clientOpens?: ClientOpen[];
   viewPreferences?: ViewPreference[];
 }
@@ -347,7 +349,7 @@ export function makePolicy(c: { id: string; clientId: string }, personId: string
     salaryMultiple: null, coverFallsWith: null, fallsWithLiabilityId: null, coverFallRate: null, coverShape: null, startDate: null, endDate: '2046-04-01',
     endAge: null, benefitAmount: null, benefitIncrease: null, benefitIncreaseRate: null, waitingWeeks: null, benefitPeriod: null, ownOccupation: null,
     childrenCover: null, premiumAmount: 30, premiumFrequency: 'monthly', premiumBasis: 'guaranteed', inTrust: true, payoutTo: 'survivor_cash',
-    employmentIncomeId: null, lives: [personId], createdAt: t, updatedAt: t, ...over,
+    employmentIncomeId: null, premiumPaidBy: 'me', lives: [personId], createdAt: t, updatedAt: t, ...over,
   };
 }
 
@@ -394,6 +396,7 @@ export function fakeRepository(initial: FakeData = {}) {
     scenarioEvents: [...(initial.scenarioEvents ?? [])],
     scenarioFundingPlans: [...(initial.scenarioFundingPlans ?? [])],
     scenarioFundingOrder: [...(initial.scenarioFundingOrder ?? [])],
+    retirementAges: [...(initial.retirementAges ?? [])],
     clientOpens: [...(initial.clientOpens ?? [])],
     viewPreferences: [...(initial.viewPreferences ?? [])],
   };
@@ -643,6 +646,10 @@ export function fakeRepository(initial: FakeData = {}) {
         for (const f of db.scenarioFundingOrder.filter((x) => x.caseId === src.id && newScenario.has(x.scenarioId) && newAsset(x.assetId))) {
           db.scenarioFundingOrder.push({ ...f, caseId: c.id, scenarioId: newScenario.get(f.scenarioId)!, assetId: newAsset(f.assetId)! });
         }
+        // retirement ages (FAT-199), on the copied scenarios; people keep their ids
+        for (const r of db.retirementAges.filter((x) => x.caseId === src.id && newScenario.has(x.scenarioId))) {
+          db.retirementAges.push({ ...r, caseId: c.id, scenarioId: newScenario.get(r.scenarioId)! });
+        }
         return { ...c };
       }),
     },
@@ -710,6 +717,8 @@ export function fakeRepository(initial: FakeData = {}) {
         // shortfall funding choices (FAT-113), on its copies of its own plans
         for (const f of db.scenarioFundingPlans.filter((x) => x.scenarioId === src.id)) db.scenarioFundingPlans.push({ ...f, scenarioId: sc.id, assetId: to(f.assetId)! });
         for (const f of db.scenarioFundingOrder.filter((x) => x.scenarioId === src.id)) db.scenarioFundingOrder.push({ ...f, scenarioId: sc.id, assetId: to(f.assetId)! });
+        // retirement ages (FAT-199)
+        for (const r of db.retirementAges.filter((x) => x.scenarioId === src.id)) db.retirementAges.push({ ...r, scenarioId: sc.id });
         return { ...sc };
       }),
       setBase: vi.fn(async (id: string) => {
@@ -880,6 +889,22 @@ export function fakeRepository(initial: FakeData = {}) {
         const i = db.contributions.findIndex((x) => x.id === id);
         if (i < 0) throw new RepositoryError('not_found', 'Record not found.');
         db.contributions.splice(i, 1);
+      }),
+    },
+    retirementAges: {
+      listAll: vi.fn(async (): Promise<ScenarioRetirementAge[]> => db.retirementAges.map((x) => ({ ...x }))),
+      listByCase: vi.fn(async (caseId: string): Promise<ScenarioRetirementAge[]> => db.retirementAges.filter((x) => x.caseId === caseId).map((x) => ({ ...x }))),
+      /** Like set_retirement_age: sets the age, or (null) removes it. */
+      set: vi.fn(async (scenarioId: string, input: RetirementAgeSave) => {
+        const v = check(RetirementAgeSaveSchema, input);
+        const sc = db.scenarios.find((x) => x.id === scenarioId);
+        if (!sc) throw new RepositoryError('not_found', 'Scenario not found.');
+        const kase = db.cases.find((x) => x.id === sc.caseId)!;
+        const old = db.retirementAges.find((x) => x.scenarioId === scenarioId && x.personId === v.personId);
+        db.retirementAges = db.retirementAges.filter((x) => x !== old);
+        if (v.retirementAge == null) return;
+        const t = tick();
+        db.retirementAges.push({ ownerId: OWNER, caseId: sc.caseId, clientId: kase.clientId, scenarioId, personId: v.personId, retirementAge: v.retirementAge, createdAt: old?.createdAt ?? t, updatedAt: t });
       }),
     },
     scenarioFunding: {

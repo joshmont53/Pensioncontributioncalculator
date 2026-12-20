@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } 
 import {
   CaseSchema, ClientSchema, deathTaxYear, resolveYearConfig, scenarioFacts, taxYearLabel,
   type AssumptionOverride, type Case, type OverrideLevel, type CasePersonProfile, type Client, type IncomeWithDetails, type Person, type Relationship, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan, type Outgoing, type Liability, type OtherAsset, type ProtectionPolicy,
-  type ScenarioFundingRows,
+  type ScenarioFundingRows, type ScenarioRetirementAge,
 } from '@calc/core/cashflow';
 import { Badge, cardClass, ErrorState, LoadingState, Notice, SegmentedControl } from '../../kit';
 import { casePath } from '../cases';
@@ -23,11 +23,13 @@ import { useLoad } from '../hooks/useLoad';
 import { useMarkClientOpened } from '../hooks/useMarkClientOpened';
 import { CASE_STATUS_LABELS } from '../labels';
 import { lifeExpectancies, livingPeople } from '../lifeExpectancy';
-import { chartRows, lifeEvents, scenarioProjection, yearSummary, type Basis } from '../projection';
-import { scenarioPath, yearPath } from '../scenarios';
+import { boughtAnnuityRecords, chartRows, lifeEvents, scenarioProjection, yearSummary, type Basis } from '../projection';
+import { scenarioPath, sortScenarios, yearPath } from '../scenarios';
 import { assumptionsPath, firstSettingsYear } from '../settings';
 import { IncomePanel } from './IncomePanel';
 import { PensionsPanel } from './PensionsPanel';
+import { ComparePage } from './ComparePage';
+import type { PreviewAnnuity } from '../components/DcAnnuityForm';
 import { ContributionsPanel, contributionRowCount } from './ContributionsPanel';
 import { AddAssetPage } from './AddAssetPage';
 import { AssetsPanel } from './AssetsPanel';
@@ -78,9 +80,11 @@ interface WorkspaceData {
   events: ScenarioEvent[];
   /** The case's shortfall funding choices (FAT-113). */
   funding: ScenarioFundingRows;
+  /** The case's retirement ages, every scenario's (FAT-199). */
+  retirementAges: ScenarioRetirementAge[];
 }
 
-const EMPTY: WorkspaceData = { key: '', client: null, people: [], relationships: [], cases: [], caseRecord: null, scenarios: [], profiles: [], overrides: [], incomes: [], statePensions: [], dbPensions: [], annuities: [], dcPensions: [], cashAccounts: [], properties: [], investments: [], subscriptionLots: [], bonds: [], contributions: [], studentLoans: [], outgoings: [], liabilities: [], protectionPolicies: [], otherAssets: [], events: [], funding: { plans: [], order: [] } };
+const EMPTY: WorkspaceData = { key: '', client: null, people: [], relationships: [], cases: [], caseRecord: null, scenarios: [], profiles: [], overrides: [], incomes: [], statePensions: [], dbPensions: [], annuities: [], dcPensions: [], cashAccounts: [], properties: [], investments: [], subscriptionLots: [], bonds: [], contributions: [], studentLoans: [], outgoings: [], liabilities: [], protectionPolicies: [], otherAssets: [], events: [], funding: { plans: [], order: [] }, retirementAges: [] };
 
 /**
  * The client workspace (FAT-153), which replaced the separate client, case and scenario pages.
@@ -168,7 +172,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     ]);
     if (!client) return EMPTY;
     if (!caseRecord) return { ...EMPTY, client, people, relationships, cases };
-    const [scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, outgoings, liabilities, protectionPolicies, otherAssets, events, funding] = await Promise.all([
+    const [scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, outgoings, liabilities, protectionPolicies, otherAssets, events, funding, retirementAges] = await Promise.all([
       repo.scenarios.listByCase(caseRecord.id, { includeArchived: true }),
       repo.profiles.listByCase(caseRecord.id),
       repo.overrides.listForCase(caseRecord.id),
@@ -190,8 +194,9 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       repo.otherAssets.listByCase(caseRecord.id),
       repo.scenarioEvents.listByCase(caseRecord.id),
       repo.scenarioFunding.listByCase(caseRecord.id),
+      repo.retirementAges.listByCase(caseRecord.id),
     ]);
-    return { key: '', client, people, relationships, cases, caseRecord, scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, outgoings, liabilities, protectionPolicies, otherAssets, events, funding };
+    return { key: '', client, people, relationships, cases, caseRecord, scenarios, profiles, overrides, incomes, statePensions, dbPensions, annuities, dcPensions, cashAccounts, properties, investments, subscriptionLots, bonds, contributions, studentLoans, outgoings, liabilities, protectionPolicies, otherAssets, events, funding, retirementAges };
   }
 
   const fresh = state.status === 'ready' && state.data.key === loadKey;
@@ -205,15 +210,53 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   // The engine gets the household as before: people not archived, clients first, oldest first.
   const active = useMemo(() => data.people.filter((p) => !p.archivedAt), [data.people]);
 
+  // FAT-199: every scenario's retirement ages; one without its own uses the base scenario's
+  const retirement = useMemo(
+    () => ({ ages: loaded.retirementAges, baseScenarioId: loaded.scenarios.find((s) => s.isBase)?.id ?? null }),
+    [loaded.retirementAges, loaded.scenarios],
+  );
+
   const projected = useMemo(() => {
     if (!c || !scenario) return null;
     try {
-      const p = scenarioProjection({ caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, statePensions: data.statePensions, dbPensions: data.dbPensions, annuities: data.annuities, dcPensions: data.dcPensions, cashAccounts: data.cashAccounts, properties: data.properties, investments: data.investments, subscriptionLots: data.subscriptionLots, bonds: data.bonds, contributions: data.contributions, studentLoans: data.studentLoans, outgoings: data.outgoings, liabilities: data.liabilities, protectionPolicies: data.protectionPolicies, otherAssets: data.otherAssets, events: data.events, funding: data.funding, overrides: data.overrides });
+      const p = scenarioProjection({ caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, statePensions: data.statePensions, dbPensions: data.dbPensions, annuities: data.annuities, dcPensions: data.dcPensions, cashAccounts: data.cashAccounts, properties: data.properties, investments: data.investments, subscriptionLots: data.subscriptionLots, bonds: data.bonds, contributions: data.contributions, studentLoans: data.studentLoans, outgoings: data.outgoings, liabilities: data.liabilities, protectionPolicies: data.protectionPolicies, otherAssets: data.otherAssets, events: data.events, funding: data.funding, retirement, overrides: data.overrides });
       return { projection: p, rows: { nominal: chartRows(p, active, 'nominal'), real: chartRows(p, active, 'real') }, error: null };
     } catch (e) {
       return { projection: null, rows: null, error: e instanceof Error ? e.message : String(e) };
     }
-  }, [c, scenario, active, data]);
+  }, [c, scenario, active, data, retirement]);
+
+  // any scenario's own projection, its events changed if need be (FAT-200's preview, FAT-121's comparison)
+  const projectScenario = useMemo(() => {
+    if (!c) return null;
+    return (sid: string, events?: (own: ScenarioEvent[]) => ScenarioEvent[]) => {
+      const sc = loaded.scenarios.find((x) => x.id === sid);
+      if (!sc) return null;
+      const f = scenarioFacts(loaded, sid);
+      return { f, p: scenarioProjection({ ...f, caseRecord: c, scenario: sc, people: f.people.filter((x) => !x.archivedAt), events: events ? events(f.events) : f.events, retirement }) };
+    };
+  }, [c, loaded, retirement]);
+  const compareProject = useMemo(() => (sid: string) => { try { return projectScenario?.(sid)?.p ?? null; } catch { return null; } }, [projectScenario]);
+
+  // FAT-200: what buying an annuity would do in a scenario, from that scenario's projection with the draft in it
+  const previewAnnuity = useMemo<PreviewAnnuity | undefined>(() => {
+    if (!projectScenario) return undefined;
+    return (sid, draft) => {
+      try {
+        const run = projectScenario(sid, (own) => [...own.filter((e) => e.id !== draft.id && !(e.scenarioId === sid && e.dcPensionId === draft.dcPensionId && e.eventType === 'dc_annuity')), draft]);
+        if (!run) return null;
+        const { f, p } = run;
+        const bought = p.boughtAnnuities?.find((b) => b.eventId === draft.id) ?? null;
+        const pot = f.dcPensions.find((d) => d.id === draft.dcPensionId);
+        const warnings = pot ? p.warnings.filter((w) => w.includes(`annuity from the ${pot.provider} pension`)) : [];
+        const year = bought ? p.years.find((y) => y.year === bought.taxYear) : null;
+        const l = year?.people.find((x) => x.personId === draft.personId)?.lumpSumAllowance;
+        return { bought, warnings, lsa: l ? { of: l.of, usedBefore: Math.max(0, l.used - l.paidThisYear) } : null };
+      } catch {
+        return null;
+      }
+    };
+  }, [projectScenario]);
 
   if (state.status === 'loading' || (state.status === 'ready' && !fresh)) return <Frame><LoadingState /></Frame>;
   if (state.status === 'error') return <Frame><ErrorState message={state.error.message} onRetry={state.reload} /></Frame>;
@@ -247,7 +290,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const sectionHref = (key: SectionKey): string | null =>
     c && scenario ? withChartState(sectionPath(c.id, scenario.id, key)) : key === 'people' ? clientPeoplePath(client.id) : null;
   const currentSection: SectionKey | null =
-    view === 'timeline' || view === 'year' ? 'cashflow' : view === 'assumptions' ? null : view === 'section' ? laterSection(sectionParam)?.key ?? null : view === 'add-asset' ? 'assets' : view === 'add-spending' ? 'spending' : view;
+    view === 'timeline' || view === 'year' ? 'cashflow' : view === 'assumptions' ? null : view === 'section' ? (sectionParam === 'compare' ? 'compare' : laterSection(sectionParam)?.key ?? null) : view === 'add-asset' ? 'assets' : view === 'add-spending' ? 'spending' : view;
   // a scenario in the sidebar always opens its chart; Settings is its own link
   const scenarioHref = (s: Scenario) => (c ? scenarioPath(c.id, s.id) + keepMoney : '');
 
@@ -287,7 +330,10 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   );
 
   const peoplePanel = (
-    <PeoplePanel clientId={client.id} people={data.people} relationships={data.relationships} caseRecord={c} profiles={data.profiles} reload={state.reload} />
+    <PeoplePanel
+      clientId={client.id} people={data.people} relationships={data.relationships} caseRecord={c} profiles={data.profiles}
+      scenarios={data.scenarios} scenarioId={scenario?.id} retirementAges={loaded.retirementAges} incomes={data.incomes} reload={state.reload}
+    />
   );
   const openPension = (id: string) => {
     if (c && scenario) navigate(withChartState(sectionPath(c.id, scenario.id, 'pensions'), { pension: id }));
@@ -315,14 +361,15 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const incomePanel = c && (
     <IncomePanel
       caseId={c.id} clientId={client.id} caseStartTaxYear={c.startTaxYear} people={data.people} incomes={data.incomes} properties={data.properties}
-      statePensions={data.statePensions} dbPensions={data.dbPensions} annuities={data.annuities} onOpenPension={openPension} reload={state.reload}
+      statePensions={data.statePensions} dbPensions={data.dbPensions} annuities={data.annuities} onOpenPension={openPension}
+      scenarios={data.scenarios} scenarioId={scenario?.id} retirementAges={loaded.retirementAges} reload={state.reload}
     />
   );
   const pensionsPanel = c && (
     <PensionsPanel
       key={pensionParam ?? ''} caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} caseStartTaxYear={c.startTaxYear} people={data.people}
       statePensions={data.statePensions} dbPensions={data.dbPensions} annuities={data.annuities} dcPensions={data.dcPensions} contributions={data.contributions} incomes={data.incomes} scenario={scenario} events={data.events} overrides={data.overrides} profiles={data.profiles} initialOpen={pensionParam}
-      scenarios={data.scenarios} everyDcPension={loaded.dcPensions} onOpenContribution={openContribution} reload={state.reload}
+      scenarios={data.scenarios} everyDcPension={loaded.dcPensions} onOpenContribution={openContribution} reload={state.reload} previewAnnuity={previewAnnuity}
       addForTransfer={transferFrom != null} onAddedForTransfer={(id) => backToTransfers(id)}
     />
   );
@@ -380,6 +427,18 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     }
     if (view === 'pensions') return pensionsPanel;
     if (view === 'contributions') return contributionsPanel;
+    if (view === 'section' && sectionParam === 'compare') {
+      return (
+        <ComparePage
+          scenarios={sortScenarios(loaded.scenarios.filter((x) => !x.archivedAt))} openId={scenario.id} people={active} project={compareProject}
+          records={{
+            people: loaded.people, statePensions: loaded.statePensions, dbPensions: loaded.dbPensions, dcPensions: loaded.dcPensions, investments: loaded.investments,
+            cashAccounts: loaded.cashAccounts, bonds: loaded.bonds, properties: loaded.properties, otherAssets: loaded.otherAssets, outgoings: loaded.outgoings,
+            liabilities: loaded.liabilities, protectionPolicies: loaded.protectionPolicies, events: loaded.events, retirementAges: loaded.retirementAges,
+          }}
+        />
+      );
+    }
     if (view === 'section') {
       const placeholder = laterSection(sectionParam);
       if (!placeholder?.later) return <NotFound what="Page" back={{ to: scenarioPath(c.id, scenario.id) + keepMoney, label: 'Back to the cash flow' }} />;
@@ -421,7 +480,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       );
     }
     if (view === 'draw-order') {
-      const inputs = { caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, statePensions: data.statePensions, dbPensions: data.dbPensions, annuities: data.annuities, dcPensions: data.dcPensions, cashAccounts: data.cashAccounts, properties: data.properties, investments: data.investments, subscriptionLots: data.subscriptionLots, bonds: data.bonds, contributions: data.contributions, studentLoans: data.studentLoans, outgoings: data.outgoings, liabilities: data.liabilities, protectionPolicies: data.protectionPolicies, otherAssets: data.otherAssets, events: data.events, funding: data.funding };
+      const inputs = { caseRecord: c, scenario, people: active, profiles: data.profiles, incomes: data.incomes, statePensions: data.statePensions, dbPensions: data.dbPensions, annuities: data.annuities, dcPensions: data.dcPensions, cashAccounts: data.cashAccounts, properties: data.properties, investments: data.investments, subscriptionLots: data.subscriptionLots, bonds: data.bonds, contributions: data.contributions, studentLoans: data.studentLoans, outgoings: data.outgoings, liabilities: data.liabilities, protectionPolicies: data.protectionPolicies, otherAssets: data.otherAssets, events: data.events, funding: data.funding, retirement };
       return (
         <DrawOrderPage
           key={scenario.id}
@@ -483,7 +542,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       const backToChart = (y: number) => `${scenarioPath(c.id, scenario.id)}?${new URLSearchParams({ ...(basis === 'real' ? { money: 'real' } : {}), ...(chartMode === 'assets' ? { chart: 'assets' } : {}), year: String(y) })}`;
       return year ? (
         <YearDrillDown
-          year={year} people={living} incomes={data.incomes} dbPensions={data.dbPensions} annuities={data.annuities} properties={data.properties} liabilities={data.liabilities} subscriptionLots={data.subscriptionLots} years={years} scenarioName={scenario.name}
+          year={year} people={living} incomes={data.incomes} dbPensions={data.dbPensions} annuities={[...data.annuities, ...boughtAnnuityRecords(projected?.projection, c, year.year)]} properties={data.properties} liabilities={data.liabilities} subscriptionLots={data.subscriptionLots} years={years} scenarioName={scenario.name}
           settings={resolveYearConfig(year.year, { overrides: data.overrides, caseId: c.id, scenarioId: scenario.id }).values}
           basis={basis} onBasisChange={setBasis} firstYear={c.startTaxYear} onBack={() => navigate(backToChart(year.year))}
           hasPrevious={years[0]?.year < year.year} hasNext={years[years.length - 1]?.year > year.year}

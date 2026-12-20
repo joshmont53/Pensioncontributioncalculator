@@ -1,4 +1,6 @@
 export * from './taxYear.js';
+export * from './annuity/rates.js';
+export * from './annuity/purchase.js';
 export * from './risk.js';
 export {
   SEXES,
@@ -33,6 +35,8 @@ export * from './schemas/investments.js';
 export * from './schemas/bonds.js';
 export * from './schemas/subscriptionLots.js';
 export * from './schemas/scenarioFunding.js';
+export * from './schemas/retirementAges.js';
+export * from './retirement.js';
 export * from './schemas/scenarioEvents.js';
 export * from './schemas/contributions.js';
 export * from './schemas/studentLoans.js';

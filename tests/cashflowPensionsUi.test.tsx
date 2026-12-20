@@ -172,7 +172,7 @@ describe('what hangs off a pension, in each scenario (FAT-187)', () => {
     fireEvent.click(w.getByRole('button', { name: 'Add withdrawal' }));
     expect(w.getByRole('button', { name: 'Close' })).toBeTruthy();
     const form = within(w.getByRole('form', { name: 'Retire early: withdrawal from Example Workplace Pension' }));
-    expect(within(form.getByRole('group', { name: 'Type' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Drawdown', 'Lump sums (UFPLS)', 'Tax-free cash only', 'Small pot']);
+    expect(within(form.getByRole('group', { name: 'Type' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Drawdown', 'Lump sums (UFPLS)', 'Tax-free cash only', 'Small pot', 'Annuitise']);
     fireEvent.click(within(form.getByRole('group', { name: 'Type' })).getByRole('button', { name: 'Lump sums (UFPLS)' }));
     expect(form.queryByRole('group', { name: 'Crystallise when it starts' })).toBeNull();
     fireEvent.change(form.getByLabelText('Starts at age'), { target: { value: '57' } });

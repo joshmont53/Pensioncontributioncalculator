@@ -182,6 +182,11 @@ const calls = (r: CashFlowRepository): Calls => ({
     listByCase: () => r.scenarioFunding.listByCase(ID),
     save: () => r.scenarioFunding.save(ID, { plans: [], order: [] }),
   },
+  retirementAges: {
+    listAll: () => r.retirementAges.listAll(),
+    listByCase: () => r.retirementAges.listByCase(ID),
+    set: () => r.retirementAges.set(ID, { personId: ID2, retirementAge: 60 }),
+  },
   properties: {
     listAll: () => r.properties.listAll(),
     listByCase: () => r.properties.listByCase(ID),
@@ -279,6 +284,10 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
       plans: [{ assetId: ID, excluded: true }, { assetId: ID2, putBack: true, keepAtLeast: 1 }],
       order: [{ assetId: ID, drawLimit: 'cgtExempt' }, { assetId: ID2 }],
     })],
+    ['retirementAges.set (removing one, FAT-199)', () => repo.retirementAges.set(ID, { personId: ID2, retirementAge: null })],
+    ['incomes.save (ending at retirement, FAT-199)', () => repo.incomes.save(ID, {
+      caseId: ID, clientId: ID, personId: ID2, incomeType: 'self_employment', amount: 1, frequency: 'annual', escalationType: 'earnings', endAtRetirement: true,
+    })],
     ['cashAccounts.save (Premium Bonds, FAT-107)', () => repo.cashAccounts.save(ID, {
       caseId: ID, clientId: ID, name: 'Live check', balance: 1, valueAsAt: '2026-11-01', interestRate: 0.036, isPremiumBonds: true, owners: [{ personId: ID2, share: 1 }],
     })],
@@ -289,6 +298,11 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
       caseId: ID, clientId: ID, policyType: 'life', lifeKind: 'decreasing_term', basis: 'joint_first', coverAmount: 1, coverFallsWith: 'mortgage',
       fallsWithLiabilityId: ID2, endDate: '2036-03-01', premiumAmount: 1, premiumFrequency: 'monthly', premiumBasis: 'indexed', inTrust: true,
       payoutTo: 'clear_mortgage', lives: [ID, ID2],
+    })],
+    ['protectionPolicies.save (death in service paid by the employer, no premium, FAT-198)', () => repo.protectionPolicies.save(ID, {
+      caseId: ID, clientId: ID, policyType: 'life', lifeKind: 'level_term', basis: 'single', coverAmount: 1, endDate: '2046-03-01',
+      premiumAmount: null, premiumFrequency: 'monthly', premiumBasis: 'guaranteed', inTrust: true, payoutTo: 'survivor_cash',
+      employmentIncomeId: ID2, premiumPaidBy: 'employer', lives: [ID],
     })],
     ['protectionPolicies.save (income protection through a job, FAT-104)', () => repo.protectionPolicies.save(ID, {
       caseId: ID, clientId: ID, policyType: 'income_protection', basis: 'single', benefitAmount: 1, waitingWeeks: 13, benefitPeriod: 'to_age', endAge: 60,
@@ -301,6 +315,14 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
     ['scenarioEvents.save (a DC withdrawal plan, FAT-68)', () => repo.scenarioEvents.save(null, {
       caseId: ID, scenarioId: ID, eventType: 'dc_ufpls', personId: ID2, dcPensionId: ID2, triggerValue: 60,
       params: { annualAmount: 10_000, endAge: null, increase: 'none', increaseRate: null },
+    })],
+    ['scenarioEvents.save (an annuity bought from a DC pension, FAT-200)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'dc_annuity', personId: ID2, dcPensionId: ID2, triggerKind: 'tax_year', triggerValue: 2036,
+      params: {
+        portion: 'percent', portionAmount: null, portionPercent: 0.6, taxFreeCash: 'max', taxFreeCashAmount: null, increase: 'rpi', increaseRate: null,
+        rate: 0.06, provider: 'Live check', frequency: 'monthly', timing: 'arrears', guaranteeYears: 5, jointLifePersonId: ID, jointLifeRate: 0.5,
+        charge: 'percent', chargeAmount: null, chargePercent: 0.01,
+      },
     })],
     ['cashAccounts.save (joint, FAT-73)', () => repo.cashAccounts.save(ID, {
       caseId: ID, clientId: ID, name: 'Live check', balance: 1, valueAsAt: '2026-11-01', interestRate: 0.04, owners: [{ personId: ID, share: 0.6 }, { personId: ID2, share: 0.4 }],

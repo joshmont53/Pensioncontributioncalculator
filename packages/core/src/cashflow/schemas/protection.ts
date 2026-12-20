@@ -41,6 +41,11 @@ export const PREMIUM_BASES = ['guaranteed', 'reviewable', 'indexed'] as const;
 export type PremiumBasis = (typeof PREMIUM_BASES)[number];
 export const PREMIUM_BASIS_LABELS: Record<PremiumBasis, string> = { guaranteed: 'Guaranteed', reviewable: 'Reviewable', indexed: 'Indexed (rises with RPI)' };
 
+/** Who pays the premium (FAT-198): the client, as an outgoing, or their employer (cover through a job), which costs the household nothing. */
+export const PREMIUM_PAYERS = ['me', 'employer'] as const;
+export type PremiumPayer = (typeof PREMIUM_PAYERS)[number];
+export const PREMIUM_PAYER_LABELS: Record<PremiumPayer, string> = { me: 'Me', employer: 'My employer' };
+
 export const PAYOUT_DESTINATIONS = ['clear_mortgage', 'survivor_cash', 'outside_household'] as const;
 export type PayoutDestination = (typeof PAYOUT_DESTINATIONS)[number];
 export const PAYOUT_DESTINATION_LABELS: Record<PayoutDestination, string> = {
@@ -80,12 +85,14 @@ export const ProtectionPolicySchema = z.object({
   benefitPeriod: z.enum(BENEFIT_PERIODS).nullable(),
   ownOccupation: z.boolean().nullable(),
   childrenCover: z.boolean().nullable(),
-  premiumAmount: z.number(),
+  /** Null only when the employer pays (FAT-198). */
+  premiumAmount: z.number().nullable(),
   premiumFrequency: z.enum(PREMIUM_FREQUENCIES),
   premiumBasis: z.enum(PREMIUM_BASES),
   inTrust: z.boolean().nullable(),
   payoutTo: z.enum(PAYOUT_DESTINATIONS).nullable(),
   employmentIncomeId: id.nullable(),
+  premiumPaidBy: z.enum(PREMIUM_PAYERS),
   /** The lives covered: one, or the first two clients for a joint policy. */
   lives: z.array(id),
   createdAt: timestamp,
@@ -130,12 +137,13 @@ export const ProtectionPolicySaveSchema = z
     benefitPeriod: z.enum(BENEFIT_PERIODS).nullable().default(null),
     ownOccupation: z.boolean().nullable().default(null),
     childrenCover: z.boolean().nullable().default(null),
-    premiumAmount: money('premium'),
+    premiumAmount: money('premium').nullable().default(null),
     premiumFrequency: z.enum(PREMIUM_FREQUENCIES),
     premiumBasis: z.enum(PREMIUM_BASES),
     inTrust: z.boolean().nullable().default(null),
     payoutTo: z.enum(PAYOUT_DESTINATIONS).nullable().default(null),
     employmentIncomeId: id.nullable().default(null),
+    premiumPaidBy: z.enum(PREMIUM_PAYERS, { error: 'Choose who pays the premium' }).default('me'),
     lives: z.array(id).min(1, 'Choose whose life'),
   })
   .superRefine((v, ctx) => {
@@ -146,6 +154,8 @@ export const ProtectionPolicySaveSchema = z
     if (v.basis !== 'single' && (v.lives.length !== 2 || v.lives[0] === v.lives[1])) issue('lives', 'A joint policy covers two people');
     if (v.policyType === 'income_protection' && v.basis !== 'single') issue('basis', 'Income protection covers one person');
     if ((v.policyType === 'family_income_benefit' || v.policyType === 'critical_illness') && v.basis === 'joint_second') issue('basis', 'Only life cover can pay on the second death');
+    if (v.premiumPaidBy === 'me' && v.premiumAmount == null) issue('premiumAmount', 'Enter the premium');
+    if (v.premiumPaidBy === 'employer' && !v.employmentIncomeId) issue('premiumPaidBy', 'Only cover through a job can be paid by the employer');
     if (v.endDate && v.startDate && v.endDate <= v.startDate) issue('endDate', 'The end must be after the start');
     switch (v.policyType) {
       case 'life':

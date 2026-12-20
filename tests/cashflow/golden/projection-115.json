@@ -1,0 +1,105 @@
+{
+  "id": "projection-115",
+  "title": "Retire at 60 vs 67 (FAT-199): Ann's £40,000 job ends at her retirement; at 60 her pay and pension contributions stop after 2026/27 and her SIPP pays the £30,000 spending in 2027/28, at 67 she is still working",
+  "phase": "7",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "startTaxYear": 2026,
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "compareBase": true,
+    "retirementAges": {
+      "ann": 60
+    },
+    "baseRetirementAges": {
+      "ann": 67
+    },
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1966-05-01"
+      }
+    ],
+    "incomes": [
+      {
+        "id": "job",
+        "person": "ann",
+        "type": "employment",
+        "amount": 40000,
+        "endsAtRetirement": true
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "sipp",
+        "person": "ann",
+        "pensionType": "sipp",
+        "fundValue": 200000,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "contributions": [
+      {
+        "person": "ann",
+        "method": "net_pay",
+        "pot": "sipp",
+        "employment": "job",
+        "basis": "amount",
+        "value": 2000,
+        "employerBasis": "amount",
+        "employerValue": 3000
+      }
+    ],
+    "outgoings": [
+      {
+        "amount": 30000
+      }
+    ]
+  },
+  "expected": {
+    "ann.grossIncome": 32336.47,
+    "ann.netPayContributions": 0,
+    "sipp.contributions": 0,
+    "sipp.personalAllowance.gross": 16760,
+    "sipp.basicRate.gross": 15576.47,
+    "sipp.autoDrawn": 32336.47,
+    "sipp.taxable": 24252.35,
+    "ann.taxableIncome": 11682.35,
+    "ann.class1": 0,
+    "ann.totalTax": 2336.47,
+    "household.netIncome": 30000,
+    "household.unfundedShortfall": 0,
+    "ann.reserveFloor": 15000,
+    "ann.cashReserve": 719.6,
+    "base.ann.grossIncome": 40000,
+    "base.ann.netPayContributions": 2000,
+    "base.sipp.contributions": 5000,
+    "base.sipp.autoDrawn": 0,
+    "base.ann.taxableIncome": 25430,
+    "base.ann.incomeTax": 5086,
+    "base.ann.class1": 2194.4,
+    "base.ann.totalTax": 7280.4,
+    "base.ann.netIncome": 32719.6,
+    "base.household.unfundedShortfall": 0,
+    "base.ann.cashReserve": 1439.2
+  },
+  "workings": [
+    "Ann was born on 1 May 1966. The rule (signed off with the FAT-199 boards): retiring at age X, the last tax year paid is the one before the first tax year she is X on 6 April. She is 60 on 6 April 2027, so at 60 her last working tax year is 2026/27. She is 67 on 6 April 2034, so at 67 it is 2033/34.",
+    "Her job pays £40,000 a year, level, and ends at retirement. Through it she pays £2,000 a year into her SIPP by net pay, and her employer pays £3,000. The SIPP holds £200,000, none taken, at 0% with no charge. She spends £30,000 a year, all essential. The scenario retires her at 60; the base (Base) at 67.",
+    "2026/27, the same in both (she works in both): taxable pay £40,000 − £2,000 = £38,000; income tax (£38,000 − £12,570) × 20% = £5,086. NI is on the full £40,000: (£40,000 − £12,570) × 8% = £2,194.40. Net £40,000 − £7,280.40 = £32,719.60; less the £2,000 paid in, £30,719.60; less £30,000 spent, £719.60 goes to her cash reserve.",
+    "2027/28, retire at 67 (base): the same as 2026/27. The SIPP gets £5,000 (£2,000 + £3,000), nothing is drawn, and the reserve is £719.60 + £719.60 = £1,439.20.",
+    "2027/28, retire at 60 (scenario): no pay, so no NI and no contributions; the SIPP gets nothing. Her £30,000 spending is short by £30,000. The reserve's floor is £30,000 × 6 ÷ 12 = £15,000, and it holds £719.60, so nothing comes from it.",
+    "Standard order step 2, pension up to the personal allowance: an UFPLS is 25% tax-free, so £12,570 taxable needs £16,760, with no tax. £13,240 is still to pay.",
+    "Step 6, within the basic rate band: each £1 of UFPLS is 75p taxable, taxed 15p, so it raises 85p. £13,240 ÷ 0.85 = £15,576.47 (£11,682.35 taxable, £2,336.47 tax).",
+    "In all she draws £32,336.47, of which £24,252.35 is taxable; £11,682.35 is taxable after her allowance, so her tax is £2,336.47 and her net is exactly £30,000. Nothing is left unfunded.",
+    "So retiring at 60 swaps £32,719.60 of net pay (and £5,000 a year into her SIPP) for £32,336.47 a year out of her SIPP. Changing the scenario's age leaves Base's figures as they were."
+  ],
+  "source": "FAT-199 retirement age rule, approved with the boards on 20 December 2026 (ages on 6 April, as everywhere else). Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Standard order. Income tax 2026/27 and 2027/28 (rUK): personal allowance £12,570, basic rate 20% to £50,270 (ITA 2007 ss10, 35). Class 1 primary: threshold £12,570, upper earnings limit £50,270, 8% (SSCBA 1992 s8; docs/cashflow/tax-tables.md). Net pay arrangement: relief at the marginal rate, NI on pay before the deduction (FA 2004 s193). An UFPLS is 25% tax-free and 75% taxed as pension income (FA 2004 Sch 29 para 4A; PTM063300).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-20"
+  }
+}

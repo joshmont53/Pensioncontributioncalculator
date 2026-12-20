@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import {
-  CONFIG_REGISTRY, RISK_LEVELS_GROUP, describeShippedUprating, describeSource, describeYears, taxYearLabel,
+  ANNUITY_LEVEL_KEYS, ANNUITY_RATE_AGES, ANNUITY_RATES_GROUP, ANNUITY_RISING_KEYS, CONFIG_REGISTRY, RISK_LEVELS_GROUP, describeShippedUprating, describeSource, describeYears, taxYearLabel,
   type AssumptionOverride, type ConfigKey, type ConfigSource, type OverrideLevel, type YearConfig,
 } from '@calc/core/cashflow';
 import { Button, cardClass, NativeSelect, SegmentedControl, TabList } from '../../kit';
@@ -164,7 +164,9 @@ export function SettingsPanel({ ctx, overrides, firstYear, levelText, reload, li
           <YearGrid key={current.id} ctx={ctx} overrides={overrides} firstYear={firstYear} reload={reload} groupNames={current.groups.map((g) => g.name)} />
         )}
 
-        {isSettings && mode === 'simple' && current.id === 'economic' && current.groups.map((g) => (
+        {isSettings && mode === 'simple' && current.id === 'economic' && current.groups.map((g) => g.name === ANNUITY_RATES_GROUP ? (
+          <AnnuityRates key={g.name} shown={shown} rowProps={rowProps} />
+        ) : (
           <section key={g.name} aria-label={g.name} className={`${cardClass} overflow-hidden mt-4 first:mt-0`}>
             {g.name === RISK_LEVELS_GROUP && (
               <div className="border-b border-line px-6 py-4">
@@ -463,5 +465,64 @@ function SettingRow({ settingKey, shown, later, level, rows, onOverride, onEdit,
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * The annuity rates (FAT-200), as on the board: a table by age when bought, level and rising with RPI or CPI. Each
+ * rate opens the usual override, so a case or a range of years can change it.
+ */
+function AnnuityRates({ shown, rowProps }: { shown: YearConfig; rowProps: (key: ConfigKey) => RowProps }) {
+  const cell = (key: ConfigKey) => {
+    const p = rowProps(key);
+    const def = CONFIG_REGISTRY[key];
+    const src = shown.sources[key];
+    const overridden = isOverriddenSource(src.kind);
+    return (
+      <td className="px-3 py-1.5">
+        <button
+          type="button" onClick={p.onOverride} aria-label={`Override ${def.label}`}
+          className="inline-flex h-[34px] w-full max-w-[140px] items-center justify-between rounded-lg border border-line-strong bg-surface px-2.5 text-sm tabular-nums text-ink hover:border-brand"
+        >
+          {formatSetting(shown.values[key], def.unit)}
+          {overridden && <span className="ml-2 rounded bg-warn-soft px-1.5 text-[11px] text-warn">{sourceText(src, p.level)}</span>}
+        </button>
+      </td>
+    );
+  };
+  const keys = [...ANNUITY_LEVEL_KEYS, ...ANNUITY_RISING_KEYS];
+  return (
+    <section aria-label="Annuity rates" className={`${cardClass} mt-4 px-6 py-4`}>
+      <h3 className="text-[15px] font-semibold text-ink">Annuity rates</h3>
+      <p className="mt-1 max-w-[760px] text-sm text-ink-muted">
+        A year’s annuity as a % of the purchase price: single life, no guarantee, paid monthly in advance. Used when a pension’s Annuitise decision leaves its rate blank. Between two ages, the rate is read along the line between them (72: two-fifths of the way from 70 to 75).
+      </p>
+      <table className="mt-3 w-full max-w-[620px] border-collapse text-sm">
+        <thead>
+          <tr className="border-b border-line text-left text-xs font-medium text-ink-muted">
+            <th scope="col" className="py-1.5 pr-3 font-medium">Age when bought</th>
+            <th scope="col" className="px-3 py-1.5 font-medium">Level</th>
+            <th scope="col" className="px-3 py-1.5 font-medium">Rising with RPI or CPI</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ANNUITY_RATE_AGES.map((age, i) => (
+            <tr key={age} className="border-b border-line-soft">
+              <th scope="row" className="py-1.5 pr-3 text-left font-medium tabular-nums text-ink">{age}</th>
+              {cell(ANNUITY_LEVEL_KEYS[i])}
+              {cell(ANNUITY_RISING_KEYS[i])}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {keys.map((key) => {
+        const p = rowProps(key);
+        return p.rows.length > 0 && <OwnRows key={key} def={CONFIG_REGISTRY[key]} rows={p.rows} onEdit={p.onEdit} onRemove={p.onRemove} />;
+      })}
+      <p className="mt-3 rounded-lg bg-surface-muted px-3 py-2 text-sm text-ink-2">
+        Under 55 the 55 rate is used; over 85, the 85 rate. A fixed increase, a guarantee or joint life changes the rate a lot: for those, the decision asks for the quoted rate.
+      </p>
+      <p className="mt-2.5 text-xs text-ink-muted">Each rate is a setting like any other: a case can change it, and Overrides can change it for a range of years.</p>
+    </section>
   );
 }

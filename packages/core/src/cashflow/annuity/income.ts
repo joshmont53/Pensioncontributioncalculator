@@ -21,7 +21,9 @@ import { taxYearLabel, taxYearOf } from '../taxYear.js';
 
 export type AnnuityFacts = Pick<Annuity, 'id' | 'personId' | 'provider' | 'annualAmount' | 'amountAsAt' | 'increaseType' | 'increaseRate' | 'increaseCap' | 'endDate'>
   // used on death, from Phase 8; for now only noted
-  & Partial<Pick<Annuity, 'jointLifePersonId' | 'jointLifeRate'>>;
+  & Partial<Pick<Annuity, 'jointLifePersonId' | 'jointLifeRate'>>
+  // one bought in the projection (FAT-200): paid from its tax year, `firstYearShare` of a year's amount in that year
+  & { bought?: { taxYear: number; firstYearShare: number; payment: string } };
 
 export interface AnnuityYear {
   /** Taxable annuity income paid in the year. */
@@ -56,6 +58,12 @@ export function annuityIsProjected(facts: AnnuityFacts, firstYear: number, name:
 export function annuityInYear(facts: AnnuityFacts, year: number, rates: RateLookup, firstRefYear: number): AnnuityYear {
   const endYear = facts.endDate ? taxYearOf(facts.endDate) : null;
   if (endYear != null && year > endYear) return { amount: 0, explanation: '' };
+  if (facts.bought && year < facts.bought.taxYear) return { amount: 0, explanation: '' };
+  if (facts.bought && year === facts.bought.taxYear) {
+    const amount = facts.annualAmount * facts.bought.firstYearShare;
+    const paid = facts.bought.firstYearShare === 1 ? 'all of it this year' : facts.bought.firstYearShare === 0 ? 'nothing this year (the first payment is on 6 April)' : `${Math.round(facts.bought.firstYearShare * MONTHS_IN_A_YEAR)} monthly payments this year`;
+    return { amount, explanation: `Bought on 6 April ${year}: ${formatMoney(facts.annualAmount)} a year, paid ${facts.bought.payment}, so ${paid}.` };
+  }
   const ref = Math.min(year, Math.max(firstRefYear, taxYearOf(facts.amountAsAt)));
   const factor = indexationFactor(facts.increaseType, facts.increaseRate, facts.increaseCap, ref, year, rates);
   const months = year === endYear ? Math.min(MONTHS_IN_A_YEAR, wholeMonthsBetween(`${year}-04-06`, dayAfter(facts.endDate!))) : MONTHS_IN_A_YEAR;

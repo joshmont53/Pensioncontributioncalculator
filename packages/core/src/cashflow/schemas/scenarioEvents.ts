@@ -43,6 +43,10 @@ import { id, timestamp } from './common.js';
 //
 // FAT-107 adds sales of a business, car, art or other asset (asset_sale): each names the asset (assetId) and sells all
 // of it at the start of a tax year (triggerKind 'tax_year'), at most one per asset per scenario.
+//
+// FAT-200 adds buying an annuity from a DC pension (dc_annuity): it names the pot (dcPensionId) and is bought at the
+// start of a tax year, given as the member's age (triggerKind 'age') or the year itself ('tax_year'); at most one per
+// pot per scenario. The base scenario can have one too.
 
 export const PENSION_CHOICE_TYPES = ['defer_state_pension', 'take_db_pension'] as const;
 export const DC_WITHDRAWAL_TYPES = ['dc_drawdown', 'dc_ufpls', 'dc_tfc_only', 'dc_small_pot'] as const;
@@ -67,7 +71,9 @@ export const BOND_TOP_UP_TYPES = ['bond_top_up'] as const;
 export const PROTECTION_CHANGE_TYPES = ['protection_change'] as const;
 /** Sell a business, car, art or other asset (FAT-107). */
 export const ASSET_SALE_TYPES = ['asset_sale'] as const;
-export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES, ...TRANSFER_TYPES, ...SPENDING_CHANGE_TYPES, ...LIABILITY_CHANGE_TYPES, ...ACCOUNT_PAYMENT_TYPES, ...BOND_TOP_UP_TYPES, ...PROTECTION_CHANGE_TYPES, ...ASSET_SALE_TYPES] as const;
+/** Buy an annuity from a DC pension (FAT-200). */
+export const DC_ANNUITY_TYPES = ['dc_annuity'] as const;
+export const SCENARIO_EVENT_TYPES = [...PENSION_CHOICE_TYPES, ...DC_WITHDRAWAL_TYPES, ...INVESTMENT_SALE_TYPES, ...PROPERTY_SALE_TYPES, ...BOND_WITHDRAWAL_TYPES, ...INVESTMENT_SUBSCRIPTION_TYPES, ...TRANSFER_TYPES, ...SPENDING_CHANGE_TYPES, ...LIABILITY_CHANGE_TYPES, ...ACCOUNT_PAYMENT_TYPES, ...BOND_TOP_UP_TYPES, ...PROTECTION_CHANGE_TYPES, ...ASSET_SALE_TYPES, ...DC_ANNUITY_TYPES] as const;
 export type PensionChoiceType = (typeof PENSION_CHOICE_TYPES)[number];
 export type DcWithdrawalType = (typeof DC_WITHDRAWAL_TYPES)[number];
 export const EVENT_TRIGGER_KINDS = ['age', 'tax_year'] as const;
@@ -192,6 +198,82 @@ export type DcTfcOnlyParams = z.infer<typeof DcTfcOnlyParamsSchema>;
 /** Small pot lump sum (FAT-160): the whole pot paid as one lump sum at the start age. Nothing more to choose. */
 export const DcSmallPotParamsSchema = z.strictObject({});
 export type DcSmallPotParams = z.infer<typeof DcSmallPotParamsSchema>;
+
+/** How much of the pot buys an annuity (FAT-200): all of it, an amount or a share; the rest stays invested. */
+export const ANNUITY_PORTIONS = ['all', 'amount', 'percent'] as const;
+export type AnnuityPortion = (typeof ANNUITY_PORTIONS)[number];
+/** The tax-free cash taken when it's bought: the most allowed, an amount up to that, or none. */
+export const ANNUITY_TAX_FREE_CASH = ['max', 'amount', 'none'] as const;
+export type AnnuityTaxFreeCash = (typeof ANNUITY_TAX_FREE_CASH)[number];
+/** How a bought annuity rises: not at all (level), with RPI or CPI, or at a fixed rate. The same values as an annuity in payment. */
+export const BOUGHT_ANNUITY_INCREASES = ['none', 'rpi', 'cpi', 'fixed'] as const;
+export type BoughtAnnuityIncrease = (typeof BOUGHT_ANNUITY_INCREASES)[number];
+export const ANNUITY_FREQUENCIES = ['monthly', 'annual'] as const;
+export type AnnuityFrequency = (typeof ANNUITY_FREQUENCIES)[number];
+export const ANNUITY_TIMINGS = ['advance', 'arrears'] as const;
+export type AnnuityTiming = (typeof ANNUITY_TIMINGS)[number];
+/** Guarantee periods offered (years; 0 = none). */
+export const ANNUITY_GUARANTEES = [0, 5, 10] as const; // not-config(not a tax figure): the choices on the form (FAT-200)
+export const ANNUITY_CHARGES = ['none', 'amount', 'percent'] as const;
+export type AnnuityCharge = (typeof ANNUITY_CHARGES)[number];
+export const ANNUITY_RATE_MAX = 1; // not-config(not a tax figure): input limit, a year's annuity at most the price
+export const ANNUITY_PROVIDER_MAX = 200; // not-config: as an annuity's provider
+
+const share = (what: string) =>
+  z.number({ error: `Enter ${what}` }).gt(0, `${what[0].toUpperCase()}${what.slice(1)} must be more than 0%`).max(1, `${what[0].toUpperCase()}${what.slice(1)} can’t be more than 100%`);
+
+/**
+ * Buy an annuity from a DC pension (FAT-200), at the start of the tax year: all of the pot, an amount or a share of it
+ * (uncrystallised money first, then crystallised), with the most tax-free cash, an amount or none (within the Lump Sum
+ * Allowance); the rest, less any charge, buys an annuity at `rate` (null: the annuity rate setting for the member's age,
+ * level or rising). The guarantee and the joint-life pension are stored for Phase 8.
+ */
+export const DcAnnuityParamsSchema = z
+  .strictObject({
+    portion: z.enum(ANNUITY_PORTIONS),
+    portionAmount: planMoney('the amount').gt(0, 'Enter the amount').nullable(),
+    portionPercent: share('the percentage').nullable(),
+    taxFreeCash: z.enum(ANNUITY_TAX_FREE_CASH),
+    taxFreeCashAmount: planMoney('the tax-free cash').nullable(),
+    increase: z.enum(BOUGHT_ANNUITY_INCREASES),
+    increaseRate: z
+      .number({ error: 'Enter the increase' })
+      .min(0, 'The increase can’t be negative')
+      .max(DC_PLAN_MAX_INCREASE, `The increase must be ${DC_PLAN_MAX_INCREASE * 100}% or less`)
+      .nullable(),
+    rate: z.number({ error: 'Enter the annuity rate' }).gt(0, 'The annuity rate must be more than 0%').max(ANNUITY_RATE_MAX, `The annuity rate must be ${ANNUITY_RATE_MAX * 100}% or less`).nullable(),
+    provider: z.string().trim().max(ANNUITY_PROVIDER_MAX, `Provider must be ${ANNUITY_PROVIDER_MAX} characters or fewer`).nullable(),
+    frequency: z.enum(ANNUITY_FREQUENCIES),
+    timing: z.enum(ANNUITY_TIMINGS),
+    guaranteeYears: z.number({ error: 'Choose the guarantee period' }).int().refine((n) => (ANNUITY_GUARANTEES as readonly number[]).includes(n), 'The guarantee period must be none, 5 or 10 years'),
+    /** The person it's paid on to: a person's id (checked against the household where it's used). */
+    jointLifePersonId: z.string().min(1, 'Choose who it’s paid on to').nullable(),
+    jointLifeRate: share('the joint-life pension').nullable(),
+    charge: z.enum(ANNUITY_CHARGES),
+    chargeAmount: planMoney('the charge').nullable(),
+    chargePercent: z.number({ error: 'Enter the charge' }).min(0, 'The charge can’t be negative').max(1, 'The charge can’t be more than 100%').nullable(),
+  })
+  .superRefine((v, ctx) => {
+    const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
+    if (v.portion === 'amount' && v.portionAmount == null) issue('portionAmount', 'Enter the amount');
+    if (v.portion !== 'amount' && v.portionAmount != null) issue('portionAmount', 'An amount is only for “an amount” of the pot');
+    if (v.portion === 'percent' && v.portionPercent == null) issue('portionPercent', 'Enter the percentage');
+    if (v.portion !== 'percent' && v.portionPercent != null) issue('portionPercent', 'A percentage is only for “a percentage” of the pot');
+    if (v.taxFreeCash === 'amount' && !v.taxFreeCashAmount) issue('taxFreeCashAmount', 'Enter the tax-free cash');
+    if (v.taxFreeCash !== 'amount' && v.taxFreeCashAmount != null) issue('taxFreeCashAmount', 'An amount is only for “an amount” of tax-free cash');
+    if (v.increase === 'fixed' && v.increaseRate == null) issue('increaseRate', 'Enter the increase');
+    if (v.increase !== 'fixed' && v.increaseRate != null) issue('increaseRate', 'A rate is only for a fixed increase');
+    if (v.rate == null && v.increase === 'fixed') issue('rate', 'Enter the quoted rate: Settings’ rates are level or rising with RPI or CPI');
+    if (v.rate == null && v.guaranteeYears > 0) issue('rate', 'Enter the quoted rate: Settings’ rates have no guarantee');
+    if (v.rate == null && v.jointLifePersonId != null) issue('rate', 'Enter the quoted rate: Settings’ rates are single life');
+    if (v.jointLifePersonId != null && v.jointLifeRate == null) issue('jointLifeRate', 'Enter the share paid on to them');
+    if (v.jointLifePersonId == null && v.jointLifeRate != null) issue('jointLifePersonId', 'Choose who it’s paid on to');
+    if (v.charge === 'amount' && v.chargeAmount == null) issue('chargeAmount', 'Enter the charge');
+    if (v.charge !== 'amount' && v.chargeAmount != null) issue('chargeAmount', 'An amount is only for a charge of “an amount”');
+    if (v.charge === 'percent' && v.chargePercent == null) issue('chargePercent', 'Enter the charge');
+    if (v.charge !== 'percent' && v.chargePercent != null) issue('chargePercent', 'A percentage is only for a charge of “a percentage”');
+  });
+export type DcAnnuityParams = z.infer<typeof DcAnnuityParamsSchema>;
 
 /** What a sale takes: an amount (each year, if it has an end year), or everything, once. */
 export const SALE_CHOICES = ['amount', 'all'] as const;
@@ -554,6 +636,14 @@ const protectionChange = { ...base, policyId: id, triggerKind: z.literal('tax_ye
 
 const assetSale = { ...base, assetId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('tax year') };
 
+/** An annuity is bought at an age (40 to 100) or in a tax year. */
+const annuityPurchase = { ...base, dcPensionId: id, triggerKind: z.enum(EVENT_TRIGGER_KINDS), triggerValue: z.number({ error: 'Enter when it’s bought' }).int('Enter a whole number') };
+const purchaseWhen = (v: { triggerKind: 'age' | 'tax_year'; triggerValue: number; personId: string | null; params: DcAnnuityParams }, ctx: z.RefinementCtx) => {
+  const r = (v.triggerKind === 'age' ? planAge('age') : saleYear('tax year')).safeParse(v.triggerValue);
+  if (!r.success) ctx.addIssue({ code: 'custom', path: ['triggerValue'], message: r.error.issues[0].message });
+  if (v.params.jointLifePersonId != null && v.params.jointLifePersonId === v.personId) ctx.addIssue({ code: 'custom', path: ['params', 'jointLifePersonId'], message: 'Choose someone else' });
+};
+
 const payment = { ...base, targetAssetId: id, triggerKind: z.literal('tax_year').default('tax_year'), triggerValue: saleYear('first year') };
 
 /** Create or replace a scenario's pension choice, DC withdrawal plan, investment sale, property sale or bond withdrawal (every field is saved). */
@@ -575,6 +665,7 @@ export const ScenarioEventSaveSchema = z.discriminatedUnion('eventType', [
   z.object({ ...payment, eventType: z.literal('bond_top_up'), params: BondTopUpParamsSchema }).superRefine(lastAfterFirst),
   z.object({ ...protectionChange, eventType: z.literal('protection_change'), params: ProtectionChangeParamsSchema }),
   z.object({ ...assetSale, eventType: z.literal('asset_sale'), params: AssetSaleParamsSchema }),
+  z.object({ ...annuityPurchase, eventType: z.literal('dc_annuity'), params: DcAnnuityParamsSchema }).superRefine(purchaseWhen),
 ]);
 export type ScenarioEventSave = z.input<typeof ScenarioEventSaveSchema>;
 
@@ -596,7 +687,8 @@ export type EventParams =
   | { ok: true; eventType: 'account_payment'; params: AccountPaymentParams }
   | { ok: true; eventType: 'bond_top_up'; params: BondTopUpParams }
   | { ok: true; eventType: 'protection_change'; params: ProtectionChangeParams }
-  | { ok: true; eventType: 'asset_sale'; params: AssetSaleParams };
+  | { ok: true; eventType: 'asset_sale'; params: AssetSaleParams }
+  | { ok: true; eventType: 'dc_annuity'; params: DcAnnuityParams };
 
 const PARAMS_SCHEMAS = {
   defer_state_pension: DeferStatePensionParamsSchema,
@@ -616,6 +708,7 @@ const PARAMS_SCHEMAS = {
   bond_top_up: BondTopUpParamsSchema,
   protection_change: ProtectionChangeParamsSchema,
   asset_sale: AssetSaleParamsSchema,
+  dc_annuity: DcAnnuityParamsSchema,
 } as const satisfies Record<ScenarioEventType, z.ZodType>;
 
 /** A stored event's params, checked for its type; null (with the reason) if they don't fit. */
@@ -638,3 +731,4 @@ export const isAccountPayment = (t: ScenarioEventType): t is (typeof ACCOUNT_PAY
 export const isBondTopUp = (t: ScenarioEventType): t is (typeof BOND_TOP_UP_TYPES)[number] => (BOND_TOP_UP_TYPES as readonly string[]).includes(t);
 export const isProtectionChange = (t: ScenarioEventType): t is (typeof PROTECTION_CHANGE_TYPES)[number] => (PROTECTION_CHANGE_TYPES as readonly string[]).includes(t);
 export const isAssetSale = (t: ScenarioEventType): t is (typeof ASSET_SALE_TYPES)[number] => (ASSET_SALE_TYPES as readonly string[]).includes(t);
+export const isDcAnnuity = (t: ScenarioEventType): t is (typeof DC_ANNUITY_TYPES)[number] => (DC_ANNUITY_TYPES as readonly string[]).includes(t);

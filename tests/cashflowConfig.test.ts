@@ -23,6 +23,8 @@ describe('registry', () => {
   });
   it('has the economic assumptions', () => {
     expect([...ECONOMIC_KEYS].sort()).toEqual([
+      // the annuity rates by age (FAT-200)
+      ...[55, 60, 65, 70, 75, 80, 85].map((a) => `economic.annuityLevel${a}`), ...[55, 60, 65, 70, 75, 80, 85].map((a) => `economic.annuityRising${a}`),
       'economic.baseRate', 'economic.businessGrowth', 'economic.cashReturn', 'economic.cpi', 'economic.earnings', 'economic.investmentReturn',
       'economic.propertyGrowth', 'economic.propertySaleCosts', 'economic.rentalGrowth', 'economic.rentalVoidMonths',
       'economic.riskReturn1', 'economic.riskReturn2', 'economic.riskReturn3', 'economic.riskReturn4', 'economic.riskReturn5', 'economic.riskReturn6', 'economic.riskReturn7',
@@ -57,6 +59,9 @@ describe('economic defaults', () => {
     expect(at('economic.investmentReturn', 2026)).toBe(0.05);
     // risk levels 1 to 7 (FAT-171): 2% to 8%, Balanced at the FCA intermediate rate
     expect([1, 2, 3, 4, 5, 6, 7].map((n) => at(`economic.riskReturn${n}`, 2026))).toEqual([0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08]);
+    // annuity rates (FAT-200): the starting figures approved on the board
+    expect([55, 60, 65, 70, 75, 80, 85].map((a) => at(`economic.annuityLevel${a}`, 2026))).toEqual([0.058, 0.064, 0.073, 0.084, 0.098, 0.116, 0.138]);
+    expect([55, 60, 65, 70, 75, 80, 85].map((a) => at(`economic.annuityRising${a}`, 2026))).toEqual([0.033, 0.039, 0.047, 0.059, 0.073, 0.091, 0.113]);
     expect(at('economic.cashReturn', 2026)).toBe(0.03);
     expect(at('economic.propertyGrowth', 2026)).toBe(0.03);
     expect(at('economic.rentalGrowth', 2026)).toBe(0.03);

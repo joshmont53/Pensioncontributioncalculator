@@ -5,6 +5,7 @@ import {
   cashReserveId, deathTaxYear, project, scenarioFacts, statePensionAge, taxYearLabel, taxYearOf,
   type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type OtherAsset, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan, type Outgoing, type Liability, type ProtectionPolicy,
   scenarioFundingFor, type ScenarioFundingRows,
+  retirementAgesFor, type ScenarioRetirementAge,
 } from '@calc/core/cashflow';
 import { assetGroup, balanceSheet } from './yearSummary';
 
@@ -42,6 +43,8 @@ export interface ProjectionInputs {
   events?: ScenarioEvent[];
   /** The case's shortfall funding choices (FAT-113); the scenario's own are used. */
   funding?: ScenarioFundingRows;
+  /** The case's retirement ages (FAT-199), and its base scenario, whose ages a scenario without its own uses. */
+  retirement?: { ages: ScenarioRetirementAge[]; baseScenarioId: string | null };
   overrides: AssumptionOverride[];
 }
 
@@ -53,6 +56,7 @@ export function scenarioProjection(d: ProjectionInputs): Projection {
     {
       id: d.scenario.id, caseId: d.scenario.caseId, isBase: d.scenario.isBase, events: (d.events ?? []).filter((e) => e.scenarioId === d.scenario.id),
       ...(() => { const funding = scenarioFundingFor(d.funding, d.scenario.id); return funding ? { funding } : {}; })(),
+      ...(d.retirement ? { retirementAges: retirementAgesFor(d.retirement.ages, d.scenario.id, d.retirement.baseScenarioId) } : {}),
     },
     { overrides: d.overrides },
   );
@@ -316,4 +320,18 @@ export function lifeEvents(
     if (final != null) out.push({ year: final, personId: p.id, kind: 'finalYear', text: `${p.firstName}’s final year` });
   }
   return out.filter((e) => e.year >= firstYear && e.year <= lastYear).sort((a, b) => a.year - b.year || a.text.localeCompare(b.text));
+}
+
+/**
+ * The annuities bought from DC pensions in the projection (FAT-200), as annuity records, so the year's drill-down can
+ * show them with the annuities already in payment, from the year they're bought. They aren't saved: they're the
+ * scenario's decision.
+ */
+export function boughtAnnuityRecords(p: Projection | null | undefined, c: Pick<Case, 'id' | 'clientId' | 'ownerId'>, byYear = Infinity): Annuity[] {
+  return (p?.boughtAnnuities ?? []).filter((b) => b.taxYear <= byYear).map((b) => ({
+    id: b.id, ownerId: c.ownerId, caseId: c.id, clientId: c.clientId, personId: b.personId, provider: b.provider,
+    annualAmount: b.annualAmount, amountAsAt: `${b.taxYear}-04-06`, increaseType: b.increaseType, increaseRate: b.increaseRate, increaseCap: null,
+    endDate: null, guaranteeYears: b.guaranteeYears || null, jointLifePersonId: b.jointLifePersonId, jointLifeRate: b.jointLifeRate,
+    createdAt: '', updatedAt: '',
+  }));
 }

@@ -11,7 +11,7 @@ import { useRepository } from '../data/RepositoryProvider';
 import { useViewPreference } from '../hooks/useViewPreference';
 import { liabilityTitle } from '../liabilities';
 import {
-  coverGaps, POLICY_COLOURS, policyCover, policyKind, policyLanes, policyLives, policyName, policySub, policyTerm, premiumsTotal, premiumText, TIMELINE_YEARS,
+  coverGaps, employerPaidNote, POLICY_COLOURS, policyCover, policyKind, policyLanes, policyLives, policyName, policySub, policyTerm, premiumsTotal, premiumText, TIMELINE_YEARS,
 } from '../protection';
 
 interface Props {
@@ -67,7 +67,9 @@ export function ProtectionPanel({ caseId, clientId, caseStartTaxYear, people, po
   const live = scenarios.filter((s) => !s.archivedAt).sort((a, b) => a.sortOrder - b.sortOrder);
   const years = Array.from({ length: YEARS_OFFERED }, (_, i) => caseStartTaxYear + i);
   const mortgages = liabilities.filter((l) => l.category === 'mortgage').map((l) => ({ id: l.id, name: liabilityTitle(l, properties) }));
-  const lanes = policyLanes(policies, people, caseStartTaxYear);
+  // cover through a job ends with it (FAT-198): a job with a set last tax year ends on 5 April after it
+  const jobEnds = new Map(incomes.filter((i) => i.incomeType === 'employment' && i.endTaxYear != null && !i.endAtRetirement).map((i) => [i.id, i.endTaxYear! + 1]));
+  const lanes = policyLanes(policies, people, caseStartTaxYear, jobEnds);
   const gaps = coverGaps(policies, clients);
   const ticks = Array.from({ length: TICKS + 1 }, (_, i) => caseStartTaxYear + (i * TIMELINE_YEARS) / TICKS);
 
@@ -123,7 +125,7 @@ export function ProtectionPanel({ caseId, clientId, caseStartTaxYear, people, po
       <PageHeader
         id={TITLE_ID}
         title="Protection"
-        description="Premiums go into spending automatically. Payouts happen in the year of the death or claim."
+        description="Premiums go into spending automatically, unless an employer pays them. Payouts happen in the year of the death or claim."
         actions={(
           <>
             <Button variant="secondary" disabled title="Arrives in Phase 12">Import from a fact-find</Button>
@@ -179,7 +181,10 @@ export function ProtectionPanel({ caseId, clientId, caseStartTaxYear, people, po
             ))}
             <tr className="font-semibold text-ink">
               <td colSpan={4} className="border-t border-line px-4 py-3">Premiums, total</td>
-              <td className="border-t border-line px-4 py-3 tabular-nums">{premiumsTotal(policies)}</td>
+              <td className="border-t border-line px-4 py-3 tabular-nums">
+                {premiumsTotal(policies)}
+                {employerPaidNote(policies, people) && <span className="font-normal text-ink-muted"> {employerPaidNote(policies, people)}</span>}
+              </td>
               <td className="border-t border-line" />
             </tr>
           </tbody>

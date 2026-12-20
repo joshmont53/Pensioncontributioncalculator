@@ -1,0 +1,81 @@
+{
+  "id": "projection-118",
+  "title": "Joint-life annuity (FAT-200): 60% of Ann's £200,000 SIPP, £20,000 tax-free, a 1% charge, buys £5,940 a year at a quoted 6%, 50% to Bob, 5-year guarantee, paid yearly in arrears; £80,000 stays invested",
+  "phase": "7",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "startTaxYear": 2026,
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1957-04-01"
+      },
+      {
+        "key": "bob",
+        "dateOfBirth": "1955-01-01"
+      }
+    ],
+    "incomes": [],
+    "dcPensions": [
+      {
+        "id": "sipp",
+        "person": "ann",
+        "pensionType": "sipp",
+        "fundValue": 200000,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "scenarioChoices": [
+      {
+        "type": "dc_annuity",
+        "pot": "sipp",
+        "age": 70,
+        "params": {
+          "portion": "percent",
+          "portionPercent": 0.6,
+          "taxFreeCash": "amount",
+          "taxFreeCashAmount": 20000,
+          "rate": 0.06,
+          "frequency": "annual",
+          "timing": "arrears",
+          "guaranteeYears": 5,
+          "jointLifePersonId": "bob",
+          "jointLifeRate": 0.5,
+          "charge": "percent",
+          "chargePercent": 0.01
+        }
+      }
+    ]
+  },
+  "expected": {
+    "sipp.bought.taxYear": 2027,
+    "sipp.bought.used": 120000,
+    "sipp.bought.taxFreeCash": 20000,
+    "sipp.bought.charge": 1000,
+    "sipp.bought.purchasePrice": 99000,
+    "sipp.bought.rate": 0.06,
+    "sipp.bought.annualAmount": 5940,
+    "sipp.bought.firstYearAmount": 0,
+    "sipp.closing": 80000,
+    "ann.annuity": 0,
+    "ann.totalTax": 0,
+    "ann.netIncome": 20000
+  },
+  "workings": [
+    "Ann was born on 1 April 1957, so she is 70 on 6 April 2027 and the annuity is bought at the start of 2027/28. Her SIPP holds £200,000, none taken, at 0% with no charge. She has no other income.",
+    "60% of the pot is used: £120,000, all uncrystallised. The most tax-free cash would be 25% of that, £30,000; she asked for £20,000, within her lump sum allowance, which is paid to her cash. £100,000 is left; the provider's charge is 1% of it, £1,000, so the purchase price is £99,000.",
+    "A joint-life annuity with a guarantee needs the quoted rate: 6%. £99,000 × 6% = £5,940 a year, level, 50% paid on to Bob after Ann's death, guaranteed for 5 years. The survivor's pension and the guarantee are stored for Phase 8.",
+    "It's paid yearly in arrears, so the first payment is on 6 April 2028: nothing is paid in 2027/28. Her income that year is the £20,000 tax-free cash: no income tax.",
+    "The other £80,000 stays invested in the SIPP, still uncrystallised."
+  ],
+  "source": "FAT-200 design, approved 20 December 2026: part of the pot, tax-free cash of a chosen amount up to 25% of the uncrystallised money used (FA 2004 Sch 29 para 1), a charge taken from the purchase price, the quoted rate for joint life or a guarantee, and the first-year payments by frequency and timing. Lifetime annuity: ITEPA 2003 s579A; a dependant's annuity, FA 2004 Sch 28 paras 15–17 (modelled from Phase 8).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-20"
+  }
+}

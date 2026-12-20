@@ -15,7 +15,7 @@ describe('sidebar sections', () => {
   it('placeholders name their phase', () => {
     const when = Object.fromEntries(SECTIONS.map((s) => [s.key, s.later?.when ?? null]));
     expect(when).toEqual({
-      cashflow: null, goals: 'Phase 7b', compare: 'Phase 7', 'stress-tests': 'Phase 8c', 'draw-order': null,
+      cashflow: null, goals: 'Phase 7b', compare: null, 'stress-tests': 'Phase 8c', 'draw-order': null,
       people: null, income: null, pensions: null, contributions: null, spending: null, assets: null,
       transfers: null, liabilities: null, protection: null,
     });

@@ -65,7 +65,7 @@ describe('the sidebar', () => {
     expect(sidebar().getByText('Ann 46 · Bob 48')).toBeTruthy();
     expect(sidebar().getByRole('button', { name: 'Case: Model 2026' })).toBeTruthy();
     expect(within(sidebar().getByRole('navigation', { name: 'Scenarios' })).getByRole('link', { name: /^Base/ }).getAttribute('aria-current')).toBe('page');
-    expect(plan().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Cash flow', 'GoalsPhase 7b', 'Compare scenariosPhase 7', 'Stress testsPhase 8c', 'Draw order']);
+    expect(plan().getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Cash flow', 'GoalsPhase 7b', 'Compare scenarios', 'Stress testsPhase 8c', 'Draw order']);
     expect(facts().getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       'People2', 'Income1', 'Pensions0', 'Contributions0', 'Spending0', 'Assets0', 'TransfersBase · 0', 'Liabilities0', 'Protection0',
     ]);

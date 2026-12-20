@@ -132,10 +132,11 @@ function checkYear(y: ProjectionYear, out: Violation[]) {
   const tIn = sumOf(y.assets, (a) => a.transfersIn);
   const tOut = sumOf(y.assets, (a) => a.transfersOut);
   const charges = (y.household.transferCharges ?? 0) + (y.household.adviserFees ?? 0);
-  if (!moneyEqual(tIn + charges, tOut)) {
+  const annuities = y.household.annuityPurchases ?? 0;
+  if (!moneyEqual(tIn + charges + annuities, tOut)) {
     out.push({
       invariant: 'transfers-balance', year: y.year,
-      message: `transfers in ${m(tIn)} + exit charges and adviser fees taken from them ${m(charges)} ≠ transfers out ${m(tOut)}`,
+      message: `transfers in ${m(tIn)} + exit charges and adviser fees taken from them ${m(charges)}${annuities ? ` + annuities bought ${m(annuities)}` : ''} ≠ transfers out ${m(tOut)}`,
     });
   }
 

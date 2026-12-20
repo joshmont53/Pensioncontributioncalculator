@@ -246,7 +246,7 @@ describe('incomes (FAT-20)', () => {
 
   it('fills the defaults and turns missing optional fields into null', () => {
     expect(IncomeSaveSchema.parse({ ...salary, description: '  ', employment: { isDirector: true } })).toEqual({
-      ...salary, description: null, startTaxYear: null, endTaxYear: null, escalationRate: null, certainty: 'confirmed',
+      ...salary, description: null, startTaxYear: null, endTaxYear: null, endAtRetirement: false, escalationRate: null, certainty: 'confirmed',
       employment: { bonusAmount: 0, isDirector: true }, selfEmployment: null, rental: null,
     });
   });

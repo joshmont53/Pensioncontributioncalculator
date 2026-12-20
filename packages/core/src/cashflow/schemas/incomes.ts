@@ -58,6 +58,13 @@ export const DEFAULT_ESCALATION: Record<IncomeType, EscalationType> = {
   protection_payout: 'none',
 };
 
+/**
+ * Types that can end "at retirement" (FAT-199): a recurring income with a recipient. Not rental income (split by the
+ * property's owners) and not money received. The database's incomes_end_at_retirement check says the same.
+ */
+export const RETIREMENT_END_TYPES: readonly IncomeType[] = ['employment', 'self_employment', 'partnership', 'company_dividend', 'other_taxable', 'other_tax_free'];
+export const canEndAtRetirement = (t: IncomeType) => RETIREMENT_END_TYPES.includes(t);
+
 /** Income types whose recipient pays income tax on them. */
 export const TAXABLE_INCOME_TYPES: readonly IncomeType[] = ['employment', 'self_employment', 'partnership', 'company_dividend', 'rental', 'other_taxable'];
 
@@ -81,6 +88,8 @@ export const IncomeSchema = z.object({
   frequency: z.enum(FREQUENCIES),
   startTaxYear: z.number().int().nullable(),
   endTaxYear: z.number().int().nullable(),
+  /** Ends at the person's retirement age in each scenario (FAT-199), in place of an end year. */
+  endAtRetirement: z.boolean(),
   escalationType: z.enum(ESCALATION_TYPES),
   escalationRate: z.number().nullable(),
   certainty: z.enum(CERTAINTIES),
@@ -187,6 +196,8 @@ export const IncomeSaveSchema = z
     frequency: z.enum(FREQUENCIES, { error: 'Choose how often it is received' }),
     startTaxYear: taxYear.nullish().transform((v) => v ?? null),
     endTaxYear: taxYear.nullish().transform((v) => v ?? null),
+    /** Ends at the person's retirement age in each scenario (FAT-199); no end year then. */
+    endAtRetirement: z.boolean().default(false),
     escalationType: z.enum(ESCALATION_TYPES, { error: 'Choose how it increases' }),
     /** Decimal fraction a year (0.03 = 3%), only for a fixed escalation. */
     escalationRate: z.number().min(-1, 'Rate must be -100% or more').max(1, 'Rate must be 100% or less').nullish().transform((v) => v ?? null),
@@ -212,6 +223,11 @@ export const IncomeSaveSchema = z
     }
     if (v.frequency === 'one_off' && v.endTaxYear != null && v.endTaxYear !== v.startTaxYear) {
       ctx.addIssue({ code: 'custom', path: ['endTaxYear'], message: 'A one-off is received in a single tax year' });
+    }
+    if (v.endAtRetirement) {
+      if (!canEndAtRetirement(v.incomeType)) ctx.addIssue({ code: 'custom', path: ['endAtRetirement'], message: 'Only earnings and other regular income can end at retirement' });
+      else if (v.frequency === 'one_off') ctx.addIssue({ code: 'custom', path: ['endAtRetirement'], message: 'A one-off can’t end at retirement' });
+      if (v.endTaxYear != null) ctx.addIssue({ code: 'custom', path: ['endTaxYear'], message: 'An income that ends at retirement has no last tax year' });
     }
     if (v.escalationType === 'fixed' && v.escalationRate == null) {
       ctx.addIssue({ code: 'custom', path: ['escalationRate'], message: 'Enter the yearly increase' });

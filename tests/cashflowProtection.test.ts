@@ -19,7 +19,7 @@ const job = (amount: number, personId = 'p1', endTaxYear: number | null = null):
 });
 const policy = (over: Partial<PolicyFacts> = {}): PolicyFacts => ({
   id: 'pol', policyType: 'life', lifeKind: 'level_term', basis: 'single', startDate: null, endDate: '2046-04-01', endAge: null,
-  premiumAmount: 30, premiumFrequency: 'monthly', premiumBasis: 'guaranteed', employmentIncomeId: null, lives: ['p1'],
+  premiumAmount: 30, premiumFrequency: 'monthly', premiumBasis: 'guaranteed', employmentIncomeId: null, premiumPaidBy: 'me', lives: ['p1'],
   coverAmount: 200_000, benefitAmount: null, coverFallsWith: null, ...over,
 });
 const run = (over: Partial<CaseFacts>, events: ScenarioChoice[] = [], people: ProjectPerson[] = [ann], deaths: Record<string, number> = {}): Projection => {
@@ -106,6 +106,23 @@ describe('premiums in the projection', () => {
     expect(premium(p, 2031)).toBe(0);
   });
 
+  it('paid by the employer (FAT-198): no outgoing in any year, the premium entered or not', () => {
+    for (const premiumAmount of [30, null]) {
+      const p = run({ incomes: [job(40_000, 'p1', 2030)], protectionPolicies: [policy({ employmentIncomeId: 'job-p1', premiumPaidBy: 'employer', premiumAmount })] });
+      for (const y of p.years) {
+        expect(premium(p, y.year)).toBe(0);
+        expect(y.lines.some((l) => l.id.includes(':outgoing:protection:'))).toBe(false);
+      }
+    }
+  });
+
+  it('paid by me through a job (FAT-198): as before, only while the job pays', () => {
+    const p = run({ incomes: [job(40_000, 'p1', 2030)], protectionPolicies: [policy({ employmentIncomeId: 'job-p1', premiumPaidBy: 'me' })] });
+    expect(premium(p, 2026)).toBeCloseTo(360, 6);
+    expect(premium(p, 2030)).toBeCloseTo(360, 6);
+    expect(premium(p, 2031)).toBe(0);
+  });
+
   it('a single life’s stops after their death; paid in the year of it', () => {
     // Ann dies at 50: born June 1980, so in 2030/31
     const p = run({ protectionPolicies: [policy()] }, [], [ann, bob], { p1: 50 });
@@ -166,6 +183,15 @@ describe('the data', () => {
     expect(issues({ ...life, salaryMultiple: 4, coverAmount: null })).toEqual(['salaryMultiple: A salary multiple needs the job']);
     expect(issues({ ...life, basis: 'joint_first' })).toEqual(['lives: A joint policy covers two people']);
     expect(issues({ ...life, waitingWeeks: 13 })).toEqual(['waitingWeeks: A life cover policy doesn’t have this']);
+  });
+  it('who pays (FAT-198): the employer only through a job, and then the premium is optional', () => {
+    const life = { ...ok, policyType: 'life', lifeKind: 'level_term', basis: 'single', coverAmount: 100_000, endDate: '2040-04-01', inTrust: true, payoutTo: 'survivor_cash', lives: [CASE] };
+    const throughJob = { ...life, employmentIncomeId: CASE };
+    expect(ProtectionPolicySaveSchema.parse(life).premiumPaidBy).toBe('me');
+    expect(issues({ ...throughJob, premiumPaidBy: 'employer', premiumAmount: null })).toEqual([]);
+    expect(issues({ ...life, premiumPaidBy: 'employer' })).toEqual(['premiumPaidBy: Only cover through a job can be paid by the employer']);
+    expect(issues({ ...throughJob, premiumPaidBy: 'me', premiumAmount: null })).toEqual(['premiumAmount: Enter the premium']);
+    expect(issues({ ...throughJob, premiumPaidBy: 'someone' })).toEqual(['premiumPaidBy: Choose who pays the premium']);
   });
   it('income protection: one person, the benefit, waiting period, when it stops and the age', () => {
     const ip = { ...ok, policyType: 'income_protection', basis: 'single', benefitAmount: 2_500, waitingWeeks: 13, benefitPeriod: 'to_age', endAge: 60, benefitIncrease: 'level', lives: [CASE] };

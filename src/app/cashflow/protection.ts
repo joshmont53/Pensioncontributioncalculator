@@ -39,18 +39,35 @@ export function policyLives(p: Policy, people: readonly Named[], withBasis = tru
   return `${who}, ${p.basis === 'joint_first' ? 'first' : 'second'} death`;
 }
 
-/** The premium a month, an annual premium counted as a twelfth (ruling 3). */
-export const monthlyPremium = (p: Pick<Policy, 'premiumAmount' | 'premiumFrequency'>) => (p.premiumFrequency === 'monthly' ? p.premiumAmount : p.premiumAmount / MONTHS_A_YEAR);
+type Premium = Pick<Policy, 'premiumAmount' | 'premiumFrequency' | 'premiumPaidBy'>;
+/** Paid by the employer (FAT-198): it costs the household nothing. */
+export const employerPaid = (p: Pick<Policy, 'premiumPaidBy'>) => p.premiumPaidBy === 'employer';
 
-/** "£30 a month", "£360 a year": the premium as entered. */
-export function premiumText(p: Pick<Policy, 'premiumAmount' | 'premiumFrequency'>): string {
-  return `${formatMoney(p.premiumAmount)} ${p.premiumFrequency === 'monthly' ? 'a month' : 'a year'}`;
+/** The premium the household pays a month, an annual premium counted as a twelfth (ruling 3); none when the employer pays. */
+export const monthlyPremium = (p: Premium) => {
+  if (employerPaid(p)) return 0;
+  const amount = p.premiumAmount ?? 0;
+  return p.premiumFrequency === 'monthly' ? amount : amount / MONTHS_A_YEAR;
+};
+
+/** "£30 a month", "£360 a year": the premium as entered; "Paid by employer" when the employer pays (FAT-198). */
+export function premiumText(p: Premium): string {
+  if (employerPaid(p)) return 'Paid by employer';
+  return `${formatMoney(p.premiumAmount ?? 0)} ${p.premiumFrequency === 'monthly' ? 'a month' : 'a year'}`;
 }
 
-/** The premiums of every policy, a month: "£95 a month". */
-export function premiumsTotal(policies: readonly Policy[]): string {
+/** The premiums the household pays, a month: "£95 a month". Policies the employer pays aren't counted. */
+export function premiumsTotal(policies: readonly Premium[]): string {
   const total = Math.round(policies.reduce((t, p) => t + monthlyPremium(p), 0) * 100) / 100; // not-config(not a tax figure): to the penny
   return `${formatMoney(total)} a month`;
+}
+
+/** After the table's total, as the board: "(not counting Bob’s life cover, paid by employer)"; '' if the employer pays none. */
+export function employerPaidNote(policies: readonly Policy[], people: readonly Named[]): string {
+  const names = policies.filter(employerPaid).map((p) => policyName(p, people));
+  if (names.length === 0) return '';
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+  return `(not counting ${list}, paid by employer)`;
 }
 
 /** What it pays: "£140,000", "4 times salary", "£2,500 a month", "£24,000 a year". */
@@ -135,14 +152,22 @@ export interface PolicyLane {
  * (at least 15% high); an income (family income benefit, income protection) can't be set against a lump sum, so it is
  * drawn at the board's 60%.
  */
-export function policyLanes(policies: readonly Policy[], people: readonly (Named & { dateOfBirth: string | null })[], firstYear: number): PolicyLane[] {
+export function policyLanes(
+  policies: readonly Policy[], people: readonly (Named & { dateOfBirth: string | null })[], firstYear: number,
+  /** Each job with a set last tax year, by income id: the calendar year it ends (its last tax year's end). Cover through it ends with it. */
+  jobEnds: ReadonlyMap<string, number> = new Map(),
+): PolicyLane[] {
   const last = firstYear + TIMELINE_YEARS;
   const span = (y: number) => Math.min(1, Math.max(0, (y - firstYear) / TIMELINE_YEARS));
   const ipEnd = (p: Policy) => {
     const born = yearOf(people.find((x) => x.id === p.lives[0])?.dateOfBirth ?? null);
     return born != null && p.endAge != null ? born + p.endAge : null;
   };
-  const endYear = (p: Policy) => (p.policyType === 'income_protection' ? ipEnd(p) : yearOf(p.endDate));
+  const ownEnd = (p: Policy) => (p.policyType === 'income_protection' ? ipEnd(p) : yearOf(p.endDate));
+  const jobEnd = (p: Policy) => (p.employmentIncomeId ? jobEnds.get(p.employmentIncomeId) ?? null : null);
+  /** Through a job that ends first: the cover ends with it. */
+  const withJob = (p: Policy) => { const j = jobEnd(p); const o = ownEnd(p); return j != null && (o == null || j < o); };
+  const endYear = (p: Policy) => (withJob(p) ? jobEnd(p) : ownEnd(p));
   const income = (p: Policy) => p.policyType === 'income_protection' || p.policyType === 'family_income_benefit';
   const largest = Math.max(1, ...policies.filter((p) => !income(p)).map((p) => p.coverAmount ?? 0));
   const height = (p: Policy) => (income(p) ? INCOME_HEIGHT : Math.max(MIN_HEIGHT, (p.coverAmount ?? largest) / largest));
@@ -154,13 +179,14 @@ export function policyLanes(policies: readonly Policy[], people: readonly (Named
     const width = Math.max(0, span(to ?? last) - x);
     const cover = policyCover(p);
     const shape = falling ? ' falling' : p.policyType === 'critical_illness' || (p.policyType === 'life' && p.lifeKind === 'level_term') ? ' level' : '';
-    const end = p.policyType === 'income_protection' ? `Ends at ${p.endAge}${to != null ? `, ${to}` : ''}` : to != null ? `Ends ${to}` : 'For life';
+    const end = withJob(p) ? `Ends with the job, ${to}` : p.policyType === 'income_protection' ? `Ends at ${p.endAge}${to != null ? `, ${to}` : ''}` : to != null ? `Ends ${to}` : 'For life';
     const title = falling
       ? `${cover} in ${from}, falling to nothing by ${to}`
       : `${cover}${p.policyType === 'income_protection' ? ` after ${p.waitingWeeks} weeks, to age ${p.endAge}` : to != null ? ` to ${to}` : ' for life'}`;
+    const paid = employerPaid(p) ? '; paid by the employer' : '';
     return {
       id: p.id, kind: policyKind(p), sub: `${policyLives(p, people, false)} · ${cover}${shape}`, colour: POLICY_COLOURS[p.policyType],
-      x, width, height: height(p), falling, end, title,
+      x, width, height: height(p), falling, end, title: title + paid,
     };
   });
 }

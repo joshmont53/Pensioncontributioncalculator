@@ -171,7 +171,7 @@ describe('adding an income', () => {
     expect(selectedText('How it increases')).toBe('Salary growth');
     expect(selectedText('How often')).toBe('Yearly');
     expect(selectedText('First tax year')).toBe('From the start (2026/27)');
-    expect(selectedText('Last tax year')).toBe('No end date');
+    expect(selectedText(/^Last tax year/)).toBe('No end date');
     expect(selectedText('Certainty')).toBe('Confirmed');
     // every type is a tile, rental included (FAT-78); it goes to a property's owners, not a person
     const tiles = within(within(panel()).getByRole('group', { name: 'What are you adding?' })).getAllByRole('button').map((b) => b.textContent);
@@ -192,14 +192,14 @@ describe('adding an income', () => {
     set('Amount (£)', '£72,000');
     set('Bonus a year (£, optional)', '8,000');
     fireEvent.click(screen.getByLabelText('Company director'));
-    set('Last tax year', '2035');
+    set(/^Last tax year/, '2035');
     submit();
 
     const s = await section();
     expect(await within(s).findByRole('button', { name: 'Open Acme Ltd, Ben Smith' })).toBeTruthy();
     expect(fake.repo.incomes.save).toHaveBeenCalledWith(null, {
       caseId: model.id, clientId: household.id, personId: ben.id, incomeType: 'employment', description: 'Acme Ltd',
-      amount: 72000, frequency: 'annual', startTaxYear: null, endTaxYear: 2035, escalationType: 'salary', escalationRate: null,
+      amount: 72000, frequency: 'annual', startTaxYear: null, endTaxYear: 2035, endAtRetirement: false, escalationType: 'salary', escalationRate: null,
       certainty: 'confirmed', employment: { bonusAmount: 8000, isDirector: true }, selfEmployment: null, rental: null,
     });
     expect(fake.db.incomes[0].employment).toMatchObject({ bonusAmount: 8000, isDirector: true });
@@ -290,7 +290,7 @@ describe('adding an income', () => {
     set('Amount (£)', '30000');
     set('Bonus a year (£, optional)', '');
     set('First tax year', '2030');
-    set('Last tax year', '2028');
+    set(/^Last tax year/, '2028');
     submit();
     expect(await screen.findByText('The last year can’t be before the first year')).toBeTruthy();
     expect(fake.repo.incomes.save).not.toHaveBeenCalled();
@@ -305,9 +305,9 @@ describe('adding an income', () => {
     expect(value('How often')).toBe('one_off');
     fireEvent.click(within(dialog()).getByRole('button', { name: /More detail/ }));
     set('How often', 'annual');
-    set('Last tax year', '2040'); // hidden once it's a one-off, so ignored
+    set(/^Last tax year/, '2040'); // hidden once it's a one-off, so ignored
     set('How often', 'one_off');
-    expect(screen.queryByLabelText('Last tax year')).toBeNull();
+    expect(screen.queryByLabelText(/^Last tax year/)).toBeNull();
     set('Tax year received', '2029');
     set('Amount (£)', '100000');
     submit();
@@ -369,7 +369,7 @@ describe('editing and deleting', () => {
     expect(value('Amount (£)')).toBe('48000');
     expect(value('Bonus a year (£, optional)')).toBe('1500');
     expect(selectedText('First tax year')).toBe('2026/27');
-    expect(selectedText('Last tax year')).toBe('2040/41');
+    expect(selectedText(/^Last tax year/)).toBe('2040/41');
     expect(selectedText('Certainty')).toBe('Expected');
 
     // the type can't change once saved (FAT-186)

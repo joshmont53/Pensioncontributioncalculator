@@ -1,13 +1,14 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
   ScenarioEventSaveSchema, eventParams, isOccupationalPot,
-  type DcPension, type DcWithdrawalType, type PlanIncreaseType, type ScenarioEvent, type ScenarioEventSave,
+  type BoughtAnnuity, type DcPension, type DcWithdrawalType, type Person, type PlanIncreaseType, type ScenarioEvent, type ScenarioEventSave,
 } from '@calc/core/cashflow';
 import { ChoiceField, ConfirmDialog, SubCard, SubForm } from '../../kit';
 import { toRepositoryError } from '../data/errors';
 import { planSummary, plansFor } from '../dcWithdrawals';
 import { parseMoney, parsePercent, percentInput } from '../incomes';
 import { PanelInput } from './panelFields';
+import { DcAnnuityForm, type PreviewAnnuity } from './DcAnnuityForm';
 
 type ScenarioRef = { id: string; name: string; caseId: string };
 
@@ -21,14 +22,23 @@ interface Props {
   events: ScenarioEvent[];
   onSave: (id: string | null, values: ScenarioEventSave) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
+  /** The pot's holder and the household (FAT-200): the annuity's age and its joint life. */
+  holder?: Person | null;
+  people?: Person[];
+  /** The case's first tax year: the first an annuity can be bought in. */
+  firstYear?: number;
+  /** What buying an annuity would do in a scenario, for its worked line and its line in the list. */
+  previewAnnuity?: PreviewAnnuity;
 }
 
 /** The withdrawal types and increases as the FactPensions board names them. */
-const TYPES: { value: DcWithdrawalType; label: string }[] = [
+type PlanType = DcWithdrawalType | 'dc_annuity';
+const TYPES: { value: PlanType; label: string }[] = [
   { value: 'dc_drawdown', label: 'Drawdown' },
   { value: 'dc_ufpls', label: 'Lump sums (UFPLS)' },
   { value: 'dc_tfc_only', label: 'Tax-free cash only' },
   { value: 'dc_small_pot', label: 'Small pot' },
+  { value: 'dc_annuity', label: 'Annuitise' },
 ];
 const INCREASES: { value: PlanIncreaseType; label: string }[] = [
   { value: 'none', label: 'None' }, { value: 'cpi', label: 'CPI' }, { value: 'fixed', label: 'Fixed rate' },
@@ -38,14 +48,21 @@ const INCREASES: { value: PlanIncreaseType; label: string }[] = [
  * A pot's withdrawal plans in each scenario (FAT-68; a sub-card from FAT-187): pills choose the scenario, Base
  * included (a pot has no default plan), and each plan is added and edited in the card's grey form.
  */
-export function DcWithdrawalPlans({ scenarios, scenarioId, pot, events, onSave, onDelete }: Props) {
+export function DcWithdrawalPlans({ scenarios, scenarioId, pot, events, onSave, onDelete, holder = null, people = [], firstYear = new Date().getFullYear(), previewAnnuity }: Props) {
   const [sel, setSel] = useState(scenarios.some((s) => s.id === scenarioId) ? scenarioId : scenarios[0]?.id ?? '');
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ScenarioEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const scenario = scenarios.find((s) => s.id === sel);
+  const plans = useMemo(() => (scenario ? plansFor(events, scenario.id, pot.id) : []), [events, scenario, pot.id]);
+  // an annuity's line says what it buys, from the scenario's projection (FAT-200)
+  const bought = useMemo(() => {
+    const m = new Map<string, BoughtAnnuity | null>();
+    if (scenario && previewAnnuity) for (const e of plans) if (e.eventType === 'dc_annuity') m.set(e.id, previewAnnuity(scenario.id, e)?.bought ?? null);
+    return m;
+  }, [plans, scenario, previewAnnuity]);
   if (!scenario) return null;
-  const plans = plansFor(events, scenario.id, pot.id);
+  const line = (e: ScenarioEvent) => planSummary(e, bought.get(e.id) ?? null);
   const current = editing && editing !== 'new' ? plans.find((e) => e.id === editing) ?? null : null;
 
   async function remove(e: ScenarioEvent) {
@@ -67,12 +84,14 @@ export function DcWithdrawalPlans({ scenarios, scenarioId, pot, events, onSave, 
       scenarios={scenarios}
       scenarioId={sel}
       onScenario={(id) => { setSel(id); setEditing(null); setError(null); }}
-      items={plans.map((e) => ({ key: e.id, text: planSummary(e), editLabel: `Edit ${planSummary(e)}`, onEdit: () => setEditing(e.id) }))}
+      items={plans.map((e) => ({ key: e.id, text: line(e), editLabel: `Edit ${line(e)}`, onEdit: () => setEditing(e.id) }))}
       empty={`None in ${scenario.name}.`}
       form={editing !== null && (
         <PlanForm
           key={`${sel}:${editing}`} scenario={scenario} pot={pot} event={current} onSave={onSave} onDone={() => setEditing(null)}
           onDelete={current ? () => setDeleting(current) : undefined}
+          holder={holder} people={people} firstYear={firstYear} previewAnnuity={previewAnnuity}
+          otherPlans={plans.filter((e) => e.id !== current?.id && e.eventType !== 'dc_annuity')}
         />
       )}
     >
@@ -80,9 +99,9 @@ export function DcWithdrawalPlans({ scenarios, scenarioId, pot, events, onSave, 
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
-        title="Delete this withdrawal?"
-        description={deleting ? `${planSummary(deleting)}. It’s removed from ${scenario.name} only.` : ''}
-        confirmLabel="Delete withdrawal"
+        title={deleting?.eventType === 'dc_annuity' ? 'Delete this annuity?' : 'Delete this withdrawal?'}
+        description={deleting ? `${line(deleting)}. It’s removed from ${scenario.name} only.` : ''}
+        confirmLabel={deleting?.eventType === 'dc_annuity' ? 'Delete annuity' : 'Delete withdrawal'}
         onConfirm={() => deleting && remove(deleting)}
       />
     </SubCard>
@@ -95,12 +114,13 @@ type Key = 'triggerValue' | 'crystallise' | 'crystalliseAmount' | 'annualIncome'
 const whole = (t: string) => (t.trim() === '' ? null : /^\d+$/.test(t.trim()) ? Number(t) : Number.NaN);
 const str = (n: unknown) => (n == null ? '' : String(n));
 
-function PlanForm({ scenario, pot, event, onSave, onDone, onDelete }: {
+function PlanForm({ scenario, pot, event, onSave, onDone, onDelete, holder, people, firstYear, previewAnnuity, otherPlans }: {
   scenario: ScenarioRef; pot: DcPension; event: ScenarioEvent | null; onSave: Props['onSave']; onDone: () => void; onDelete?: () => void;
+  holder: Person | null; people: Person[]; firstYear: number; previewAnnuity?: PreviewAnnuity; otherPlans: ScenarioEvent[];
 }) {
   const current = event ? eventParams(event) : null;
   const p = (current?.ok ? current.params : {}) as Record<string, unknown>;
-  const [type, setType] = useState<DcWithdrawalType>(current?.ok && current.eventType !== 'defer_state_pension' && current.eventType !== 'take_db_pension' && current.eventType !== 'transfer' ? current.eventType as DcWithdrawalType : 'dc_drawdown');
+  const [type, setType] = useState<PlanType>(event && TYPES.some((t) => t.value === event.eventType) ? event.eventType as PlanType : 'dc_drawdown');
   const [startAge, setStartAge] = useState(str(event?.triggerValue));
   const [crystallise, setCrystallise] = useState<Crystallise>((p.crystallise as Crystallise) ?? 'all');
   const [crystalliseAmount, setCrystalliseAmount] = useState(str(p.crystalliseAmount));
@@ -159,12 +179,19 @@ function PlanForm({ scenario, pot, event, onSave, onDone, onDelete }: {
   }
 
   const amountKey: Key = type === 'dc_ufpls' ? 'annualAmount' : 'annualIncome';
+  const typeField = <ChoiceField id="plan-type" label="Type" options={TYPES} value={type} onChange={setType} />;
+  if (type === 'dc_annuity') {
+    return (
+      <DcAnnuityForm
+        typeField={typeField} scenario={scenario} pot={pot} holder={holder} people={people} event={event?.eventType === 'dc_annuity' ? event : null}
+        otherPlans={otherPlans} firstYear={firstYear} previewAnnuity={previewAnnuity} onSave={onSave} onDone={onDone} onDelete={onDelete}
+      />
+    );
+  }
   return (
     <SubForm label={`${scenario.name}: withdrawal from ${pot.provider}`} onSubmit={submit} onCancel={onDone} saving={saving} onDelete={onDelete}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <ChoiceField id="plan-type" label="Type" options={TYPES} value={type} onChange={setType} />
-        </div>
+        <div className="sm:col-span-2">{typeField}</div>
         <PanelInput id="plan-start" label="Starts at age" kind="num" value={startAge} onChange={setStartAge} error={errors.triggerValue} />
         {regular && <PanelInput id="plan-end" label="Ends at age" kind="num" optional value={endAge} onChange={setEndAge} error={errors.endAge} />}
         {crystallises && (

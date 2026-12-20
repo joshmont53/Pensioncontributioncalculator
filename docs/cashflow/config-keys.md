@@ -4,7 +4,7 @@
 
 Every value below can be overridden as an adviser default, for a case, or for a scenario, for any range of tax years (`assumption_overrides`). Overrides outside the range are refused. Rates are stored as fractions (2% = 0.02). £ figures can instead have an uprating rule (frozen, CPI, RPI, earnings, triple lock or a fixed % a year). "Used by" is config/usage.ts: what reads the setting now, or the phase that will.
 
-153 settings.
+167 settings.
 
 ## Economic assumptions
 
@@ -38,6 +38,20 @@ Every value below can be overridden as an adviser default, for a case, or for a 
 | `funding.holdBackLisa` | Hold back Lifetime ISAs before the charge-free age | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Shortfall funding |
 | `funding.holdBackFixedTerm` | Hold back fixed-term accounts until they end | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Shortfall funding |
 | `funding.holdBackBondSurrender` | Hold back a bond with a surrender planned | 1 from 2026/27 | Adviser sign-off of the shortfall funding rules (FAT-113, 2026-12-14) | 0 or 1 | Shortfall funding |
+| `economic.annuityLevel55` | Annuity rate at 55, level | 5.8% from 2026/27 | Starting figure approved with the FAT-200 design (2026-12-20): typical single-life quotes; review against current quotes | 0% to 30% | Buying an annuity from a DC pension |
+| `economic.annuityLevel60` | Annuity rate at 60, level | 6.4% from 2026/27 | Starting figure approved with the FAT-200 design (2026-12-20): typical single-life quotes; review against current quotes | 0% to 30% | Buying an annuity from a DC pension |
+| `economic.annuityLevel65` | Annuity rate at 65, level | 7.3% from 2026/27 | Starting figure approved with the FAT-200 design (2026-12-20): typical single-life quotes; review against current quotes | 0% to 30% | Buying an annuity from a DC pension |
+| `economic.annuityLevel70` | Annuity rate at 70, level | 8.4% from 2026/27 | Starting figure approved with the FAT-200 design (2026-12-20): typical single-life quotes; review against current quotes | 0% to 30% | Buying an annuity from a DC pension |
+| `economic.annuityLevel75` | Annuity rate at 75, level | 9.8% from 2026/27 | Starting figure approved with the FAT-200 design (2026-12-20): typical single-life quotes; review against current quotes | 0% to 30% | Buying an annuity from a DC pension |
+| `economic.annuityLevel80` | Annuity rate at 80, level | 11.6% from 2026/27 | Starting figure approved with the FAT-200 design (2026-12-20): typical single-life quotes; review against current quotes | 0% to 30% | Buying an annuity from a DC pension |
+| `economic.annuityLevel85` | Annuity rate at 85, level | 13.8% from 2026/27 | Starting figure approved with the FAT-200 design (2026-12-20): typical single-life quotes; review against current quotes | 0% to 30% | Buying an annuity from a DC pension |
+| `economic.annuityRising55` | Annuity rate at 55, rising with RPI or CPI | 3.3% from 2026/27 | Starting figure approved with the FAT-200 design (2026-12-20): typical single-life quotes; review against current quotes | 0% to 30% | Buying an annuity from a DC pension |
+| `economic.annuityRising60` | Annuity rate at 60, rising with RPI or CPI | 3.9% from 2026/27 | Starting figure approved with the FAT-200 design (2026-12-20): typical single-life quotes; review against current quotes | 0% to 30% | Buying an annuity from a DC pension |
+| `economic.annuityRising65` | Annuity rate at 65, rising with RPI or CPI | 4.7% from 2026/27 | Starting figure approved with the FAT-200 design (2026-12-20): typical single-life quotes; review against current quotes | 0% to 30% | Buying an annuity from a DC pension |
+| `economic.annuityRising70` | Annuity rate at 70, rising with RPI or CPI | 5.9% from 2026/27 | Starting figure approved with the FAT-200 design (2026-12-20): typical single-life quotes; review against current quotes | 0% to 30% | Buying an annuity from a DC pension |
+| `economic.annuityRising75` | Annuity rate at 75, rising with RPI or CPI | 7.3% from 2026/27 | Starting figure approved with the FAT-200 design (2026-12-20): typical single-life quotes; review against current quotes | 0% to 30% | Buying an annuity from a DC pension |
+| `economic.annuityRising80` | Annuity rate at 80, rising with RPI or CPI | 9.1% from 2026/27 | Starting figure approved with the FAT-200 design (2026-12-20): typical single-life quotes; review against current quotes | 0% to 30% | Buying an annuity from a DC pension |
+| `economic.annuityRising85` | Annuity rate at 85, rising with RPI or CPI | 11.3% from 2026/27 | Starting figure approved with the FAT-200 design (2026-12-20): typical single-life quotes; review against current quotes | 0% to 30% | Buying an annuity from a DC pension |
 
 ## Tax figures
 
