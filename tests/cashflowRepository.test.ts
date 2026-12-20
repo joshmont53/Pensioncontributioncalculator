@@ -499,7 +499,7 @@ describe('incomes (FAT-20)', () => {
   const INC = '40000000-0000-4000-a000-000000000001';
   const incomeRow = {
     id: INC, owner_id: OWNER, case_id: CASE, client_id: CLIENT, person_id: P1, income_type: 'employment', description: 'Salary',
-    amount: 60000, frequency: 'annual', start_tax_year: null, end_tax_year: null, escalation_type: 'salary', escalation_rate: null,
+    amount: 60000, frequency: 'annual', start_tax_year: null, end_tax_year: null, end_at_retirement: false, escalation_type: 'salary', escalation_rate: null,
     certainty: 'confirmed', created_at: TS, updated_at: TS,
   };
   const employmentRow = {
@@ -540,7 +540,7 @@ describe('incomes (FAT-20)', () => {
         p_id: null,
         p_income: {
           case_id: CASE, client_id: CLIENT, person_id: P1, income_type: 'employment', description: 'Salary', amount: 60000,
-          frequency: 'annual', start_tax_year: null, end_tax_year: null, escalation_type: 'salary', escalation_rate: null, certainty: 'confirmed',
+          frequency: 'annual', start_tax_year: null, end_tax_year: null, end_at_retirement: false, escalation_type: 'salary', escalation_rate: null, certainty: 'confirmed',
         },
         p_details: { bonus_amount: 5000, is_director: false },
       }]]],

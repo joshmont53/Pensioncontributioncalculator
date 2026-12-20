@@ -15,7 +15,7 @@ export { PanelSection } from './PanelSection';
 export { ChoicePills, type ChoicePill } from './ChoicePills';
 export { ChoiceField } from './ChoiceField';
 export { ScenarioTabs } from './ScenarioTabs';
-export { SubCard, SubForm, type SubCardItem } from './SubCard';
+export { SubCard, SubForm, type SubCardAction, type SubCardItem } from './SubCard';
 export { StepPage, type Step } from './StepPage';
 export type { ViewMode } from '@calc/core';
 export { TabLinks, TabList, tabIds, type TabItem, type TabLinkItem } from './Tabs';

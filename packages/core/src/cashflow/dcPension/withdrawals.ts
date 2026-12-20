@@ -71,7 +71,7 @@ const firstYearFrom = (date: string) => {
   return date === `${y}-04-06` ? y : y + 1;
 };
 /** The first tax year someone is `age` on 6 April. */
-const firstYearAged = (dateOfBirth: string, age: number) => firstYearFrom(addYears(dateOfBirth, age));
+export const firstYearAged = (dateOfBirth: string, age: number) => firstYearFrom(addYears(dateOfBirth, age));
 
 /**
  * When a plan runs, from the member's date of birth and when they can draw on

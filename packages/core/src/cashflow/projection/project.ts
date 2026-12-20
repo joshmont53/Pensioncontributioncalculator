@@ -120,6 +120,7 @@ import { settingFlag, settingNumber, settingNumberOrNull } from '../tax/settings
 import { tradingProfit } from '../tax/tradingAllowance.js';
 import { taxYearLabel, taxYearOf } from '../taxYear.js';
 import { buildTimeline, type Timeline } from '../timeline.js';
+import { withRetirementEnds } from '../retirement.js';
 import { DEFAULT_RISK_LEVEL } from '../risk.js';
 import type { Outgoing } from '../schemas/outgoings.js';
 import { liabilityRepayments, liabilityYear, startLiability, type LiabilityInput, type LiabilityLumpSum, type LiabilityState } from '../liabilities/schedule.js';
@@ -140,6 +141,8 @@ export type ProjectIncome = Pick<
   selfEmployment: Pick<SelfEmploymentDetails, 'usesTradingAllowance'> | null;
   /** A rental income's property, void months and expenses (FAT-78). */
   rental?: (Pick<RentalDetails, 'propertyAssetId' | 'voidMonths' | 'annualExpenses'> & Partial<Pick<RentalDetails, 'rentARoom' | 'grossYield'>>) | null;
+  /** Ends at the recipient's retirement age in the scenario (FAT-199), in place of endTaxYear. */
+  endAtRetirement?: boolean;
 };
 
 /** An existing VCT, EIS or SEIS subscription (FAT-98); `assetId` is the investment's id. */
@@ -189,7 +192,11 @@ export interface CaseFacts {
  * choices (FAT-159), which the base scenario never uses. More events and
  * strategies come in later phases.
  */
-export type ScenarioDecisions = Pick<Scenario, 'id' | 'caseId'> & { isBase?: boolean; events?: readonly ScenarioChoice[]; funding?: ScenarioFunding };
+export type ScenarioDecisions = Pick<Scenario, 'id' | 'caseId'> & {
+  isBase?: boolean; events?: readonly ScenarioChoice[]; funding?: ScenarioFunding;
+  /** Each person's retirement age in this scenario (FAT-199): its own, else the base scenario's. Person id → age. */
+  retirementAges?: Readonly<Record<string, number>>;
+};
 
 export interface ProjectionSettings {
   /** Every settings override the case can see (adviser, case and its scenarios); the engine picks the ones for this scenario. */
@@ -1589,6 +1596,10 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
   const warnings: string[] = [];
   const byPerson = new Map(facts.people.map((p) => [p.id, fullName(p)]));
   const choices = applyScenarioChoices(facts, scenario, (id) => byPerson.get(id) ?? 'Someone', warnings);
+  // incomes that end at retirement end on this scenario's retirement ages (FAT-199)
+  if (choices.facts.incomes.some((i) => i.endAtRetirement)) {
+    choices.facts = { ...choices.facts, incomes: withRetirementEnds(choices.facts.incomes, facts.people, scenario.retirementAges ?? {}, base, warnings) };
+  }
   const plans = plan(choices.facts, warnings);
   const clients = plans.filter((p) => p.person.isClient);
   // once for the case, with the chart (FAT-99); each year's tax notes say it too

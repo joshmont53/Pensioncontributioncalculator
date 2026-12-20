@@ -20,6 +20,7 @@ import {
   ScenarioFundingPlanSchema,
   ScenarioFundingSaveSchema,
   type ScenarioFundingRows,
+  RetirementAgeSaveSchema, ScenarioRetirementAgeSchema, type RetirementAgeSave, type ScenarioRetirementAge,
   type ScenarioFundingSave, SubscriptionLotSchema, type SubscriptionLot, type SubscriptionLotSave,
   StudentLoanSaveSchema, StudentLoanSchema, type StudentLoan, type StudentLoanSave,
   OutgoingRowSchema, OutgoingShareSchema, GiftDetailsSchema, OutgoingStepRowSchema, OutgoingSaveSchema, outgoingFromRows, type Outgoing, type OutgoingSave,
@@ -740,6 +741,27 @@ export function createCashFlowRepository(db: Db = getSupabase()) {
             p_scenario_id: scenarioId,
             p_plans: v.plans.map((x) => snakeize(x)) as never,
             p_order: v.order.map((x) => snakeize(x)) as never,
+          });
+          if (error) throw fromDatabaseError(error);
+        }),
+    },
+
+    /**
+     * Retirement ages (FAT-199): a person's planned retirement age in each scenario. The base scenario's is the
+     * default; another scenario without its own uses it. Read for a case (or every case, for Home).
+     */
+    retirementAges: {
+      /** Every case's ages, for Home's projections; read-only. */
+      listAll: (): Promise<ScenarioRetirementAge[]> =>
+        run(async () => rows(ScenarioRetirementAgeSchema, await db.from('scenario_retirement_ages').select('*').order('scenario_id').order('person_id'))),
+      listByCase: (caseId: string): Promise<ScenarioRetirementAge[]> =>
+        run(async () => rows(ScenarioRetirementAgeSchema, await db.from('scenario_retirement_ages').select('*').eq('case_id', caseId).order('scenario_id').order('person_id'))),
+      /** Sets a person's age in a scenario; null removes it, so another scenario uses the base scenario's again. */
+      set: (scenarioId: string, input: RetirementAgeSave): Promise<void> =>
+        run(async () => {
+          const v = validate(RetirementAgeSaveSchema, input);
+          const { error } = await db.rpc('set_retirement_age', {
+            p_scenario_id: scenarioId, p_person_id: v.personId, p_age: v.retirementAge as number, // null removes it (the generated type can't say so)
           });
           if (error) throw fromDatabaseError(error);
         }),

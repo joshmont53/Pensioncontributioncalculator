@@ -182,6 +182,11 @@ const calls = (r: CashFlowRepository): Calls => ({
     listByCase: () => r.scenarioFunding.listByCase(ID),
     save: () => r.scenarioFunding.save(ID, { plans: [], order: [] }),
   },
+  retirementAges: {
+    listAll: () => r.retirementAges.listAll(),
+    listByCase: () => r.retirementAges.listByCase(ID),
+    set: () => r.retirementAges.set(ID, { personId: ID2, retirementAge: 60 }),
+  },
   properties: {
     listAll: () => r.properties.listAll(),
     listByCase: () => r.properties.listByCase(ID),
@@ -278,6 +283,10 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
     ['scenarioFunding.save (plans left out, put back and kept, and a custom order, FAT-113)', () => repo.scenarioFunding.save(ID, {
       plans: [{ assetId: ID, excluded: true }, { assetId: ID2, putBack: true, keepAtLeast: 1 }],
       order: [{ assetId: ID, drawLimit: 'cgtExempt' }, { assetId: ID2 }],
+    })],
+    ['retirementAges.set (removing one, FAT-199)', () => repo.retirementAges.set(ID, { personId: ID2, retirementAge: null })],
+    ['incomes.save (ending at retirement, FAT-199)', () => repo.incomes.save(ID, {
+      caseId: ID, clientId: ID, personId: ID2, incomeType: 'self_employment', amount: 1, frequency: 'annual', escalationType: 'earnings', endAtRetirement: true,
     })],
     ['cashAccounts.save (Premium Bonds, FAT-107)', () => repo.cashAccounts.save(ID, {
       caseId: ID, clientId: ID, name: 'Live check', balance: 1, valueAsAt: '2026-11-01', interestRate: 0.036, isPremiumBonds: true, owners: [{ personId: ID2, share: 1 }],

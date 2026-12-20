@@ -58,13 +58,19 @@ export function incomeYearsText(i: Pick<IncomeWithDetails, 'frequency' | 'startT
   return 'every year';
 }
 
-/** "£4,000 a month · 2026/27 onwards · rises with salary growth". */
-export function incomeSummary(i: IncomeWithDetails, caseStartTaxYear: number): string {
+/**
+ * "£4,000 a month · 2026/27 onwards · rises with salary growth". An income that ends at retirement (FAT-199) says so
+ * with `retirementEnd`: "£62,000 a year · ends at retirement (60 in this scenario) · rises with salary growth".
+ */
+export function incomeSummary(i: IncomeWithDetails, caseStartTaxYear: number, retirementEnd?: string): string {
   // rent as a yield follows the property's value (FAT-163); its escalation is for the expenses
   if (i.rental?.grossYield != null) {
     return [`${formatRate(i.rental.grossYield)} gross yield on the property’s value`, incomeYearsText(i, caseStartTaxYear), 'rises with the property’s value'].join(' · ');
   }
-  const parts = [`${formatMoney(i.amount)} ${i.frequency === 'one_off' ? '' : PER_FREQUENCY[i.frequency]}`.trim(), incomeYearsText(i, caseStartTaxYear)];
+  const years = i.endAtRetirement && retirementEnd
+    ? `${i.startTaxYear != null ? `from ${taxYearLabel(i.startTaxYear)}, ` : ''}${retirementEnd}`
+    : incomeYearsText(i, caseStartTaxYear);
+  const parts = [`${formatMoney(i.amount)} ${i.frequency === 'one_off' ? '' : PER_FREQUENCY[i.frequency]}`.trim(), years];
   // a one-off in a later year is uprated to that year; "no increase" is only worth saying for regular income
   if (i.escalationType !== 'none' || i.frequency !== 'one_off') parts.push(riseText(i));
   return parts.join(' · ');

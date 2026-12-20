@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { isCapitalInflow, taxYearLabel, type Annuity, type DbPension, type IncomeType, type IncomeWithDetails, type Person, type Property, type StatePension } from '@calc/core/cashflow';
+import { isCapitalInflow, taxYearLabel, type Annuity, type DbPension, type IncomeType, type IncomeWithDetails, type Person, type Property, type Scenario, type ScenarioRetirementAge, type StatePension } from '@calc/core/cashflow';
 import { Button, ConfirmDialog, InlineError, PageHeader, panelSpace, RecordGroup, RecordPanel, RecordRow, TypeTiles } from '../../kit';
 import { fullName } from '../clients';
 import { IncomeForm } from '../components/IncomeForm';
@@ -11,6 +11,7 @@ import { CERTAINTY_LABELS, INCOME_TYPE_LABELS, INCOME_TYPE_TILES } from '../labe
 import { annuityPeriod, annuitySummary } from '../annuities';
 import { dbFirstYear, dbPensionSummary } from '../dbPensions';
 import { statePensionFirstYear, statePensionSummary } from '../statePensions';
+import { retirementEndText } from '../retirement';
 
 interface Props {
   caseId: string;
@@ -28,6 +29,10 @@ interface Props {
   annuities?: Annuity[];
   /** Opens a pension record in the Pensions section. */
   onOpenPension?: (id: string) => void;
+  /** The case's scenarios, the open one and every scenario's retirement ages (FAT-199). */
+  scenarios?: Scenario[];
+  scenarioId?: string;
+  retirementAges?: ScenarioRetirementAge[];
   reload: () => void;
 }
 
@@ -39,8 +44,14 @@ const TITLE_ID = 'income-title';
  * a year, then rent by property, then money received. Each income opens in the record panel; adding starts with a
  * type tile. Pensions are read-only here and open in Pensions.
  */
-export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, incomes, properties = [], statePensions = [], dbPensions = [], annuities = [], onOpenPension, reload }: Props) {
+export function IncomePanel({
+  caseId, clientId, caseStartTaxYear, people, incomes, properties = [], statePensions = [], dbPensions = [], annuities = [], onOpenPension,
+  scenarios = [], scenarioId, retirementAges = [], reload,
+}: Props) {
   const repo = useRepository();
+  // FAT-199: scenarios that aren't archived, Base first, for an income that ends at retirement
+  const live = scenarios.filter((x) => !x.archivedAt).sort((a, b) => Number(b.isBase) - Number(a.isBase) || a.sortOrder - b.sortOrder);
+  const retirement = scenarioId ? { ages: retirementAges, scenarioId, baseScenarioId: live.find((x) => x.isBase)?.id ?? null } : undefined;
   const [open, setOpen] = useState<string | 'new' | null>(null);
   const [addType, setAddType] = useState<IncomeType | null>(null);
   const [deleting, setDeleting] = useState<IncomeWithDetails | null>(null);
@@ -76,7 +87,7 @@ export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, income
 
   const incomeRow = (i: IncomeWithDetails) => {
     const tags = [...(i.description ? [INCOME_TYPE_LABELS[i.incomeType]] : []), ...(i.certainty !== 'confirmed' ? [CERTAINTY_LABELS[i.certainty]] : [])];
-    const lines: ReactNode[] = [incomeSummary(i, caseStartTaxYear)];
+    const lines: ReactNode[] = [incomeSummary(i, caseStartTaxYear, retirement ? retirementEndText(retirement, i.personId) : undefined)];
     if ((i.employment?.bonusAmount ?? 0) > 0) lines.push(`Plus a bonus of ${formatMoney(i.employment!.bonusAmount)} a year`);
     if (i.employment?.isDirector) lines.push('Company director');
     if (i.selfEmployment?.usesTradingAllowance) lines.push('No expenses claimed: trading allowance used');
@@ -121,6 +132,7 @@ export function IncomePanel({ caseId, clientId, caseStartTaxYear, people, income
       label={income ? `Edit ${titleOf(income)}, ${whoOf(income)}` : 'Add income'}
       onSave={(v) => save(income?.id ?? null, v)}
       onDone={close}
+      retirement={{ scenarios: live, ages: retirementAges }}
     />
   );
 

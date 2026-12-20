@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import {
   ageOn, householdRoles, longDate, riskLevelText,
-  type Case, type CasePersonProfile, type Person, type Relationship,
+  type Case, type CasePersonProfile, type IncomeWithDetails, type Person, type Relationship, type Scenario, type ScenarioRetirementAge,
 } from '@calc/core/cashflow';
 import { Badge, Button, ConfirmDialog, InlineError, Label, PageHeader, panelSpace, RecordGroup, RecordPanel, RecordRow, Switch, TypeTiles } from '../../kit';
 import { fullName } from '../clients';
 import { PersonPanelForm } from '../components/PersonPanelForm';
 import { PersonRelationships } from '../components/PersonRelationships';
+import { PersonRetirement } from '../components/PersonRetirement';
+import { retirementTag } from '../retirement';
 import { toRepositoryError } from '../data/errors';
 import { useRepository } from '../data/RepositoryProvider';
 import { todayIso } from '../../format';
@@ -22,6 +24,12 @@ interface Props {
   /** The case open in the workspace, for each client's figures in it. */
   caseRecord: Case | null;
   profiles: CasePersonProfile[];
+  /** The case's scenarios and the one open (FAT-199: a client's retirement age in each). */
+  scenarios?: Scenario[];
+  scenarioId?: string;
+  retirementAges?: ScenarioRetirementAge[];
+  /** The case's incomes: a client's that end at retirement are named by their retirement age. */
+  incomes?: IncomeWithDetails[];
   reload: () => void;
 }
 
@@ -34,7 +42,7 @@ const RESIDENCY_WORDS = { ruk: 'rest of the UK', scotland: 'Scotland', wales: 'W
  * in the record panel beside the list, with their details, a client's figures in the open case (life expectancy,
  * pension allowances, brought-forward figures) under one Save, and their relationships.
  */
-export function PeoplePanel({ clientId, people, relationships, caseRecord, profiles, reload }: Props) {
+export function PeoplePanel({ clientId, people, relationships, caseRecord, profiles, scenarios = [], scenarioId, retirementAges = [], incomes = [], reload }: Props) {
   const repo = useRepository();
   const [open, setOpen] = useState<string | 'new' | null>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -49,6 +57,9 @@ export function PeoplePanel({ clientId, people, relationships, caseRecord, profi
   const profileOf = (id: string) => profiles.find((p) => p.personId === id);
   const person = open && open !== 'new' ? people.find((p) => p.id === open) ?? null : null;
   const panelOpen = open === 'new' || person !== null;
+  // FAT-199: the scenarios that aren't archived, Base first, and the open one's ages
+  const live = scenarios.filter((x) => !x.archivedAt).sort((a, b) => Number(b.isBase) - Number(a.isBase) || a.sortOrder - b.sortOrder);
+  const retirement = scenarioId ? { ages: retirementAges, scenarioId, baseScenarioId: live.find((x) => x.isBase)?.id ?? null } : null;
 
   async function act(fn: () => Promise<unknown>) {
     setActionError(null);
@@ -71,6 +82,7 @@ export function PeoplePanel({ clientId, people, relationships, caseRecord, profi
     if (p.archivedAt) tags.push('Archived');
     if (p.isClient && caseRecord && !p.archivedAt && !p.dateOfDeath) {
       if (e?.ageAtDeath != null) tags.push(`Life expectancy ${e.ageAtDeath} (${e.override != null ? 'set by adviser' : 'ONS'})`);
+      if (retirement) tags.push(retirementTag(retirement, p.id));
       tags.push(mpaaTag(profileOf(p.id)));
       const attitude = profileOf(p.id)?.attitudeToRisk;
       if (attitude != null) tags.push(`Attitude to risk ${riskLevelText(attitude)}`);
@@ -154,6 +166,12 @@ export function PeoplePanel({ clientId, people, relationships, caseRecord, profi
               profile={profileOf(person.id)} expectancy={expectancy.get(person.id)}
               onDone={() => { reload(); select(null); }} reload={reload}
             />
+            {person.isClient && !person.archivedAt && scenarioId && live.length > 0 && (
+              <PersonRetirement
+                key={`retirement:${person.id}`} person={person} scenarios={live} scenarioId={scenarioId} ages={retirementAges} incomes={incomes}
+                onSet={async (sid, input) => { await repo.retirementAges.set(sid, input); reload(); }}
+              />
+            )}
             <PersonRelationships key={person.id} clientId={clientId} person={person} people={people} relationships={relationships} reload={reload} />
           </>
         )}

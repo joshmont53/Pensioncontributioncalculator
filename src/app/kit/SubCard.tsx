@@ -2,8 +2,10 @@ import { useId, type FormEvent, type ReactNode } from 'react';
 import { cn } from '../components/ui/utils';
 import { Button } from './Button';
 
+/** One of an item's links after Edit, e.g. "Use Base" or "Copy to another scenario" (FAT-199). */
+export interface SubCardAction { label: string; ariaLabel?: string; onClick: () => void }
 /** An item; without `onEdit` it's a line of text with no Edit (e.g. a prompt for what could be linked). */
-export interface SubCardItem { key: string; text: ReactNode; editLabel?: string; onEdit?: () => void }
+export interface SubCardItem { key: string; text: ReactNode; editLabel?: string; onEdit?: () => void; actions?: SubCardAction[] }
 
 /**
  * What hangs off a saved record, on its panel (FAT-187; boards FactPensions, FactContributions, FactPeople): a bordered
@@ -62,7 +64,12 @@ export function SubCard({
         {items.map((x) => (
           <li key={x.key} className="flex items-center justify-between gap-2.5 border-b border-line-soft py-[7px] text-[13px]">
             <span className="text-ink">{x.text}</span>
-            {x.onEdit && <button type="button" onClick={x.onEdit} aria-label={x.editLabel} className="whitespace-nowrap text-brand hover:underline">Edit</button>}
+            {(x.onEdit || x.actions?.length) && (
+              <span className="flex gap-3 whitespace-nowrap">
+                {x.onEdit && <button type="button" onClick={x.onEdit} aria-label={x.editLabel} className="text-brand hover:underline">Edit</button>}
+                {x.actions?.map((a) => <button key={a.label} type="button" onClick={a.onClick} aria-label={a.ariaLabel} className="text-brand hover:underline">{a.label}</button>)}
+              </span>
+            )}
           </li>
         ))}
       </ul>

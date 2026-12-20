@@ -7,7 +7,7 @@ import type {
   AgeAtDeathSet, PensionAllowancesSet, EmploymentDetails, Income, IncomeSave, SelfEmploymentDetails, AssumptionOverride, AssumptionOverrideCreate, Case, CaseCreate, CasePersonProfile, Client, ClientCreate, ClientOpen, ViewPreference, Person, PersonCreate,
   Relationship, RelationshipCreate, Scenario, ScenarioCreate, StatePension, StatePensionSave, DbPension, DbPensionSave, Annuity, AnnuitySave, Asset, AssetOwnership, DcPensionDetails, CashDetails, OtherAssetDetails, PropertyDetails, PropertyResidencePeriodRow, InvestmentDetails, RentalDetails, ScenarioEvent, ScenarioEventSave,
   BondDetails, BondPremiumRow, OutgoingRow, OutgoingShare, GiftDetails, OutgoingStepRow, Liability, LiabilityOwnershipRow, ProtectionPolicy, PolicyLifeRow,
-  ScenarioFundingPlan, ScenarioFundingOrder,
+  ScenarioFundingPlan, ScenarioFundingOrder, ScenarioRetirementAge,
 } from '@calc/core/cashflow';
 import type { Database } from './database.types';
 import type { Camelize } from './caseConvert';
@@ -67,6 +67,8 @@ export const driftCheck: {
   scenario_events: [MatchesRow<Omit<ScenarioEvent, 'params'>, Omit<RowOf<'scenario_events'>, 'params'>>, FitsInsert<ScenarioEventSave, InsertOf<'scenario_events'>>];
   scenario_funding_plans: [MatchesRow<ScenarioFundingPlan, RowOf<'scenario_funding_plans'>>, FitsInsert<Pick<ScenarioFundingPlan, 'caseId' | 'scenarioId' | 'assetId' | 'excluded' | 'putBack' | 'keepAtLeast'>, InsertOf<'scenario_funding_plans'>>];
   scenario_funding_order: [MatchesRow<ScenarioFundingOrder, RowOf<'scenario_funding_order'>>, FitsInsert<Pick<ScenarioFundingOrder, 'caseId' | 'scenarioId' | 'position' | 'assetId' | 'drawLimit'>, InsertOf<'scenario_funding_order'>>];
+  // written through set_retirement_age (FAT-199)
+  scenario_retirement_ages: [MatchesRow<ScenarioRetirementAge, RowOf<'scenario_retirement_ages'>>, FitsInsert<Pick<ScenarioRetirementAge, 'caseId' | 'clientId' | 'scenarioId' | 'personId' | 'retirementAge'>, InsertOf<'scenario_retirement_ages'>>];
   state_pensions: [MatchesRow<StatePension, RowOf<'state_pensions'>>, FitsInsert<StatePensionSave, InsertOf<'state_pensions'>>];
   // outgoings and their parts are written through save_outgoing (FAT-100)
   outgoings: [MatchesRow<OutgoingRow, RowOf<'outgoings'>>];
@@ -110,6 +112,7 @@ export const driftCheck: {
   scenario_events: [true, true],
   scenario_funding_plans: [true, true],
   scenario_funding_order: [true, true],
+  scenario_retirement_ages: [true, true],
   outgoings: [true],
   outgoing_shares: [true],
   gift_details: [true],

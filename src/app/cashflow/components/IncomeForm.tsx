@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  CERTAINTIES, DEFAULT_ESCALATION, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES_ENTERABLE, IncomeSaveSchema, isCapitalInflow, taxYearLabel,
-  type Certainty, type EscalationType, type Frequency, type IncomeSave, type IncomeType, type IncomeWithDetails, type Person, type Property,
+  CERTAINTIES, DEFAULT_ESCALATION, ESCALATION_TYPES, FREQUENCIES, INCOME_TYPES_ENTERABLE, IncomeSaveSchema, canEndAtRetirement, isCapitalInflow, lastWorkingYear, retirementAgeIn, taxYearLabel,
+  type Certainty, type EscalationType, type Frequency, type IncomeSave, type IncomeType, type IncomeWithDetails, type Person, type Property, type Scenario, type ScenarioRetirementAge,
 } from '@calc/core/cashflow';
-import { Field, InlineForm, Input, Label, MoreDetail, NativeSelect, Switch } from '../../kit';
+import { ChoiceField, Field, InlineForm, Input, Label, MoreDetail, NativeSelect, Notice, Switch } from '../../kit';
 import { fullName } from '../clients';
 import { toRepositoryError } from '../data/errors';
 import { invalid } from '../formHelpers';
@@ -19,6 +19,8 @@ type Fields = {
   frequency: Frequency;
   startTaxYear: string;
   endTaxYear: string;
+  /** Ends at the recipient's retirement age in each scenario (FAT-199), not in a tax year. */
+  endAtRetirement: boolean;
   escalationType: EscalationType;
   /** True once the adviser picks an escalation, so changing the type no longer resets it. */
   escalationChosen: boolean;
@@ -56,6 +58,7 @@ function fromIncome(i: IncomeWithDetails | undefined, recipients: Person[], prop
     frequency: i?.frequency ?? (fixedType ? newFrequency(type) : 'annual'),
     startTaxYear: i?.startTaxYear == null ? '' : String(i.startTaxYear),
     endTaxYear: i?.endTaxYear == null ? '' : String(i.endTaxYear),
+    endAtRetirement: i?.endAtRetirement ?? false,
     escalationType: i?.escalationType ?? DEFAULT_ESCALATION[type],
     escalationChosen: Boolean(i),
     escalationRate: percentInput(i?.escalationRate ?? null),
@@ -83,6 +86,7 @@ function toSave(f: Fields, caseId: string, clientId: string, properties: Propert
   const oneOff = f.frequency === 'one_off';
   const rental = f.incomeType === 'rental';
   const byYield = rental && f.rentBasis === 'yield';
+  const atRetirement = f.endAtRetirement && !oneOff && canEndAtRetirement(f.incomeType);
   return {
     caseId,
     clientId,
@@ -92,7 +96,8 @@ function toSave(f: Fields, caseId: string, clientId: string, properties: Propert
     amount: byYield ? 0 : (parseMoney(f.amount) as number),
     frequency: byYield ? 'annual' : f.frequency,
     startTaxYear: f.startTaxYear ? Number(f.startTaxYear) : null,
-    endTaxYear: oneOff || !f.endTaxYear ? null : Number(f.endTaxYear),
+    endTaxYear: oneOff || atRetirement || !f.endTaxYear ? null : Number(f.endTaxYear),
+    endAtRetirement: atRetirement,
     escalationType: f.escalationType,
     escalationRate: f.escalationType === 'fixed' ? (parsePercent(f.escalationRate) ?? null) : null,
     certainty: f.certainty,
@@ -142,10 +147,12 @@ interface Props {
   formId?: string;
   /** The type, chosen outside the form (a tile when adding, or the saved type): no type box is shown. */
   fixedType?: IncomeType;
+  /** The case's scenarios and retirement ages (FAT-199), for an income that ends at retirement. */
+  retirement?: { scenarios: Pick<Scenario, 'id' | 'name' | 'isBase'>[]; ages: ScenarioRetirementAge[] };
 }
 
 /** Add or edit an income, in place in the Income panel. Same rules as save_income and the database constraints. */
-export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, properties = [], income, onSave, onDone, label, extra, formId, fixedType }: Props) {
+export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, properties = [], income, onSave, onDone, label, extra, formId, fixedType, retirement }: Props) {
   const [fields, setFields] = useState<Fields>(() => fromIncome(income, recipients, properties, fixedType));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
@@ -280,8 +287,24 @@ export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, pro
       </NativeSelect>
     </Field>
   );
-  const endField = !oneOff && (
-    <Field id="income-end" label="Last tax year" error={errors.endTaxYear} hint="Leave open if it runs until retirement or death.">
+  // FAT-199: an income can end in a tax year or at the recipient's retirement, in each scenario
+  const canRetire = !oneOff && canEndAtRetirement(fields.incomeType);
+  const atRetirement = canRetire && fields.endAtRetirement;
+  const endsField = canRetire && (
+    <div className="sm:col-span-2">
+      <ChoiceField
+        id="income-ends" label="Ends" value={fields.endAtRetirement ? 'retirement' : 'year'}
+        options={[{ value: 'year', label: 'In a tax year' }, { value: 'retirement', label: 'At retirement' }]}
+        onChange={(v) => set('endAtRetirement', v === 'retirement')}
+      />
+    </div>
+  );
+  const recipient = recipients.find((p) => p.id === fields.personId);
+  const retirementDetail = atRetirement && (
+    <RetirementEnd person={recipient} scenarios={retirement?.scenarios ?? []} ages={retirement?.ages ?? []} />
+  );
+  const endField = !oneOff && !atRetirement && (
+    <Field id="income-end" label="Last tax year" optional error={errors.endTaxYear} hint="Leave blank if it runs until death.">
       <NativeSelect id="income-end" value={fields.endTaxYear} onChange={text('endTaxYear')} {...invalid('income-end', errors.endTaxYear)}>
         <option value="">No end date</option>
         {years.map((y) => (
@@ -453,8 +476,10 @@ export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, pro
       {heading('When')}
       <div className="grid gap-4 sm:grid-cols-2">
         {startField}
+        {endsField}
         {endField}
       </div>
+      {retirementDetail}
 
       {heading('Growth and certainty')}
       {escalationFields}
@@ -462,6 +487,49 @@ export function IncomeForm({ caseId, clientId, caseStartTaxYear, recipients, pro
 
       {saveError}
     </>,
+  );
+}
+
+/**
+ * The recipient's retirement in each scenario, under "At retirement" (FAT-199; board RetireIncome): the age and the
+ * last tax year paid. With no age anywhere, a warning that it keeps running.
+ */
+function RetirementEnd({ person, scenarios, ages }: { person: Person | undefined; scenarios: Pick<Scenario, 'id' | 'name' | 'isBase'>[]; ages: ScenarioRetirementAge[] }) {
+  if (!person) return null;
+  const baseId = scenarios.find((x) => x.isBase)?.id ?? null;
+  const rows = scenarios.map((sc) => ({ sc, a: retirementAgeIn(ages, sc.id, baseId, person.id) }));
+  const pronoun = person.sex === 'female' ? 'her' : person.sex === 'male' ? 'his' : 'their';
+  if (rows.every((r) => !r.a)) {
+    return (
+      <Notice role="status">
+        {person.firstName} has no retirement age in any scenario, so this keeps running until {pronoun} death. Set one on People, under Retirement in each scenario.
+      </Notice>
+    );
+  }
+  const title = `${person.firstName}’s retirement in each scenario`;
+  return (
+    <div className="space-y-1.5">
+      <p className="text-sm font-medium text-ink">{title}</p>
+      <table aria-label={title} className="w-full border-collapse overflow-hidden rounded-lg border border-line text-[13px]">
+        <thead>
+          <tr className="bg-surface-muted text-left text-xs text-ink-muted">
+            <th scope="col" className="px-2.5 py-[7px] font-medium">Scenario</th>
+            <th scope="col" className="px-2.5 py-[7px] font-medium">Retires at</th>
+            <th scope="col" className="px-2.5 py-[7px] font-medium">Last tax year paid</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ sc, a }) => (
+            <tr key={sc.id} className="border-t border-line-soft tabular-nums">
+              <td className="px-2.5 py-[7px]">{sc.name}</td>
+              <td className="px-2.5 py-[7px]">{a ? `${a.age}${a.from === 'base' ? ' (as Base)' : ''}` : 'Not set'}</td>
+              <td className="px-2.5 py-[7px]">{!a ? 'Keeps running' : person.dateOfBirth ? taxYearLabel(lastWorkingYear(person.dateOfBirth, a.age)) : 'No date of birth'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="text-xs text-ink-muted">Set on People. Changing it in a scenario moves this end, and the pension contributions through this job, in that scenario only.</p>
+    </div>
   );
 }
 

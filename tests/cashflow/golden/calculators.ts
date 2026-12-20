@@ -90,6 +90,8 @@ const ProjectionYearInput = z.object({
     voidMonths: z.number().min(0).default(0),
     expenses: z.number().min(0).default(0),
     rentARoom: z.boolean().default(false),
+    /** Ends at the person's retirement in the scenario (FAT-199): the last tax year paid follows `retirementAges`. */
+    endsAtRetirement: z.boolean().default(false),
   })),
   /** Properties (FAT-78); `id` names the property for rental incomes. Owners' shares total 1. */
   properties: z.array(z.object({
@@ -314,6 +316,9 @@ const ProjectionYearInput = z.object({
   /** The scenario's pension choices (FAT-159, FAT-68, FAT-160); with any, the scenario isn't the base. */
   /** Also run the case with no scenario choices (the base) and report every figure again as `base.<key>` (FAT-176). */
   compareBase: z.boolean().default(false),
+  /** Retirement age per person (by key) in the scenario, and in the base (FAT-199); the base's apply where the scenario has none. */
+  retirementAges: z.record(z.string(), z.number().int()).default({}),
+  baseRetirementAges: z.record(z.string(), z.number().int()).default({}),
   scenarioChoices: z.array(z.discriminatedUnion('type', [
     z.object({ type: z.literal('defer_state_pension'), person: z.string(), deferralYears: z.number().int() }),
     z.object({
@@ -450,6 +455,7 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
       startTaxYear: null, endTaxYear: null, escalationType: i.escalation, escalationRate: i.escalationRate,
       employment: i.type === 'employment' ? { bonusAmount: i.bonus } : null,
       selfEmployment: i.type === 'self_employment' ? { usesTradingAllowance: i.usesTradingAllowance } : null,
+      endAtRetirement: i.endsAtRetirement,
     };
   });
   const known = (what: string, person: string) => {
@@ -569,7 +575,9 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
       outgoings, otherAssets,
     },
     // the base has none of the scenario's choices, and none of the plans it creates (theirs is 'scenario')
-    asBase ? { id: 'base', caseId: 'case', isBase: true, events: [] } : { id: 'scenario', caseId: 'case', isBase: events.length === 0, events, ...(funding ? { funding } : {}) },
+    asBase
+      ? { id: 'base', caseId: 'case', isBase: true, events: [], retirementAges: v.baseRetirementAges }
+      : { id: 'scenario', caseId: 'case', isBase: events.length === 0, events, ...(funding ? { funding } : {}), retirementAges: { ...v.baseRetirementAges, ...v.retirementAges } },
     {
       overrides: Object.entries(settings).map(([key, value]) => ({
         id: `setting-${key}`, scope: 'case' as const, caseId: 'case', scenarioId: null, key, value, fromTaxYear: null, toTaxYear: null, note: null, uprateBy: null,

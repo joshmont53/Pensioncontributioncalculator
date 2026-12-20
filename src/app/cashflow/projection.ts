@@ -5,6 +5,7 @@ import {
   cashReserveId, deathTaxYear, project, scenarioFacts, statePensionAge, taxYearLabel, taxYearOf,
   type AssumptionOverride, type Case, type CasePersonProfile, type IncomeWithDetails, type OtherAsset, type Person, type Projection, type ProjectionYear, type Scenario, type StatePension, type DbPension, type Annuity, type DcPension, type CashAccount, type Property, type Investment, type SubscriptionLot, type Bond, type ScenarioEvent, type Contribution, type StudentLoan, type Outgoing, type Liability, type ProtectionPolicy,
   scenarioFundingFor, type ScenarioFundingRows,
+  retirementAgesFor, type ScenarioRetirementAge,
 } from '@calc/core/cashflow';
 import { assetGroup, balanceSheet } from './yearSummary';
 
@@ -42,6 +43,8 @@ export interface ProjectionInputs {
   events?: ScenarioEvent[];
   /** The case's shortfall funding choices (FAT-113); the scenario's own are used. */
   funding?: ScenarioFundingRows;
+  /** The case's retirement ages (FAT-199), and its base scenario, whose ages a scenario without its own uses. */
+  retirement?: { ages: ScenarioRetirementAge[]; baseScenarioId: string | null };
   overrides: AssumptionOverride[];
 }
 
@@ -53,6 +56,7 @@ export function scenarioProjection(d: ProjectionInputs): Projection {
     {
       id: d.scenario.id, caseId: d.scenario.caseId, isBase: d.scenario.isBase, events: (d.events ?? []).filter((e) => e.scenarioId === d.scenario.id),
       ...(() => { const funding = scenarioFundingFor(d.funding, d.scenario.id); return funding ? { funding } : {}; })(),
+      ...(d.retirement ? { retirementAges: retirementAgesFor(d.retirement.ages, d.scenario.id, d.retirement.baseScenarioId) } : {}),
     },
     { overrides: d.overrides },
   );
