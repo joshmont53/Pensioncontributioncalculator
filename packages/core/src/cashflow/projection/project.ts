@@ -2775,7 +2775,8 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
     let payoffFromPlans = 0;
     const living = clients.filter((p) => isAlive(p, year));
     // protection premiums (FAT-104): paid monthly while in force, by the living lives in equal shares; a single life's or
-    // joint first death policy stops after a death, joint second death after both; through a job, only while it pays
+    // joint first death policy stops after a death, joint second death after both; through a job, only while it pays, and
+    // not at all when the employer pays (FAT-198)
     const premiumByPerson = new Map<string, number>();
     const protectionYears: ProtectionYear[] = [];
     for (const pol of policies) {
@@ -2783,6 +2784,8 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       const alive = pol.lives.filter((p) => isAlive(p, year));
       if (alive.length === 0 || (f.basis !== 'joint_second' && alive.length < pol.lives.length)) continue;
       if (pol.job && incomeInYear(pol.job, year, base, rates).total <= 0) continue;
+      // paid by the employer (FAT-198): it costs the household nothing, so no premium goes into spending
+      if (f.premiumPaidBy === 'employer') continue;
       const { months, premium } = premiumInYear(f, year, base, rates, pol.inForce);
       if (months === 0) continue;
       const payers = alive.map((p) => ({ personId: p.person.id, share: 1 / alive.length }));
@@ -2791,7 +2794,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       lines.push({
         id: `${year}:outgoing:protection:${f.id}`, category: 'outgoing', ...(payers.length === 1 ? { personId: payers[0].personId } : {}), amount: premium,
         label: `Premium: ${pol.title}`,
-        explanation: `${POLICY_TYPE_LABELS[f.policyType]}: ${formatMoney(f.premiumAmount)} ${f.premiumFrequency === 'monthly' ? 'a month' : 'a year'}, ${PREMIUM_BASIS_LABELS[f.premiumBasis].toLowerCase()}`
+        explanation: `${POLICY_TYPE_LABELS[f.policyType]}: ${formatMoney(f.premiumAmount ?? 0)} ${f.premiumFrequency === 'monthly' ? 'a month' : 'a year'}, ${PREMIUM_BASIS_LABELS[f.premiumBasis].toLowerCase()}`
           + `${f.premiumBasis === 'indexed' && year > base ? ', risen with RPI' : ''}; ${months === 12 ? 'all year' : `${months} month${months === 1 ? '' : 's'} in force`}`
           + `${payers.length > 1 ? ', paid half each' : ''}. From the cash reserve.`,
       });

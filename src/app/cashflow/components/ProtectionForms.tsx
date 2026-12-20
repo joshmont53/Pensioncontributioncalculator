@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import {
   BENEFIT_INCREASES, BENEFIT_INCREASE_LABELS, BENEFIT_PERIODS, BENEFIT_PERIOD_LABELS, LIFE_KINDS, LIFE_KIND_LABELS, PAYOUT_DESTINATIONS,
-  PAYOUT_DESTINATION_LABELS, PREMIUM_BASES, PREMIUM_BASIS_LABELS, PREMIUM_FREQUENCIES, PREMIUM_FREQUENCY_LABELS, ProtectionPolicySaveSchema, WAITING_WEEKS,
+  PAYOUT_DESTINATION_LABELS, PREMIUM_BASES, PREMIUM_BASIS_LABELS, PREMIUM_FREQUENCIES, PREMIUM_FREQUENCY_LABELS, PREMIUM_PAYERS, PREMIUM_PAYER_LABELS, ProtectionPolicySaveSchema, WAITING_WEEKS,
   type BenefitIncrease, type BenefitPeriod, type CoverFallsWith, type CoverShape, type Income, type LifeKind, type PayoutDestination, type Person,
-  type PolicyBasis, type PolicyType, type PremiumBasis, type PremiumFrequency, type ProtectionPolicy, type ProtectionPolicySave,
+  type PolicyBasis, type PolicyType, type PremiumBasis, type PremiumFrequency, type PremiumPayer, type ProtectionPolicy, type ProtectionPolicySave,
 } from '@calc/core/cashflow';
 import { ChoiceField, Field, Label, NativeSelect, PanelSection, Switch } from '../../kit';
 import { employmentLabel } from '../contributions';
@@ -83,6 +83,8 @@ export function ProtectionForm({ formId, label, caseId, clientId, type, clients,
   const [trust, setTrust] = useState(r?.inTrust ?? true);
   const [payout, setPayout] = useState<PayoutDestination>(r?.payoutTo ?? (mortgages.length > 0 ? 'clear_mortgage' : 'survivor_cash'));
   const [job, setJob] = useState(r?.employmentIncomeId ?? '');
+  // FAT-198: a new policy through a job starts on the employer paying; a saved one keeps what it has
+  const [paidBy, setPaidBy] = useState<PremiumPayer>(r?.premiumPaidBy ?? 'employer');
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +104,8 @@ export function ProtectionForm({ formId, label, caseId, clientId, type, clients,
   const lives = isJoint ? pair.map((p) => p.id) : who ? [who] : [];
   const jobs = incomes.filter((i) => i.incomeType === 'employment' && i.personId != null && lives.includes(i.personId));
   const jobId = jobs.some((j) => j.id === job) ? job : '';
+  const payer: PremiumPayer = jobId ? paidBy : 'me';
+  const employer = payer === 'employer';
   const decreasing = lifeKind === 'decreasing_term';
   const term = lifeKind !== 'whole_of_life';
 
@@ -109,7 +113,8 @@ export function ProtectionForm({ formId, label, caseId, clientId, type, clients,
   const pct = (t: string) => parsePercent(t) as number;
   const base = {
     caseId, clientId, policyType: type, basis: policyBasis, lives,
-    premiumAmount: money(premium), premiumFrequency: frequency, premiumBasis: basis, employmentIncomeId: jobId || null,
+    premiumAmount: employer && premium.trim() === '' ? null : money(premium), premiumFrequency: frequency, premiumBasis: basis,
+    employmentIncomeId: jobId || null, premiumPaidBy: payer,
   };
   const increaseFields = { benefitIncrease: increase, benefitIncreaseRate: increase === 'rate' ? pct(increaseRate) : null };
   const values: ProtectionPolicySave = (() => {
@@ -138,7 +143,7 @@ export function ProtectionForm({ formId, label, caseId, clientId, type, clients,
       }
     }
     if (!who) errs.lives = type === 'income_protection' ? 'Choose who' : 'Choose whose life';
-    if (premium.trim() === '') errs.premiumAmount = 'Enter the premium';
+    if (premium.trim() === '' && !employer) errs.premiumAmount = 'Enter the premium';
     if ((type === 'critical_illness' || (type === 'life' && multiple.trim() === '')) && cover.trim() === '') errs.coverAmount = 'Enter the cover';
     if ((type === 'income_protection' || type === 'family_income_benefit') && benefit.trim() === '') errs.benefitAmount = 'Enter the benefit';
     if (type === 'income_protection' && age.trim() === '') errs.endAge = 'Enter the age';
@@ -258,18 +263,38 @@ export function ProtectionForm({ formId, label, caseId, clientId, type, clients,
       </PanelSection>
       <PanelSection title="Premium">
         <div className="grid gap-3.5 sm:grid-cols-2">
-          <PanelInput id="policy-premium" label="Premium" kind="money" value={premium} onChange={setPremium} error={errors.premiumAmount} />
-          <ChoiceField id="policy-frequency" label="Paid" options={PREMIUM_FREQUENCIES.map((f) => ({ value: f, label: PREMIUM_FREQUENCY_LABELS[f] }))} value={frequency} onChange={setFrequency} />
           <div className="sm:col-span-2">
-            <ChoiceField id="policy-basis" label="Premium basis" error={errors.premiumBasis}
-              options={PREMIUM_BASES.map((b) => ({ value: b, label: PREMIUM_BASIS_LABELS[b] }))} value={basis} onChange={setBasis} />
+            <Field id="policy-job" label="Through a job" optional error={errors.employmentIncomeId}>
+              <NativeSelect id="policy-job" value={jobId} onChange={(e) => setJob(e.target.value)} {...invalid('policy-job', errors.employmentIncomeId)}>
+                <option value="">None</option>
+                {jobs.map((i) => <option key={i.id} value={i.id}>{employmentLabel(i)}</option>)}
+              </NativeSelect>
+            </Field>
           </div>
-          <Field id="policy-job" label="Through a job" optional error={errors.employmentIncomeId} hint={jobId ? 'Premiums are paid only in years the job pays.' : undefined}>
-            <NativeSelect id="policy-job" value={jobId} onChange={(e) => setJob(e.target.value)} {...invalid('policy-job', errors.employmentIncomeId)}>
-              <option value="">No: paid personally</option>
-              {jobs.map((i) => <option key={i.id} value={i.id}>{employmentLabel(i)}</option>)}
-            </NativeSelect>
-          </Field>
+          {jobId && (
+            <div className="sm:col-span-2">
+              <ChoiceField
+                id="policy-paid-by" label="Premium paid by" error={errors.premiumPaidBy} value={paidBy} onChange={setPaidBy}
+                options={PREMIUM_PAYERS.map((x) => ({ value: x, label: PREMIUM_PAYER_LABELS[x] }))}
+                hint={employer
+                  ? 'Most cover through work is paid by the employer: death in service, relevant life cover and group income protection. It costs the household nothing, and ends when the job ends.'
+                  : 'Premiums are paid only in years the job pays.'}
+              />
+            </div>
+          )}
+          <PanelInput
+            id="policy-premium" label="Premium" kind="money" value={premium} onChange={setPremium} error={errors.premiumAmount}
+            optional={employer} hint={employer ? 'For the record only: no premium goes into spending.' : undefined}
+          />
+          {!employer && (
+            <>
+              <ChoiceField id="policy-frequency" label="Paid" options={PREMIUM_FREQUENCIES.map((f) => ({ value: f, label: PREMIUM_FREQUENCY_LABELS[f] }))} value={frequency} onChange={setFrequency} />
+              <div className="sm:col-span-2">
+                <ChoiceField id="policy-basis" label="Premium basis" error={errors.premiumBasis}
+                  options={PREMIUM_BASES.map((b) => ({ value: b, label: PREMIUM_BASIS_LABELS[b] }))} value={basis} onChange={setBasis} />
+              </div>
+            </>
+          )}
         </div>
       </PanelSection>
       {(type === 'life' || type === 'family_income_benefit') && (

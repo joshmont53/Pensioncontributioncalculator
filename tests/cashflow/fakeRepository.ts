@@ -349,7 +349,7 @@ export function makePolicy(c: { id: string; clientId: string }, personId: string
     salaryMultiple: null, coverFallsWith: null, fallsWithLiabilityId: null, coverFallRate: null, coverShape: null, startDate: null, endDate: '2046-04-01',
     endAge: null, benefitAmount: null, benefitIncrease: null, benefitIncreaseRate: null, waitingWeeks: null, benefitPeriod: null, ownOccupation: null,
     childrenCover: null, premiumAmount: 30, premiumFrequency: 'monthly', premiumBasis: 'guaranteed', inTrust: true, payoutTo: 'survivor_cash',
-    employmentIncomeId: null, lives: [personId], createdAt: t, updatedAt: t, ...over,
+    employmentIncomeId: null, premiumPaidBy: 'me', lives: [personId], createdAt: t, updatedAt: t, ...over,
   };
 }
 

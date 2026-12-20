@@ -299,6 +299,11 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
       fallsWithLiabilityId: ID2, endDate: '2036-03-01', premiumAmount: 1, premiumFrequency: 'monthly', premiumBasis: 'indexed', inTrust: true,
       payoutTo: 'clear_mortgage', lives: [ID, ID2],
     })],
+    ['protectionPolicies.save (death in service paid by the employer, no premium, FAT-198)', () => repo.protectionPolicies.save(ID, {
+      caseId: ID, clientId: ID, policyType: 'life', lifeKind: 'level_term', basis: 'single', coverAmount: 1, endDate: '2046-03-01',
+      premiumAmount: null, premiumFrequency: 'monthly', premiumBasis: 'guaranteed', inTrust: true, payoutTo: 'survivor_cash',
+      employmentIncomeId: ID2, premiumPaidBy: 'employer', lives: [ID],
+    })],
     ['protectionPolicies.save (income protection through a job, FAT-104)', () => repo.protectionPolicies.save(ID, {
       caseId: ID, clientId: ID, policyType: 'income_protection', basis: 'single', benefitAmount: 1, waitingWeeks: 13, benefitPeriod: 'to_age', endAge: 60,
       benefitIncrease: 'rate', benefitIncreaseRate: 0.03, ownOccupation: true, premiumAmount: 1, premiumFrequency: 'annual', premiumBasis: 'reviewable',

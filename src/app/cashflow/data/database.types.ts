@@ -1996,9 +1996,10 @@ export type Database = {
           owner_id: string
           payout_to: string | null
           policy_type: string
-          premium_amount: number
+          premium_amount: number | null
           premium_basis: string
           premium_frequency: string
+          premium_paid_by: string
           salary_multiple: number | null
           start_date: string | null
           updated_at: string
@@ -2030,9 +2031,10 @@ export type Database = {
           owner_id?: string
           payout_to?: string | null
           policy_type: string
-          premium_amount: number
+          premium_amount?: number | null
           premium_basis: string
           premium_frequency: string
+          premium_paid_by?: string
           salary_multiple?: number | null
           start_date?: string | null
           updated_at?: string
@@ -2063,9 +2065,10 @@ export type Database = {
           owner_id?: string
           payout_to?: string | null
           policy_type?: string
-          premium_amount?: number
+          premium_amount?: number | null
           premium_basis?: string
           premium_frequency?: string
+          premium_paid_by?: string
           salary_multiple?: number | null
           start_date?: string | null
           updated_at?: string
@@ -3368,9 +3371,10 @@ export type Database = {
           owner_id: string
           payout_to: string | null
           policy_type: string
-          premium_amount: number
+          premium_amount: number | null
           premium_basis: string
           premium_frequency: string
+          premium_paid_by: string
           salary_multiple: number | null
           start_date: string | null
           updated_at: string

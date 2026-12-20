@@ -78,6 +78,16 @@ describe('words and figures', () => {
     expect(coverGaps([{ ...bobLife, basis: 'joint_first', lives: [ann.id, bob.id] }], people)).toEqual([]);
   });
 
+  it('the timeline (FAT-198): cover through a job that ends first ends with it; the employer paying is in the tooltip', () => {
+    const dis = { ...bobLife, id: 'dis', lifeKind: 'level_term' as const, coverFallsWith: null, fallsWithLiabilityId: null, coverAmount: 240_000, endDate: '2046-04-01',
+      employmentIncomeId: job.id, premiumPaidBy: 'employer' as const, premiumAmount: null };
+    const [lane] = policyLanes([dis], people, 2026, new Map([[job.id, 2032]]));
+    expect(lane).toMatchObject({ end: 'Ends with the job, 2032', width: 0.3 });
+    expect(lane.title).toBe('£240,000 to 2032; paid by the employer');
+    // a job that outlasts the policy leaves the policy's own end
+    expect(policyLanes([dis], people, 2026, new Map([[job.id, 2050]]))[0].end).toBe('Ends 2046');
+  });
+
   it('the drill-down’s outflows list insurance premiums', () => {
     const h = { outgoings: 1_500, adviserFeesFromCash: 0, spending: 0, spendingItems: [], debtRepayments: 360, protectionPremiums: 1_140 };
     expect(outflowCategories(h)).toEqual([{ label: 'Mortgage and loan repayments', amount: 360 }, { label: 'Insurance premiums', amount: 1_140 }]);
@@ -89,7 +99,7 @@ describe('the Protection page', () => {
   it('has the board’s header, and Cards lists the policies with the premiums a month', async () => {
     renderCashFlow(`${at}/protection`, data());
     expect(await screen.findByRole('heading', { level: 1, name: 'Protection' })).toBeTruthy();
-    expect(screen.getByText('Premiums go into spending automatically. Payouts happen in the year of the death or claim.')).toBeTruthy();
+    expect(screen.getByText('Premiums go into spending automatically, unless an employer pays them. Payouts happen in the year of the death or claim.')).toBeTruthy();
     expect(within(screen.getByRole('group', { name: 'View' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Cards', 'Table', 'Timeline']);
     const list = within(screen.getByRole('region', { name: 'Policies' }));
     expect(list.getByText('£95 a month')).toBeTruthy();
@@ -175,6 +185,7 @@ describe('the Protection page', () => {
     fireEvent.click(within(dialog().getByRole('group', { name: 'What are you adding?' })).getByRole('button', { name: /^Life cover/ }));
     pick('Lives covered', 'Ann');
     set(/^Through a job/, job.id);
+    pick('Premium paid by', 'Me');
     set(/^Times salary/, '4');
     set('Ends', '2046-03');
     set('Premium', '12.50');
@@ -183,6 +194,50 @@ describe('the Protection page', () => {
       coverAmount: null, salaryMultiple: 4, employmentIncomeId: job.id, premiumAmount: 12.5,
     })));
     expect(await screen.findByText('4 times salary')).toBeTruthy();
+  });
+
+  it('through a job, a new policy starts on the employer paying (FAT-198): the premium is optional and nothing goes into spending', async () => {
+    const fake = fakeRepository(data({ protectionPolicies: [] }));
+    renderCashFlow(`${at}/protection`, fake);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add policy' }));
+    fireEvent.click(within(dialog().getByRole('group', { name: 'What are you adding?' })).getByRole('button', { name: /^Life cover/ }));
+    pick('Lives covered', 'Ann');
+    expect(dialog().queryByRole('group', { name: 'Premium paid by' })).toBeNull();
+    set(/^Through a job/, job.id);
+    const paidBy = within(dialog().getByRole('group', { name: 'Premium paid by' }));
+    expect(paidBy.getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['Me', 'false'], ['My employer', 'true']]);
+    expect(dialog().getByText(/^Most cover through work is paid by the employer: death in service, relevant life cover and group income protection\./)).toBeTruthy();
+    expect(dialog().getByText('For the record only: no premium goes into spending.')).toBeTruthy();
+    expect(dialog().queryByRole('group', { name: 'Paid' })).toBeNull();
+    expect(dialog().queryByRole('group', { name: 'Premium basis' })).toBeNull();
+    set('Cover', '240000');
+    set('Ends', '2046-03');
+    fireEvent.click(dialog().getByRole('button', { name: 'Add life cover' }));
+    await waitFor(() => expect(fake.repo.protectionPolicies.save).toHaveBeenCalledWith(null, expect.objectContaining({
+      employmentIncomeId: job.id, premiumPaidBy: 'employer', premiumAmount: null,
+    })));
+    expect(await screen.findByText('Paid by employer')).toBeTruthy();
+    expect(screen.getByText('£0 a month')).toBeTruthy();
+  });
+
+  it('Me shows the premium, how it’s paid and the job’s rule; a saved policy through a job keeps Me', async () => {
+    const mine = makePolicy(model, ann.id, { employmentIncomeId: job.id, premiumPaidBy: 'me', premiumAmount: 12 });
+    renderCashFlow(`${at}/protection`, fakeRepository(data({ protectionPolicies: [mine] })));
+    fireEvent.click(await screen.findByRole('button', { name: /^Open Ann’s life cover/ }));
+    const paidBy = within(dialog().getByRole('group', { name: 'Premium paid by' }));
+    expect(paidBy.getByRole('button', { name: 'Me' }).getAttribute('aria-pressed')).toBe('true');
+    expect(dialog().getByText('Premiums are paid only in years the job pays.')).toBeTruthy();
+    expect(dialog().getByRole('group', { name: 'Paid' })).toBeTruthy();
+    expect(dialog().getByRole('group', { name: 'Premium basis' })).toBeTruthy();
+  });
+
+  it('the table says which policies the employer pays, and leaves them out of the total', async () => {
+    const theirs = makePolicy(model, ann.id, { employmentIncomeId: job.id, premiumPaidBy: 'employer', premiumAmount: null });
+    renderCashFlow(`${at}/protection`, data({ protectionPolicies: [{ ...bobLife }, theirs] }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Table' }));
+    const table = within(await screen.findByRole('table', { name: 'Policies' }));
+    expect(table.getByText('Paid by employer')).toBeTruthy();
+    expect(table.getByText('Premiums, total').nextSibling!.textContent).toBe('£30 a month (not counting Ann’s life cover, paid by employer)');
   });
 
   it('adds income protection with the board’s choices', async () => {

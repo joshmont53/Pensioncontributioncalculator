@@ -7,7 +7,7 @@ import type { ProtectionPolicy } from '../schemas/protection.js';
 
 export type PolicyFacts = Pick<ProtectionPolicy,
   'id' | 'policyType' | 'lifeKind' | 'basis' | 'startDate' | 'endDate' | 'endAge' | 'premiumAmount' | 'premiumFrequency' | 'premiumBasis'
-  | 'employmentIncomeId' | 'lives' | 'coverAmount' | 'benefitAmount' | 'coverFallsWith'>;
+  | 'employmentIncomeId' | 'premiumPaidBy' | 'lives' | 'coverAmount' | 'benefitAmount' | 'coverFallsWith'>;
 
 const MONTHS = 12; // not-config(not a tax figure): months in a year
 
@@ -44,7 +44,8 @@ export function dateAtAge(dateOfBirth: string, age: number): string {
  * year after the case starts; guaranteed and reviewable stay as entered (ruling 6).
  */
 export function yearlyPremium(p: Pick<PolicyFacts, 'premiumAmount' | 'premiumFrequency' | 'premiumBasis'>, year: number, base: number, rates: RateLookup): number {
-  const yearly = p.premiumFrequency === 'monthly' ? p.premiumAmount * MONTHS : p.premiumAmount;
+  const amount = p.premiumAmount ?? 0; // none: paid by the employer (FAT-198)
+  const yearly = p.premiumFrequency === 'monthly' ? amount * MONTHS : amount;
   if (p.premiumBasis !== 'indexed') return yearly;
   let f = 1;
   for (let y = base + 1; y <= year; y++) f *= 1 + rates('economic.rpi', y);
