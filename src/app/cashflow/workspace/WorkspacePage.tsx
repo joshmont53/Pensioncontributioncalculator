@@ -23,11 +23,12 @@ import { useLoad } from '../hooks/useLoad';
 import { useMarkClientOpened } from '../hooks/useMarkClientOpened';
 import { CASE_STATUS_LABELS } from '../labels';
 import { lifeExpectancies, livingPeople } from '../lifeExpectancy';
-import { chartRows, lifeEvents, scenarioProjection, yearSummary, type Basis } from '../projection';
+import { boughtAnnuityRecords, chartRows, lifeEvents, scenarioProjection, yearSummary, type Basis } from '../projection';
 import { scenarioPath, yearPath } from '../scenarios';
 import { assumptionsPath, firstSettingsYear } from '../settings';
 import { IncomePanel } from './IncomePanel';
 import { PensionsPanel } from './PensionsPanel';
+import type { PreviewAnnuity } from '../components/DcAnnuityForm';
 import { ContributionsPanel, contributionRowCount } from './ContributionsPanel';
 import { AddAssetPage } from './AddAssetPage';
 import { AssetsPanel } from './AssetsPanel';
@@ -224,6 +225,28 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     }
   }, [c, scenario, active, data, retirement]);
 
+  // FAT-200: what buying an annuity would do in a scenario, from that scenario's projection with the draft in it
+  const previewAnnuity = useMemo<PreviewAnnuity | undefined>(() => {
+    if (!c) return undefined;
+    return (sid, draft) => {
+      const sc = loaded.scenarios.find((x) => x.id === sid);
+      if (!sc) return null;
+      const f = scenarioFacts(loaded, sid);
+      const events = [...f.events.filter((e) => e.id !== draft.id && !(e.scenarioId === sid && e.dcPensionId === draft.dcPensionId && e.eventType === 'dc_annuity')), draft];
+      try {
+        const p = scenarioProjection({ ...f, caseRecord: c, scenario: sc, people: f.people.filter((x) => !x.archivedAt), events, retirement });
+        const bought = p.boughtAnnuities?.find((b) => b.eventId === draft.id) ?? null;
+        const pot = f.dcPensions.find((d) => d.id === draft.dcPensionId);
+        const warnings = pot ? p.warnings.filter((w) => w.includes(`annuity from the ${pot.provider} pension`)) : [];
+        const year = bought ? p.years.find((y) => y.year === bought.taxYear) : null;
+        const l = year?.people.find((x) => x.personId === draft.personId)?.lumpSumAllowance;
+        return { bought, warnings, lsa: l ? { of: l.of, usedBefore: Math.max(0, l.used - l.paidThisYear) } : null };
+      } catch {
+        return null;
+      }
+    };
+  }, [c, loaded, retirement]);
+
   if (state.status === 'loading' || (state.status === 'ready' && !fresh)) return <Frame><LoadingState /></Frame>;
   if (state.status === 'error') return <Frame><ErrorState message={state.error.message} onRetry={state.reload} /></Frame>;
   if (!client) {
@@ -335,7 +358,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     <PensionsPanel
       key={pensionParam ?? ''} caseId={c.id} clientId={client.id} valuationDate={c.valuationDate} caseStartTaxYear={c.startTaxYear} people={data.people}
       statePensions={data.statePensions} dbPensions={data.dbPensions} annuities={data.annuities} dcPensions={data.dcPensions} contributions={data.contributions} incomes={data.incomes} scenario={scenario} events={data.events} overrides={data.overrides} profiles={data.profiles} initialOpen={pensionParam}
-      scenarios={data.scenarios} everyDcPension={loaded.dcPensions} onOpenContribution={openContribution} reload={state.reload}
+      scenarios={data.scenarios} everyDcPension={loaded.dcPensions} onOpenContribution={openContribution} reload={state.reload} previewAnnuity={previewAnnuity}
       addForTransfer={transferFrom != null} onAddedForTransfer={(id) => backToTransfers(id)}
     />
   );
@@ -496,7 +519,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
       const backToChart = (y: number) => `${scenarioPath(c.id, scenario.id)}?${new URLSearchParams({ ...(basis === 'real' ? { money: 'real' } : {}), ...(chartMode === 'assets' ? { chart: 'assets' } : {}), year: String(y) })}`;
       return year ? (
         <YearDrillDown
-          year={year} people={living} incomes={data.incomes} dbPensions={data.dbPensions} annuities={data.annuities} properties={data.properties} liabilities={data.liabilities} subscriptionLots={data.subscriptionLots} years={years} scenarioName={scenario.name}
+          year={year} people={living} incomes={data.incomes} dbPensions={data.dbPensions} annuities={[...data.annuities, ...boughtAnnuityRecords(projected?.projection, c, year.year)]} properties={data.properties} liabilities={data.liabilities} subscriptionLots={data.subscriptionLots} years={years} scenarioName={scenario.name}
           settings={resolveYearConfig(year.year, { overrides: data.overrides, caseId: c.id, scenarioId: scenario.id }).values}
           basis={basis} onBasisChange={setBasis} firstYear={c.startTaxYear} onBack={() => navigate(backToChart(year.year))}
           hasPrevious={years[0]?.year < year.year} hasNext={years[years.length - 1]?.year > year.year}

@@ -130,10 +130,15 @@ export type DcStep =
   | { kind: 'crystallise'; planId: string; amount: number | 'all' }
   | { kind: 'ufpls'; planId: string; amount: number }
   | { kind: 'drawdown'; planId: string; amount: number; firstYear: number; factor: number }
-  | { kind: 'small_pot'; planId: string };
+  | { kind: 'small_pot'; planId: string }
+  /**
+   * Buying an annuity (FAT-200): `portion` of the pot (uncrystallised money first), with the tax-free cash asked for
+   * ('max': the pot's rate of the uncrystallised money used); the rest leaves the pot to buy it. Taken first.
+   */
+  | { kind: 'annuity'; planId: string; portion: { kind: 'all' } | { kind: 'amount'; amount: number } | { kind: 'percent'; share: number }; taxFreeCash: { kind: 'max' } | { kind: 'amount'; amount: number } | { kind: 'none' } };
 
-/** A small pot is paid last: it takes whatever is left. */
-const STEP_ORDER: Record<DcStep['kind'], number> = { crystallise: 0, ufpls: 1, drawdown: 2, small_pot: 3 }; // not-config(not a tax figure): sort order
+/** An annuity is bought first; a small pot is paid last: it takes whatever is left. */
+const STEP_ORDER: Record<DcStep['kind'], number> = { annuity: -1, crystallise: 0, ufpls: 1, drawdown: 2, small_pot: 3 }; // not-config(not a tax figure): sort order
 
 /** The steps a pot's plans make in a year, in the order they're taken. */
 export function dcStepsForYear(schedules: readonly DcPlanSchedule[], year: number, rates: RateLookup): DcStep[] {
@@ -191,6 +196,8 @@ export interface DcStepResult {
   taxable: number;
   /** Less than asked for, because the part ran out. */
   capped: boolean;
+  /** An annuity (FAT-200): what leaves the pot to buy it (the amount used less the tax-free cash), and the most tax-free cash the money used could pay. */
+  annuity?: { potValue: number; purchase: number; fromUncrystallised: number; fromCrystallised: number; taxFreeMax: number };
 }
 
 /** A pot's withdrawals for a year. */
@@ -218,6 +225,29 @@ export function withdrawFromPot(
   const out: DcWithdrawalYear = { flows: { withdrawals: { crystallised: 0, uncrystallised: 0 }, crystallisedInYear: 0 }, taxFree: 0, taxable: 0, steps: [] };
   const pcls = tfcRate ?? DC_PCLS_FRACTION;
   for (const step of [...steps].sort((a, b) => STEP_ORDER[a.kind] - STEP_ORDER[b.kind])) {
+    if (step.kind === 'annuity') {
+      const total = uncrystallised + crystallised;
+      const p = step.portion;
+      const requested = p.kind === 'all' ? total : p.kind === 'amount' ? p.amount : total * p.share;
+      const amount = Math.max(0, Math.min(requested, total));
+      const fromU = Math.min(amount, uncrystallised);
+      const fromC = amount - fromU;
+      const taxFreeMax = fromU * pcls;
+      const asked = step.taxFreeCash.kind === 'max' ? taxFreeMax : step.taxFreeCash.kind === 'amount' ? Math.min(step.taxFreeCash.amount, taxFreeMax) : 0;
+      const taxFree = asked > 0 ? takeTaxFree(asked) : 0;
+      uncrystallised -= fromU;
+      crystallised -= fromC;
+      // the tax-free cash is paid to the member; the rest goes to the annuity provider
+      out.flows.withdrawals.uncrystallised += taxFree;
+      const bought = out.flows.annuityPurchase ?? { crystallised: 0, uncrystallised: 0 };
+      out.flows.annuityPurchase = { crystallised: bought.crystallised + fromC, uncrystallised: bought.uncrystallised + fromU - taxFree };
+      out.taxFree += taxFree;
+      out.steps.push({
+        step, amount, requested, taxFree, taxFreeDue: asked, taxable: 0, capped: amount < requested,
+        annuity: { potValue: total, purchase: amount - taxFree, fromUncrystallised: fromU, fromCrystallised: fromC, taxFreeMax },
+      });
+      continue;
+    }
     if (step.kind === 'crystallise') {
       const requested = step.amount === 'all' ? uncrystallised : step.amount;
       const amount = Math.min(requested, uncrystallised);

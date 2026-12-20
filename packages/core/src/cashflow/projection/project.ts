@@ -77,6 +77,7 @@ import { AllowanceAccount, NO_ALLOWANCE_FACTS, ufplsBarred, type AllowanceFacts 
 import { UFPLS_PROTECTED_LUMP_SUM_LIMIT } from '../lumpSumAllowance/rules.js';
 import { dbPensionInYear, planDbPension, type DbPensionFacts, type DbPensionPlan } from '../dbPension/income.js';
 import { annuityInYear, annuityIsProjected, type AnnuityFacts } from '../annuity/income.js';
+import { annuityFirstYearShare, annuityPaymentText, chargeText, priceAnnuity } from '../annuity/purchase.js';
 import type { FundingBasis, FundingDrawYear, FundingHeldBack, FundingStepTaken, HouseholdFundingYear, ScenarioFunding } from '../funding/types.js';
 import { allocate, orderFor, orderForCustom, tieBreak, type FundingCandidate, type FundingDraw, type FundingPerson } from '../funding/allocate.js';
 import { fundingBands } from '../funding/bands.js';
@@ -86,11 +87,11 @@ import { addYears, dcGrowthRate, dcPotTotals, growDcPot, pensionAccessFrom, type
 import { bondTransferKind, bondTransfersForYear, type BondTransferPlan } from '../transfers/bondTransfers.js';
 import { investmentTransfersForYear, transferKind, transferOwnersOk, type InvestmentTransferFacts, type InvestmentTransferPlan, type InvestmentTransfersYear, type InvestmentTransferYear, type TransferPlanWrapper } from '../transfers/investmentTransfers.js';
 import { dcTransfersForYear, redirectedPot, transferChecks, type DcTransferFacts, type DcTransfersYear } from '../transfers/pensionTransfers.js';
-import { dcStepsForYear, isOccupationalPot, scheduleDcPlan, smallPotBlock, withdrawFromPot, type DcPlanFacts, type DcPlanSchedule, type DcStep, type DcWithdrawalYear } from '../dcPension/withdrawals.js';
+import { firstYearAged, dcStepsForYear, isOccupationalPot, scheduleDcPlan, smallPotBlock, withdrawFromPot, type DcPlanFacts, type DcPlanSchedule, type DcStep, type DcWithdrawalYear } from '../dcPension/withdrawals.js';
 import {
   DC_PCLS_FRACTION, NON_OCCUPATIONAL_SMALL_POTS, SMALL_POT_TAX_FREE_FRACTION, UFPLS_TAX_FREE_FRACTION,
 } from '../dcPension/rules.js';
-import { eventParams, isAccountPayment, isAssetSale, isBondTopUp, isBondWithdrawal, isDcWithdrawal, isInvestmentSale, isInvestmentSubscription, isPropertySale, isTransfer, type BondWithdrawalParams, type TransferParams, type InvestmentSaleParams, type InvestmentSubscriptionParams, type PropertySaleParams, type AccountPaymentParams, type BondTopUpParams, type AssetSaleParams } from '../schemas/scenarioEvents.js';
+import { eventParams, isDcAnnuity, type DcAnnuityParams, isAccountPayment, isAssetSale, isBondTopUp, isBondWithdrawal, isDcWithdrawal, isInvestmentSale, isInvestmentSubscription, isPropertySale, isTransfer, type BondWithdrawalParams, type TransferParams, type InvestmentSaleParams, type InvestmentSubscriptionParams, type PropertySaleParams, type AccountPaymentParams, type BondTopUpParams, type AssetSaleParams } from '../schemas/scenarioEvents.js';
 import { disposalDate, privateResidenceRelief, propertyBaseCost, propertySale, type PropertySaleFacts } from '../property/sale.js';
 import { applyScenarioChoices, type ScenarioChoice } from './choices.js';
 import { FIRST_TAX_YEAR } from '../taxTables/data.js';
@@ -129,7 +130,7 @@ import { premiumInYear, dateAtAge, type InForce, type PolicyFacts } from '../pro
 import { policyTitle, POLICY_TYPE_LABELS, PREMIUM_BASIS_LABELS } from '../schemas/protection.js';
 import type { LiabilityChangeParams } from '../schemas/scenarioEvents.js';
 import { spendingSchedule, type SpendingChangeFacts, type SpendingItemYear } from '../spending/spending.js';
-import type { AssetYear, AuditLine, DcPensionAssetDetail, LiabilityYear, ProtectionYear, PropertyAssetDetail, CapitalInflowYear, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
+import type { AssetYear, AuditLine, BoughtAnnuity, DcPensionAssetDetail, LiabilityYear, ProtectionYear, PropertyAssetDetail, CapitalInflowYear, BondGainShare, BondWithdrawalShare, IsaSaleShare, CapitalGainYear, PersonTaxDetail, PersonYear, Projection, ProjectionYear, VentureSaleYear, VentureSubscriptionYear } from './types.js';
 
 export type ProjectPerson = Pick<Person, 'id' | 'firstName' | 'lastName' | 'dateOfBirth' | 'sex' | 'taxResidency' | 'isClient' | 'dateOfDeath' | 'archivedAt'>;
 
@@ -485,7 +486,12 @@ interface PotState {
   uncrystallised: number;
   /** Tax-free cash taken from it so far in the projection (FAT-110). */
   taxFreeToDate?: { amount: number; firstYear: number; lastYear: number };
+  /** The scenario's annuity bought from it (FAT-200), and the tax year it's bought; none once inherited. */
+  annuity?: { plan: AnnuityPurchaseFacts; year: number } | null;
 }
+
+/** Buying an annuity from a DC pension (FAT-200), as the engine reads it. */
+interface AnnuityPurchaseFacts { id: string; dcPensionId: string; trigger: { kind: 'age' | 'tax_year'; value: number }; params: DcAnnuityParams }
 
 function bandsText(r: IncomeTaxResult): string {
   const used = r.bands.filter((b) => b.amount > 0).map((b) => `${formatMoney(b.amount)} at ${percent(b.rate)}`);
@@ -1229,6 +1235,46 @@ const overAllowance = (r: { taxFree: number; taxFreeDue: number }) =>
   r.taxFree < r.taxFreeDue ? ` (of ${formatMoney(r.taxFreeDue)} due: all that was left of the Lump Sum Allowance)` : '';
 
 /** "Ann Smith’s drawdown plan (from 60) for the Acme SIPP pension". */
+/** How a bought annuity rises, in words (FAT-200). */
+const INCREASE_WORDS: Record<DcAnnuityParams['increase'], (rate: number | null) => string> = {
+  none: () => 'level', rpi: () => 'rising with RPI', cpi: () => 'rising with CPI', fixed: (r) => `rising ${percent(r ?? 0)} a year`,
+};
+
+/**
+ * When an annuity is bought (FAT-200): the tax year given, or the first the member is the age given on 6 April; only
+ * within the projection, and only once the pot can be drawn on (never moved later). Warnings say why it isn't.
+ */
+function scheduleAnnuityPurchase(
+  plan: AnnuityPurchaseFacts | undefined, dateOfBirth: string | null, access: PensionAccess, firstProjected: number, lastProjected: number, what: string, warnings: string[],
+): { plan: AnnuityPurchaseFacts; year: number } | null {
+  if (!plan) return null;
+  if (plan.trigger.kind === 'age' && !dateOfBirth) {
+    warnings.push(`${what} isn’t bought: it’s at an age, and there’s no date of birth.`);
+    return null;
+  }
+  const year = plan.trigger.kind === 'age' ? firstYearAged(dateOfBirth!, plan.trigger.value) : plan.trigger.value;
+  if (year < firstProjected) {
+    warnings.push(`${what} isn’t bought: ${taxYearLabel(year)} is before the projection. If it was bought, add it as an annuity in payment.`);
+    return null;
+  }
+  if (year > lastProjected) return null;
+  if (!access.from || `${year}-04-06` < access.from) {
+    warnings.push(`${what} isn’t bought: the pension can’t be drawn on in ${taxYearLabel(year)}${access.from ? ` (only from ${longDate(access.from)})` : ''}. An annuity is bought when chosen or not at all.`);
+    return null;
+  }
+  return { plan, year };
+}
+
+/** The pot step that buys an annuity (FAT-200). */
+function annuityStep(plan: AnnuityPurchaseFacts): DcStep {
+  const p = plan.params;
+  return {
+    kind: 'annuity', planId: plan.id,
+    portion: p.portion === 'all' ? { kind: 'all' } : p.portion === 'amount' ? { kind: 'amount', amount: p.portionAmount! } : { kind: 'percent', share: p.portionPercent! },
+    taxFreeCash: p.taxFreeCash === 'max' ? { kind: 'max' } : p.taxFreeCash === 'amount' ? { kind: 'amount', amount: p.taxFreeCashAmount! } : { kind: 'none' },
+  };
+}
+
 function planName(plan: DcPlanFacts, person: string, provider: string): string {
   return `${person}’s ${PLAN_KINDS[plan.eventType]} plan (from ${plan.startAge}) for the ${provider} pension`;
 }
@@ -1249,6 +1295,15 @@ function dcWithdrawalLines(
   const taxable: string[] = [];
   const pcls = f.tfcRate ?? DC_PCLS_FRACTION;
   for (const r of w.steps) {
+    if (r.step.kind === 'annuity') {
+      if (r.taxFree > 0) taxFree.push(`buying an annuity with ${formatMoney(r.amount)}: ${formatMoney(r.taxFree)} (the most is ${percent(pcls)} of the ${formatMoney(r.annuity!.fromUncrystallised)} uncrystallised used, ${formatMoney(r.annuity!.taxFreeMax)})${overAllowance(r)}`);
+      lines.push({
+        id: `${year}:asset:${pot.assetId}:annuity:${r.step.planId}`, category: 'asset', personId, dcPensionId: f.id, assetId: pot.assetId, amount: r.amount,
+        label: `Used to buy an annuity: ${f.provider}`,
+        explanation: `${formatMoney(r.amount)} of the pot (${formatMoney(r.annuity!.fromUncrystallised)} uncrystallised, ${formatMoney(r.annuity!.fromCrystallised)} in drawdown): ${formatMoney(r.taxFree)} tax-free cash, ${formatMoney(r.annuity!.purchase)} to the annuity provider.`,
+      });
+      continue;
+    }
     const plan = pot.plans.find((x) => x.plan.id === r.step.planId)?.plan;
     // an automatic draw to cover a shortfall (FAT-115) has no plan of its own
     const auto = r.step.planId.startsWith(AUTO_DRAW);
@@ -1647,6 +1702,21 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
     }
     dcPlans.push({ id: e.id, dcPensionId: e.dcPensionId, startAge: e.triggerValue, sortOrder: e.sortOrder ?? 0, eventType: r.eventType, params: r.params } as DcPlanFacts);
   }
+  // the scenario's annuity purchases (FAT-200): one per pot, used in every scenario, the base included
+  const annuityPurchases: AnnuityPurchaseFacts[] = [];
+  for (const e of scenario.events ?? []) {
+    if (!isDcAnnuity(e.eventType)) continue;
+    const r = eventParams(e);
+    if (!r.ok || r.eventType !== 'dc_annuity' || !e.dcPensionId || e.triggerKind == null || e.triggerValue == null) {
+      warnings.push(`An annuity purchase couldn’t be read (${r.ok ? 'it has no pension or date' : r.reason}), so it isn’t used.`);
+      continue;
+    }
+    if (annuityPurchases.some((x) => x.dcPensionId === e.dcPensionId)) {
+      warnings.push('A DC pension has more than one annuity purchase in this scenario: only the first is used.');
+      continue;
+    }
+    annuityPurchases.push({ id: e.id, dcPensionId: e.dcPensionId, trigger: { kind: e.triggerKind, value: e.triggerValue }, params: r.params });
+  }
   // the scenario's transfers between DC pensions (FAT-173): used in every scenario, the base included
   const dcPotFacts = new Map((choices.facts.dcPensions ?? []).map((d) => [d.id, d]));
   const transferFacts: DcTransferFacts[] = [];
@@ -1754,8 +1824,23 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
         return false;
       })
       .map((x) => scheduleDcPlan(x, p.person.dateOfBirth, access, base, end, planName(x, fullName(p.person), facts.provider), warnings));
+    const annuity = scheduleAnnuityPurchase(annuityPurchases.find((x) => x.dcPensionId === facts.id), p.person.dateOfBirth, access, base, end, `${fullName(p.person)}’s annuity from the ${facts.provider} pension`, warnings);
+    if (annuity && annuity.plan.params.portion === 'all') {
+      // buying with all of it ends the pot's other withdrawals: the year before for those running, never for those after
+      for (const s of plans) {
+        if (s.firstYear == null) continue;
+        const name = planName(s.plan, fullName(p.person), facts.provider);
+        if (s.firstYear >= annuity.year) {
+          warnings.push(`${name} isn’t used: the whole pot buys an annuity in ${taxYearLabel(annuity.year)}, before it starts.`);
+          s.firstYear = null;
+          s.lastYear = null;
+        } else if (s.lastYear == null || s.lastYear >= annuity.year) {
+          s.lastYear = annuity.year - 1;
+        }
+      }
+    }
     return {
-      assetId: dcPensionAssetId(facts.id), facts, holder: p, inheritedFrom: null, access, plans,
+      assetId: dcPensionAssetId(facts.id), facts, holder: p, inheritedFrom: null, access, plans, annuity,
       crystallised: facts.crystallisedValue, uncrystallised: facts.fundValue - facts.crystallisedValue,
     };
   }));
@@ -2075,6 +2160,8 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
   /** Each person's student loans between years (FAT-87): the balance entered is the balance at the start of the first year. */
   const studentLoanStates = new Map<string, StudentLoanStates>(plans.map((p) => [p.person.id, initialStudentLoanStates(p.studentLoans)]));
   const cappedPlans = new Set<string>();
+  /** Annuities bought from DC pensions (FAT-200), in the order bought. */
+  const boughtAnnuities: BoughtAnnuity[] = [];
   const allowanceWarned = new Set<string>();
   // small pot lump sums (FAT-160): non-occupational ones taken by each person, counting those before the case
   const smallPots = new Map(plans.map((p) => [p.person.id, choices.facts.profiles.find((x) => x.personId === p.person.id)?.smallPotsTaken ?? 0]));
@@ -2342,7 +2429,11 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       if (pot.inheritedFrom || !isAlive(pot.holder, year)) continue;
       const personId = pot.holder.person.id;
       const now = afterTransfers(pot);
-      const planned = pot.plans.length === 0 ? [] : dcStepsForYear(pot.plans, year, rates).filter((step) => step.kind !== 'small_pot' || smallPotAllowed(pot, step.planId, year, cfg, now.crystallised + now.uncrystallised));
+      const buying = pot.annuity && pot.annuity.year === year ? pot.annuity.plan : null;
+      const planned = [
+        ...(buying ? [annuityStep(buying)] : []),
+        ...(pot.plans.length === 0 ? [] : dcStepsForYear(pot.plans, year, rates).filter((step) => step.kind !== 'small_pot' || smallPotAllowed(pot, step.planId, year, cfg, now.crystallised + now.uncrystallised))),
+      ];
       const account = accounts.get(personId)!;
       let steps = planned;
       // shortfall funding (FAT-115): from the year the pot can be drawn on, 6 April, what the scenario's own withdrawals
@@ -2350,8 +2441,8 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       if (pot.access.from == null || `${year}-04-06` < pot.access.from) heldBack.push({ planId: pot.facts.id, rule: 'pensionAge' });
       if (pot.access.from != null && `${year}-04-06` >= pot.access.from) {
         const dry = withdrawFromPot(now, planned, pot.facts.tfcRate ?? null, (due) => Math.min(due, account.left(cfg)));
-        const leftC = Math.max(0, now.crystallised + dry.flows.crystallisedInYear - dry.flows.withdrawals.crystallised);
-        const leftU = Math.max(0, now.uncrystallised - dry.flows.withdrawals.uncrystallised);
+        const leftC = Math.max(0, now.crystallised + dry.flows.crystallisedInYear - dry.flows.withdrawals.crystallised - (dry.flows.annuityPurchase?.crystallised ?? 0));
+        const leftU = Math.max(0, now.uncrystallised - dry.flows.withdrawals.uncrystallised - (dry.flows.annuityPurchase?.uncrystallised ?? 0));
         if (!fundingChoices.get(pot.facts.id)?.excluded && clientsById.has(personId) && leftC + leftU > PENNY) {
           candidates.push({
             planId: pot.facts.id, kind: 'pension', name: pot.facts.provider, owners: [{ personId, share: 1 }], available: leftC + leftU,
@@ -2389,6 +2480,39 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
       const income = dcIncome.get(personId) ?? { taxable: 0, taxFree: 0, lines: [] };
       dcIncome.set(personId, income);
       const d = dcWithdrawalLines(pot, w, year, lines, income);
+      const bought = buying ? w.steps.find((r) => r.step.kind === 'annuity') : undefined;
+      if (buying && bought?.annuity) {
+        const holder = pot.holder;
+        const age = ty.ages[personId] ?? null;
+        const price = priceAnnuity(bought.annuity.purchase, buying.params, age ?? 0, year, rates);
+        const bp = buying.params;
+        const facts: AnnuityFacts = {
+          id: `bought:${buying.id}`, personId, provider: bp.provider || pot.facts.provider, annualAmount: price.annualAmount, amountAsAt: `${year}-04-06`,
+          increaseType: bp.increase, increaseRate: bp.increaseRate, increaseCap: null, endDate: null,
+          jointLifePersonId: bp.jointLifePersonId, jointLifeRate: bp.jointLifeRate,
+          bought: { taxYear: year, firstYearShare: annuityFirstYearShare(bp.frequency, bp.timing), payment: annuityPaymentText(bp.frequency, bp.timing) },
+        };
+        if (price.price > 0) holder.annuities.push(facts);
+        boughtAnnuities.push({
+          id: facts.id, eventId: buying.id, dcPensionId: pot.facts.id, personId, provider: facts.provider, taxYear: year, ageAtPurchase: age, potValue: bought.annuity.potValue,
+          used: bought.amount, taxFreeCash: bought.taxFree, charge: price.charge, purchasePrice: price.price, rate: price.rate, rateText: price.rateText,
+          annualAmount: price.annualAmount, firstYearAmount: price.firstYearAmount, increaseType: bp.increase, increaseRate: bp.increaseRate,
+          frequency: bp.frequency, timing: bp.timing, guaranteeYears: bp.guaranteeYears, jointLifePersonId: bp.jointLifePersonId, jointLifeRate: bp.jointLifeRate,
+        });
+        const capped = bought.capped ? ` (only ${formatMoney(bought.amount)} of the ${formatMoney(bought.requested)} asked for was in the pot)` : '';
+        const tfcLimited = bought.taxFree < bought.taxFreeDue ? `, all the Lump Sum Allowance left would pay of the ${formatMoney(bought.taxFreeDue)} asked for` : '';
+        const tfcCut = bp.taxFreeCash === 'amount' && bp.taxFreeCashAmount! > bought.annuity.taxFreeMax ? ` (the most this money can pay; ${formatMoney(bp.taxFreeCashAmount!)} was asked for)` : '';
+        const tfc = bp.taxFreeCash === 'none' ? 'no tax-free cash' : `tax-free cash ${formatMoney(bought.taxFree)}${tfcLimited}${tfcCut}, to ${fullName(holder.person)}’s cash`;
+        const charge = chargeText(price, bp);
+        lines.push({
+          id: `${year}:event:${personId}:annuity:${buying.id}`, category: 'event', personId, dcPensionId: pot.facts.id, annuityId: facts.id, amount: price.price,
+          label: `Buys an annuity: ${pot.facts.provider}`,
+          explanation: `${fullName(holder.person)} buys an annuity${bp.provider ? ` from ${bp.provider}` : ''} with the ${pot.facts.provider} pension on 6 April ${year}${age != null ? `, at ${age}` : ''}: ${formatMoney(bought.amount)} of the pot used${capped}; ${tfc}; ${charge ? `a charge of ${charge}; ` : ''}purchase price ${formatMoney(price.price)} at ${percent(price.rate)} (${price.rateText}) buys ${formatMoney(price.annualAmount)} a year, ${INCREASE_WORDS[bp.increase](bp.increaseRate)}, paid ${annuityPaymentText(bp.frequency, bp.timing)}; ${formatMoney(price.firstYearAmount)} this year. Taxed as pension income through PAYE; a lifetime annuity doesn’t trigger the money purchase annual allowance.${bp.guaranteeYears > 0 ? ` Guaranteed for ${bp.guaranteeYears} years.` : ''}`,
+        });
+        if (bought.capped && bp.portion === 'amount') warnings.push(`${fullName(holder.person)}’s annuity from the ${pot.facts.provider} pension: only ${formatMoney(bought.amount)} of the ${formatMoney(bought.requested)} to use was in the pot in ${taxYearLabel(year)}.`);
+        if (tfcCut) warnings.push(`${fullName(holder.person)}’s annuity from the ${pot.facts.provider} pension: the tax-free cash is ${formatMoney(bought.taxFree)}, the most the money used can pay, not the ${formatMoney(bp.taxFreeCashAmount!)} asked for.`);
+        if (bp.portion === 'all') pot.plans = [];
+      }
       income.taxable += w.taxable;
       income.taxFree += w.taxFree;
       const autoTaxable = w.steps.filter((r) => r.step.planId.startsWith(AUTO_DRAW)).reduce((t, r) => t + r.taxable, 0);
@@ -4207,7 +4331,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
         label: `${pot.facts.provider} passes to ${fullName(survivor.person)}`,
         explanation: 'On death the pension passes to the surviving client as an inherited pot. The tax on inherited pensions and inheritance tax come in Phase 8.',
       });
-      passed.push({ ...pot, assetId, holder: survivor, inheritedFrom: p, plans: [], crystallised: 0, uncrystallised: 0 });
+      passed.push({ ...pot, assetId, holder: survivor, inheritedFrom: p, plans: [], annuity: null, crystallised: 0, uncrystallised: 0 });
     }
 
     // a client's final year: their reserve passes to the surviving client
@@ -4408,6 +4532,7 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
         ...(spendingItems.length > 0 ? { spendingItems: spendingItems.map(({ outgoingId, description, category, isEssential, kind, amount, paidBy }) => ({ outgoingId, description, category, isEssential, kind, amount, paidBy })) } : {}),
         // exit charges, and Lifetime ISA charges taken from investment transfers (FAT-174)
         transferCharges: sum(allFees, (x) => x.exitCharge) + invMoves.lisaCharges,
+        ...(boughtAnnuities.some((b) => b.taxYear === year) ? { annuityPurchases: sum(boughtAnnuities.filter((b) => b.taxYear === year), (b) => b.used - b.taxFreeCash) } : {}),
         adviserFees: sum(allFees, (x) => x.fromTransfer),
         adviserFeesFromCash: sum(allFees, (x) => x.fromCash),
         assetContributions: sum(assets, (a) => a.contributions),
@@ -4423,7 +4548,8 @@ function projectOnce(facts: CaseFacts, scenario: ScenarioDecisions, settings: Pr
     };
   });
 
-  return retirementYears ? { years, warnings, retirementYears, funding: fundingInfo } : { years, warnings, funding: fundingInfo };
+  const extra = boughtAnnuities.length > 0 ? { boughtAnnuities } : {};
+  return retirementYears ? { years, warnings, retirementYears, ...extra, funding: fundingInfo } : { years, warnings, ...extra, funding: fundingInfo };
 }
 
 

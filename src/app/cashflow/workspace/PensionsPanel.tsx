@@ -17,6 +17,7 @@ import { dbPensionSummary } from '../dbPensions';
 import { DC_PENSION_TYPE_LABELS } from '../dcPensions';
 import { planSummary, plansFor } from '../dcWithdrawals';
 import { DcWithdrawalPlans } from '../components/DcWithdrawalPlans';
+import type { PreviewAnnuity } from '../components/DcAnnuityForm';
 import { DcTransfers } from '../components/DcTransfers';
 import { contributionSummary, contributionsFor } from '../contributions';
 import { contributionTag, pensionGroupTotal, perYear, statePensionValue } from '../pensionList';
@@ -59,6 +60,8 @@ interface Props {
   everyDcPension?: DcPension[];
   /** Opens a contribution on the Contributions page, or adds one into a pot (FAT-187: they're edited there). */
   onOpenContribution?: (to: { id: string } | { potId: string }) => void;
+  /** What buying an annuity would do (FAT-200), for the Annuitise form's worked line. */
+  previewAnnuity?: PreviewAnnuity;
   reload: () => void;
 }
 
@@ -104,7 +107,7 @@ const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCa
  * schemes, State Pension and annuities, grouped by person. A record opens in the panel beside the list; what hangs
  * off it (contributions, withdrawals, transfers, scenario choices) sits under its form.
  */
-export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYear = Number(valuationDate.slice(0, 4)), people, statePensions, dbPensions = [], annuities = [], dcPensions = [], contributions = [], incomes = [], scenario = null, events = [], overrides = [], profiles = [], initialOpen = null, scenarios = [], everyDcPension = dcPensions, onOpenContribution, addForTransfer = false, onAddedForTransfer, reload }: Props) {
+export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYear = Number(valuationDate.slice(0, 4)), people, statePensions, dbPensions = [], annuities = [], dcPensions = [], contributions = [], incomes = [], scenario = null, events = [], overrides = [], profiles = [], initialOpen = null, scenarios = [], everyDcPension = dcPensions, onOpenContribution, addForTransfer = false, onAddedForTransfer, previewAnnuity, reload }: Props) {
   const repo = useRepository();
   const [open, setOpen] = useState<string | null>(initialOpen);
   // false: not adding; null: adding, no type picked yet
@@ -278,7 +281,9 @@ export function PensionsPanel({ caseId, clientId, valuationDate, caseStartTaxYea
         />
         {potScenarios.length > 0 && (
           <>
-            <DcWithdrawalPlans key={`w${d.id}`} scenarios={potScenarios} scenarioId={openId} pot={d} events={events} onSave={saveChoice} onDelete={clearChoice} />
+            <DcWithdrawalPlans key={`w${d.id}`} scenarios={potScenarios} scenarioId={openId} pot={d} events={events} onSave={saveChoice} onDelete={clearChoice}
+              holder={person} people={people} firstYear={caseStartTaxYear} previewAnnuity={previewAnnuity}
+            />
             <DcTransfers
               key={`t${d.id}`} scenarios={potScenarios} scenarioId={openId} pot={d} others={everyDcPension.filter((x) => x.personId === d.personId && x.id !== d.id)}
               caseStartTaxYear={caseStartTaxYear} holder={person} events={events} onSave={saveChoice} onDelete={clearChoice}

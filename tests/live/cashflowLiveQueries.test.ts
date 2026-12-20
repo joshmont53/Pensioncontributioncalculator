@@ -311,6 +311,14 @@ describe.skipIf(!live)(`repository requests against the live API (${url ? new UR
       caseId: ID, scenarioId: ID, eventType: 'dc_ufpls', personId: ID2, dcPensionId: ID2, triggerValue: 60,
       params: { annualAmount: 10_000, endAge: null, increase: 'none', increaseRate: null },
     })],
+    ['scenarioEvents.save (an annuity bought from a DC pension, FAT-200)', () => repo.scenarioEvents.save(null, {
+      caseId: ID, scenarioId: ID, eventType: 'dc_annuity', personId: ID2, dcPensionId: ID2, triggerKind: 'tax_year', triggerValue: 2036,
+      params: {
+        portion: 'percent', portionAmount: null, portionPercent: 0.6, taxFreeCash: 'max', taxFreeCashAmount: null, increase: 'rpi', increaseRate: null,
+        rate: 0.06, provider: 'Live check', frequency: 'monthly', timing: 'arrears', guaranteeYears: 5, jointLifePersonId: ID, jointLifeRate: 0.5,
+        charge: 'percent', chargeAmount: null, chargePercent: 0.01,
+      },
+    })],
     ['cashAccounts.save (joint, FAT-73)', () => repo.cashAccounts.save(ID, {
       caseId: ID, clientId: ID, name: 'Live check', balance: 1, valueAsAt: '2026-11-01', interestRate: 0.04, owners: [{ personId: ID, share: 0.6 }, { personId: ID2, share: 0.4 }],
     })],

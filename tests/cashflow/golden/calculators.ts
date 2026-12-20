@@ -327,6 +327,8 @@ const ProjectionYearInput = z.object({
     }),
     // a DC withdrawal plan from an age; params as the plan type's schema (the engine reads them)
     ...DC_WITHDRAWAL_TYPES.map((t) => z.object({ type: z.literal(t), dcPension: z.string(), age: z.number().int(), params: z.record(z.string(), z.unknown()).default({}) })),
+    // buying an annuity from a DC pot (FAT-200) at an age or in a tax year; params as DcAnnuityParamsSchema, over the defaults below
+    z.object({ type: z.literal('dc_annuity'), pot: z.string(), age: z.number().int().nullable().default(null), year: z.number().int().nullable().default(null), params: z.record(z.string(), z.unknown()).default({}) }),
     // a sale from an investment (FAT-89) from a tax year; params as InvestmentSaleParamsSchema
     z.object({ type: z.literal('investment_sale'), investment: z.string(), year: z.number().int(), params: z.record(z.string(), z.unknown()) }),
     // a new VCT, EIS or SEIS subscription (FAT-98) from a tax year; params as InvestmentSubscriptionParamsSchema
@@ -425,6 +427,12 @@ export const CALCULATORS: Record<string, GoldenCalculator> = {
  * choices and without the plans the scenario creates. With `compareBase`, the scenario's figures also carry the base's,
  * as `base.<key>` (FAT-176).
  */
+/** An annuity purchase's params (FAT-200) unless the golden says otherwise: all of the pot, the most tax-free cash, level, the Settings rate, monthly in advance. */
+const ANNUITY_DEFAULTS = {
+  portion: 'all', portionAmount: null, portionPercent: null, taxFreeCash: 'max', taxFreeCashAmount: null, increase: 'none', increaseRate: null, rate: null,
+  provider: null, frequency: 'monthly', timing: 'advance', guaranteeYears: 0, jointLifePersonId: null, jointLifeRate: null, charge: 'none', chargeAmount: null, chargePercent: null,
+};
+
 function projectionYear(input: unknown, taxYear: number, asBase: boolean): Record<string, number> {
   const v = ProjectionYearInput.parse(input);
 
@@ -539,6 +547,14 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
     if (c.type === 'property_sale') {
       if (!properties.some((pr) => pr.id === c.property)) throw new Error(`Choice ${n + 1}: no property "${c.property}"`);
       return { id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, propertyId: c.property, triggerKind: 'tax_year', triggerValue: c.year, sortOrder: n, params: { price: c.price, saleCostsRate: c.saleCostsRate } };
+    }
+    if (c.type === 'dc_annuity') {
+      if (!dcPensions.some((d) => d.id === c.pot)) throw new Error(`Choice ${n + 1}: no pot "${c.pot}"`);
+      if ((c.age == null) === (c.year == null)) throw new Error(`Choice ${n + 1}: give an age or a year`);
+      return {
+        id: `choice-${n + 1}`, eventType: c.type, statePensionId: null, dbPensionId: null, dcPensionId: c.pot,
+        triggerKind: c.age != null ? 'age' : 'tax_year', triggerValue: (c.age ?? c.year)!, sortOrder: n, params: { ...ANNUITY_DEFAULTS, ...c.params },
+      };
     }
     if ('dcPension' in c) {
       if (!dcPensions.some((d) => d.id === c.dcPension)) throw new Error(`Choice ${n + 1}: no pot "${c.dcPension}"`);
@@ -927,6 +943,14 @@ function projectionYear(input: unknown, taxYear: number, asBase: boolean): Recor
   }
   for (const p of people) {
     out[`${p.id}.reserveFloor`] = f?.reserveFloors.find((x) => x.personId === p.id)?.floor ?? 0;
+  }
+  // annuities bought from a pot (FAT-200), whichever year: "<pot>.bought.<figure>"
+  for (const b of projection.boughtAnnuities ?? []) {
+    const k = `${b.dcPensionId}.bought`;
+    Object.assign(out, {
+      [`${k}.taxYear`]: b.taxYear, [`${k}.used`]: b.used, [`${k}.taxFreeCash`]: b.taxFreeCash, [`${k}.charge`]: b.charge, [`${k}.purchasePrice`]: b.purchasePrice,
+      [`${k}.rate`]: b.rate, [`${k}.annualAmount`]: b.annualAmount, [`${k}.firstYearAmount`]: b.firstYearAmount,
+    });
   }
   out['household.autoDrawn'] = (f?.draws ?? []).reduce((t, d) => t + d.gross, 0);
   out['household.unpaidDiscretionary'] = f?.unpaidDiscretionary ?? 0;

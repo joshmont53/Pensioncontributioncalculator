@@ -1,0 +1,86 @@
+{
+  "id": "projection-117",
+  "title": "Drawdown vs annuity at 70 (FAT-200): in Base Ann draws £17,042.35 a year from her SIPP to meet £25,000 of spending; in the scenario she buys a level annuity at 70 with the £282,957.65 left, £70,739.41 tax-free and £17,826.33 a year",
+  "phase": "7",
+  "calculator": "projection.year",
+  "taxYear": 2027,
+  "input": {
+    "startTaxYear": 2026,
+    "settings": {
+      "economic.cashReturn": 0
+    },
+    "compareBase": true,
+    "people": [
+      {
+        "key": "ann",
+        "dateOfBirth": "1957-04-01"
+      }
+    ],
+    "incomes": [],
+    "annuities": [
+      {
+        "id": "old",
+        "person": "ann",
+        "annualAmount": 10000,
+        "amountAsAt": "2026-04-06"
+      }
+    ],
+    "dcPensions": [
+      {
+        "id": "sipp",
+        "person": "ann",
+        "pensionType": "sipp",
+        "fundValue": 300000,
+        "growthRate": 0,
+        "annualCharge": 0
+      }
+    ],
+    "outgoings": [
+      {
+        "amount": 25000
+      }
+    ],
+    "scenarioChoices": [
+      {
+        "type": "dc_annuity",
+        "pot": "sipp",
+        "age": 70
+      }
+    ]
+  },
+  "expected": {
+    "base.sipp.personalAllowance.gross": 3426.67,
+    "base.sipp.basicRate.gross": 13615.69,
+    "base.sipp.autoDrawn": 17042.35,
+    "base.ann.totalTax": 2042.35,
+    "base.household.netIncome": 25000,
+    "base.household.unfundedShortfall": 0,
+    "base.sipp.closing": 265915.29,
+    "sipp.bought.used": 282957.65,
+    "sipp.bought.taxFreeCash": 70739.41,
+    "sipp.bought.purchasePrice": 212218.24,
+    "sipp.bought.rate": 0.084,
+    "sipp.bought.annualAmount": 17826.33,
+    "sipp.bought.firstYearAmount": 17826.33,
+    "sipp.autoDrawn": 0,
+    "sipp.closing": 0,
+    "ann.annuity": 27826.33,
+    "ann.taxableIncome": 15256.33,
+    "ann.totalTax": 3051.27,
+    "household.netIncome": 95514.48,
+    "household.unfundedShortfall": 0
+  },
+  "workings": [
+    "Ann was born on 1 April 1957, so she is 70 on 6 April 2027. She has a £10,000 level annuity in payment and a £300,000 SIPP, none taken, at 0% with no charge. She spends £25,000 a year, all essential. Base keeps drawing on the SIPP as needed (the Standard order); the scenario buys an annuity with all of it at 70: the most tax-free cash, level, the Settings rate, monthly in advance.",
+    "2026/27, the same in both: her annuity is within her personal allowance, so she is £15,000 short. Step 2, pension up to the allowance left: £2,570 taxable needs an UFPLS of £2,570 ÷ 0.75 = £3,426.67, with no tax. Step 6, within the basic rate band: each £1 raises 85p, so £11,573.33 ÷ 0.85 = £13,615.69. In all £17,042.35, so the SIPP holds £282,957.65 on 6 April 2027.",
+    "2027/28, Base: the same draws again, £17,042.35 (tax £13,615.69 × 75% × 20% = £2,042.35; net £10,000 + £17,042.35 − £2,042.35 = £25,000). The SIPP ends the year at £265,915.29.",
+    "2027/28, the scenario: the annuity is bought on 6 April 2027 with the whole £282,957.65. Tax-free cash 25% = £70,739.41, to her cash. Purchase price £212,218.24 at Settings' level rate at 70, 8.4% = £17,826.33 a year, all paid this year (monthly in advance).",
+    "Her pension income is £10,000 + £17,826.33 = £27,826.33; income tax (£27,826.33 − £12,570) × 20% = £3,051.27. With the tax-free cash her net income is £27,826.33 + £70,739.41 − £3,051.27 = £95,514.48, so nothing is drawn and nothing is left unfunded; the SIPP is empty.",
+    "Changing the scenario's purchase leaves Base as it was."
+  ],
+  "source": "FAT-200 design, approved 20 December 2026 (level rate at 70 from Settings: 8.4%). Shortfall funding rules, signed off 14 December 2026 (docs/cashflow/shortfall-rules.md) §2 Standard order. An UFPLS is 25% tax-free and 75% taxed (FA 2004 Sch 29 para 4A); tax-free cash on buying an annuity up to 25% of the uncrystallised funds used, within the lump sum allowance (FA 2004 Sch 29 para 1). Income tax 2026/27 and 2027/28 (rUK): personal allowance £12,570, basic rate 20% (docs/cashflow/tax-tables.md).",
+  "signedOff": {
+    "by": "adviser",
+    "date": "2026-12-20"
+  }
+}

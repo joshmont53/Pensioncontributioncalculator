@@ -1,4 +1,6 @@
 export * from './taxYear.js';
+export * from './annuity/rates.js';
+export * from './annuity/purchase.js';
 export * from './risk.js';
 export {
   SEXES,

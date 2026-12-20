@@ -321,3 +321,17 @@ export function lifeEvents(
   }
   return out.filter((e) => e.year >= firstYear && e.year <= lastYear).sort((a, b) => a.year - b.year || a.text.localeCompare(b.text));
 }
+
+/**
+ * The annuities bought from DC pensions in the projection (FAT-200), as annuity records, so the year's drill-down can
+ * show them with the annuities already in payment, from the year they're bought. They aren't saved: they're the
+ * scenario's decision.
+ */
+export function boughtAnnuityRecords(p: Projection | null | undefined, c: Pick<Case, 'id' | 'clientId' | 'ownerId'>, byYear = Infinity): Annuity[] {
+  return (p?.boughtAnnuities ?? []).filter((b) => b.taxYear <= byYear).map((b) => ({
+    id: b.id, ownerId: c.ownerId, caseId: c.id, clientId: c.clientId, personId: b.personId, provider: b.provider,
+    annualAmount: b.annualAmount, amountAsAt: `${b.taxYear}-04-06`, increaseType: b.increaseType, increaseRate: b.increaseRate, increaseCap: null,
+    endDate: null, guaranteeYears: b.guaranteeYears || null, jointLifePersonId: b.jointLifePersonId, jointLifeRate: b.jointLifeRate,
+    createdAt: '', updatedAt: '',
+  }));
+}

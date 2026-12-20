@@ -471,6 +471,8 @@ export interface HouseholdYear {
   outgoings: number;
   /** Exit charges on this year's transfers (FAT-173): taken from the money moved, so it leaves the household. */
   transferCharges: number;
+  /** Paid from DC pensions to buy annuities (FAT-200): transfers out with no transfer in, as an annuity isn't an asset. */
+  annuityPurchases?: number;
   /** Adviser fees taken from the money moved on this year's transfers (FAT-173). */
   adviserFees: number;
   /** Adviser fees on this year's transfers paid from the cash reserves (FAT-173); part of `outgoings`. */
@@ -573,6 +575,38 @@ export interface Projection {
   warnings: string[];
   /** When there's spending (FAT-100): the tax year each client retires, as spending "at retirement" reads it. */
   retirementYears?: Record<string, number>;
+  /** Annuities bought from DC pensions in the scenario (FAT-200); none if nothing is bought. */
+  boughtAnnuities?: BoughtAnnuity[];
+}
+
+/** An annuity bought from a DC pension in the projection (FAT-200): the purchase, and the annuity as it's paid. */
+export interface BoughtAnnuity {
+  /** The annuity's id in income lines (annuityId): "bought:<event id>". */
+  id: string;
+  eventId: string;
+  dcPensionId: string;
+  personId: string;
+  provider: string;
+  taxYear: number;
+  ageAtPurchase: number | null;
+  /** The pot on the day, before it's used. */
+  potValue: number;
+  /** Taken from the pot. */
+  used: number;
+  taxFreeCash: number;
+  charge: number;
+  purchasePrice: number;
+  rate: number;
+  rateText: string;
+  annualAmount: number;
+  firstYearAmount: number;
+  increaseType: 'none' | 'rpi' | 'cpi' | 'fixed';
+  increaseRate: number | null;
+  frequency: 'monthly' | 'annual';
+  timing: 'advance' | 'arrears';
+  guaranteeYears: number;
+  jointLifePersonId: string | null;
+  jointLifeRate: number | null;
 }
 
 /** A new VCT, EIS or SEIS subscription in a year (FAT-98). */

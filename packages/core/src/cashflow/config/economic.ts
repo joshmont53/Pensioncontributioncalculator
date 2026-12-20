@@ -5,12 +5,15 @@
 
 import { RISK_LEVEL_NAMES, RISK_RETURN_KEYS, type RiskReturnKey } from '../risk.js';
 import { FUNDING_ASSUMPTIONS, FUNDING_KEYS, type FundingKey } from '../funding/settings.js';
+import {
+  ANNUITY_LEVEL_KEYS, ANNUITY_RATE_AGES, ANNUITY_RATES_GROUP, ANNUITY_RISING_KEYS, type AnnuityRateKey,
+} from '../annuity/rates.js';
 
 export const ECONOMIC_KEYS = [
   'economic.cpi', 'economic.rpi', 'economic.earnings', 'economic.salaryGrowth', 'economic.investmentReturn',
   ...RISK_RETURN_KEYS, 'economic.cashReturn', 'economic.propertyGrowth', 'economic.rentalGrowth', 'economic.businessGrowth',
   'economic.tripleLockMinimum', 'economic.rentalVoidMonths', 'economic.propertySaleCosts', 'economic.baseRate',
-  ...FUNDING_KEYS,
+  ...FUNDING_KEYS, ...ANNUITY_LEVEL_KEYS, ...ANNUITY_RISING_KEYS,
 ] as const;
 export type EconomicKey = (typeof ECONOMIC_KEYS)[number];
 
@@ -37,6 +40,9 @@ export interface EconomicAssumption {
 export const RISK_LEVELS_GROUP = 'Risk levels';
 /** Growth for risk levels 1 to 7 (FAT-171). */
 const RISK_RETURN_DEFAULTS = [0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08]; // not-config: the shipped defaults, overridable like every rate
+/** Annuity rates at 55 to 85 (FAT-200), level and rising: the starting figures approved on the board, 20 Dec 2026. */
+const ANNUITY_LEVEL_DEFAULTS = [0.058, 0.064, 0.073, 0.084, 0.098, 0.116, 0.138]; // not-config: the shipped defaults, overridable like every rate
+const ANNUITY_RISING_DEFAULTS = [0.033, 0.039, 0.047, 0.059, 0.073, 0.091, 0.113]; // not-config: the shipped defaults, overridable like every rate
 
 export const ECONOMIC_ASSUMPTIONS: Record<EconomicKey, EconomicAssumption> = {
   'economic.cpi': {
@@ -127,7 +133,29 @@ export const ECONOMIC_ASSUMPTIONS: Record<EconomicKey, EconomicAssumption> = {
     min: 0,
   },
   ...FUNDING_ASSUMPTIONS,
+  ...annuityRates(),
 };
+/**
+ * Annuity rates (FAT-200): a year's annuity as a share of the purchase price, single life, no guarantee, paid monthly in
+ * advance, by the age when it's bought, level and rising with RPI or CPI. Starting figures approved on the FAT-200 board
+ * (20 Dec 2026), to be kept in line with current quotes.
+ */
+function annuityRates(): Record<AnnuityRateKey, EconomicAssumption> {
+  const basis = 'Starting figure approved with the FAT-200 design (2026-12-20): typical single-life quotes; review against current quotes';
+  const row = (key: AnnuityRateKey, age: number, value: number, rising: boolean): [AnnuityRateKey, EconomicAssumption] => [key, {
+    group: ANNUITY_RATES_GROUP,
+    label: `Annuity rate at ${age}, ${rising ? 'rising with RPI or CPI' : 'level'}`,
+    description: `A year’s ${rising ? 'RPI- or CPI-linked' : 'level'} annuity as a share of the purchase price, bought at ${age}: single life, no guarantee.`,
+    defaults: [{ from: 2026, value }],
+    basis,
+    min: 0,
+    max: 0.3, // not-config(not a tax figure): input limit for a year's annuity as a share of its price
+  }];
+  return Object.fromEntries([
+    ...ANNUITY_LEVEL_KEYS.map((k, i) => row(k, ANNUITY_RATE_AGES[i], ANNUITY_LEVEL_DEFAULTS[i], false)),
+    ...ANNUITY_RISING_KEYS.map((k, i) => row(k, ANNUITY_RATE_AGES[i], ANNUITY_RISING_DEFAULTS[i], true)),
+  ]) as Record<AnnuityRateKey, EconomicAssumption>;
+}
 /**
  * Growth for each risk level (FAT-171), for investments and DC pensions without their own rate: 2% for level 1
  * up to 8% for level 7, so level 4 (Balanced) is the FCA intermediate rate the investment and pension return
