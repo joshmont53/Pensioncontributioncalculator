@@ -25,7 +25,8 @@ export interface Section { key: SectionKey; label: string; group: 'plan' | 'fact
 export const SECTIONS: Section[] = [
   { key: 'cashflow', label: 'Cash flow', group: 'plan' },
   { key: 'goals', label: 'Goals', group: 'plan', later: { when: 'Phase 7b', what: 'Goals with a verdict for each scenario: are they met, partly met or missed.' } },
-  { key: 'compare', label: 'Compare scenarios', group: 'plan', later: { when: 'Phase 7', what: 'Scenarios side by side: income, wealth, tax and what is left at the end.' } },
+  // FAT-121: two to four scenarios side by side
+  { key: 'compare', label: 'Compare scenarios', group: 'plan' },
   { key: 'stress-tests', label: 'Stress tests', group: 'plan', later: { when: 'Phase 8c', what: 'Market falls, high inflation, early death and care costs, and Monte Carlo runs from each plan’s risk level.' } },
   // FAT-113: each scenario's order for drawing on savings when spending and tax are more than income
   { key: 'draw-order', label: 'Draw order', group: 'plan' },

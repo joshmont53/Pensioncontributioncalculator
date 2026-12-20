@@ -24,10 +24,11 @@ import { useMarkClientOpened } from '../hooks/useMarkClientOpened';
 import { CASE_STATUS_LABELS } from '../labels';
 import { lifeExpectancies, livingPeople } from '../lifeExpectancy';
 import { boughtAnnuityRecords, chartRows, lifeEvents, scenarioProjection, yearSummary, type Basis } from '../projection';
-import { scenarioPath, yearPath } from '../scenarios';
+import { scenarioPath, sortScenarios, yearPath } from '../scenarios';
 import { assumptionsPath, firstSettingsYear } from '../settings';
 import { IncomePanel } from './IncomePanel';
 import { PensionsPanel } from './PensionsPanel';
+import { ComparePage } from './ComparePage';
 import type { PreviewAnnuity } from '../components/DcAnnuityForm';
 import { ContributionsPanel, contributionRowCount } from './ContributionsPanel';
 import { AddAssetPage } from './AddAssetPage';
@@ -225,16 +226,26 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     }
   }, [c, scenario, active, data, retirement]);
 
-  // FAT-200: what buying an annuity would do in a scenario, from that scenario's projection with the draft in it
-  const previewAnnuity = useMemo<PreviewAnnuity | undefined>(() => {
-    if (!c) return undefined;
-    return (sid, draft) => {
+  // any scenario's own projection, its events changed if need be (FAT-200's preview, FAT-121's comparison)
+  const projectScenario = useMemo(() => {
+    if (!c) return null;
+    return (sid: string, events?: (own: ScenarioEvent[]) => ScenarioEvent[]) => {
       const sc = loaded.scenarios.find((x) => x.id === sid);
       if (!sc) return null;
       const f = scenarioFacts(loaded, sid);
-      const events = [...f.events.filter((e) => e.id !== draft.id && !(e.scenarioId === sid && e.dcPensionId === draft.dcPensionId && e.eventType === 'dc_annuity')), draft];
+      return { f, p: scenarioProjection({ ...f, caseRecord: c, scenario: sc, people: f.people.filter((x) => !x.archivedAt), events: events ? events(f.events) : f.events, retirement }) };
+    };
+  }, [c, loaded, retirement]);
+  const compareProject = useMemo(() => (sid: string) => { try { return projectScenario?.(sid)?.p ?? null; } catch { return null; } }, [projectScenario]);
+
+  // FAT-200: what buying an annuity would do in a scenario, from that scenario's projection with the draft in it
+  const previewAnnuity = useMemo<PreviewAnnuity | undefined>(() => {
+    if (!projectScenario) return undefined;
+    return (sid, draft) => {
       try {
-        const p = scenarioProjection({ ...f, caseRecord: c, scenario: sc, people: f.people.filter((x) => !x.archivedAt), events, retirement });
+        const run = projectScenario(sid, (own) => [...own.filter((e) => e.id !== draft.id && !(e.scenarioId === sid && e.dcPensionId === draft.dcPensionId && e.eventType === 'dc_annuity')), draft]);
+        if (!run) return null;
+        const { f, p } = run;
         const bought = p.boughtAnnuities?.find((b) => b.eventId === draft.id) ?? null;
         const pot = f.dcPensions.find((d) => d.id === draft.dcPensionId);
         const warnings = pot ? p.warnings.filter((w) => w.includes(`annuity from the ${pot.provider} pension`)) : [];
@@ -245,7 +256,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
         return null;
       }
     };
-  }, [c, loaded, retirement]);
+  }, [projectScenario]);
 
   if (state.status === 'loading' || (state.status === 'ready' && !fresh)) return <Frame><LoadingState /></Frame>;
   if (state.status === 'error') return <Frame><ErrorState message={state.error.message} onRetry={state.reload} /></Frame>;
@@ -279,7 +290,7 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
   const sectionHref = (key: SectionKey): string | null =>
     c && scenario ? withChartState(sectionPath(c.id, scenario.id, key)) : key === 'people' ? clientPeoplePath(client.id) : null;
   const currentSection: SectionKey | null =
-    view === 'timeline' || view === 'year' ? 'cashflow' : view === 'assumptions' ? null : view === 'section' ? laterSection(sectionParam)?.key ?? null : view === 'add-asset' ? 'assets' : view === 'add-spending' ? 'spending' : view;
+    view === 'timeline' || view === 'year' ? 'cashflow' : view === 'assumptions' ? null : view === 'section' ? (sectionParam === 'compare' ? 'compare' : laterSection(sectionParam)?.key ?? null) : view === 'add-asset' ? 'assets' : view === 'add-spending' ? 'spending' : view;
   // a scenario in the sidebar always opens its chart; Settings is its own link
   const scenarioHref = (s: Scenario) => (c ? scenarioPath(c.id, s.id) + keepMoney : '');
 
@@ -416,6 +427,18 @@ export default function WorkspacePage({ view = 'timeline' }: { view?: WorkspaceV
     }
     if (view === 'pensions') return pensionsPanel;
     if (view === 'contributions') return contributionsPanel;
+    if (view === 'section' && sectionParam === 'compare') {
+      return (
+        <ComparePage
+          scenarios={sortScenarios(loaded.scenarios.filter((x) => !x.archivedAt))} openId={scenario.id} people={active} project={compareProject}
+          records={{
+            people: loaded.people, statePensions: loaded.statePensions, dbPensions: loaded.dbPensions, dcPensions: loaded.dcPensions, investments: loaded.investments,
+            cashAccounts: loaded.cashAccounts, bonds: loaded.bonds, properties: loaded.properties, otherAssets: loaded.otherAssets, outgoings: loaded.outgoings,
+            liabilities: loaded.liabilities, protectionPolicies: loaded.protectionPolicies, events: loaded.events, retirementAges: loaded.retirementAges,
+          }}
+        />
+      );
+    }
     if (view === 'section') {
       const placeholder = laterSection(sectionParam);
       if (!placeholder?.later) return <NotFound what="Page" back={{ to: scenarioPath(c.id, scenario.id) + keepMoney, label: 'Back to the cash flow' }} />;
